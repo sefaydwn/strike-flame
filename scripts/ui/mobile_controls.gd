@@ -57,7 +57,8 @@ func _begin_touch(index: int, position: Vector2) -> void:
 
 	for action in BUTTONS:
 		var data: Dictionary = BUTTONS[action]
-		if position.distance_to(Vector2(data.center) * viewport_size) <= float(data.radius) * minf(viewport_size.x, viewport_size.y):
+		var button_radius := _button_radius(float(data.radius), minf(viewport_size.x, viewport_size.y))
+		if position.distance_to(Vector2(data.center) * viewport_size) <= button_radius:
 			_button_touches[index] = action
 			var active_count := int(_button_action_counts.get(action, 0)) + 1
 			_button_action_counts[action] = active_count
@@ -94,8 +95,9 @@ func _end_touch(index: int) -> void:
 func _update_joystick(position: Vector2) -> void:
 	var viewport_size := get_viewport_rect().size
 	var origin := Vector2(viewport_size.x * 0.20, viewport_size.y * 0.78)
+	var radius := _joystick_radius(viewport_size)
 	var delta := position - origin
-	_stick_vector = delta.limit_length(joystick_radius) / joystick_radius
+	_stick_vector = delta.limit_length(radius) / radius
 	_set_movement_actions(_stick_vector)
 	queue_redraw()
 
@@ -121,14 +123,15 @@ func _draw() -> void:
 	var viewport_size := get_viewport_rect().size
 	var scale_factor := minf(viewport_size.x, viewport_size.y)
 	var joystick_origin := Vector2(viewport_size.x * 0.20, viewport_size.y * 0.78)
-	draw_circle(joystick_origin, joystick_radius, Color(0.04, 0.07, 0.10, 0.20))
-	draw_arc(joystick_origin, joystick_radius, 0.0, TAU, 48, Color(0.78, 0.86, 0.91, 0.48), 2.0)
-	draw_circle(joystick_origin + _stick_vector * joystick_radius, 31.0, Color(0.72, 0.83, 0.89, 0.48))
+	var stick_radius := _joystick_radius(viewport_size)
+	draw_circle(joystick_origin, stick_radius, Color(0.04, 0.07, 0.10, 0.20))
+	draw_arc(joystick_origin, stick_radius, 0.0, TAU, 48, Color(0.78, 0.86, 0.91, 0.48), 2.0)
+	draw_circle(joystick_origin + _stick_vector * stick_radius, stick_radius * 0.34, Color(0.72, 0.83, 0.89, 0.48))
 
 	for action in BUTTONS:
 		var data: Dictionary = BUTTONS[action]
 		var center: Vector2 = Vector2(data.center) * viewport_size
-		var radius := float(data.radius) * scale_factor
+		var radius := _button_radius(float(data.radius), scale_factor)
 		var active := _button_touches.values().has(action)
 		var fill := Color(0.82, 0.32, 0.12, 0.62) if active else Color(0.05, 0.08, 0.12, 0.30)
 		draw_circle(center, radius, fill)
@@ -138,6 +141,12 @@ func _draw() -> void:
 		var label: String = data.label
 		var text_size := font.get_string_size(label, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size)
 		draw_string(font, center - Vector2(text_size.x * 0.5, -font_size * 0.35), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color.WHITE)
+
+func _joystick_radius(viewport_size: Vector2) -> float:
+	return clampf(minf(viewport_size.x, viewport_size.y) * 0.105, 72.0, joystick_radius)
+
+func _button_radius(normalized_radius: float, scale_factor: float) -> float:
+	return maxf(48.0, normalized_radius * scale_factor)
 
 func _exit_tree() -> void:
 	_release_all_controls()
