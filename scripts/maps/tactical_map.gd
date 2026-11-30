@@ -135,6 +135,24 @@ func _vertigo_layout() -> void:
 	_add_cover(Vector3(-8.0, 0.0, 16.0), Vector3(4.0, 1.5, 3.0))
 	_add_cover(Vector3(9.0, 0.0, -16.0), Vector3(4.0, 1.5, 3.0))
 
+func get_route_landmarks() -> Dictionary:
+	if selected_map != "Dust II":
+		return {}
+	return {
+		"T Spawn": Vector3(0.0, 0.0, 26.0),
+		"A Long": Vector3(-24.0, 0.0, 8.0),
+		"Mid Doors": Vector3(0.0, 0.0, -15.0),
+		"Catwalk": Vector3(-10.0, 0.0, -12.0),
+		"B Tunnels": Vector3(24.0, 0.0, 8.0),
+		"CT Spawn": Vector3(0.0, 0.0, -26.0)
+	}
+
+func get_bombsite_positions() -> Dictionary:
+	return {
+		"A": Vector3(-22.0, 0.0, -19.0),
+		"B": Vector3(22.0, 0.0, 19.0)
+	}
+
 func _variant_index() -> int:
 	match selected_map:
 		"Inferno":
