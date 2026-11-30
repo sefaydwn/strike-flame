@@ -1,17 +1,24 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/fps_controller.gd" id="1_controller"]
+[ext_resource type="PackedScene" path="res://scenes/weapons/rifle_viewmodel.tscn" id="2_weapon"]
+
 [sub_resource type="CapsuleShape3D" id="Capsule_player"]
 radius = 0.36
 height = 1.8
 
 [node name="Player" type="CharacterBody3D"]
 script = ExtResource("1_controller")
+
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 position = Vector3(0, 0.9, 0)
 shape = SubResource("Capsule_player")
+
 [node name="Head" type="Node3D" parent="."]
 position = Vector3(0, 1.58, 0)
+
 [node name="Camera3D" type="Camera3D" parent="Head"]
 current = true
 fov = 85.0
+
+[node name="WeaponViewModel" parent="Head/Camera3D" instance=ExtResource("2_weapon")]
