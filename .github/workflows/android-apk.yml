@@ -31,13 +31,19 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      # GitHub-hosted Ubuntu images already contain the Android SDK.
-      # Avoid setup-android@v3 here: its sdkmanager "tools" request fails
-      # because the legacy tools package is no longer published.
+      - name: Locate Android SDK manager
+        id: sdk
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -mindepth 2 -maxdepth 2 -name sdkmanager -type f | sort -V | tail -n 1)"
+          test -n "$SDKMANAGER"
+          echo "sdkmanager=$SDKMANAGER" >> "$GITHUB_OUTPUT"
+
+      # GitHub-hosted Ubuntu images include the Android SDK. Do not use
+      # setup-android@v3 here: it requests the retired sdkmanager "tools" package.
       - name: Install Android SDK packages
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+          yes | "${{ steps.sdk.outputs.sdkmanager }}" --licenses >/dev/null || true
+          "${{ steps.sdk.outputs.sdkmanager }}" \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.1"
