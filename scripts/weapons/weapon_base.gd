@@ -6,6 +6,7 @@ signal shot_fired
 signal hit_confirmed(target: Node)
 
 @export var weapon_name := "RIFLE"
+@export var weapon_asset_key := ""
 @export_range(1, 100) var magazine_size := 30
 @export_range(0, 500) var reserve_ammo := 90
 @export_range(0.04, 1.0) var fire_rate := 0.095
@@ -22,6 +23,7 @@ var _base_position := Vector3.ZERO
 var _base_rotation := Vector3.ZERO
 var _fire_tween: Tween
 var _muzzle_flash: MeshInstance3D
+var _authored_model_instance: Node3D
 
 func _ready() -> void:
 	magazine_ammo = magazine_size
@@ -33,17 +35,28 @@ func _ready() -> void:
 	ammo_changed.emit(magazine_ammo, reserve_ammo)
 
 
+func set_weapon_identity(asset_key: String, display_name: String) -> void:
+	weapon_asset_key = asset_key.strip_edges().to_lower()
+	weapon_name = display_name
+	_refresh_authored_weapon_model()
+
 func _attach_authored_weapon_model() -> void:
-	if not has_node("/root/AssetPipeline"):
+	_refresh_authored_weapon_model()
+
+func _refresh_authored_weapon_model() -> void:
+	if weapon_asset_key.is_empty() or not has_node("/root/AssetPipeline"):
 		return
-	var authored_model := AssetPipeline.instantiate_weapon(weapon_name)
+	var authored_model := AssetPipeline.instantiate_weapon(weapon_asset_key)
 	if authored_model == null:
 		return
+	if is_instance_valid(_authored_model_instance):
+		_authored_model_instance.queue_free()
 	authored_model.name = "AuthoredWeaponModel"
 	for child in get_children():
-		if child is MeshInstance3D:
+		if child is MeshInstance3D and child != _muzzle_flash:
 			child.visible = false
-	add_child(authored_model)
+	_authored_model_instance = authored_model
+	add_child(_authored_model_instance)
 
 func _process(delta: float) -> void:
 	cooldown = maxf(cooldown - delta, 0.0)
