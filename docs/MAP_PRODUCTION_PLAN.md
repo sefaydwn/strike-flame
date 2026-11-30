@@ -65,5 +65,8 @@ A map is not complete until all gates pass:
 - Their geometry is not production quality; Dust II does not yet have the complete recognizable route network described above.
 - Current navigation obstacles are coarse rectangular footprints, not a baked production navigation mesh.
 - Vertigo's raised bridge and all map elevation changes need proper navigation links/regions.
-- The next map milestone is a connected Dust II gameplay blockout with named routes, validated spawns and bombsites. Visual art replacement follows only after that layout is playable.
+- Dust II now has a first-pass three-lane greybox: A Long, Mid Doors, Catwalk and B Tunnels are named in route metadata; A/B bombsite coordinates are exposed as map data.
+- Dust II wall geometry and navigation obstacle footprints are generated from the same wall list to reduce visual/collision/navigation mismatch.
+- This is not yet a complete Dust II recreation: Short/Catwalk elevation, proper Mid-to-site connectors, stairs, door assets, spawn/plant volumes and production art remain incomplete.
+- Regression checks now assert the named routes, both bombsite metadata entries and a minimum obstacle count. The new workflow run must pass before this change is considered validated.
 - Do not claim Dust II quality or map completion until the quality gates above are verified.
