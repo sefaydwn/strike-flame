@@ -1,0 +1,67 @@
+extends Node
+## Central asset resolver for production-quality imported scenes and optional PCK content.
+## Runtime code uses stable keys; visual assets can be replaced without rewriting gameplay.
+
+const OPTIONAL_PACK_PATH := "user://content/strike_flame_assets.pck"
+const ASSET_ROOT := "res://assets/production/"
+
+var _mounted_pack := false
+var _scene_cache: Dictionary = {}
+
+func _ready() -> void:
+	_mount_optional_pack()
+
+func _mount_optional_pack() -> void:
+	if not FileAccess.file_exists(OPTIONAL_PACK_PATH):
+		return
+	var error := ProjectSettings.load_resource_pack(OPTIONAL_PACK_PATH, false)
+	if error == OK:
+		_mounted_pack = true
+		print("Strike Flame: optional production asset pack mounted.")
+	else:
+		push_warning("Strike Flame: asset pack could not be mounted: %s" % error)
+
+func is_external_pack_mounted() -> bool:
+	return _mounted_pack
+
+func load_scene(asset_key: String) -> PackedScene:
+	var normalized := asset_key.strip_edges().to_lower()
+	if normalized.is_empty() or normalized.contains("..") or normalized.begins_with("/"):
+		return null
+	if _scene_cache.has(normalized):
+		return _scene_cache[normalized] as PackedScene
+	var candidates := [
+		ASSET_ROOT + normalized + ".tscn",
+		ASSET_ROOT + normalized + ".glb"
+	]
+	for path in candidates:
+		if not ResourceLoader.exists(path):
+			continue
+		var resource := ResourceLoader.load(path)
+		if resource is PackedScene:
+			_scene_cache[normalized] = resource
+			return resource as PackedScene
+	return null
+
+func instantiate_scene(asset_key: String) -> Node3D:
+	var packed := load_scene(asset_key)
+	if packed == null:
+		return null
+	var instance := packed.instantiate()
+	if instance is Node3D:
+		return instance as Node3D
+	instance.free()
+	return null
+
+func instantiate_character(team_key: String) -> Node3D:
+	return instantiate_scene("characters/" + team_key)
+
+func instantiate_weapon(weapon_key: String) -> Node3D:
+	var safe_key := weapon_key.to_lower().replace(" ", "_").replace("-", "_")
+	return instantiate_scene("weapons/" + safe_key)
+
+func instantiate_map(map_key: String) -> Node3D:
+	return instantiate_scene("maps/" + map_key.to_lower().replace(" ", "_"))
+
+func clear_scene_cache() -> void:
+	_scene_cache.clear()
