@@ -59,6 +59,10 @@ var _round_transition_pending := false
 
 func _ready() -> void:
 	add_to_group("match_director")
+	# The menu stores the selected mode on SceneTree before loading this scene.
+	# Apply it before the first round signal so BotRoster builds the correct teams.
+	var selected_mode := str(get_tree().get_meta("selected_game_mode", "5v5 Rekabetçi"))
+	players_per_team = 2 if selected_mode.begins_with("2v2") else 5
 	alpha_alive = players_per_team
 	bravo_alive = players_per_team
 	start_next_round()
