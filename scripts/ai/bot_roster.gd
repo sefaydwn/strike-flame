@@ -48,10 +48,10 @@ func _spawn_roster() -> void:
 	var bravo_count := _director.players_per_team
 	var alpha_points := _get_spawn_points(MatchDirector.Team.ALPHA, alpha_count, alpha_spawn_points)
 	var bravo_points := _get_spawn_points(MatchDirector.Team.BRAVO, bravo_count, bravo_spawn_points)
-	for spawn_position in alpha_points:
-		_spawn_bot(MatchDirector.Team.ALPHA, spawn_position)
-	for spawn_position in bravo_points:
-		_spawn_bot(MatchDirector.Team.BRAVO, spawn_position)
+	for index in range(alpha_points.size()):
+		_spawn_bot(MatchDirector.Team.ALPHA, alpha_points[index], index, maxi(alpha_points.size(), 1))
+	for index in range(bravo_points.size()):
+		_spawn_bot(MatchDirector.Team.BRAVO, bravo_points[index], index, maxi(bravo_points.size(), 1))
 	_spawning = false
 
 func _clear_previous_bots() -> void:
@@ -60,12 +60,14 @@ func _clear_previous_bots() -> void:
 			bot.queue_free()
 	_active_bots.clear()
 
-func _spawn_bot(bot_team: MatchDirector.Team, spawn_position: Vector3) -> void:
+func _spawn_bot(bot_team: MatchDirector.Team, spawn_position: Vector3, squad_slot: int, squad_size: int) -> void:
 	var bot := bot_scene.instantiate() as BotController
 	if bot == null:
 		push_error("Bot scene root must use BotController.")
 		return
 	bot.team = int(bot_team)
+	bot.squad_slot = squad_slot
+	bot.squad_size = squad_size
 	bot.position = spawn_position
 	get_parent().add_child(bot)
 	_active_bots.append(bot)
