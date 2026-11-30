@@ -76,3 +76,10 @@ Record every third-party asset's source URL, author, license, attribution requir
 
 ## Playable milestone gate
 Do not call a milestone playable until Godot import/parse and main-scene launch pass; Android APK exports and installs; touch movement/look/jump/fire work on device; collision, weapon viewmodel, hit feedback and round lifecycle work; and an actual device playtest confirms rendering and controls.
+
+
+## CI note — 2026-11-30 latest
+- Godot 4.5.1 documentation confirms Android export requires Platform-Tools, Build-Tools 35, Platform 35, CMake 3.10.2.4988404 and NDK 28.1.13356709. The workflow now requests these explicit packages.
+- One intermediate workflow revision failed because a shell line-continuation backslash was escaped twice and sdkmanager interpreted a literal backslash as a package name. The current workflow revision replaces that command with a single-line sdkmanager invocation.
+- Current validation run: 46375219639 (in progress at last check).
+- Current Android export run: 46375219635 (in progress at last check). Verify completion and inspect artifact list before reporting APK status.
