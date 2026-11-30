@@ -215,6 +215,16 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Validation now must instantiate `res://scenes/game.tscn` and assert MatchDirector exists, 1v1 mode enters BUY_PHASE, and exactly one BRAVO bot is spawned. Menu-only launch is insufficient.
 
 
+## Match entry failure investigation — 2026-11-30
+
+- Owner reported the Android app still showed “Oyun sahnesi açılamadı” after pressing the menu play button.
+- Root cause found in `scripts/maps/tactical_map.gd`: two methods had the same name, `get_team_spawn_points(team, count)`. GDScript cannot parse duplicate function definitions, so the game scene's map script could fail to load and prevent the transition.
+- Removed the newly inserted duplicate while preserving the existing map-specific spawn method.
+- Hardened `scripts/ui/main_menu.gd`: it now preloads the game PackedScene before attempting the scene change and writes a specific load/transition error to the Godot debugger.
+- Added a headless regression test that calls the menu's actual `_start_match()` path, waits for scene transition, checks the loaded Game scene, and verifies both teams have spawn data.
+- Moved the local player spawn to the south staging area at z=26 so the player starts near ALPHA's Dust II spawn rather than inside the old center/CT position.
+- Godot validation for the latest fix is queued; do not claim the device issue is conclusively resolved until CI passes and the owner tests a newly built APK. The previous APK does not contain these fixes.
+
 ## Dust II implementation progress — 2026-11-30
 
 - Replaced the old four-wall Dust II placeholder with a first-pass three-lane greybox: A Long, Mid, Catwalk and B Tunnels.
