@@ -542,6 +542,17 @@ func get_navigation_obstacles() -> Array[Rect2]:
 	for item in layout_boxes:
 		obstacles.append(_nav_rect(item[0], item[1]))
 
+	# Office desks/cover are solid gameplay props; keep bot navigation aligned.
+	if selected_map == "Office":
+		var office_cover_boxes: Array[Array] = [
+			[Vector3(-20.0, 0.0, -18.0), Vector3(3.0, 1.4, 2.0)],
+			[Vector3(20.0, 0.0, 18.0), Vector3(3.0, 1.4, 2.0)],
+			[Vector3(-8.0, 0.0, 2.0), Vector3(2.0, 1.2, 2.0)],
+			[Vector3(8.0, 0.0, -2.0), Vector3(2.0, 1.2, 2.0)]
+		]
+		for cover in office_cover_boxes:
+			obstacles.append(_nav_rect(cover[0], cover[1]))
+
 	# Dust II cover props are solid in the world too. Keep the navigation
 	# obstacle grid in sync so bots route around crates instead of walking
 	# directly through their collision shapes.
@@ -567,23 +578,40 @@ func _nav_rect(center: Vector3, dimensions: Vector3) -> Rect2:
 	)
 
 func get_team_spawn_points(team: int, count: int) -> Array[Vector3]:
-	# Five safe, evenly spaced spawn slots per team. The match director can
-	# request 1, 2, or 5 players without placing teammates inside map walls.
-	# Team 0 (ALPHA/T) starts south; team 1 (BRAVO/CT) starts north.
-	var alpha_points: Array[Vector3] = [
-		Vector3(-10.0, 0.0, 25.0),
-		Vector3(-5.0, 0.0, 27.0),
-		Vector3(0.0, 0.0, 27.5),
-		Vector3(5.0, 0.0, 27.0),
-		Vector3(10.0, 0.0, 25.0)
-	]
-	var bravo_points: Array[Vector3] = [
-		Vector3(-10.0, 0.0, -27.0),
-		Vector3(-5.0, 0.0, -27.5),
-		Vector3(0.0, 0.0, -27.5),
-		Vector3(5.0, 0.0, -27.5),
-		Vector3(10.0, 0.0, -27.0)
-	]
+	# Spawn formations are map-aware: Office's narrower central entrances
+	# keep every teammate inside the connected lobby/back-hall route.
+	var alpha_points: Array[Vector3]
+	var bravo_points: Array[Vector3]
+	if selected_map == "Office":
+		alpha_points = [
+			Vector3(-4.0, 0.0, 25.0),
+			Vector3(-2.0, 0.0, 27.0),
+			Vector3(0.0, 0.0, 27.5),
+			Vector3(2.0, 0.0, 27.0),
+			Vector3(4.0, 0.0, 25.0)
+		]
+		bravo_points = [
+			Vector3(-4.0, 0.0, -27.0),
+			Vector3(-2.0, 0.0, -27.5),
+			Vector3(0.0, 0.0, -27.5),
+			Vector3(2.0, 0.0, -27.5),
+			Vector3(4.0, 0.0, -27.0)
+		]
+	else:
+		alpha_points = [
+			Vector3(-10.0, 0.0, 25.0),
+			Vector3(-5.0, 0.0, 27.0),
+			Vector3(0.0, 0.0, 27.5),
+			Vector3(5.0, 0.0, 27.0),
+			Vector3(10.0, 0.0, 25.0)
+		]
+		bravo_points = [
+			Vector3(-10.0, 0.0, -27.0),
+			Vector3(-5.0, 0.0, -27.5),
+			Vector3(0.0, 0.0, -27.5),
+			Vector3(5.0, 0.0, -27.5),
+			Vector3(10.0, 0.0, -27.0)
+		]
 	var source := alpha_points if team == 0 else bravo_points
 	var result: Array[Vector3] = []
 	for index in range(mini(count, source.size())):
