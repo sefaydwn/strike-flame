@@ -28,6 +28,10 @@ var _spectator_target: Node3D
 var _pistol: WeaponBase
 var _active_weapon: WeaponBase
 var _owned_weapon_ids := {"primary":"ak47", "secondary":"glock_18"}
+var armor_points := 0
+var has_helmet := false
+var has_defuse_kit := false
+var utility_inventory := {"flashbang":0, "smoke_grenade":0, "he_grenade":0, "molotov":0, "decoy":0, "zeus":0}
 
 func _ready() -> void:
 	add_to_group("local_player")
@@ -188,16 +192,55 @@ func purchase_weapon(weapon_id: String) -> bool:
 	if data.is_empty():
 		return false
 	var director := get_tree().get_first_node_in_group("match_director") as MatchDirector
-	if not is_instance_valid(director) or not director.spend(MatchDirector.Team.ALPHA, int(data.price)):
+	if not is_instance_valid(director):
 		return false
-	var target := weapon if str(data.slot) == "primary" else _pistol
+	var slot := str(data.slot)
+	if slot == "primary" and director.is_pistol_round():
+		return false
+	if slot == "gear":
+		if not _can_purchase_gear(weapon_id):
+			return false
+		if not director.spend(MatchDirector.Team.ALPHA, int(data.price)):
+			return false
+		_apply_purchased_gear(weapon_id)
+		return true
+	if slot != "primary" and slot != "secondary":
+		return false
+	if not director.spend(MatchDirector.Team.ALPHA, int(data.price)):
+		return false
+	var target := weapon if slot == "primary" else _pistol
 	_apply_catalog_weapon(target, weapon_id)
-	_owned_weapon_ids[str(data.slot)] = weapon_id
+	_owned_weapon_ids[slot] = weapon_id
 	_active_weapon = target
 	weapon.visible = target == weapon
 	_pistol.visible = target == _pistol
 	_on_ammo_changed(target.magazine_ammo, target.reserve_ammo)
 	return true
+
+func _can_purchase_gear(gear_id: String) -> bool:
+	match gear_id:
+		"kevlar":
+			return armor_points < 100
+		"vesthelm":
+			return armor_points < 100 or not has_helmet
+		"defusekit":
+			return not has_defuse_kit
+		"zeus":
+			return int(utility_inventory.get("zeus", 0)) < 1
+		_:
+			return int(utility_inventory.get(gear_id, 0)) < 1
+
+func _apply_purchased_gear(gear_id: String) -> void:
+	match gear_id:
+		"kevlar":
+			armor_points = 100
+		"vesthelm":
+			armor_points = 100
+			has_helmet = true
+		"defusekit":
+			has_defuse_kit = true
+		_:
+			utility_inventory[gear_id] = int(utility_inventory.get(gear_id, 0)) + 1
 
 func _switch_weapon() -> void:
 	if not is_instance_valid(_pistol) or _is_spectating:
@@ -245,7 +288,12 @@ func _on_player_died() -> void:
 func apply_damage(amount: int, attacker_team: int = -1) -> void:
 	if amount <= 0 or health <= 0:
 		return
-	health = maxi(health - amount, 0)
+	var incoming_damage := amount
+	if armor_points > 0:
+		var absorbed := mini(armor_points, int(ceil(float(amount) * 0.65)))
+		armor_points -= absorbed
+		incoming_damage = maxi(amount - absorbed, 1)
+	health = maxi(health - incoming_damage, 0)
 	health_changed.emit(health, max_health)
 	if health == 0:
 		var director := get_tree().get_first_node_in_group("match_director") as MatchDirector
@@ -292,6 +340,10 @@ func _on_round_started(_round_number: int) -> void:
 	_is_spectating = false
 	_spectator_target = null
 	health = max_health
+	armor_points = 0
+	has_helmet = false
+	has_defuse_kit = false
+	utility_inventory = {"flashbang":0, "smoke_grenade":0, "he_grenade":0, "molotov":0, "decoy":0, "zeus":0}
 	velocity = Vector3.ZERO
 	_is_crouching = false
 	var map := get_tree().get_first_node_in_group("tactical_map") as TacticalMap
