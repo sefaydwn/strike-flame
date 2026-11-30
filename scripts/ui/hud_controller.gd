@@ -42,8 +42,8 @@ func _ready() -> void:
 	_ammo_label = _make_label(22, HORIZONTAL_ALIGNMENT_RIGHT)
 	_ammo_label.text = "30 / 90"
 	_ammo_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_ammo_label.position = Vector2(-188.0, -78.0)
-	_ammo_label.size = Vector2(160.0, 48.0)
+	_ammo_label.position = Vector2(-260.0, -78.0)
+	_ammo_label.size = Vector2(232.0, 48.0)
 	queue_redraw()
 
 func _make_label(font_size: int, alignment: int) -> Label:
@@ -84,6 +84,10 @@ func _process(delta: float) -> void:
 func set_ammo(current: int, reserve: int) -> void:
 	if is_instance_valid(_ammo_label):
 		_ammo_label.text = "%02d / %02d" % [current, reserve]
+
+func set_weapon_info(weapon_name: String, current: int, reserve: int) -> void:
+	if is_instance_valid(_ammo_label):
+		_ammo_label.text = "%s   %02d / %02d" % [weapon_name, current, reserve]
 
 func show_hit_marker() -> void:
 	_hit_marker_visible = true
