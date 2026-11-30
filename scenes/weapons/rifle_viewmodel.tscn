@@ -1,0 +1,95 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/weapon_base.gd" id="1_weapon"]
+
+[sub_resource type="StandardMaterial3D" id="mat_receiver"]
+albedo_color = Color(0.075, 0.09, 0.105, 1)
+metallic = 0.72
+roughness = 0.34
+
+[sub_resource type="StandardMaterial3D" id="mat_handguard"]
+albedo_color = Color(0.12, 0.15, 0.16, 1)
+metallic = 0.28
+roughness = 0.72
+
+[sub_resource type="StandardMaterial3D" id="mat_polymer"]
+albedo_color = Color(0.055, 0.065, 0.07, 1)
+roughness = 0.84
+
+[sub_resource type="StandardMaterial3D" id="mat_glove"]
+albedo_color = Color(0.19, 0.22, 0.17, 1)
+roughness = 0.92
+
+[sub_resource type="BoxMesh" id="mesh_receiver"]
+size = Vector3(0.13, 0.14, 0.48)
+
+[sub_resource type="BoxMesh" id="mesh_handguard"]
+size = Vector3(0.15, 0.13, 0.29)
+
+[sub_resource type="CylinderMesh" id="mesh_barrel"]
+top_radius = 0.025
+bottom_radius = 0.025
+height = 0.34
+radial_segments = 12
+
+[sub_resource type="BoxMesh" id="mesh_stock"]
+size = Vector3(0.14, 0.13, 0.25)
+
+[sub_resource type="BoxMesh" id="mesh_magazine"]
+size = Vector3(0.105, 0.23, 0.14)
+
+[sub_resource type="BoxMesh" id="mesh_optic"]
+size = Vector3(0.075, 0.075, 0.13)
+
+[sub_resource type="CapsuleMesh" id="mesh_glove"]
+radius = 0.052
+height = 0.27
+radial_segments = 10
+rings = 4
+
+[node name="WeaponViewModel" type="Node3D"]
+position = Vector3(0.31, -0.25, -0.58)
+script = ExtResource("1_weapon")
+
+[node name="Receiver" type="MeshInstance3D" parent="."]
+mesh = SubResource("mesh_receiver")
+surface_material_override/0 = SubResource("mat_receiver")
+
+[node name="Handguard" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0, -0.32)
+mesh = SubResource("mesh_handguard")
+surface_material_override/0 = SubResource("mat_handguard")
+
+[node name="Barrel" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0, -0.61)
+rotation = Vector3(-1.5708, 0, 0)
+mesh = SubResource("mesh_barrel")
+surface_material_override/0 = SubResource("mat_receiver")
+
+[node name="Stock" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0, 0.34)
+mesh = SubResource("mesh_stock")
+surface_material_override/0 = SubResource("mat_polymer")
+
+[node name="Magazine" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.17, -0.03)
+rotation = Vector3(-0.12, 0, 0)
+mesh = SubResource("mesh_magazine")
+surface_material_override/0 = SubResource("mat_polymer")
+
+[node name="Optic" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.13, -0.12)
+mesh = SubResource("mesh_optic")
+surface_material_override/0 = SubResource("mat_receiver")
+
+[node name="RightGlove" type="MeshInstance3D" parent="."]
+position = Vector3(0.13, -0.19, -0.12)
+rotation = Vector3(1.2, 0, -0.3)
+mesh = SubResource("mesh_glove")
+surface_material_override/0 = SubResource("mat_glove")
+
+[node name="LeftGlove" type="MeshInstance3D" parent="."]
+position = Vector3(-0.12, -0.18, -0.3)
+rotation = Vector3(1.35, 0, 0.25)
+mesh = SubResource("mesh_glove")
+surface_material_override/0 = SubResource("mat_glove")
