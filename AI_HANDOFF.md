@@ -268,3 +268,12 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - On the next `round_started` signal, the local player is restored to 100 HP, velocity/crouch state/capsule height are reset, the camera returns to first person and the weapon is shown again. This prevents the local player remaining permanently dead after the round reset.
 - Commit: `13e66e4e5fbbb808ec7b119fe7e4d95c5cd04f64`.
 - This change is awaiting fresh Godot CI validation. It has not yet been tested on a physical Android device. Camera target switching and spawn repositioning after death remain follow-up polish.
+
+
+## Mobile multi-touch input fix — 2026-11-30
+
+- Updated `scripts/ui/mobile_controls.gd` so simultaneous fingers pressing the same action (especially FIRE) are reference-counted. Releasing one finger no longer releases the action while another finger is still holding it.
+- Added an input cleanup path when the mobile controls node leaves the scene tree. Movement and combat actions are released and touch IDs cleared, preventing stuck movement/fire after a scene transition.
+- Commit: `7a55e38ca0643594372c8a30dcfc8b6251d61e1b`.
+- Godot validation for this change is queued as run 46498164220. The earlier spawn correction commit `1fd8376d` passed Godot validation run 46497938623; its Android APK run 46497938680 was still in progress at the time of this update.
+- This is a code-level multi-touch correction, not proof that all control positions or movement feel are correct on the Galaxy S23 Ultra. Physical-device testing remains required.
