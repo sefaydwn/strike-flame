@@ -4,36 +4,36 @@ Last updated: 2026-11-30
 Repository: https://github.com/sefaydwn/strike-flame
 Active branch: main
 Engine: Godot 4.5.1, GDScript, 3D, Android-first
-Status: early playable-foundation work; NOT a finished game.
+Status: early foundation with integrated mobile input and procedural weapon prototype; NOT a finished game.
 
 ## Resume protocol
 1. Read this file first, then inspect the live repository tree and recent Actions runs.
-2. Read the current versions of the scripts/scenes being changed. This file is persistent context, not a replacement for source inspection.
-3. Work only in this repository and the main branch unless the owner explicitly changes that.
+2. Read current source files before editing; this file is persistent context, not a substitute for source inspection.
+3. Work only in this repository and main branch unless the owner explicitly changes that.
 4. Commit actual implementation. Never claim a feature, test, or APK is complete unless verified.
 5. On CI failure, inspect the job log, fix the root cause, and verify a new run. Headless success is not Android-device playtest success.
 
 ## Product requirements
-- Real, polished, playable 3D mobile tactical FPS; not HTML, not a UI mockup.
-- Android APK delivery. Owner works from a Samsung Galaxy S23 Ultra and has no regular PC workflow, so GitHub Actions artifacts are important.
-- Godot 4 + GDScript. Offline-first; online multiplayer is postponed until offline play is solid.
+- Real, polished, playable 3D mobile tactical FPS; not HTML or a UI mockup.
+- Android APK delivery. Owner works from Samsung Galaxy S23 Ultra and has no regular PC workflow; GitHub Actions artifacts are important.
+- Godot 4 + GDScript. Offline-first; online multiplayer postponed until offline gameplay is solid.
 - All game assets must ship locally in the APK; no runtime downloads.
-- CS2 / Standoff 2-inspired quality and conventions, but original layouts and original or properly licensed assets only.
+- CS2 / Standoff 2-inspired quality and conventions, but original layouts and original/properly licensed assets only.
 - Main menu: clean premium layout, interactive rotatable 3D operator; map/mode selection separate; inventory/market/skins/cases.
 - HUD: radar, score, timer, ammo, money, readable action icons and touch controls.
-- First-person gun model visibly held in hands; no final cube placeholders.
-- Touch: left joystick, right look area, fire, jump, crouch, reload, weapon switch, buy. No overlap, blocked movement, or trapped menus.
-- Bot navigation, combat and teammate behavior; death transitions to spectator until round end.
-- Maps requested: Dust II, Inferno, Sandyard, Vertigo. Finish one real map before expanding. 2v2 can use one bomb site from a 5v5 map.
+- First-person weapon visibly held in hands; no final cube placeholders.
+- Touch: left joystick, right look, fire, jump, crouch, reload, weapon switch, buy. No overlap, blocked movement, or trapped menus.
+- Bots and teammates need navigation/combat behavior; death transitions to spectator until round end.
+- Maps requested: Dust II, Inferno, Sandyard, Vertigo. Finish one real map before expanding. 2v2 can use one site from a 5v5 map.
 - Modes: 5v5 and 2v2.
-- Match: CS-style MR12, first to 13, side switch after 12, $800 starting cash, pistol rounds at each half start, buy phase, bomb plant/defuse, economy, spectator and result screens. Never end match after one round. Overtime needs explicit rules and tests.
+- Match: MR12, first to 13, side switch after 12, $800 starting cash, pistol rounds each half, buy phase, bomb plant/defuse, economy, spectator and result screens. Never end after one round. Overtime needs explicit rules/tests.
 - Performance: Android quality profiles, scalable resolution, efficient geometry/materials and stable frame pacing.
 
 ## Communication expectations
 - Turkish, direct and concise. Do not ask unnecessary questions.
 - Work autonomously and report only real changes.
 - Distinguish code/CI verification from actual device gameplay.
-- Use relevant connected plugins for repository work and mention plugin check/use in the reply.
+- Use relevant connected plugins for repository work and mention plugin check/use in replies.
 
 ## Architecture
 - scenes/: entry, player, maps, UI, weapons.
@@ -47,31 +47,32 @@ Status: early playable-foundation work; NOT a finished game.
 
 ## Verified baseline and recent work
 - Default branch: main.
-- Initial Godot headless import + main-scene launch passed in Actions run 46374176939.
-- Initial Android workflow run 46374223318 failed before Godot export. Log root cause: setup-android@v3 invoked obsolete sdkmanager package tools, which is no longer published.
-- Added this file to preserve project memory.
-- Added scripts/ui/mobile_controls.gd and scenes/ui/mobile_controls.tscn; integrated the overlay into scenes/main.tscn.
-- Mobile HUD currently implements a left virtual joystick, right-side camera look, and drawn FIRE/JUMP/RELOAD/CROUCH touch buttons. It feeds Input actions; the player exposes apply_touch_look().
-- Added crouch InputMap action. Crouch currently has a button/action only; actual crouch movement is not implemented yet.
-- Important: mobile controls are newly added and not yet validated on a physical Android device. CI validation is currently running after these changes.
-- Android workflow has been changed to use the runner's preinstalled SDK and explicit packages. Its corrected run is queued; do not claim APK export until an artifact exists.
-- Existing weapon base is minimal; no production first-person weapon viewmodel/fire/reload system yet.
-- Existing match director is a scaffold, not a production MR12 implementation. It still needs complete half-time, economy, bomb, overtime, spectator and test logic.
-- Current arena is a basic test space, not a final map. No production 3D map/character/weapon assets are included yet.
+- Godot headless import and main-scene launch passed in runs 46374176939 and 46375095921. The latter includes the mobile HUD and rifle scene.
+- Added AI_HANDOFF.md as persistent project memory.
+- Added scripts/ui/mobile_controls.gd and scenes/ui/mobile_controls.tscn; integrated into scenes/main.tscn.
+- Mobile HUD implements left virtual joystick, right-side camera look, and FIRE/JUMP/RELOAD/CROUCH touch buttons. Buttons feed Input actions; player exposes apply_touch_look().
+- Crouch currently has an InputMap action/button only; crouch movement is not implemented.
+- Added a procedural first-person rifle prototype at scenes/weapons/rifle_viewmodel.tscn and attached it under the player camera.
+- WeaponBase now has magazine/reserve ammo, fire cooldown, reload, hitscan ray query and apply_damage() hit callback. This is prototype geometry/code, not a production-quality imported weapon model or complete weapon feedback system.
+- The Android export workflow originally failed because setup-android@v3 requested obsolete sdkmanager package tools. It was changed to use the runner's preinstalled SDK and explicit packages.
+- A second APK attempt got past SDK setup, Godot import and template install, but export still failed with generic Android preset configuration errors. Inspection of Godot 4.5 docs showed the required NDK r28b (28.1.13356709) and CMake 3.10.2.4988404 were not installed. The latest workflow change now adds both; verify its new run before making any APK claim.
+- No verified APK artifact yet.
+- Existing match director remains a scaffold, not production MR12. It needs complete halftime, economy/loss bonuses, bomb win conditions, overtime, spectator and tests.
+- Current arena remains a basic test space. No final maps, operator assets, or production art/audio have been added.
 
 ## Immediate queue
-1. Confirm latest Godot validation and fix any parser/runtime issues in the mobile controls.
-2. Fix Android SDK workflow and verify the APK artifact is actually uploaded.
-3. Implement weapon viewmodel, firing/reload, ammo, recoil and hit feedback.
-4. Refactor/test MR12 match lifecycle, team sides, economy, bomb outcomes, spectator and overtime.
-5. Build one complete tactical map with coherent geometry, materials, collision, lighting and navigation.
-6. Add bot navigation/combat/team behavior.
-7. Build premium menu, map/mode selection, inventory/market and complete HUD.
-8. Add original/licensed assets and an asset-credit ledger.
-9. Optimize and verify on the S23 Ultra; collect owner playtest feedback.
+1. Check latest Godot validation after the rifle viewmodel changes; fix any parser/runtime errors.
+2. Verify the newest Android workflow after NDK/CMake install; inspect logs and confirm APK artifact upload.
+3. Add weapon firing animation, muzzle flash, recoil, ammo HUD and hit-marker feedback; replace prototype geometry with licensed/original model when available.
+4. Implement crouch, weapon switching, buy control and spectator state.
+5. Refactor/test full MR12 lifecycle, side mapping, economy, bomb, spectator and overtime.
+6. Build one complete tactical map with clear geometry, materials, collision, lighting and navigation.
+7. Add bot navigation/combat/team behavior.
+8. Build premium menu, map/mode selection, inventory/market and full HUD.
+9. Add asset provenance, then optimize and test on S23 Ultra.
 
 ## Asset policy
-Record each third-party asset's source URL, author, license, attribution requirement and local path in docs/ASSET_CREDITS.md. Prefer original, CC0 or permissively licensed assets. Never include assets with unclear rights. Greybox is allowed only as an explicitly temporary internal prototype.
+Record every third-party asset's source URL, author, license, attribution requirement and local path in docs/ASSET_CREDITS.md. Prefer original, CC0 or permissive assets. Never include unclear-rights assets. Greybox is temporary internal prototype only.
 
 ## Playable milestone gate
-Do not label a milestone playable until Godot import/parse and main-scene launch pass; Android APK exports and installs; touch movement/look/jump/fire work on device; collision, weapon viewmodel, hit feedback and round lifecycle work; and an actual device playtest confirms rendering and controls.
+Do not call a milestone playable until Godot import/parse and main-scene launch pass; Android APK exports and installs; touch movement/look/jump/fire work on device; collision, weapon viewmodel, hit feedback and round lifecycle work; and an actual device playtest confirms rendering and controls.
