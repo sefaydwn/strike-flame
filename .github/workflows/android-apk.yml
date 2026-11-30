@@ -77,7 +77,7 @@ jobs:
       - name: Export debug APK
         run: |
           mkdir -p build
-          godot --headless --path . --export-debug "Android" build/StrikeFlame-debug.apk
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$RUNNER_TEMP/debug.keystore" GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android godot --headless --verbose --path . --export-debug "Android" build/StrikeFlame-debug.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
