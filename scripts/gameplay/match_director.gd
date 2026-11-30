@@ -9,6 +9,10 @@ signal score_changed(alpha_score: int, bravo_score: int)
 signal economy_changed(alpha_money: int, bravo_money: int)
 signal sides_swapped(alpha_attacks: bool)
 signal overtime_started(set_number: int)
+signal bomb_planted(team: int, fuse_seconds: float)
+signal bomb_defused(team: int)
+signal bomb_detonated
+signal player_eliminated(team: int, alive_remaining: int)
 signal match_ended(winning_team: String)
 
 enum MatchState { WARMUP, BUY_PHASE, LIVE, ROUND_END, MATCH_END }
@@ -18,10 +22,14 @@ enum Team { ALPHA, BRAVO }
 @export_range(1, 60) var buy_phase_seconds := 15.0
 @export_range(30, 180) var round_seconds := 115.0
 @export_range(1, 10) var round_reset_seconds := 3.0
+@export_range(2, 5) var players_per_team := 5
 @export var starting_money := 800
 @export var round_win_reward := 3250
 @export var kill_reward := 300
 @export var bomb_plant_reward := 300
+@export_range(10.0, 90.0) var bomb_fuse_seconds := 40.0
+@export_range(1.0, 15.0) var defuse_seconds := 10.0
+@export_range(1.0, 10.0) var defuse_kit_seconds := 5.0
 
 const LOSS_BONUSES := [1400, 1900, 2400, 2900, 3400]
 
@@ -40,22 +48,46 @@ var overtime_set := 0
 var overtime_rounds_played := 0
 var overtime_alpha_score := 0
 var overtime_bravo_score := 0
+var alpha_alive := 5
+var bravo_alive := 5
+var bomb_planted := false
+var bomb_time_left := 0.0
+var _defuse_time_left := 0.0
+var _defusing_team: Team = Team.BRAVO
+var _defusing := false
 var _round_transition_pending := false
 
 func _ready() -> void:
 	add_to_group("match_director")
+	alpha_alive = players_per_team
+	bravo_alive = players_per_team
 	start_next_round()
 
 func _process(delta: float) -> void:
 	if state != MatchState.BUY_PHASE and state != MatchState.LIVE:
 		return
-	time_left = maxf(time_left - delta, 0.0)
-	if time_left > 0.0:
-		return
 	if state == MatchState.BUY_PHASE:
-		begin_live_round()
-	else:
-		# Time expiration is a defender win unless a bomb has already been planted.
+		time_left = maxf(time_left - delta, 0.0)
+		if time_left <= 0.0:
+			begin_live_round()
+		return
+
+	if bomb_planted:
+		bomb_time_left = maxf(bomb_time_left - delta, 0.0)
+		if _defusing:
+			_defuse_time_left = maxf(_defuse_time_left - delta, 0.0)
+			if _defuse_time_left <= 0.0:
+				_complete_defuse()
+				return
+		if bomb_time_left <= 0.0 and state == MatchState.LIVE:
+			bomb_planted = false
+			_defusing = false
+			bomb_detonated.emit()
+			finish_round("attackers")
+		return
+
+	time_left = maxf(time_left - delta, 0.0)
+	if time_left <= 0.0:
 		finish_round("defenders")
 
 func start_next_round() -> void:
@@ -68,6 +100,12 @@ func start_next_round() -> void:
 	state = MatchState.BUY_PHASE
 	time_left = buy_phase_seconds
 	_round_transition_pending = false
+	bomb_planted = false
+	bomb_time_left = 0.0
+	_defusing = false
+	_defuse_time_left = 0.0
+	alpha_alive = players_per_team
+	bravo_alive = players_per_team
 	var pistol_round := round_number == 1 or round_number == 13 or (overtime and overtime_rounds_played == 0)
 	round_started.emit(round_number)
 	buy_phase_started.emit(round_number, buy_phase_seconds, pistol_round)
@@ -87,6 +125,8 @@ func finish_round(winning_side: String) -> void:
 		return
 	_round_transition_pending = true
 	state = MatchState.ROUND_END
+	bomb_planted = false
+	_defusing = false
 	var alpha_won := (winning_side == "attackers") == alpha_attacks
 	if alpha_won:
 		alpha_score += 1
@@ -118,8 +158,9 @@ func finish_round(winning_side: String) -> void:
 		else:
 			overtime_bravo_score += 1
 		overtime_rounds_played += 1
-		if _overtime_set_winner() != "":
-			_end_match(_overtime_set_winner())
+		var overtime_winner := _overtime_set_winner()
+		if overtime_winner != "":
+			_end_match(overtime_winner)
 			return
 		if overtime_rounds_played == 3:
 			alpha_attacks = not alpha_attacks
@@ -141,6 +182,55 @@ func finish_round(winning_side: String) -> void:
 	await get_tree().create_timer(round_reset_seconds).timeout
 	if is_inside_tree() and state == MatchState.ROUND_END:
 		start_next_round()
+
+func plant_bomb(team: Team) -> bool:
+	if state != MatchState.LIVE or bomb_planted or team != get_attacking_team():
+		return false
+	bomb_planted = true
+	bomb_time_left = bomb_fuse_seconds
+	_defusing = false
+	award_bomb_plant()
+	bomb_planted.emit(team, bomb_fuse_seconds)
+	return true
+
+func begin_defuse(team: Team, has_kit: bool = false) -> bool:
+	if state != MatchState.LIVE or not bomb_planted or team != get_defending_team() or _defusing:
+		return false
+	_defusing = true
+	_defusing_team = team
+	_defuse_time_left = defuse_kit_seconds if has_kit else defuse_seconds
+	return true
+
+func cancel_defuse(team: Team) -> void:
+	if _defusing and team == _defusing_team:
+		_defusing = false
+		_defuse_time_left = 0.0
+
+func _complete_defuse() -> void:
+	if not _defusing or state != MatchState.LIVE:
+		return
+	_defusing = false
+	bomb_planted = false
+	bomb_defused.emit(_defusing_team)
+	finish_round("defenders")
+
+func register_player_eliminated(team: Team) -> void:
+	if state != MatchState.LIVE:
+		return
+	var remaining: int
+	if team == Team.ALPHA:
+		alpha_alive = maxi(alpha_alive - 1, 0)
+		remaining = alpha_alive
+	else:
+		bravo_alive = maxi(bravo_alive - 1, 0)
+		remaining = bravo_alive
+	player_eliminated.emit(team, remaining)
+	if remaining > 0:
+		return
+	var eliminated_team_attacks := team == get_attacking_team()
+	if eliminated_team_attacks and bomb_planted:
+		return
+	finish_round("defenders" if eliminated_team_attacks else "attackers")
 
 func _loss_bonus(streak: int) -> int:
 	return LOSS_BONUSES[mini(streak - 1, LOSS_BONUSES.size() - 1)]
@@ -195,7 +285,7 @@ func award_kill(team: Team) -> void:
 	economy_changed.emit(alpha_money, bravo_money)
 
 func award_bomb_plant() -> void:
-	var attacking_team := Team.ALPHA if alpha_attacks else Team.BRAVO
+	var attacking_team := get_attacking_team()
 	if attacking_team == Team.ALPHA:
 		alpha_money += bomb_plant_reward
 	else:
