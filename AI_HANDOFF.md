@@ -251,3 +251,12 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Added workflow concurrency to cancel superseded APK builds.
 - This is intended to prevent the owner from being asked to test a stale APK after each gameplay fix.
 - Commit `1c007a7316a46e9d4f016c737b021a4d94d06101` triggered Android APK run `46393430232` and Godot validation run `46393430225`; both were queued at the time of this handoff update. APK artifact is not available until the Android job succeeds.
+
+
+## Scene instantiation regression confirmed by CI — 2026-11-30
+
+- The first automated APK build for commit `1c007a73` completed successfully, but the match-entry validation exposed a real scene-file error before that APK could be considered playable.
+- Godot log: `Invalid scene: node MatchDirector does not specify its parent node.` The `MatchDirector` node in `scenes/game.tscn` had no `parent="."` field. This made the PackedScene fail when instantiated, although loading the resource itself returned a PackedScene object.
+- Fixed the node declaration in commit `c46e32f8`.
+- Hardened the menu Play path in commit `0f064192`: it now instantiates the PackedScene before calling `change_scene_to_packed`, so invalid scene structures are caught and shown as a specific menu error instead of silently failing.
+- Validation and APK workflows for these changes are running. Only an APK built from the latest commit and a successful match-entry regression test should be handed to the owner for testing.
