@@ -183,7 +183,7 @@ func _apply_catalog_weapon(target: WeaponBase, weapon_id: String) -> void:
 	var data := WeaponCatalog.get_weapon(weapon_id)
 	if data.is_empty():
 		return
-	target.weapon_name = str(data.name)
+	target.set_weapon_identity(weapon_id, str(data.name))
 	target.magazine_size = int(data.mag)
 	target.magazine_ammo = target.magazine_size
 	target.reserve_ammo = int(data.reserve)
