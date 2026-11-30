@@ -9,7 +9,7 @@ signal score_changed(alpha_score: int, bravo_score: int)
 signal economy_changed(alpha_money: int, bravo_money: int)
 signal sides_swapped(alpha_attacks: bool)
 signal overtime_started(set_number: int)
-signal bomb_planted(team: int, fuse_seconds: float)
+signal bomb_plant_completed(team: int, fuse_seconds: float)
 signal bomb_defused(team: int)
 signal bomb_detonated
 signal player_eliminated(team: int, alive_remaining: int)
@@ -190,7 +190,7 @@ func plant_bomb(team: Team) -> bool:
 	bomb_time_left = bomb_fuse_seconds
 	_defusing = false
 	award_bomb_plant()
-	bomb_planted.emit(team, bomb_fuse_seconds)
+	bomb_plant_completed.emit(team, bomb_fuse_seconds)
 	return true
 
 func begin_defuse(team: Team, has_kit: bool = false) -> bool:
