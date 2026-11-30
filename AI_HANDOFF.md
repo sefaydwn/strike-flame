@@ -95,3 +95,12 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Android export failure root cause was still opaque in the default output. Workflow now creates a temporary Android debug keystore and supplies the documented GODOT_ANDROID_KEYSTORE_DEBUG_* environment overrides. Run 46375651009 was in progress at last check; wait for actual export and artifact upload.
 - Important test boundary: regression coverage verifies match score/phase/economy transitions only. It does not yet cover bomb planting/defusing, team elimination, spectator, AI, map navmesh, or device touch input.
 - Important gameplay boundary: weapon is still a procedural prototype, no original imported production weapon model/hand rig/animations or audio pack yet. The game world is still a test arena, not a completed map.
+
+
+## Progress update — HUD integration and Android export diagnosis
+- HUD now includes a centered team score, buy/live phase timer, player health, ammo readout, crosshair and short hit-confirmation marker. The match director is exposed through a scene group for HUD binding.
+- Godot validation run 46375840455 passed after the HUD and match signal integration.
+- Android workflow root cause was identified from verbose logs: the runner's Godot version reads `~/.config/godot/editor_settings-4.5.tres`, but the workflow had written `editor_settings-4.tres`. SDK/JDK paths were therefore not being loaded by Godot. Workflow corrected to write the versioned settings filename.
+- Temporary debug keystore generation is now non-interactive and the documented GODOT_ANDROID_KEYSTORE_DEBUG_* environment variables are passed to export.
+- New Android run 46375882987 is verifying the corrected settings path. Do not report APK success until artifact upload is confirmed.
+- Match regression suite was strengthened to assert the halftime side swap, OT side swap, 12-12 overtime trigger, 4-0 OT win and 13-0 regulation win. Latest validation run 46375896711 is queued at last check.
