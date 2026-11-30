@@ -9,7 +9,7 @@ func _initialize() -> void:
 	call_deferred("_run_match_tests")
 
 func _run_match_tests() -> void:
-	root.set_meta("selected_game_mode", "2v2 Yoldaş")
+	set_meta("selected_game_mode", "2v2 Yoldaş")
 	var duo := MatchDirector.new()
 	root.add_child(duo)
 	await process_frame
@@ -18,7 +18,7 @@ func _run_match_tests() -> void:
 	assert(duo.bravo_alive == 2)
 	duo.queue_free()
 	await process_frame
-	root.set_meta("selected_game_mode", "5v5 Rekabetçi")
+	set_meta("selected_game_mode", "5v5 Rekabetçi")
 
 	var director := MatchDirector.new()
 	director.round_reset_seconds = 0.001
