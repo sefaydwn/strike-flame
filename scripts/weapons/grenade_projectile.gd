@@ -90,7 +90,7 @@ func _flash_nearby_players(center: Vector3) -> void:
 	var facing_factor := 0.35
 	if is_instance_valid(camera):
 		var to_flash := (center - camera.global_position).normalized()
-		facing_factor = clampf((camera.global_transform.basis.z.dot(to_flash) + 1.0) * 0.5, 0.18, 1.0)
+		facing_factor = clampf((-camera.global_transform.basis.z.dot(to_flash) + 1.0) * 0.5, 0.18, 1.0)
 	var strength := clampf((1.0 - distance / 12.0) * facing_factor, 0.12, 1.0)
 	var hud := get_tree().get_first_node_in_group("game_hud")
 	if is_instance_valid(hud) and hud.has_method("flash_screen"):
