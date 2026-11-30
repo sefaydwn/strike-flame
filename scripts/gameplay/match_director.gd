@@ -43,6 +43,7 @@ var overtime_bravo_score := 0
 var _round_transition_pending := false
 
 func _ready() -> void:
+	add_to_group("match_director")
 	start_next_round()
 
 func _process(delta: float) -> void:
