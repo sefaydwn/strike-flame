@@ -244,6 +244,14 @@ func _start_match() -> void:
 		status_label.text = "OYUN SAHNESİ YÜKLENEMEDİ"
 		push_error("MainMenu: Could not load " + GAME_SCENE + ". Check scene and attached scripts in the Godot debugger.")
 		return
+	# Instantiate once before changing scenes: a PackedScene resource can load even
+	# when one of its node declarations is invalid (e.g. a missing parent path).
+	var preview := packed_scene.instantiate()
+	if preview == null:
+		status_label.text = "OYUN SAHNESİ HATALI"
+		push_error("MainMenu: " + GAME_SCENE + " loaded as PackedScene but could not instantiate. Inspect scene node parent paths and scripts.")
+		return
+	preview.free()
 	var error := get_tree().change_scene_to_packed(packed_scene)
 	if error != OK:
 		status_label.text = "SAHNE AÇILAMADI  •  " + error_string(error)
