@@ -36,6 +36,17 @@ func _run_match_tests() -> void:
 	_check(loaded_map != null, "Assertion failed at test line 25")
 	_check(not loaded_map.get_team_spawn_points(0, 1).is_empty(), "Assertion failed at test line 26")
 	_check(not loaded_map.get_team_spawn_points(1, 1).is_empty(), "Assertion failed at test line 27")
+	var local_player := get_first_node_in_group("local_player") as FPSController
+	_check(local_player != null, "Local player was not created in the match scene.")
+	_check(InputMap.has_action("weapon_switch"), "Weapon switch input action is missing.")
+	var starting_weapon := local_player.get("_active_weapon") as WeaponBase
+	_check(starting_weapon != null and starting_weapon.weapon_name == "RIFLE", "Rifle should be the default weapon.")
+	local_player.call("_switch_weapon")
+	var pistol_weapon := local_player.get("_active_weapon") as WeaponBase
+	_check(pistol_weapon != null and pistol_weapon.weapon_name == "PISTOL", "Weapon switch did not select the pistol.")
+	_check(pistol_weapon.magazine_size == 12, "Pistol magazine should contain 12 rounds.")
+	local_player.call("_switch_weapon")
+	_check(local_player.get("_active_weapon") == starting_weapon, "Weapon switch did not return to the rifle.")
 	current_scene.queue_free()
 	current_scene = null
 	await process_frame
