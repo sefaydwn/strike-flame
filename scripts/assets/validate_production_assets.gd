@@ -10,7 +10,6 @@ func _initialize() -> void:
 
 func _run_validation() -> void:
 	var required: Array[String] = [
-		"maps/dust_ii",
 		"characters/alpha",
 		"characters/bravo"
 	]
@@ -22,6 +21,10 @@ func _run_validation() -> void:
 
 	var missing: Array[String] = []
 	var found := 0
+	if ResourceLoader.exists(ROOT + "maps/dust_ii.tscn"):
+		found += 1
+	else:
+		missing.append("maps/dust_ii.tscn (complete map wrapper required)")
 	for asset_key in required:
 		var tscn_path := ROOT + asset_key + ".tscn"
 		var glb_path := ROOT + asset_key + ".glb"
@@ -31,7 +34,7 @@ func _run_validation() -> void:
 			missing.append(asset_key)
 
 	print("Strike Flame production asset audit")
-	print("Available authored scenes: %d / %d" % [found, required.size()])
+	print("Available authored scenes: %d / %d" % [found, required.size() + 1])
 	if missing.is_empty():
 		print("All required map, team-character and firearm scene paths are present.")
 	else:
