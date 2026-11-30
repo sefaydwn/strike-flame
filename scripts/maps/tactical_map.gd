@@ -276,9 +276,16 @@ func get_route_landmarks() -> Dictionary:
 	return {
 		"T Spawn": Vector3(0.0, 0.0, 26.0),
 		"A Long": Vector3(-24.0, 0.0, 8.0),
-		"Mid Doors": Vector3(0.0, 0.0, -15.0),
+		"Long Doors": Vector3(-24.0, 0.0, 13.0),
+		"A Site": Vector3(-22.0, 0.0, -19.0),
+		"Short": Vector3(-10.0, 0.0, -8.0),
 		"Catwalk": Vector3(-10.0, 0.0, -12.0),
+		"Mid": Vector3(0.0, 0.0, -8.0),
+		"Mid Doors": Vector3(0.0, 0.0, -15.0),
+		"Lower Mid": Vector3(-3.0, 0.0, 8.0),
+		"Upper Tunnels": Vector3(24.0, 0.0, 5.0),
 		"B Tunnels": Vector3(24.0, 0.0, 8.0),
+		"B Site": Vector3(22.0, 0.0, 19.0),
 		"CT Spawn": Vector3(0.0, 0.0, -26.0)
 	}
 
@@ -304,6 +311,7 @@ func _material(color: Color) -> StandardMaterial3D:
 	mat.albedo_color = color
 	mat.roughness = 0.9
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	mat.uv1_scale = Vector3(3.5, 3.5, 3.5)
 	var albedo_noise := NoiseTexture2D.new()
 	albedo_noise.width = 256
 	albedo_noise.height = 256
