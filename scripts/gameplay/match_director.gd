@@ -150,7 +150,7 @@ func finish_round(winning_side: String) -> void:
 			_end_match(winning_team)
 			return
 		if round_number >= 24 and alpha_score == bravo_score:
-			await _begin_overtime()
+			_begin_overtime()
 			return
 	else:
 		if alpha_won:
@@ -179,9 +179,7 @@ func finish_round(winning_side: String) -> void:
 			sides_swapped.emit(alpha_attacks)
 			economy_changed.emit(alpha_money, bravo_money)
 
-	await get_tree().create_timer(round_reset_seconds).timeout
-	if is_inside_tree() and state == MatchState.ROUND_END:
-		start_next_round()
+	_schedule_round_transition()
 
 func plant_bomb(team: Team) -> bool:
 	if state != MatchState.LIVE or bomb_planted or team != get_attacking_team():
@@ -254,7 +252,12 @@ func _begin_overtime() -> void:
 	bravo_loss_streak = 0
 	economy_changed.emit(alpha_money, bravo_money)
 	overtime_started.emit(overtime_set)
-	await get_tree().create_timer(round_reset_seconds).timeout
+	_schedule_round_transition()
+
+func _schedule_round_transition() -> void:
+	get_tree().create_timer(round_reset_seconds).timeout.connect(_on_round_reset_timeout)
+
+func _on_round_reset_timeout() -> void:
 	if is_inside_tree() and state == MatchState.ROUND_END:
 		start_next_round()
 
