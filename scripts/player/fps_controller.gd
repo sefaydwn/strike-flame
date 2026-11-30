@@ -31,6 +31,7 @@ var _owned_weapon_ids := {"primary":"ak47", "secondary":"glock_18"}
 var armor_points := 0
 var has_helmet := false
 var has_defuse_kit := false
+var _is_defusing := false
 var utility_inventory := {"flashbang":0, "smoke_grenade":0, "he_grenade":0, "molotov":0, "decoy":0, "zeus":0}
 
 func _ready() -> void:
@@ -50,6 +51,8 @@ func _ready() -> void:
 	_on_ammo_changed(_active_weapon.magazine_ammo, _active_weapon.reserve_ammo)
 	if not InputMap.has_action("weapon_switch"):
 		InputMap.add_action("weapon_switch")
+	if not InputMap.has_action("use"):
+		InputMap.add_action("use")
 	player_died.connect(_on_player_died)
 	call_deferred("_connect_round_reset")
 	if not OS.has_feature("mobile"):
@@ -109,6 +112,13 @@ func _process(_delta: float) -> void:
 		_switch_weapon()
 	if Input.is_action_just_pressed("crouch"):
 		_toggle_crouch()
+	if Input.is_action_just_pressed("use"):
+		_try_bomb_interaction()
+	if Input.is_action_just_released("use") and _is_defusing:
+		var director := get_tree().get_first_node_in_group("match_director") as MatchDirector
+		if is_instance_valid(director):
+			director.cancel_defuse(MatchDirector.Team.ALPHA)
+		_is_defusing = false
 
 func _physics_process(delta: float) -> void:
 	if not is_on_floor():
@@ -250,6 +260,35 @@ func _switch_weapon() -> void:
 	_pistol.visible = _active_weapon == _pistol
 	_on_ammo_changed(_active_weapon.magazine_ammo, _active_weapon.reserve_ammo)
 
+
+func _try_bomb_interaction() -> void:
+	var director := get_tree().get_first_node_in_group("match_director") as MatchDirector
+	var map := get_tree().get_first_node_in_group("tactical_map") as TacticalMap
+	if not is_instance_valid(director) or not is_instance_valid(map) or director.state != MatchDirector.MatchState.LIVE:
+		return
+	if director.get_attacking_team() == MatchDirector.Team.ALPHA and not director.bomb_planted:
+		var sites := map.get_bombsite_positions()
+		var nearest_site := Vector3.ZERO
+		var nearest_distance := INF
+		for site_name in sites:
+			var site_position: Vector3 = sites[site_name]
+			var distance := global_position.distance_to(site_position)
+			if distance < nearest_distance:
+				nearest_distance = distance
+				nearest_site = site_position
+		if nearest_distance <= 5.5 and director.plant_bomb(MatchDirector.Team.ALPHA, nearest_site):
+			_show_interaction_hint("BOMBA KURULDU")
+	elif director.get_defending_team() == MatchDirector.Team.ALPHA and director.bomb_planted:
+		if global_position.distance_to(director.bomb_position) <= 5.0:
+			_is_defusing = director.begin_defuse(MatchDirector.Team.ALPHA, has_defuse_kit)
+			if _is_defusing:
+				_show_interaction_hint("İMHA EDİLİYOR — BIRAKMA")
+
+func _show_interaction_hint(message: String) -> void:
+	var hud := get_tree().get_first_node_in_group("game_hud")
+	if is_instance_valid(hud) and hud.has_method("set_interaction_hint"):
+		hud.set_interaction_hint(message)
+
 func _toggle_crouch() -> void:
 	_is_crouching = not _is_crouching
 	var shape := collision_shape.shape as CapsuleShape3D
@@ -343,6 +382,7 @@ func _on_round_started(_round_number: int) -> void:
 	armor_points = 0
 	has_helmet = false
 	has_defuse_kit = false
+	_is_defusing = false
 	utility_inventory = {"flashbang":0, "smoke_grenade":0, "he_grenade":0, "molotov":0, "decoy":0, "zeus":0}
 	velocity = Vector3.ZERO
 	_is_crouching = false
