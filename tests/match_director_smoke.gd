@@ -11,7 +11,13 @@ func _check(condition: bool, message: String) -> void:
 		quit(1)
 
 func _initialize() -> void:
+	var watchdog := create_timer(90.0)
+	watchdog.timeout.connect(_on_test_timeout)
 	call_deferred("_run_match_tests")
+
+func _on_test_timeout() -> void:
+	push_error("Match regression tests timed out.")
+	quit(124)
 
 func _run_match_tests() -> void:
 	# Exercise the exact menu button path that has failed on device.
