@@ -146,7 +146,10 @@ func _joystick_radius(viewport_size: Vector2) -> float:
 	return clampf(minf(viewport_size.x, viewport_size.y) * 0.105, 72.0, joystick_radius)
 
 func _button_radius(normalized_radius: float, scale_factor: float) -> float:
-	return maxf(48.0, normalized_radius * scale_factor)
+	# A fixed 48 px minimum caused adjacent actions to overlap on common
+	# phone landscape viewports. Keep hit targets comfortably tappable while
+	# allowing the normalized layout to control spacing on compact screens.
+	return maxf(22.0, normalized_radius * scale_factor)
 
 func _exit_tree() -> void:
 	_release_all_controls()
