@@ -272,6 +272,9 @@ func _end_match(winning_team: String) -> void:
 func can_buy() -> bool:
 	return state == MatchState.BUY_PHASE
 
+func is_pistol_round() -> bool:
+	return round_number == 1 or round_number == 13 or (overtime and overtime_rounds_played == 0)
+
 func spend(team: Team, amount: int) -> bool:
 	if not can_buy() or amount <= 0:
 		return false
