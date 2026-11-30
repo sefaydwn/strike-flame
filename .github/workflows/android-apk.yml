@@ -34,7 +34,7 @@ jobs:
       - name: Locate Android SDK manager
         id: sdk
         run: |
-          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -mindepth 2 -maxdepth 2 -name sdkmanager -type f | sort -V | tail -n 1)"
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -mindepth 3 -maxdepth 3 -name sdkmanager -type f | sort -V | tail -n 1)"
           test -n "$SDKMANAGER"
           echo "sdkmanager=$SDKMANAGER" >> "$GITHUB_OUTPUT"
 
