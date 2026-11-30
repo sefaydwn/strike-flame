@@ -167,3 +167,11 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Code change: `scripts/gameplay/match_director.gd` now reads `selected_game_mode` from SceneTree metadata during `_ready()` and sets `players_per_team` to 2 for 2v2 or 5 for 5v5 before the first round starts. This makes the menu mode choice affect initial match team sizing and BotRoster counts. It does not yet make the selected map load a distinct completed map.
 - Commit for mode integration: 1348d58968300da5db318f58d31f7198148bf597. Await validation workflow; do not claim CI success until checked.
 - Immediate next priorities: verify mode integration in CI; make selected map choose a real map scene (build one production-quality map before the other three); make HUD display current mode/map; replace procedural character/weapon placeholders with licensed/original production assets; continue bot navigation and objective tactics. Do not trigger Android APK builds automatically; manual workflow remains reserved for deliberate device-test checkpoints.
+
+
+## Follow-up implementation — selected mode and HUD context — 2026-11-30
+- MatchDirector now consumes the menu's selected mode at startup: 2v2 sets two players per team; 5v5 sets five. This is applied before the initial round signal so the deferred BotRoster reads the correct team size.
+- Added a smoke regression check that creates a 2v2 MatchDirector and asserts both teams have two alive slots, then resets the SceneTree mode metadata to 5v5 for the existing match lifecycle tests.
+- HUD now displays the selected mode and map in its upper-left context line. This is a context label only: the selected map is not yet loading its own geometry; do not imply that Dust II/Inferno/Sandyard/Vertigo are implemented by this label.
+- Commits: mode integration 1348d589; HUD context 8619f7f9; mode regression test e6bb5ba3. Validation workflows triggered by these pushes; inspect final run results before reporting success.
+- Visual target and UI/3D acceptance contract: docs/VISUAL_DIRECTION.md. Generated concept collage is visible in the conversation, but its binary file is not committed because the connected GitHub actions do not provide a binary upload-from-generated-file operation. Do not claim otherwise.
