@@ -29,6 +29,7 @@ func _ready() -> void:
 	health = max_health
 	weapon.shot_fired.connect(_on_weapon_shot_fired)
 	weapon.ammo_changed.connect(_on_ammo_changed)
+	weapon.hit_confirmed.connect(_on_weapon_hit_confirmed)
 	if not OS.has_feature("mobile"):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	health_changed.emit(health, max_health)
@@ -90,6 +91,11 @@ func _on_ammo_changed(current: int, reserve: int) -> void:
 	var hud := get_tree().get_first_node_in_group("game_hud")
 	if is_instance_valid(hud) and hud.has_method("set_ammo"):
 		hud.set_ammo(current, reserve)
+
+func _on_weapon_hit_confirmed(_target: Node) -> void:
+	var hud := get_tree().get_first_node_in_group("game_hud")
+	if is_instance_valid(hud) and hud.has_method("show_hit_marker"):
+		hud.show_hit_marker()
 
 func apply_damage(amount: int) -> void:
 	if amount <= 0 or health <= 0:
