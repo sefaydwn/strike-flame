@@ -13,6 +13,7 @@ var health := 100
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 func _ready() -> void:
+	add_to_group("local_player")
 	health = max_health
 	if not OS.has_feature("mobile"):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -27,6 +28,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if not OS.has_feature("mobile"):
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func apply_touch_look(relative_motion: Vector2) -> void:
+	_apply_look(relative_motion)
 
 func _apply_look(delta: Vector2) -> void:
 	rotate_y(-delta.x * look_sensitivity)
