@@ -83,3 +83,15 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - One intermediate workflow revision failed because a shell line-continuation backslash was escaped twice and sdkmanager interpreted a literal backslash as a package name. The current workflow revision replaces that command with a single-line sdkmanager invocation.
 - Current validation run: 46375219639 (in progress at last check).
 - Current Android export run: 46375219635 (in progress at last check). Verify completion and inspect artifact list before reporting APK status.
+
+
+## Progress update — 2026-11-30 (MR12 + weapon + HUD)
+- Replaced the previous simplistic round counter with a team-identity MR12 director: 12-round halftime side swap, first-to-13 regulation win, 12-12 overtime trigger, repeated 6-round overtime sets, 3-round side changes, 4-round/2-round-lead OT win condition, $10,000 OT economy, kill and plant rewards, and escalating loss bonuses.
+- Added a regression test at tests/match_director_smoke.gd. It simulates a 12-12 regulation draw, checks buy-phase spending, enters overtime, and verifies a 4-0 overtime match win.
+- Godot validation run 46375687242 passed all three steps: import/parse, MR12/overtime regression test, and headless main-scene launch.
+- Added actual crouch speed/capsule/camera-height behavior and player health/death signals.
+- Added procedural weapon recoil, reload movement, muzzle flash, hitscan target-parent damage resolution, and HUD hit-marker notification.
+- Added HUD scene integration, ammo readout and hit marker. This is still an early HUD pass, not the final visual design.
+- Android export failure root cause was still opaque in the default output. Workflow now creates a temporary Android debug keystore and supplies the documented GODOT_ANDROID_KEYSTORE_DEBUG_* environment overrides. Run 46375651009 was in progress at last check; wait for actual export and artifact upload.
+- Important test boundary: regression coverage verifies match score/phase/economy transitions only. It does not yet cover bomb planting/defusing, team elimination, spectator, AI, map navmesh, or device touch input.
+- Important gameplay boundary: weapon is still a procedural prototype, no original imported production weapon model/hand rig/animations or audio pack yet. The game world is still a test arena, not a completed map.
