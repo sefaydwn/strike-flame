@@ -11,6 +11,12 @@ ambient_light_color = Color(0.48, 0.54, 0.62, 1)
 ambient_light_energy = 0.7
 tonemap_mode = 2
 
+[sub_resource type="PlaneMesh" id="Plane_ground"]
+size = Vector2(40, 40)
+
+[sub_resource type="BoxShape3D" id="Box_ground"]
+size = Vector3(40, 0.5, 40)
+
 [node name="StrikeFlame" type="Node3D"]
 script = ExtResource("1_match")
 
@@ -24,16 +30,10 @@ shadow_enabled = true
 
 [node name="Ground" type="StaticBody3D" parent="."]
 [node name="Mesh" type="MeshInstance3D" parent="Ground"]
-mesh = PlaneMesh.new()
+mesh = SubResource("Plane_ground")
 [node name="Collision" type="CollisionShape3D" parent="Ground"]
-shape = BoxShape3D.new()
+position = Vector3(0, -0.25, 0)
+shape = SubResource("Box_ground")
+
 [node name="Player" parent="." instance=ExtResource("2_player")]
-position = Vector3(0, 1.1, 5)
-[node name="HUD" type="CanvasLayer" parent="."]
-[node name="Root" type="Control" parent="HUD"]
-layout_mode = 3
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
+position = Vector3(0, 0, 5)
