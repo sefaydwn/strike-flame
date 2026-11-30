@@ -9,6 +9,27 @@ func _initialize() -> void:
 	call_deferred("_run_match_tests")
 
 func _run_match_tests() -> void:
+	# Exercise the exact menu button path that has failed on device.
+	var menu_packed := load("res://scenes/ui/main_menu.tscn") as PackedScene
+	assert(menu_packed != null)
+	var menu := menu_packed.instantiate() as Control
+	root.add_child(menu)
+	current_scene = menu
+	await process_frame
+	menu.call("_start_match")
+	await process_frame
+	await process_frame
+	assert(current_scene != menu)
+	assert(current_scene != null and current_scene.name == "Game")
+	var loaded_map := get_first_node_in_group("tactical_map") as TacticalMap
+	assert(loaded_map != null)
+	assert(not loaded_map.get_team_spawn_points(0, 1).is_empty())
+	assert(not loaded_map.get_team_spawn_points(1, 1).is_empty())
+	current_scene.queue_free()
+	current_scene = null
+	await process_frame
+	await process_frame
+
 	set_meta("selected_game_mode", "1v1 Düello")
 	var duel_scene := load("res://scenes/game.tscn")
 	assert(duel_scene != null)
