@@ -175,3 +175,13 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - HUD now displays the selected mode and map in its upper-left context line. This is a context label only: the selected map is not yet loading its own geometry; do not imply that Dust II/Inferno/Sandyard/Vertigo are implemented by this label.
 - Commits: mode integration 1348d589; HUD context 8619f7f9; mode regression test e6bb5ba3. Validation workflows triggered by these pushes; inspect final run results before reporting success.
 - Visual target and UI/3D acceptance contract: docs/VISUAL_DIRECTION.md. Generated concept collage is visible in the conversation, but its binary file is not committed because the connected GitHub actions do not provide a binary upload-from-generated-file operation. Do not claim otherwise.
+
+
+## Map selection and first multi-layout blockout — 2026-11-30
+- Added `scripts/maps/tactical_map.gd` and `scenes/maps/tactical_map.tscn`; `scenes/game.tscn` now instantiates this map scene instead of the former empty square test arena.
+- The map scene reads `SceneTree.selected_map` and selects distinct layout blockouts for Dust II-inspired, Inferno-inspired, Sandyard and Vertigo-inspired themes. It creates perimeter walls, lane partitions, cover, A/B visual site markers, a sky environment and directional sunlight.
+- The geometry is intentionally a navigable-layout blockout made from generated box meshes/colliders. It is NOT final map art, not a faithful recreation of proprietary map layouts, and not a completed bomb-site system. Replace the blockout with detailed modular architecture, authored materials/decals/props, tested collision and baked navigation before calling any map complete.
+- Player starts at the center lane; bot spawn coordinates remain from the previous test arena and need per-map spawn definitions. The current flat navigation polygon does not understand walls/cover; bot pathing can still run into geometry. Next map task must bake navigation per layout and bind team spawn points to the selected map.
+- Fixed the 2v2 regression test to set metadata on the SceneTree (the same object read by MatchDirector), not on the root Viewport node.
+- Commits: map script 8eb6316e; map scene 2ae1149f; game scene integration 4fd27a4f; SceneTree metadata test fix 1c221acd.
+- Latest Godot validation runs triggered by these commits: 46382416562, 46382402151, 46382385175 and 4638... for the metadata test fix. At last inspection earlier runs were still marked in progress; check Actions before claiming validation passed. The connected log fetch returned NOT_FOUND for an in-progress job, so no successful test result is claimed here.
