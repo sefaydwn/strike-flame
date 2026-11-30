@@ -18,12 +18,16 @@ var _retarget_timer := 0.0
 var _shot_timer := 0.0
 var _team_group := ""
 var _formation_offset := Vector3.ZERO
+var _strafe_timer := 0.0
+var _strafe_sign := 1.0
 
 func _ready() -> void:
 	health = max_health
 	_team_group = "team_alpha" if team == 0 else "team_bravo"
 	var formation_angle := float(get_instance_id() % 6283) / 1000.0
 	_formation_offset = Vector3(cos(formation_angle), 0.0, sin(formation_angle)) * 2.8
+	_strafe_sign = -1.0 if int(get_instance_id()) % 2 == 0 else 1.0
+	_strafe_timer = randf_range(0.65, 1.25)
 	add_to_group(_team_group)
 	add_to_group("combatants")
 	navigation_agent.path_desired_distance = 0.55
@@ -64,7 +68,7 @@ func _physics_process(delta: float) -> void:
 		velocity.x = move_toward(velocity.x, direction.x * move_speed, 12.0 * delta)
 		velocity.z = move_toward(velocity.z, direction.z * move_speed, 12.0 * delta)
 	else:
-		_brake(delta)
+		_combat_strafe(delta)
 		_try_fire_at_target(distance)
 
 	if Vector2(target_position.x - global_position.x, target_position.z - global_position.z).length() > 0.1:
@@ -74,19 +78,42 @@ func _physics_process(delta: float) -> void:
 func _find_target() -> Node3D:
 	var opposing_group := "team_bravo" if team == 0 else "team_alpha"
 	var candidates := get_tree().get_nodes_in_group(opposing_group)
-	var nearest: Node3D
-	var nearest_distance := INF
+	var best_target: Node3D
+	var best_score := INF
 	for candidate in candidates:
 		if not candidate is Node3D or candidate == self:
 			continue
 		if candidate.has_method("is_alive") and not candidate.is_alive():
 			continue
 		var candidate_node := candidate as Node3D
-		var distance := global_position.distance_squared_to(candidate_node.global_position)
-		if distance < nearest_distance:
-			nearest_distance = distance
-			nearest = candidate_node
-	return nearest
+		var distance := global_position.distance_to(candidate_node.global_position)
+		var focused_allies := _count_friendly_focus(candidate_node)
+		var focus_penalty := float(focused_allies) * maxf(shoot_distance * 0.85, 6.0)
+		var target_score := distance + focus_penalty
+		if target_score < best_score:
+			best_score = target_score
+			best_target = candidate_node
+	return best_target
+
+func _count_friendly_focus(candidate: Node3D) -> int:
+	var focus_count := 0
+	for ally in get_tree().get_nodes_in_group(_team_group):
+		if ally == self or not ally is BotController:
+			continue
+		var ally_bot := ally as BotController
+		if is_instance_valid(ally_bot._target) and ally_bot._target == candidate:
+			focus_count += 1
+	return focus_count
+
+func _combat_strafe(delta: float) -> void:
+	_strafe_timer -= delta
+	if _strafe_timer <= 0.0:
+		_strafe_sign *= -1.0
+		_strafe_timer = randf_range(0.65, 1.25)
+	var lateral := global_transform.basis.x.normalized() * _strafe_sign
+	var strafe_speed := 1.15
+	velocity.x = move_toward(velocity.x, lateral.x * strafe_speed, 8.0 * delta)
+	velocity.z = move_toward(velocity.z, lateral.z * strafe_speed, 8.0 * delta)
 
 func _has_line_of_sight_to_target() -> bool:
 	if not is_instance_valid(_target):

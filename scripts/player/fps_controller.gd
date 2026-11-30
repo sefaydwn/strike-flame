@@ -33,8 +33,6 @@ var has_helmet := false
 var has_defuse_kit := false
 var _is_defusing := false
 var utility_inventory := {"flashbang":0, "smoke_grenade":0, "he_grenade":0, "molotov":0, "decoy":0, "zeus":0}
-var _selected_grenade := "he_grenade"
-const GRENADE_ORDER := ["he_grenade", "flashbang", "smoke_grenade", "molotov", "decoy"]
 
 func _ready() -> void:
 	add_to_group("local_player")
@@ -57,9 +55,6 @@ func _ready() -> void:
 		InputMap.add_action("use")
 	if not InputMap.has_action("grenade_throw"):
 		InputMap.add_action("grenade_throw")
-	if not InputMap.has_action("grenade_cycle"):
-		InputMap.add_action("grenade_cycle")
-	call_deferred("_update_utility_hud")
 	player_died.connect(_on_player_died)
 	call_deferred("_connect_round_reset")
 	if not OS.has_feature("mobile"):
@@ -123,8 +118,6 @@ func _process(_delta: float) -> void:
 		_try_bomb_interaction()
 	if Input.is_action_just_pressed("grenade_throw"):
 		_throw_selected_grenade()
-	if Input.is_action_just_pressed("grenade_cycle"):
-		_cycle_grenade()
 	if Input.is_action_just_released("use") and _is_defusing:
 		var director := get_tree().get_first_node_in_group("match_director") as MatchDirector
 		if is_instance_valid(director):
@@ -262,9 +255,6 @@ func _apply_purchased_gear(gear_id: String) -> void:
 			has_defuse_kit = true
 		_:
 			utility_inventory[gear_id] = int(utility_inventory.get(gear_id, 0)) + 1
-			if GRENADE_ORDER.has(gear_id):
-				_selected_grenade = gear_id
-	_update_utility_hud()
 
 func _switch_weapon() -> void:
 	if not is_instance_valid(_pistol) or _is_spectating:
@@ -275,46 +265,19 @@ func _switch_weapon() -> void:
 	_on_ammo_changed(_active_weapon.magazine_ammo, _active_weapon.reserve_ammo)
 
 
-func get_utility_status() -> Dictionary:
-	return {"selected": _selected_grenade, "inventory": utility_inventory.duplicate()}
-
-func _update_utility_hud() -> void:
-	var hud := get_tree().get_first_node_in_group("game_hud")
-	if is_instance_valid(hud) and hud.has_method("set_utility_info"):
-		hud.set_utility_info(_selected_grenade, utility_inventory)
-
-func _next_owned_grenade() -> String:
-	var current_index := GRENADE_ORDER.find(_selected_grenade)
-	for offset in range(1, GRENADE_ORDER.size() + 1):
-		var candidate: String = GRENADE_ORDER[(current_index + offset) % GRENADE_ORDER.size()]
-		if int(utility_inventory.get(candidate, 0)) > 0:
-			return candidate
-	return ""
-
-func _cycle_grenade() -> void:
-	if _is_spectating:
-		return
-	var next_grenade := _next_owned_grenade()
-	if next_grenade.is_empty():
-		_show_interaction_hint("EL BOMBASI YOK")
-		return
-	_selected_grenade = next_grenade
-	_update_utility_hud()
-	_show_interaction_hint("SEÇİLDİ: " + _selected_grenade.to_upper().replace("_", " "))
-
 func _throw_selected_grenade() -> void:
 	if _is_spectating:
 		return
-	if int(utility_inventory.get(_selected_grenade, 0)) <= 0:
-		_selected_grenade = _next_owned_grenade()
-	var grenade_id := _selected_grenade
-	if grenade_id.is_empty() or int(utility_inventory.get(grenade_id, 0)) <= 0:
+	var grenade_id := ""
+	for candidate in ["he_grenade", "flashbang", "smoke_grenade", "molotov", "decoy"]:
+		if int(utility_inventory.get(candidate, 0)) > 0:
+			grenade_id = candidate
+			break
+	if grenade_id.is_empty():
 		_show_interaction_hint("EL BOMBASI YOK")
-		_update_utility_hud()
 		return
 	var grenade_script := load("res://scripts/weapons/grenade_projectile.gd") as Script
 	if grenade_script == null:
-		_show_interaction_hint("EL BOMBASI YÜKLENEMEDİ")
 		return
 	var grenade := RigidBody3D.new()
 	grenade.set_script(grenade_script)
@@ -324,9 +287,6 @@ func _throw_selected_grenade() -> void:
 	grenade.global_position = camera.global_position - camera.global_transform.basis.z * 0.65
 	grenade.linear_velocity = -camera.global_transform.basis.z * 13.0 + Vector3.UP * 4.2
 	utility_inventory[grenade_id] = maxi(int(utility_inventory.get(grenade_id, 0)) - 1, 0)
-	if int(utility_inventory.get(grenade_id, 0)) == 0:
-		_selected_grenade = _next_owned_grenade()
-	_update_utility_hud()
 	_show_interaction_hint(grenade_id.to_upper().replace("_", " ") + " ATILDI")
 
 func _try_bomb_interaction() -> void:
@@ -452,8 +412,6 @@ func _on_round_started(_round_number: int) -> void:
 	has_defuse_kit = false
 	_is_defusing = false
 	utility_inventory = {"flashbang":0, "smoke_grenade":0, "he_grenade":0, "molotov":0, "decoy":0, "zeus":0}
-	_selected_grenade = "he_grenade"
-	_update_utility_hud()
 	velocity = Vector3.ZERO
 	_is_crouching = false
 	var map := get_tree().get_first_node_in_group("tactical_map") as TacticalMap

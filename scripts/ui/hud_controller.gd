@@ -9,7 +9,6 @@ var _score_label: Label
 var _phase_label: Label
 var _context_label: Label
 var _money_label: Label
-var _utility_label: Label
 var _interaction_label: Label
 var _buy_button: Button
 var _buy_panel: PanelContainer
@@ -56,11 +55,6 @@ func _ready() -> void:
 	_money_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	_money_label.position = Vector2(24.0, 48.0)
 	_money_label.size = Vector2(180.0, 32.0)
-	_utility_label = _make_label(13, HORIZONTAL_ALIGNMENT_LEFT)
-	_utility_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	_utility_label.position = Vector2(24.0, 82.0)
-	_utility_label.size = Vector2(520.0, 24.0)
-	_utility_label.add_theme_color_override("font_color", Color("#a8bac7"))
 	_interaction_label = _make_label(15, HORIZONTAL_ALIGNMENT_CENTER)
 	_interaction_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_interaction_label.position = Vector2(-210.0, -205.0)
@@ -182,8 +176,6 @@ func _process(delta: float) -> void:
 		_player = get_tree().get_first_node_in_group("local_player") as FPSController
 	if is_instance_valid(_player):
 		_health_label.text = "%03d HP" % _player.health
-		var utility_status: Dictionary = _player.get_utility_status()
-		set_utility_info(str(utility_status.get("selected", "")), utility_status.get("inventory", {}))
 		var in_buy_zone := _player.can_buy_at_spawn()
 		_buy_button.visible = in_buy_zone
 		if not in_buy_zone:
@@ -244,25 +236,6 @@ func set_ammo(current: int, reserve: int) -> void:
 func set_weapon_info(weapon_name: String, current: int, reserve: int) -> void:
 	if is_instance_valid(_ammo_label):
 		_ammo_label.text = "%s   %02d / %02d" % [weapon_name, current, reserve]
-
-func set_utility_info(selected: String, inventory: Dictionary) -> void:
-	if not is_instance_valid(_utility_label):
-		return
-	var grenade_names := {
-		"he_grenade": "HE",
-		"flashbang": "FLASH",
-		"smoke_grenade": "SMOKE",
-		"molotov": "MOLOTOV",
-		"decoy": "DECOY"
-	}
-	var parts := PackedStringArray()
-	for grenade_id in ["he_grenade", "flashbang", "smoke_grenade", "molotov", "decoy"]:
-		var amount := int(inventory.get(grenade_id, 0))
-		if amount <= 0:
-			continue
-		var marker := "▶" if grenade_id == selected else ""
-		parts.append("%s%s %d" % [marker, grenade_names[grenade_id], amount])
-	_utility_label.text = "UTILITY  —" if parts.is_empty() else "UTILITY  " + "   ".join(parts)
 
 func show_hit_marker() -> void:
 	_hit_marker_visible = true

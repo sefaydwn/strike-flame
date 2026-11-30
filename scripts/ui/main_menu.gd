@@ -50,9 +50,9 @@ func _build_menu() -> void:
 	for item in ["ANA SAYFA", "ENVANTER", "MAĞAZA", "KASALAR", "AYARLAR"]:
 		var nav := Button.new()
 		nav.text = _nav_caption(item)
-		nav.custom_minimum_size = Vector2(0, 56 if is_portrait else 60)
+		nav.custom_minimum_size = Vector2(0, 48 if is_portrait else 54)
 		nav.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		nav.add_theme_font_size_override("font_size", 14 if is_portrait else 18)
+		nav.add_theme_font_size_override("font_size", 10 if is_portrait else 16)
 		nav.add_theme_color_override("font_color", WHITE)
 		nav.add_theme_stylebox_override("normal", _panel_style(Color("#253444") if item == current_page else PANEL, ACCENT if item == current_page else Color("#304050")))
 		nav.add_theme_stylebox_override("hover", _panel_style(PANEL_HOVER, ACCENT))
@@ -73,11 +73,11 @@ func _build_menu() -> void:
 	var footer := HBoxContainer.new()
 	footer.custom_minimum_size.y = 22
 	root.add_child(footer)
-	footer.add_child(_label("STRIKE FLAME  ©  2026", 12, MUTED))
+	footer.add_child(_label("STRIKE FLAME  ©  2026", 11, MUTED))
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(spacer)
-	footer.add_child(_label("ANDROID  •  BUILD 0.1", 12, MUTED))
+	footer.add_child(_label("ANDROID  •  BUILD 0.1", 11, MUTED))
 
 func _build_header(parent: VBoxContainer) -> void:
 	var top := HBoxContainer.new()
@@ -86,12 +86,12 @@ func _build_header(parent: VBoxContainer) -> void:
 	parent.add_child(top)
 	var logo := Label.new()
 	logo.text = "SF"
-	logo.add_theme_font_size_override("font_size", 34 if is_portrait else 38)
+	logo.add_theme_font_size_override("font_size", 30 if is_portrait else 34)
 	logo.add_theme_color_override("font_color", ACCENT)
 	top.add_child(logo)
 	var brand := Label.new()
 	brand.text = "STRIKE FLAME"
-	brand.add_theme_font_size_override("font_size", 24 if is_portrait else 28)
+	brand.add_theme_font_size_override("font_size", 21 if is_portrait else 25)
 	brand.add_theme_color_override("font_color", WHITE)
 	brand.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	top.add_child(brand)
@@ -108,8 +108,8 @@ func _build_header(parent: VBoxContainer) -> void:
 func _show_home() -> void:
 	_clear_page()
 	page_host.add_child(_label("MULTIPLAYER  /  OFFLINE", 13, ACCENT))
-	page_host.add_child(_label("OYNA", 34 if is_portrait else 38, WHITE))
-	page_host.add_child(_label("Modunu seç, haritanı belirle ve çatışmaya katıl.", 18, MUTED))
+	page_host.add_child(_label("OYNA", 30 if is_portrait else 34, WHITE))
+	page_host.add_child(_label("Modunu seç, haritanı belirle ve çatışmaya katıl.", 16, MUTED))
 
 	var hero := PanelContainer.new()
 	hero.add_theme_stylebox_override("panel", _panel_style(Color("#182635"), Color("#435b70")))
@@ -117,21 +117,21 @@ func _show_home() -> void:
 	var hero_copy := VBoxContainer.new()
 	hero.add_child(hero_copy)
 	hero_copy.add_child(_label("STRIKE FLAME  /  TACTICAL OPERATIONS", 13, ACCENT))
-	hero_copy.add_child(_label("HER ROUND KENDİ HİKÂYESİNİ YAZAR.", 24 if is_portrait else 27, WHITE))
-	hero_copy.add_child(_label("Hassas nişan al. Takımını koru. Hedefi tamamla.", 17, MUTED))
+	hero_copy.add_child(_label("HER ROUND KENDİ HİKÂYESİNİ YAZAR.", 21 if is_portrait else 24, WHITE))
+	hero_copy.add_child(_label("Hassas nişan al. Takımını koru. Hedefi tamamla.", 15, MUTED))
 
-	page_host.add_child(_label("OYUN MODU", 18, WHITE))
+	page_host.add_child(_label("OYUN MODU", 16, WHITE))
 	var modes := _choice_row(["1v1 Düello", "2v2 Yoldaş", "5v5 Rekabetçi"], mode_buttons, true)
 	page_host.add_child(modes)
-	page_host.add_child(_label("HARİTA", 18, WHITE))
+	page_host.add_child(_label("HARİTA", 16, WHITE))
 	var maps := _choice_row(["Dust II", "Inferno", "Sandyard", "Vertigo"], map_buttons, false)
 	page_host.add_child(maps)
 
 	var play := Button.new()
 	play.text = "MAÇA GİR     ▶"
-	play.custom_minimum_size.y = 68
+	play.custom_minimum_size.y = 60
 	play.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	play.add_theme_font_size_override("font_size", 24)
+	play.add_theme_font_size_override("font_size", 22)
 	play.add_theme_color_override("font_color", Color("#101820"))
 	play.add_theme_stylebox_override("normal", _panel_style(ACCENT, ACCENT))
 	play.add_theme_stylebox_override("hover", _panel_style(Color("#f5bd62"), Color("#f5bd62")))
@@ -147,7 +147,7 @@ func _choice_row(items: Array, target: Dictionary, is_mode: bool) -> HBoxContain
 	for item in items:
 		var button := _choice_button(item, (selected_mode == item) if is_mode else (selected_map == item))
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.custom_minimum_size.y = 54 if is_portrait else 52
+		button.custom_minimum_size.y = 48 if is_portrait else 44
 		if is_mode:
 			button.pressed.connect(_select_mode.bind(item))
 		else:
@@ -212,7 +212,7 @@ func _add_setting_option(parent: VBoxContainer, caption: String, options: Array,
 	parent.add_child(_label(caption, 16, WHITE))
 	var picker := OptionButton.new()
 	picker.custom_minimum_size.y = 48
-	picker.add_theme_font_size_override("font_size", 18)
+	picker.add_theme_font_size_override("font_size", 16)
 	for option in options:
 		picker.add_item(option)
 	picker.select(options.find(initial))
@@ -222,7 +222,7 @@ func _add_back_button() -> void:
 	var back := Button.new()
 	back.text = "‹  ANA SAYFAYA DÖN"
 	back.custom_minimum_size.y = 52
-	back.add_theme_font_size_override("font_size", 19)
+	back.add_theme_font_size_override("font_size", 17)
 	back.pressed.connect(_open_page.bind("ANA SAYFA"))
 	page_host.add_child(back)
 
@@ -244,15 +244,15 @@ func _nav_caption(page: String) -> String:
 func _label(value: String, size: int, color: Color) -> Label:
 	var label := Label.new()
 	label.text = value
-	label.add_theme_font_size_override("font_size", size + (2 if is_portrait else 1))
+	label.add_theme_font_size_override("font_size", size)
 	label.add_theme_color_override("font_color", color)
 	return label
 
 func _choice_button(caption: String, active: bool) -> Button:
 	var button := Button.new()
 	button.text = caption
-	button.custom_minimum_size.y = 52
-	button.add_theme_font_size_override("font_size", 17 if is_portrait else 18)
+	button.custom_minimum_size.y = 46
+	button.add_theme_font_size_override("font_size", 15 if is_portrait else 16)
 	button.add_theme_color_override("font_color", WHITE)
 	button.add_theme_stylebox_override("normal", _panel_style(Color("#253444") if active else PANEL, ACCENT if active else Color("#304050")))
 	button.add_theme_stylebox_override("hover", _panel_style(PANEL_HOVER, ACCENT))
