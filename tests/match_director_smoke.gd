@@ -44,7 +44,12 @@ func _run_match_tests() -> void:
 	local_player.call("_switch_weapon")
 	var pistol_weapon := local_player.get("_active_weapon") as WeaponBase
 	_check(pistol_weapon != null and pistol_weapon.weapon_name == "PISTOL", "Weapon switch did not select the pistol.")
-	_check(pistol_weapon.magazine_size == 12, "Pistol magazine should contain 12 rounds.")
+	_check(pistol_weapon.magazine_size == 20, "Default Glock-18 magazine should contain 20 rounds.")
+	_check(WeaponCatalog.WEAPONS.size() >= 34, "Full CS2-inspired weapon catalog is missing entries.")
+	_check(local_player.can_buy_at_spawn(), "Player should be able to buy from the spawn area during buy phase.")
+	_check(local_player.purchase_weapon("p250"), "Player should be able to purchase an affordable pistol during buy phase.")
+	_check(local_player.get("_active_weapon").weapon_name == "P250", "Purchased P250 should be equipped.")
+	_check(root.get_node("Game/MatchDirector").alpha_money == 500, "P250 purchase should deduct its price from team economy.")
 	local_player.call("_switch_weapon")
 	_check(local_player.get("_active_weapon") == starting_weapon, "Weapon switch did not return to the rifle.")
 	current_scene.queue_free()
