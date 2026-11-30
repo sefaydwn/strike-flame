@@ -4,7 +4,7 @@ Strike Flame uses authored, imported assets for final visuals. Runtime GDScript 
 
 ## Runtime resolver
 
-`scripts/assets/asset_pipeline.gd` is registered as the `AssetPipeline` autoload. It resolves optional authored scenes by stable asset key and caches loaded PackedScenes. The game remains bootable while a production asset is absent: the current greybox/primitive visuals are fallback prototypes, not final art.
+`scripts/assets/asset_pipeline.gd` is registered as the `AssetPipeline` autoload. It resolves optional authored scenes by stable asset key and caches loaded PackedScenes. The game remains bootable while a production asset is absent. Current character and weapon fallback meshes have been improved with modular geometry and basic locomotion/silhouette variation, but they are still procedural prototypes, not authored production models.
 
 ## Canonical asset paths
 
