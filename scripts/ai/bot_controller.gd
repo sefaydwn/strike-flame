@@ -8,6 +8,9 @@ class_name BotController
 @export var weapon_range := 34.0
 @export var damage_per_shot := 12
 @export var fire_interval := 0.72
+@export var magazine_capacity := 30
+@export var reload_duration := 2.25
+@export var burst_size := 3
 
 @onready var navigation_agent: NavigationAgent3D = $NavigationAgent3D
 
@@ -20,9 +23,14 @@ var _team_group := ""
 var _formation_offset := Vector3.ZERO
 var _strafe_timer := 0.0
 var _strafe_sign := 1.0
+var _magazine_ammo := 30
+var _reload_timer := 0.0
+var _burst_remaining := 0
+var _burst_pause_timer := 0.0
 
 func _ready() -> void:
 	health = max_health
+	_magazine_ammo = magazine_capacity
 	_team_group = "team_alpha" if team == 0 else "team_bravo"
 	var formation_angle := float(get_instance_id() % 6283) / 1000.0
 	_formation_offset = Vector3(cos(formation_angle), 0.0, sin(formation_angle)) * 2.8
@@ -37,6 +45,12 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	_shot_timer = maxf(_shot_timer - delta, 0.0)
+	_burst_pause_timer = maxf(_burst_pause_timer - delta, 0.0)
+	if _reload_timer > 0.0:
+		_reload_timer = maxf(_reload_timer - delta, 0.0)
+		if _reload_timer == 0.0:
+			_magazine_ammo = magazine_capacity
+			_burst_remaining = 0
 	_retarget_timer -= delta
 	if _retarget_timer <= 0.0 or not is_instance_valid(_target):
 		_target = _find_target()
@@ -153,24 +167,48 @@ func _segment_blocked_by_smoke(origin: Vector3, destination: Vector3) -> bool:
 	return false
 
 func _try_fire_at_target(distance: float) -> void:
-	if _shot_timer > 0.0 or distance > weapon_range or not is_instance_valid(_target):
+	if distance > weapon_range or not is_instance_valid(_target):
 		return
+	if _reload_timer > 0.0 or _burst_pause_timer > 0.0 or _shot_timer > 0.0:
+		return
+	if _magazine_ammo <= 0:
+		_reload_timer = reload_duration
+		_burst_remaining = 0
+		return
+	if not _has_line_of_sight_to_target():
+		return
+
 	var origin := global_position + Vector3.UP * 1.48
-	var destination := _target.global_position + Vector3.UP * 1.15
-	var query := PhysicsRayQueryParameters3D.create(origin, destination)
+	var aim_point := _target.global_position + Vector3.UP * 1.15
+	# Small controlled spread prevents bots from behaving like perfect hitscan turrets.
+	var spread := clampf(distance / weapon_range, 0.0, 1.0) * 0.24
+	aim_point += Vector3(randf_range(-spread, spread), randf_range(-spread * 0.55, spread * 0.55), 0.0)
+	var query := PhysicsRayQueryParameters3D.create(origin, aim_point)
 	query.exclude = [get_rid()]
 	query.collision_mask = 1
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty():
+		_shot_timer = fire_interval
 		return
-	var collider: Object = hit.get("collider")
-	var hit_node := collider as Node
+
+	var hit_node := hit.get("collider") as Node
 	while is_instance_valid(hit_node):
 		if hit_node == _target and hit_node.has_method("apply_damage"):
-			hit_node.apply_damage(damage_per_shot, team)
-			_shot_timer = fire_interval
-			return
+			var damage_scale := clampf(1.0 - maxf(distance - shoot_distance, 0.0) / maxf(weapon_range - shoot_distance, 1.0) * 0.5, 0.5, 1.0)
+			hit_node.apply_damage(maxi(int(round(float(damage_per_shot) * damage_scale)), 1), team)
+			break
 		hit_node = hit_node.get_parent()
+
+	_magazine_ammo -= 1
+	_shot_timer = fire_interval * randf_range(0.88, 1.16)
+	if _burst_remaining <= 0:
+		_burst_remaining = maxi(burst_size, 1)
+	_burst_remaining -= 1
+	if _burst_remaining <= 0:
+		_burst_pause_timer = randf_range(0.28, 0.58)
+	if _magazine_ammo <= 0:
+		_reload_timer = reload_duration
+		_burst_remaining = 0
 
 func _brake(delta: float) -> void:
 	velocity.x = move_toward(velocity.x, 0.0, 14.0 * delta)
