@@ -381,26 +381,25 @@ func _nav_rect(center: Vector3, dimensions: Vector3) -> Rect2:
 	)
 
 func get_team_spawn_points(team: int, count: int) -> Array[Vector3]:
-	# Each layout uses clear staging lanes outside its main wall/cover footprints.
-	# ALPHA stages south; BRAVO stages north. Keep all points inside the perimeter.
-	var alpha_points: Array[Vector3]
-	var bravo_points: Array[Vector3]
-	match selected_map:
-		"Inferno":
-			alpha_points = [Vector3(-10.0, 0.0, 25.0), Vector3(-5.0, 0.0, 26.0), Vector3(5.0, 0.0, 26.0), Vector3(10.0, 0.0, 25.0)]
-			bravo_points = [Vector3(-10.0, 0.0, -25.0), Vector3(-5.0, 0.0, -26.0), Vector3(0.0, 0.0, -26.0), Vector3(5.0, 0.0, -26.0), Vector3(10.0, 0.0, -25.0)]
-		"Sandyard":
-			alpha_points = [Vector3(-10.0, 0.0, 24.0), Vector3(-5.0, 0.0, 26.0), Vector3(5.0, 0.0, 26.0), Vector3(10.0, 0.0, 24.0)]
-			bravo_points = [Vector3(-10.0, 0.0, -24.0), Vector3(-5.0, 0.0, -26.0), Vector3(0.0, 0.0, -26.0), Vector3(5.0, 0.0, -26.0), Vector3(10.0, 0.0, -24.0)]
-		"Vertigo":
-			alpha_points = [Vector3(-11.0, 0.0, 24.0), Vector3(-5.0, 0.0, 26.0), Vector3(5.0, 0.0, 26.0), Vector3(11.0, 0.0, 24.0)]
-			bravo_points = [Vector3(-11.0, 0.0, -24.0), Vector3(-5.0, 0.0, -26.0), Vector3(0.0, 0.0, -26.0), Vector3(5.0, 0.0, -26.0), Vector3(11.0, 0.0, -24.0)]
-		_:
-			alpha_points = [Vector3(-10.0, 0.0, 24.0), Vector3(-5.0, 0.0, 26.0), Vector3(5.0, 0.0, 26.0), Vector3(10.0, 0.0, 24.0)]
-			bravo_points = [Vector3(-10.0, 0.0, -24.0), Vector3(-5.0, 0.0, -26.0), Vector3(0.0, 0.0, -26.0), Vector3(5.0, 0.0, -26.0), Vector3(10.0, 0.0, -24.0)]
+	# Five safe, evenly spaced spawn slots per team. The match director can
+	# request 1, 2, or 5 players without placing teammates inside map walls.
+	# Team 0 (ALPHA/T) starts south; team 1 (BRAVO/CT) starts north.
+	var alpha_points: Array[Vector3] = [
+		Vector3(-10.0, 0.0, 25.0),
+		Vector3(-5.0, 0.0, 27.0),
+		Vector3(0.0, 0.0, 27.5),
+		Vector3(5.0, 0.0, 27.0),
+		Vector3(10.0, 0.0, 25.0)
+	]
+	var bravo_points: Array[Vector3] = [
+		Vector3(-10.0, 0.0, -27.0),
+		Vector3(-5.0, 0.0, -27.5),
+		Vector3(0.0, 0.0, -27.5),
+		Vector3(5.0, 0.0, -27.5),
+		Vector3(10.0, 0.0, -27.0)
+	]
 	var source := alpha_points if team == 0 else bravo_points
 	var result: Array[Vector3] = []
 	for index in range(mini(count, source.size())):
 		result.append(source[index])
 	return result
-
