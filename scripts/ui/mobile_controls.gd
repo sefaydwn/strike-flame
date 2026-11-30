@@ -18,7 +18,8 @@ const BUTTONS := {
 	"fire": {"center": Vector2(0.87, 0.73), "radius": 0.075, "label": "FIRE"},
 	"jump": {"center": Vector2(0.87, 0.49), "radius": 0.055, "label": "JUMP"},
 	"reload": {"center": Vector2(0.72, 0.88), "radius": 0.05, "label": "R"},
-	"crouch": {"center": Vector2(0.69, 0.68), "radius": 0.05, "label": "C"}
+	"crouch": {"center": Vector2(0.69, 0.68), "radius": 0.05, "label": "C"},
+	"weapon_switch": {"center": Vector2(0.70, 0.49), "radius": 0.047, "label": "SW"}
 }
 
 func _ready() -> void:
