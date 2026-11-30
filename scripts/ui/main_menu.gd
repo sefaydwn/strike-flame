@@ -30,7 +30,7 @@ func _build_menu() -> void:
 	add_child(root)
 
 	var top := HBoxContainer.new()
-	top.custom_minimum_size.y = 54
+	top.custom_minimum_size.y = 48
 	top.add_theme_constant_override("separation", 22)
 	root.add_child(top)
 	_pad(top, 18, 0)
@@ -103,7 +103,7 @@ func _build_menu() -> void:
 
 	var hero := PanelContainer.new()
 	hero.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	hero.custom_minimum_size.y = 112
+	hero.custom_minimum_size.y = 82
 	hero.add_theme_stylebox_override("panel", _panel_style(Color("#182635"), Color("#33485b")))
 	content.add_child(hero)
 	var hero_row := HBoxContainer.new()
@@ -114,7 +114,7 @@ func _build_menu() -> void:
 	hero_copy.alignment = BoxContainer.ALIGNMENT_CENTER
 	hero_row.add_child(hero_copy)
 	hero_copy.add_child(_label("STRIKE FLAME  /  TACTICAL OPERATIONS", 11, ACCENT))
-	hero_copy.add_child(_label("HER RAUNT\nKENDİ HİKÂYESİNİ YAZAR.", 29, WHITE))
+	hero_copy.add_child(_label("HER ROUND\nKENDİ HİKÂYESİNİ YAZAR.", 19, WHITE))
 	hero_copy.add_child(_label("Hassas nişan al. Takımını koru. Hedefi tamamla.", 13, MUTED))
 	var hero_art := PanelContainer.new()
 	hero_art.custom_minimum_size.x = 145
@@ -163,10 +163,10 @@ func _build_menu() -> void:
 	status_label = _label("1v1 DÜELLO  •  DUST II", 12, MUTED)
 	status_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	play_row.add_child(status_label)
-	_pad(content, 34, 26)
+	_pad(content, 18, 2)
 
 	var footer := HBoxContainer.new()
-	footer.custom_minimum_size.y = 28
+	footer.custom_minimum_size.y = 22
 	root.add_child(footer)
 	_pad(footer, 18, 0)
 	footer.add_child(_label("STRIKE FLAME  ©  2026", 10, MUTED))
@@ -198,7 +198,7 @@ func _add_nav(parent: VBoxContainer, glyph: String, caption: String, active: boo
 func _choice_button(caption: String, active: bool) -> Button:
 	var button := Button.new()
 	button.text = caption
-	button.custom_minimum_size.y = 38
+	button.custom_minimum_size.y = 34
 	button.add_theme_font_size_override("font_size", 14)
 	button.add_theme_color_override("font_color", WHITE)
 	button.add_theme_stylebox_override("normal", _panel_style(Color("#253444") if active else PANEL, ACCENT if active else Color("#304050")))
