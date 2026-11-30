@@ -25,7 +25,7 @@ func _ready() -> void:
 	add_to_group("combatants")
 	navigation_agent.path_desired_distance = 0.55
 	navigation_agent.target_desired_distance = shoot_distance * 0.75
-	navigation_agent.avoidance_enabled = true
+	navigation_agent.avoidance_enabled = false
 	_build_character_visual()
 
 func _physics_process(delta: float) -> void:
@@ -76,8 +76,6 @@ func _find_target() -> Node3D:
 			continue
 		if candidate.has_method("is_alive") and not candidate.is_alive():
 			continue
-		if "health" in candidate and int(candidate.health) <= 0:
-			continue
 		var candidate_node := candidate as Node3D
 		var distance := global_position.distance_squared_to(candidate_node.global_position)
 		if distance < nearest_distance:
@@ -116,10 +114,13 @@ func apply_damage(amount: int, attacker_team: int = -1) -> void:
 	if health == 0:
 		var director := get_tree().get_first_node_in_group("match_director") as MatchDirector
 		if is_instance_valid(director):
-			director.register_player_eliminated(_match_team())
 			if attacker_team >= 0:
 				director.award_kill(attacker_team)
+			director.register_player_eliminated(_match_team())
 		queue_free()
+
+func is_alive() -> bool:
+	return health > 0
 
 func _match_team() -> MatchDirector.Team:
 	return MatchDirector.Team.ALPHA if team == 0 else MatchDirector.Team.BRAVO
