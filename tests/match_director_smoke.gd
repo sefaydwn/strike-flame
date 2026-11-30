@@ -59,4 +59,36 @@ func _run_match_tests() -> void:
 	assert(regulation.state == MatchDirector.MatchState.MATCH_END)
 	assert(regulation.alpha_score == 13)
 	assert(regulation.bravo_score == 0)
+
+	var bomb_match := MatchDirector.new()
+	bomb_match.round_reset_seconds = 0.001
+	bomb_match.bomb_fuse_seconds = 0.2
+	bomb_match.defuse_kit_seconds = 0.01
+	root.add_child(bomb_match)
+	await process_frame
+	bomb_match.begin_live_round()
+	var attacking_team: MatchDirector.Team = bomb_match.get_attacking_team()
+	var defending_team: MatchDirector.Team = bomb_match.get_defending_team()
+	assert(bomb_match.plant_bomb(attacking_team))
+	assert(not bomb_match.plant_bomb(defending_team))
+	assert(bomb_match.begin_defuse(defending_team, true))
+	await create_timer(0.04).timeout
+	await process_frame
+	assert(not bomb_match.bomb_planted)
+	assert(bomb_match.state == MatchDirector.MatchState.BUY_PHASE)
+	if attacking_team == MatchDirector.Team.ALPHA:
+		assert(bomb_match.bravo_score == 1)
+	else:
+		assert(bomb_match.alpha_score == 1)
+
+	var elimination_match := MatchDirector.new()
+	elimination_match.round_reset_seconds = 0.001
+	root.add_child(elimination_match)
+	await process_frame
+	elimination_match.begin_live_round()
+	var eliminated_attacker: MatchDirector.Team = elimination_match.get_attacking_team()
+	for _player_index in range(elimination_match.players_per_team):
+		elimination_match.register_player_eliminated(eliminated_attacker)
+	assert(elimination_match.state == MatchDirector.MatchState.BUY_PHASE)
+	assert(elimination_match.round_number == 2)
 	quit(0)
