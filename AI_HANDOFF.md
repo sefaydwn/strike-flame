@@ -188,3 +188,11 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 
 - Spawn correction: the local player start is now at `(0, 0, -20)`, a clear lane that avoids the wall/divider footprints in all four current blockout variants. The earlier `(0, 0, 5)` start intersected some central partitions.
 - Godot validation run 46382455088 completed successfully after the SceneTree metadata test fix; this run includes the selectable map scene and 2v2 mode test. Later spawn-only changes were pushed in 3cc6cd9d and 3356110c; verify the newest run 46382553689 before claiming the latest spawn commit has passed.
+
+
+## Map-aware bot staging — 2026-11-30
+- TacticalMap now joins the `tactical_map` group and exposes `get_team_spawn_points(team, count)` with separate staging coordinates for Dust II, Inferno, Sandyard and Vertigo blockouts.
+- BotRoster resolves the selected TacticalMap and requests the required team spawn positions instead of blindly using the old shared test-arena coordinates. The old exported arrays remain as a fallback if a map node is unavailable.
+- This corrects bot spawn placement only. It does NOT solve obstacle-aware pathfinding: NavigationRegion3D still uses a flat rectangular polygon, so agents can still plan through walls. Per-map baked navigation is the next AI task.
+- Player start remains at the shared clear lane `(0, 0, -20)`; it is clear of the current four blockout wall footprints but should become map-owned spawn data when team-side selection is implemented.
+- Android APK workflow remains `workflow_dispatch` only. The connected GitHub toolset has no workflow-dispatch action, so do not claim an APK build was started. Owner can start it via Actions → Android debug APK → Run workflow.
