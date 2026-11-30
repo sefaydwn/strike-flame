@@ -136,7 +136,12 @@ func _find_target() -> Node3D:
 		var candidate_node := candidate as Node3D
 		var distance := global_position.distance_to(candidate_node.global_position)
 		var focused_allies := _count_friendly_focus(candidate_node)
-		var focus_penalty := float(focused_allies) * maxf(shoot_distance * 0.85, 6.0)
+		# Strongly prefer an opponent who is not already being engaged by a
+		# teammate. The old distance-only-sized penalty let an entire squad
+		# select the same nearest target and advance in a single firing lane.
+		# Keep the penalty finite so bots can still focus one opponent when
+		# every other opponent is dead or unreachable.
+		var focus_penalty := float(focused_allies) * maxf(shoot_distance * 1.8, 24.0)
 		var target_score := distance + focus_penalty
 		if target_score < best_score:
 			best_score = target_score
