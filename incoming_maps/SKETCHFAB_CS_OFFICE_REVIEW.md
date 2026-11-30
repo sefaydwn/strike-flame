@@ -1,31 +1,26 @@
-# Sketchfab asset review: CS_OFFICE (CS:GO Real Light version)
+# Primary map asset: CS_OFFICE (CS:GO Real Light version)
 
 Source: https://sketchfab.com/3d-models/cs-office-csgo-real-light-version-4e36baec19194164acd47f7cc236d4e6
 
-## Decision for Strike Flame
+## Project decision
 
-**Do not import this as the Dust II map.** This asset is a recreation/render of the CS:GO Office map, not Dust II. Strike Flame's current map target remains Dust II.
+**Approved as the primary map direction for Strike Flame.** Dust II is no longer the target. The game map key and production scene path are now Office / `assets/production/maps/office.tscn`.
 
-Potential future use: evaluate it only as a separate Office-map candidate or as a visual reference. Do not merge its geometry into Dust II because the layout, routes, bombsites and sightlines are for a different map.
+Creator/uploader: Neo_minigan. The public Sketchfab listing reports approximately 986.9k triangles and 1.1M vertices, and identifies the displayed license as Creative Commons Attribution (CC BY). The listing says the scene was lit with Corona Render and that the original map was extended. It also credits Valve for the original map. Source listing: https://sketchfab.com/3d-models/cs-office-csgo-real-light-version-4e36baec19194164acd47f7cc236d4e6
 
-## Public listing details
+## Integration requirements
 
-- Creator/uploader: Neo_minigan
-- Listing title: CS_OFFICE (CS:GO Real Light version)
-- Listing-reported geometry: approximately 986.9k triangles and 1.1M vertices
-- Listing says the lighting was rendered with Corona Render and the original map was extended.
-- Listing displays a downloadable-model action.
-- Listing license shown in the public search result: Creative Commons Attribution (CC BY). Credit the uploader if the asset is used, and retain the source/license metadata with the downloaded files.
-
-## Technical risks before any game integration
-
-1. Nearly one million triangles is too heavy to accept unchanged for a mobile FPS map. It would need profiling, mesh decimation/LOD, visibility partitioning, texture atlas review and draw-call reduction.
-2. Corona-rendered/baked presentation may not translate into a real-time Godot PBR scene. Verify texture resolution, material count, UVs, lightmaps and whether the download is a render-oriented scene.
-3. Verify that the downloaded package actually contains usable geometry and textures, not only a presentation/export variant.
-4. Review the license file bundled with the download and the original map/IP provenance before redistributing or shipping it. The Sketchfab listing credits Valve for the original map; a CC BY label on the uploaded model does not by itself establish rights to third-party source-map IP.
+1. Obtain the actual downloadable archive from the creator's Sketchfab download action. The official Download API requires an authenticated Sketchfab user; do not attempt to bypass its authentication.
+2. Inspect the archive, textures, UVs, material count, mesh hierarchy, scale, normals, and any license/attribution files.
+3. Check rights to the underlying Valve map separately. A CC BY label on the uploader's model does not itself prove that the uploader can license all third-party source-map IP.
+4. Build `assets/production/maps/office.tscn` as the gameplay wrapper. It must include collision, navigation, spawn points, objective areas, and route metadata; the imported GLB is visual geometry only until those are authored.
+5. Optimize for Galaxy S23 Ultra and lower-end Android: LODs, visibility partitioning, mesh/material consolidation, texture downscaling/ASTC, baked lighting and bounded shadows. Do not ship the source model at its reported polygon count without profiling.
+6. Preserve author/source attribution in the game credits and asset metadata if use is cleared.
 
 ## Current status
 
-- Listing reviewed; binary model has **not** been downloaded or committed.
-- No model has been added to the game.
-- Reconsider only after the actual downloadable archive is provided and inspected.
+- Project direction changed to Office.
+- Tactical map script now selects Office and attempts to load the Office production wrapper.
+- An Office-style procedural fallback is present, but it is only a temporary greybox and is not the Sketchfab map.
+- The binary Sketchfab model has not yet been downloaded or committed.
+- Actual map integration, collision/navigation authoring, optimization and Android profiling remain pending.
