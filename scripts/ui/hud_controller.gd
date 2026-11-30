@@ -178,6 +178,12 @@ func _build_weapon_buttons() -> void:
 			button.pressed.connect(_purchase_weapon.bind(str(weapon_id)))
 			grid.add_child(button)
 
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		if is_instance_valid(_buy_panel) and _buy_panel.visible:
+			_buy_panel.visible = false
+			get_viewport().set_input_as_handled()
+
 func _process(delta: float) -> void:
 	if not is_instance_valid(_match_director):
 		_match_director = get_tree().get_first_node_in_group("match_director") as MatchDirector
