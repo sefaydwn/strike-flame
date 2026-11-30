@@ -70,7 +70,21 @@ func instantiate_weapon(weapon_key: String) -> Node3D:
 	return instantiate_scene("weapons/" + safe_key)
 
 func instantiate_map(map_key: String) -> Node3D:
-	return instantiate_scene("maps/" + map_key.to_lower().replace(" ", "_"))
+	# A map must be a wrapper scene (.tscn) so collision, navigation and
+	# gameplay metadata are authored together. A decorative standalone GLB
+	# must never suppress the playable procedural fallback.
+	var safe_key := map_key.strip_edges().to_lower().replace(" ", "_")
+	var path := ASSET_ROOT + "maps/" + safe_key + ".tscn"
+	if not ResourceLoader.exists(path):
+		return null
+	var packed := ResourceLoader.load(path) as PackedScene
+	if packed == null:
+		return null
+	var instance := packed.instantiate()
+	if instance is Node3D:
+		return instance as Node3D
+	instance.free()
+	return null
 
 func clear_scene_cache() -> void:
 	_scene_cache.clear()
