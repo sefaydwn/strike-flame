@@ -215,6 +215,15 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Validation now must instantiate `res://scenes/game.tscn` and assert MatchDirector exists, 1v1 mode enters BUY_PHASE, and exactly one BRAVO bot is spawned. Menu-only launch is insufficient.
 
 
+## Dust II implementation progress — 2026-11-30
+
+- Replaced the old four-wall Dust II placeholder with a first-pass three-lane greybox: A Long, Mid, Catwalk and B Tunnels.
+- Added route landmark and A/B bombsite metadata APIs to TacticalMap.
+- The Dust II navigation blocker list is now derived from the same wall definitions used to build the visible geometry.
+- Added headless regression assertions for named route landmarks, bombsite metadata and navigation obstacle coverage.
+- Current limitation: this remains primitive greybox geometry. Short/Catwalk elevation, complete route connectors, stairs, functional plant volumes, original modular architecture/PBR assets and Android visual profiling are still outstanding.
+- Validation for commit b88de311 and subsequent documentation commit 8dd6610 is pending in GitHub Actions; do not report it as passing until the run completes.
+
 ## Map production direction — 2026-11-30
 - Added `docs/MAP_PRODUCTION_PLAN.md` as the map quality contract and production sequence.
 - Be explicit: current Dust II/Inferno/Sandyard/Vertigo are primitive greybox prototypes, not production maps.
