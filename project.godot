@@ -53,6 +53,14 @@ crouch={
 "events": []
 }
 
+use={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":69)]
+}
+grenade_throw={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":71)]
+}
 weapon_switch={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":50)]
