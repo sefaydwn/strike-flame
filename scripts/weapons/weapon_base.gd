@@ -62,7 +62,7 @@ func _trace_shot() -> void:
 	var damage_target: Node = collider as Node
 	while is_instance_valid(damage_target):
 		if damage_target.has_method("apply_damage"):
-			damage_target.apply_damage(damage)
+			damage_target.apply_damage(damage, int(MatchDirector.Team.ALPHA))
 			hit_confirmed.emit(damage_target)
 			return
 		damage_target = damage_target.get_parent()
