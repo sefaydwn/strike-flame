@@ -1,16 +1,9 @@
 name: Android debug APK
 
+# APK builds are intentionally manual to avoid spending Actions minutes on every commit.
+# Run from GitHub: Actions -> Android debug APK -> Run workflow.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "project.godot"
-      - "export_presets.cfg"
-      - "scenes/**"
-      - "scripts/**"
-      - "assets/**"
-      - ".github/workflows/android-apk.yml"
 
 permissions:
   contents: read
