@@ -60,7 +60,7 @@ func _run_match_tests() -> void:
 		assert(regulation.state == MatchDirector.MatchState.BUY_PHASE)
 		regulation.begin_live_round()
 		var alpha_attacking := regulation.alpha_attacks
-		await regulation.finish_round("attackers" if alpha_attacking else "defenders")
+		await _finish_round_and_wait(regulation, "attackers" if alpha_attacking else "defenders")
 	assert(regulation.state == MatchDirector.MatchState.MATCH_END)
 	assert(regulation.alpha_score == 13)
 	assert(regulation.bravo_score == 0)
