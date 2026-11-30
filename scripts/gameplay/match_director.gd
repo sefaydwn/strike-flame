@@ -52,6 +52,7 @@ var alpha_alive := 5
 var bravo_alive := 5
 var bomb_planted := false
 var bomb_time_left := 0.0
+var bomb_position := Vector3.ZERO
 var _defuse_time_left := 0.0
 var _defusing_team: Team = Team.BRAVO
 var _defusing := false
@@ -106,6 +107,7 @@ func start_next_round() -> void:
 	_round_transition_pending = false
 	bomb_planted = false
 	bomb_time_left = 0.0
+	bomb_position = Vector3.ZERO
 	_defusing = false
 	_defuse_time_left = 0.0
 	alpha_alive = players_per_team
@@ -130,6 +132,7 @@ func finish_round(winning_side: String) -> void:
 	_round_transition_pending = true
 	state = MatchState.ROUND_END
 	bomb_planted = false
+	bomb_position = Vector3.ZERO
 	_defusing = false
 	var alpha_won := (winning_side == "attackers") == alpha_attacks
 	if alpha_won:
@@ -185,10 +188,11 @@ func finish_round(winning_side: String) -> void:
 
 	_schedule_round_transition()
 
-func plant_bomb(team: Team) -> bool:
+func plant_bomb(team: Team, at_position: Vector3 = Vector3.ZERO) -> bool:
 	if state != MatchState.LIVE or bomb_planted or team != get_attacking_team():
 		return false
 	bomb_planted = true
+	bomb_position = at_position
 	bomb_time_left = bomb_fuse_seconds
 	_defusing = false
 	award_bomb_plant()
