@@ -51,7 +51,7 @@ func _run_match_tests() -> void:
 	_check(local_player.get("_active_weapon").weapon_name == "P250", "Purchased P250 should be equipped.")
 	_check(root.get_node("Game/MatchDirector").alpha_money == 500, "P250 purchase should deduct its price from team economy.")
 	local_player.call("_switch_weapon")
-	_check(local_player.get("_active_weapon") == starting_weapon, "Weapon switch did not return to the Glock-18.")
+	_check(local_player.get("_active_weapon") == rifle_weapon, "Weapon switch did not return to the primary weapon.")
 	current_scene.queue_free()
 	current_scene = null
 	await process_frame
