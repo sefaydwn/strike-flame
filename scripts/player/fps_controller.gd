@@ -26,10 +26,12 @@ var _camera_tween: Tween
 
 func _ready() -> void:
 	add_to_group("local_player")
+	add_to_group("team_alpha")
 	health = max_health
 	weapon.shot_fired.connect(_on_weapon_shot_fired)
 	weapon.ammo_changed.connect(_on_ammo_changed)
 	weapon.hit_confirmed.connect(_on_weapon_hit_confirmed)
+	player_died.connect(_on_player_died)
 	if not OS.has_feature("mobile"):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	health_changed.emit(health, max_health)
@@ -97,12 +99,23 @@ func _on_weapon_hit_confirmed(_target: Node) -> void:
 	if is_instance_valid(hud) and hud.has_method("show_hit_marker"):
 		hud.show_hit_marker()
 
-func apply_damage(amount: int) -> void:
+func is_alive() -> bool:
+	return health > 0
+
+func _on_player_died() -> void:
+	var director := get_tree().get_first_node_in_group("match_director") as MatchDirector
+	if is_instance_valid(director):
+		director.register_player_eliminated(MatchDirector.Team.ALPHA)
+
+func apply_damage(amount: int, attacker_team: int = -1) -> void:
 	if amount <= 0 or health <= 0:
 		return
 	health = maxi(health - amount, 0)
 	health_changed.emit(health, max_health)
 	if health == 0:
+		var director := get_tree().get_first_node_in_group("match_director") as MatchDirector
+		if is_instance_valid(director) and attacker_team >= 0:
+			director.award_kill(attacker_team)
 		player_died.emit()
 		set_physics_process(false)
 		set_process(false)
