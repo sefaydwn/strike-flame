@@ -109,7 +109,7 @@ func finish_round(winning_side: String) -> void:
 			_end_match(winning_team)
 			return
 		if round_number >= 24 and alpha_score == bravo_score:
-			_begin_overtime()
+			await _begin_overtime()
 			return
 	else:
 		if alpha_won:
