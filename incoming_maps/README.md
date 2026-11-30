@@ -1,19 +1,17 @@
 # Incoming map assets
 
-Upload the two map files into this folder.
+This folder is the intake reference for the two candidate maps. GitHub's browser upload limit may reject large binary files; do not waste time repeatedly retrying oversized uploads.
 
-Preferred format: `.glb` (binary glTF). If the files are actually `.glp`, leave their extensions unchanged and include any companion files/folders that came with them.
+## If the files exceed GitHub's limit
 
-Before uploading, check each file size:
-- GitHub web uploads are generally limited to 25 MiB per file.
-- Git's normal file limit is 100 MiB; larger files need Git LFS or another asset hosting route.
+Upload the original files to Google Drive (or another cloud file host) and share a viewer link that allows access to anyone with the link. Send the folder link in the chat. Do not send passwords or private account credentials. The link must expose the actual files for download; if access is blocked, change the share permission.
 
-Please also add a small `SOURCE.txt` file with:
-- Original download page or repository URL
-- Asset author
-- License (if shown)
-- Whether each map is intended for Godot / Unity / Unreal
+## What to include
 
-Do not rename or convert the source files. Once uploaded, the map files and their companion textures/materials can be inspected and then copied into the game's production asset paths if compatible.
+- Both original map files, without renaming or converting them.
+- All companion files and folders: textures, materials, .bin files, and any archive contents required by the map.
+- The completed SOURCE_TEMPLATE.txt with source URL, author, license and intended engine.
 
-This folder is an intake area only; files here are not automatically active in the game.
+Preferred formats are .glb or .gltf, but leave any other extension unchanged. In particular, do not assume .glp is glTF; its actual format must be identified first.
+
+A map in this folder or a shared drive link is not automatically active in the game. It must pass format, license, topology, collision, navigation and Android performance checks before being wrapped as the playable maps/dust_ii scene.
