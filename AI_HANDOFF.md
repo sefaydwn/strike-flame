@@ -135,3 +135,13 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Android APK workflow `.github/workflows/android-apk.yml` now uses only `workflow_dispatch`; automatic `push` builds were removed to avoid consuming GitHub Actions minutes on every code commit.
 - To create an APK intentionally: GitHub repository → Actions → Android debug APK → Run workflow.
 - This change does not disable the separate lightweight Godot validation workflow; it only makes Android APK export manual.
+
+
+## Progress update — bot round lifecycle — 2026-11-30
+- Fixed the bot roster lifecycle in scripts/ai/bot_roster.gd.
+- BotRoster now connects to MatchDirector.round_started and rebuilds the configured ALPHA/BRAVO bot counts at every round start. Previously eliminated bots were freed permanently and later rounds could have incomplete teams.
+- Roster counts continue to respect players_per_team (one local ALPHA player is assumed): 2v2 creates one ALPHA bot and two BRAVO bots; 5v5 creates four ALPHA bots and five BRAVO bots, subject to configured spawn-point capacity.
+- Previous bots are queued for deletion before the next roster is spawned; spawning waits for a physics frame so NavigationServer can process the new round state.
+- Commit: d309fee36aff25d8af8e21b928d35157c3655b2e.
+- Validation run 46376918178 was started for this commit. At handoff time it was still in progress; inspect its final result before treating the roster change as validated.
+- Remaining AI limitations: procedural character geometry is still placeholder-quality; navigation uses a simple test region rather than map-baked navigation; bots currently pursue nearest visible opponents and do not yet execute tactical bomb-site roles, cover usage or coordinated team tactics.
