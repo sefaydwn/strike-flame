@@ -196,3 +196,11 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - This corrects bot spawn placement only. It does NOT solve obstacle-aware pathfinding: NavigationRegion3D still uses a flat rectangular polygon, so agents can still plan through walls. Per-map baked navigation is the next AI task.
 - Player start remains at the shared clear lane `(0, 0, -20)`; it is clear of the current four blockout wall footprints but should become map-owned spawn data when team-side selection is implemented.
 - Android APK workflow remains `workflow_dispatch` only. The connected GitHub toolset has no workflow-dispatch action, so do not claim an APK build was started. Owner can start it via Actions → Android debug APK → Run workflow.
+
+## Map-aware navigation grid — 2026-11-30
+- Replaced the single full-square navigation polygon with a map-aware tiled navigation mesh in `scripts/ai/navigation_setup.gd`.
+- `TacticalMap.get_navigation_obstacles()` now exposes wall, building, bridge and cover footprints for the selected Dust II / Inferno / Sandyard / Vertigo blockout.
+- The navigation setup builds 2 m walkable tiles and excludes tiles intersecting obstacle footprints expanded by 0.72 m for agent clearance. This gives bots a route graph that avoids the major static obstacles instead of planning straight through the walls.
+- Commits: `f1850e96` (map obstacle data), `678b2b78` (navigation grid).
+- Important limitation: this is a coarse, flat, procedural navigation grid, not a baked production navmesh. Vertigo's raised bridge/vertical traversal and fine-grained collision edges still need dedicated navigation authoring. Confirm NavigationServer connectivity and bot movement in headless/device tests before calling it validated.
+- Android APK run `46383154849` (manual workflow_dispatch, run #48) was observed in progress at 2026-11-30 08:36 UTC. It was started from commit `340dc3bc`, before the navigation changes. Check its final conclusion/artifact separately; it will not contain these later navigation commits.
