@@ -11,6 +11,8 @@ class_name BotController
 @export var magazine_capacity := 30
 @export var reload_duration := 2.25
 @export var burst_size := 3
+@export_range(0, 9) var squad_slot := 0
+@export_range(1, 10) var squad_size := 5
 
 @onready var navigation_agent: NavigationAgent3D = $NavigationAgent3D
 
@@ -40,8 +42,11 @@ func _ready() -> void:
 	health = max_health
 	_magazine_ammo = magazine_capacity
 	_team_group = "team_alpha" if team == 0 else "team_bravo"
-	var formation_angle := float(get_instance_id() % 6283) / 1000.0
-	_formation_offset = Vector3(cos(formation_angle), 0.0, sin(formation_angle)) * 2.8
+	# Give each bot a stable lane around its current target. This prevents
+	# the squad from collapsing into a shoulder-to-shoulder firing line.
+	var formation_angle := TAU * float(squad_slot) / float(maxi(squad_size, 1))
+	var formation_radius := 3.4 + (1.15 if squad_slot % 2 == 1 else 0.0)
+	_formation_offset = Vector3(cos(formation_angle), 0.0, sin(formation_angle)) * formation_radius
 	_strafe_sign = -1.0 if int(get_instance_id()) % 2 == 0 else 1.0
 	_strafe_timer = randf_range(0.65, 1.25)
 	add_to_group(_team_group)
