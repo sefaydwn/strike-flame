@@ -113,3 +113,11 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Round transitions were changed from nested async coroutines to timer-signal scheduling. This avoids unawaited-coroutine lifecycle problems when bomb/elim events resolve rounds from _process.
 - Regression suite now covers 12-12 overtime, OT side swap and 4-0 set win, regulation first-to-13, bomb defuse and elimination round reset. The latest test revision is queued/running; verify its CI result.
 - Android export diagnostic: after correcting the settings filename, verbose output loaded editor_settings-4.5.tres but export still failed with a blank configuration error. Godot issue reports and the 4.5.1 workaround identify ETC2/ASTC texture import as a required Android export setting. project.godot now sets textures/vram_compression/import_etc2_astc=true. Run 46376048005 is testing this fix; confirm APK artifact before reporting success.
+
+
+## Build milestone — first APK artifact generated
+- Android workflow run 46376048005 completed successfully after enabling ETC2/ASTC import and writing SDK paths to the Godot 4.5.1 settings file.
+- Uploaded artifact: StrikeFlame-Android-debug, 27,390,072 bytes (~26.1 MiB), artifact ID 15356163222, SHA-256 751aede1268700305f8103dfe238277540b60068f461a79cb511380d983009b3. Artifact expires 2026-12-14.
+- This confirms an APK export and artifact upload, not installation or playability on a physical Android device.
+- A newer Android workflow run 46376149763 was building the subsequent event-driven bomb/round-transition code at last check. Verify it and prefer its artifact if successful.
+- Godot regression workflow run 46376175228 passed import/parse, full match smoke tests, and headless main-scene launch for the event-driven round system.
