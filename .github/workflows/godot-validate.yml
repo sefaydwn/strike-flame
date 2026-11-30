@@ -27,5 +27,8 @@ jobs:
       - name: Import and parse project
         run: godot --headless --editor --path . --import --quit
 
+      - name: Run match rules regression tests
+        run: godot --headless --path . --script res://tests/match_director_smoke.gd
+
       - name: Launch main scene headlessly
         run: godot --headless --path . --quit-after 5
