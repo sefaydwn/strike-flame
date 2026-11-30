@@ -57,8 +57,8 @@ func _detonate() -> void:
 			_apply_radius_damage(center, 6.5, 58.0)
 			_spawn_effect(center, Color("#e56a42"), 1.1, 0.28)
 		"molotov":
+			_apply_radius_damage(center, 3.8, 45.0)
 			_spawn_effect(center, Color("#e58b32"), 3.8, 4.2)
-			_burn_area(center)
 		"smoke_grenade":
 			_spawn_effect(center, Color("#9ba7ae"), 5.0, 5.5)
 		"flashbang":
@@ -78,17 +78,6 @@ func _apply_radius_damage(center: Vector3, radius: float, maximum_damage: float)
 		var amount := maxi(1, int(round(maximum_damage * (1.0 - distance / radius))))
 		if target.has_method("apply_damage"):
 			target.apply_damage(amount, throwing_team)
-
-func _burn_area(center: Vector3) -> void:
-	for tick in range(5):
-		await get_tree().create_timer(0.8).timeout
-		if not is_inside_tree():
-			return
-		for target in _all_combat_targets():
-			if not is_instance_valid(target) or _is_friendly(target):
-				continue
-			if center.distance_to(target.global_position) <= 3.8 and target.has_method("apply_damage"):
-				target.apply_damage(9, throwing_team)
 
 func _flash_nearby_players(center: Vector3) -> void:
 	var local_player := get_tree().get_first_node_in_group("local_player")
@@ -127,6 +116,5 @@ func _spawn_effect(center: Vector3, color: Color, radius: float, duration: float
 	effect.material_override = material
 	get_tree().current_scene.add_child(effect)
 	effect.global_position = center
-	await get_tree().create_timer(duration).timeout
-	if is_instance_valid(effect):
-		effect.queue_free()
+	var cleanup := create_tween()
+	cleanup.tween_callback(effect.queue_free).set_delay(duration)
