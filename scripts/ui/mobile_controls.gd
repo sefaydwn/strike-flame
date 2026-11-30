@@ -10,6 +10,7 @@ class_name MobileControls
 var _joystick_touch := -1
 var _look_touch := -1
 var _button_touches: Dictionary = {}
+var _button_action_counts: Dictionary = {}
 var _stick_vector := Vector2.ZERO
 var _player: Node = null
 
@@ -52,7 +53,10 @@ func _begin_touch(index: int, position: Vector2) -> void:
 		var data: Dictionary = BUTTONS[action]
 		if position.distance_to(Vector2(data.center) * viewport_size) <= float(data.radius) * minf(viewport_size.x, viewport_size.y):
 			_button_touches[index] = action
-			_set_button_action(action, true)
+			var active_count := int(_button_action_counts.get(action, 0)) + 1
+			_button_action_counts[action] = active_count
+			if active_count == 1:
+				_set_button_action(action, true)
 			queue_redraw()
 			return
 
@@ -72,7 +76,12 @@ func _end_touch(index: int) -> void:
 		_look_touch = -1
 	if _button_touches.has(index):
 		var action: String = _button_touches[index]
-		_set_button_action(action, false)
+		var active_count := maxi(int(_button_action_counts.get(action, 1)) - 1, 0)
+		if active_count == 0:
+			_button_action_counts.erase(action)
+			_set_button_action(action, false)
+		else:
+			_button_action_counts[action] = active_count
 		_button_touches.erase(index)
 		queue_redraw()
 
@@ -123,3 +132,16 @@ func _draw() -> void:
 		var label: String = data.label
 		var text_size := font.get_string_size(label, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size)
 		draw_string(font, center - Vector2(text_size.x * 0.5, -font_size * 0.35), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color.WHITE)
+
+func _exit_tree() -> void:
+	_release_all_controls()
+
+func _release_all_controls() -> void:
+	_set_movement_actions(Vector2.ZERO)
+	for action in _button_action_counts.keys():
+		_set_button_action(String(action), false)
+	_button_action_counts.clear()
+	_button_touches.clear()
+	_joystick_touch = -1
+	_look_touch = -1
+	_stick_vector = Vector2.ZERO
