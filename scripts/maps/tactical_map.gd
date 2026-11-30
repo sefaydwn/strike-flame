@@ -12,7 +12,7 @@ var selected_map := "Dust II"
 
 func _ready() -> void:
 	add_to_group("tactical_map")
-	selected_map = str(get_tree().get_meta("selected_map", "Dust II"))
+	selected_map = "Dust II"
 	_build_environment()
 	_build_layout()
 
@@ -50,17 +50,9 @@ func _build_layout() -> void:
 	_add_box("West perimeter", Vector3(-33.0, 2.5, 0.0), Vector3(1.0, 6.0, 68.0), _material(WALL_COLOR))
 	_add_box("East perimeter", Vector3(33.0, 2.5, 0.0), Vector3(1.0, 6.0, 68.0), _material(WALL_COLOR))
 
-	var variant := _variant_index()
-	match variant:
-		0:
-			_dust_layout()
-			_dust_visual_pass()
-		1:
-			_inferno_layout()
-		2:
-			_sandyard_layout()
-		_:
-			_vertigo_layout()
+	_dust_layout()
+	_dust_visual_pass()
+	_dust_environment_pass()
 
 	_add_site_marker("A", Vector3(-22.0, 0.015, -19.0), SITE_A_COLOR)
 	_add_site_marker("B", Vector3(22.0, 0.015, 19.0), SITE_B_COLOR)
@@ -137,6 +129,58 @@ func _dust_visual_pass() -> void:
 	_add_detail_box("B site sign backing", Vector3(27.9, 2.15, 19.0), Vector3(2.8, 1.1, 0.18), trim_shadow)
 	_add_site_label("A", Vector3(-21.86, 2.15, -27.9), Color("#f0b85f"))
 	_add_site_label("B", Vector3(27.9, 2.15, 19.0), Color("#6dd0d3"))
+
+func _dust_environment_pass() -> void:
+	# Dust II architecture dressing: decorative meshes preserve the existing
+	# collision/navigation layout and keep primary combat sightlines readable.
+	var sandstone := _material(Color("#c6ad88"))
+	var light_stone := _material(Color("#ddc7a1"))
+	var dark_stone := _material(Color("#75634e"))
+	var wood := _material(Color("#594634"))
+	var metal := _material(Color("#42484a"))
+	var cloth := _material(Color("#a98b5d"))
+
+	_add_detail_box("A Long parapet", Vector3(-24.0, 0.62, 10.0), Vector3(7.0, 1.2, 0.45), dark_stone)
+	_add_detail_box("A Long rooftop", Vector3(-24.0, 5.35, -10.0), Vector3(13.0, 0.35, 19.0), sandstone)
+	_add_detail_box("A Long tower", Vector3(-24.0, 7.0, -18.0), Vector3(8.0, 3.0, 7.0), light_stone)
+	_add_detail_box("A Long tower shadow", Vector3(-24.0, 5.48, -18.0), Vector3(8.4, 0.18, 7.4), dark_stone)
+
+	_add_detail_box("Mid door left", Vector3(-1.35, 2.0, -23.45), Vector3(2.55, 3.8, 0.22), wood)
+	_add_detail_box("Mid door right", Vector3(1.35, 2.0, -23.45), Vector3(2.55, 3.8, 0.22), wood)
+	_add_detail_box("Mid door brace left", Vector3(-1.35, 2.0, -23.30), Vector3(0.12, 3.4, 0.12), metal)
+	_add_detail_box("Mid door brace right", Vector3(1.35, 2.0, -23.30), Vector3(0.12, 3.4, 0.12), metal)
+	_add_detail_box("Mid door lintel", Vector3(0.0, 4.05, -23.4), Vector3(6.4, 0.35, 0.55), light_stone)
+
+	for step_index in range(5):
+		var step_z := -16.0 + float(step_index) * 1.55
+		var step := MeshInstance3D.new()
+		step.name = "Catwalk stair dressing"
+		var step_mesh := BoxMesh.new()
+		step_mesh.size = Vector3(3.0, 0.18 + float(step_index) * 0.12, 1.5)
+		step.mesh = step_mesh
+		step.position = Vector3(-10.0, 0.08 + float(step_index) * 0.12, step_z)
+		step.material_override = light_stone
+		add_child(step)
+
+	for rib_index in range(5):
+		var rib_z := 3.0 + float(rib_index) * 5.0
+		_add_detail_box("B tunnel ceiling rib", Vector3(24.0, 4.65, rib_z), Vector3(11.0, 0.28, 0.32), dark_stone)
+		_add_detail_box("B tunnel wall inset", Vector3(24.0, 2.4, rib_z), Vector3(0.08, 2.6, 3.2), sandstone)
+
+	for site in [[Vector3(-22.0, 0.0, -19.0), true], [Vector3(22.0, 0.0, 19.0), false]]:
+		var site_center: Vector3 = site[0]
+		var is_a: bool = site[1]
+		var site_wood: Material = wood if is_a else cloth
+		_add_detail_box("Site crate large", site_center + Vector3(3.2, 0.65, 1.8), Vector3(2.2, 1.3, 1.8), site_wood)
+		_add_detail_box("Site crate small", site_center + Vector3(-2.8, 0.42, -2.0), Vector3(1.5, 0.84, 1.5), sandstone)
+		_add_detail_box("Site concrete block", site_center + Vector3(0.0, 0.48, 3.4), Vector3(3.0, 0.96, 1.2), dark_stone)
+		_add_detail_box("Site sign post", site_center + Vector3(-4.0, 1.4, 0.0), Vector3(0.16, 2.8, 0.16), metal)
+
+	for lamp_x in [-28.0, 28.0]:
+		_add_detail_box("Courtyard lamp post", Vector3(lamp_x, 3.2, 26.0), Vector3(0.16, 6.4, 0.16), metal)
+		_add_detail_box("Courtyard lamp head", Vector3(lamp_x, 6.35, 26.0), Vector3(0.8, 0.22, 0.5), light_stone)
+	for crate_pos in [Vector3(-12.0, 0.55, 20.0), Vector3(12.0, 0.55, -20.0), Vector3(27.0, 0.55, -5.0)]:
+		_add_detail_box("Scattered wooden crate", crate_pos, Vector3(1.4, 1.1, 1.4), wood)
 
 func _add_detail_box(label: String, center: Vector3, dimensions: Vector3, material: Material) -> void:
 	var instance := MeshInstance3D.new()
@@ -215,26 +259,10 @@ func get_bombsite_positions() -> Dictionary:
 	}
 
 func _variant_index() -> int:
-	match selected_map:
-		"Inferno":
-			return 1
-		"Sandyard":
-			return 2
-		"Vertigo":
-			return 3
-		_:
-			return 0
+	return 0
 
 func _floor_tint() -> Color:
-	match selected_map:
-		"Inferno":
-			return Color("#777065")
-		"Sandyard":
-			return Color("#b29a76")
-		"Vertigo":
-			return Color("#777f82")
-		_:
-			return FLOOR_COLOR
+	return FLOOR_COLOR
 
 func _material(color: Color) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
