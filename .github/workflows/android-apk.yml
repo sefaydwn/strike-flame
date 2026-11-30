@@ -1,12 +1,25 @@
 name: Android debug APK
 
-# APK builds are intentionally manual to avoid spending Actions minutes on every commit.
-# Run from GitHub: Actions -> Android debug APK -> Run workflow.
+# Build fresh test APKs automatically for gameplay/scene changes, with manual reruns available.
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/android-apk.yml"
+      - "project.godot"
+      - "export_presets.cfg"
+      - "scenes/**"
+      - "scripts/**"
+      - "assets/**"
+      - "tests/**"
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: android-debug-apk-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   android:
@@ -31,8 +44,6 @@ jobs:
           test -n "$SDKMANAGER"
           echo "sdkmanager=$SDKMANAGER" >> "$GITHUB_OUTPUT"
 
-      # GitHub-hosted Ubuntu images include the Android SDK. Do not use
-      # setup-android@v3 here: it requests the retired sdkmanager "tools" package.
       - name: Install Android SDK packages
         run: |
           yes | "${{ steps.sdk.outputs.sdkmanager }}" --licenses >/dev/null || true
