@@ -98,7 +98,7 @@ func _create_muzzle_flash() -> void:
 	_muzzle_flash.mesh = mesh
 	_muzzle_flash.material_override = material
 	_muzzle_flash.position = Vector3(0.0, 0.0, -0.84)
-	_muzzle_flash.scale = Vector3(0.0, 0.0, 0.0)
+	_muzzle_flash.scale = Vector3.ONE
 	add_child(_muzzle_flash)
 	_muzzle_flash.visible = false
 
