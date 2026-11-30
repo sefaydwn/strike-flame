@@ -243,3 +243,11 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Validate route graph, collision, bomb volumes, spawns and bot navigation before replacing greybox with modular original PBR architecture and environment art.
 - Then profile and optimize on Android. Only after Dust II passes the documented gates should the pipeline expand to the other maps.
 - Preserve original geometry and licensed/original assets; do not copy proprietary Counter-Strike map assets.
+
+
+## APK delivery workflow update — 2026-11-30
+
+- Changed `.github/workflows/android-apk.yml` so changes to gameplay scripts, scenes, project configuration, assets, tests, or the workflow itself trigger a fresh Android debug APK build on `main`; manual `workflow_dispatch` remains available.
+- Added workflow concurrency to cancel superseded APK builds.
+- This is intended to prevent the owner from being asked to test a stale APK after each gameplay fix.
+- Commit `1c007a7316a46e9d4f016c737b021a4d94d06101` triggered Android APK run `46393430232` and Godot validation run `46393430225`; both were queued at the time of this handoff update. APK artifact is not available until the Android job succeeds.
