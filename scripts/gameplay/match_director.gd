@@ -22,7 +22,7 @@ enum Team { ALPHA, BRAVO }
 @export_range(1, 60) var buy_phase_seconds := 15.0
 @export_range(30, 180) var round_seconds := 115.0
 @export_range(1, 10) var round_reset_seconds := 3.0
-@export_range(2, 5) var players_per_team := 5
+@export_range(1, 5) var players_per_team := 5
 @export var starting_money := 800
 @export var round_win_reward := 3250
 @export var kill_reward := 300
@@ -62,7 +62,7 @@ func _ready() -> void:
 	# The menu stores the selected mode on SceneTree before loading this scene.
 	# Apply it before the first round signal so BotRoster builds the correct teams.
 	var selected_mode := str(get_tree().get_meta("selected_game_mode", "5v5 Rekabetçi"))
-	players_per_team = 2 if selected_mode.begins_with("2v2") else 5
+	players_per_team = 1 if selected_mode.begins_with("1v1") else (2 if selected_mode.begins_with("2v2") else 5)
 	alpha_alive = players_per_team
 	bravo_alive = players_per_team
 	start_next_round()
