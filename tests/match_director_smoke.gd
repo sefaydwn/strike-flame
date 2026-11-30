@@ -23,6 +23,16 @@ func _run_match_tests() -> void:
 	assert(duel_director.players_per_team == 1)
 	assert(duel_director.state == MatchDirector.MatchState.BUY_PHASE)
 	assert(get_nodes_in_group("team_bravo").size() == 1)
+	var dust_map := get_first_node_in_group("tactical_map") as TacticalMap
+	assert(dust_map != null)
+	var dust_routes := dust_map.get_route_landmarks()
+	assert(dust_routes.has("A Long"))
+	assert(dust_routes.has("Mid Doors"))
+	assert(dust_routes.has("B Tunnels"))
+	assert(dust_routes.has("Catwalk"))
+	assert(dust_map.get_navigation_obstacles().size() >= 15)
+	assert(dust_map.get_bombsite_positions().has("A"))
+	assert(dust_map.get_bombsite_positions().has("B"))
 	duel_root.queue_free()
 	await process_frame
 	set_meta("selected_game_mode", "2v2 Yoldaş")
