@@ -17,10 +17,13 @@ var _target: Node3D
 var _retarget_timer := 0.0
 var _shot_timer := 0.0
 var _team_group := ""
+var _formation_offset := Vector3.ZERO
 
 func _ready() -> void:
 	health = max_health
 	_team_group = "team_alpha" if team == 0 else "team_bravo"
+	var formation_angle := float(get_instance_id() % 6283) / 1000.0
+	_formation_offset = Vector3(cos(formation_angle), 0.0, sin(formation_angle)) * 2.8
 	add_to_group(_team_group)
 	add_to_group("combatants")
 	navigation_agent.path_desired_distance = 0.55
@@ -45,9 +48,10 @@ func _physics_process(delta: float) -> void:
 
 	var target_position := _target.global_position
 	var distance := global_position.distance_to(target_position)
-	navigation_agent.target_position = target_position
-	var direction := Vector3.ZERO
-	if distance > shoot_distance * 0.8 or not _has_line_of_sight_to_target():
+	var has_line_of_sight := _has_line_of_sight_to_target()
+	var approach_position := target_position + _formation_offset
+	if distance > shoot_distance * 0.8 or not has_line_of_sight:
+		navigation_agent.target_position = approach_position
 		var next_position := navigation_agent.get_next_path_position()
 		direction = next_position - global_position
 		direction.y = 0.0

@@ -17,6 +17,8 @@ var _hit_marker_timer := 0.0
 var _hit_marker_visible := false
 var _match_director: MatchDirector
 var _player: FPSController
+var _flash_overlay: ColorRect
+var _flash_tween: Tween
 
 func _ready() -> void:
 	add_to_group("game_hud")
@@ -60,6 +62,13 @@ func _ready() -> void:
 	_interaction_label.visible = false
 	_interaction_label.add_theme_color_override("font_color", Color("#f4c76b"))
 	_create_buy_ui()
+	_flash_overlay = ColorRect.new()
+	_flash_overlay.name = "FlashOverlay"
+	_flash_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_flash_overlay.color = Color(1.0, 1.0, 1.0, 0.0)
+	_flash_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_flash_overlay.z_index = 100
+	add_child(_flash_overlay)
 	queue_redraw()
 
 func _make_label(font_size: int, alignment: int) -> Label:
@@ -201,6 +210,19 @@ func _purchase_weapon(weapon_id: String) -> void:
 		_buy_panel.visible = false
 	else:
 		_phase_label.text = "YETERSİZ BAKİYE / SATIN ALMA KAPALI"
+
+func flash_screen(strength: float) -> void:
+	if not is_instance_valid(_flash_overlay):
+		return
+	if is_instance_valid(_flash_tween) and _flash_tween.is_running():
+		_flash_tween.kill()
+	_flash_overlay.visible = true
+	_flash_overlay.color = Color(1.0, 1.0, 1.0, 0.0)
+	_flash_tween = create_tween()
+	var peak := clampf(strength, 0.0, 1.0) * 0.92
+	_flash_tween.tween_property(_flash_overlay, "color:a", peak, 0.07)
+	_flash_tween.tween_property(_flash_overlay, "color:a", 0.0, 0.65 + peak * 1.45)
+	_flash_tween.tween_callback(func(): _flash_overlay.visible = false)
 
 func set_interaction_hint(message: String) -> void:
 	if is_instance_valid(_interaction_label):

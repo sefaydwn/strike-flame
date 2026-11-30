@@ -60,7 +60,7 @@ func _detonate() -> void:
 			_apply_radius_damage(center, 3.8, 45.0)
 			_spawn_effect(center, Color("#e58b32"), 3.8, 4.2)
 		"smoke_grenade":
-			_spawn_effect(center, Color("#9ba7ae"), 5.0, 5.5)
+			_spawn_smoke(center)
 		"flashbang":
 			_flash_nearby_players(center)
 			_spawn_effect(center, Color("#fff3c4"), 2.0, 0.18)
@@ -81,9 +81,46 @@ func _apply_radius_damage(center: Vector3, radius: float, maximum_damage: float)
 
 func _flash_nearby_players(center: Vector3) -> void:
 	var local_player := get_tree().get_first_node_in_group("local_player")
-	if is_instance_valid(local_player) and center.distance_to(local_player.global_position) <= 10.0:
-		if local_player.has_method("_show_interaction_hint"):
-			local_player._show_interaction_hint("FLAŞ PATLADI")
+	if not is_instance_valid(local_player):
+		return
+	var distance := center.distance_to(local_player.global_position)
+	if distance > 12.0:
+		return
+	var camera := local_player.get_node_or_null("Head/Camera3D") as Camera3D
+	var facing_factor := 0.35
+	if is_instance_valid(camera):
+		var to_flash := (center - camera.global_position).normalized()
+		facing_factor = clampf((camera.global_transform.basis.z.dot(to_flash) + 1.0) * 0.5, 0.18, 1.0)
+	var strength := clampf((1.0 - distance / 12.0) * facing_factor, 0.12, 1.0)
+	var hud := get_tree().get_first_node_in_group("game_hud")
+	if is_instance_valid(hud) and hud.has_method("flash_screen"):
+		hud.flash_screen(strength)
+	if local_player.has_method("_show_interaction_hint"):
+		local_player._show_interaction_hint("FLAŞ PATLADI")
+
+func _spawn_smoke(center: Vector3) -> void:
+	for i in range(7):
+		var cloud := MeshInstance3D.new()
+		cloud.name = "SmokeCloud"
+		var mesh := SphereMesh.new()
+		mesh.radius = 1.25 + float(i % 3) * 0.22
+		mesh.height = mesh.radius * 2.0
+		mesh.radial_segments = 16
+		mesh.rings = 8
+		cloud.mesh = mesh
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color(0.58, 0.64, 0.68, 0.72)
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+		material.roughness = 1.0
+		cloud.material_override = material
+		get_tree().current_scene.add_child(cloud)
+		var angle := TAU * float(i) / 7.0
+		cloud.global_position = center + Vector3(cos(angle) * 1.15, 0.75 + float(i % 2) * 0.55, sin(angle) * 1.15)
+		var fade := cloud.create_tween()
+		fade.tween_property(material, "albedo_color:a", 0.0, 6.5).set_delay(1.0)
+		fade.tween_callback(cloud.queue_free)
+
 
 func _all_combat_targets() -> Array[Node]:
 	var targets: Array[Node] = []
