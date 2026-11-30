@@ -129,3 +129,9 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - This is the preferred APK artifact over the earlier 46376048005 build.
 - Latest validation run 46376208381 passed project import, MR12/bomb/defuse/elimination regression suite and headless main scene launch.
 - Physical Android installation and gameplay remain unverified; request owner device playtest before claiming the game is playable.
+
+
+## CI policy update — manual APK builds
+- Android APK workflow `.github/workflows/android-apk.yml` now uses only `workflow_dispatch`; automatic `push` builds were removed to avoid consuming GitHub Actions minutes on every code commit.
+- To create an APK intentionally: GitHub repository → Actions → Android debug APK → Run workflow.
+- This change does not disable the separate lightweight Godot validation workflow; it only makes Android APK export manual.
