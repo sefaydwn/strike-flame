@@ -8,12 +8,12 @@ const COVER_COLOR := Color("#756b5c")
 const SITE_A_COLOR := Color("#d59b48")
 const SITE_B_COLOR := Color("#4bbbc4")
 
-var selected_map := "Dust II"
+var selected_map := "Office"
 var _material_cache: Dictionary = {}
 
 func _ready() -> void:
 	add_to_group("tactical_map")
-	selected_map = "Dust II"
+	selected_map = "Office"
 	_build_environment()
 	_build_layout()
 
@@ -54,9 +54,9 @@ func _build_layout() -> void:
 	_add_box("West perimeter", Vector3(-33.0, 2.5, 0.0), Vector3(1.0, 6.0, 68.0), _material(WALL_COLOR))
 	_add_box("East perimeter", Vector3(33.0, 2.5, 0.0), Vector3(1.0, 6.0, 68.0), _material(WALL_COLOR))
 
-	_dust_layout()
-	_dust_visual_pass()
-	_dust_environment_pass()
+	_office_layout()
+	_office_visual_pass()
+	_office_environment_pass()
 
 	_add_site_marker("A", Vector3(-22.0, 0.015, -19.0), SITE_A_COLOR)
 	_add_site_marker("B", Vector3(22.0, 0.015, 19.0), SITE_B_COLOR)
@@ -66,10 +66,10 @@ func _build_layout() -> void:
 func _try_load_production_map() -> bool:
 	if not has_node("/root/AssetPipeline"):
 		return false
-	var production_scene := AssetPipeline.instantiate_map("Dust II")
+	var production_scene := AssetPipeline.instantiate_map("Office")
 	if production_scene == null:
 		return false
-	production_scene.name = "DustII_Production"
+	production_scene.name = "Office_Production"
 	add_child(production_scene)
 	set_meta("production_asset_scene_loaded", true)
 	return true
@@ -271,6 +271,66 @@ func _add_route_marker(label: String, center: Vector3, color: Color) -> void:
 	marker.material_override = _material(Color(color, 0.55))
 	add_child(marker)
 
+func _office_layout() -> void:
+	for item in _office_layout_boxes():
+		_add_box(str(item[0]), item[1], item[2], _material(WALL_COLOR))
+	_add_cover(Vector3(-20.0, 0.0, -18.0), Vector3(3.0, 1.4, 2.0))
+	_add_cover(Vector3(20.0, 0.0, 18.0), Vector3(3.0, 1.4, 2.0))
+	_add_cover(Vector3(-8.0, 0.0, 2.0), Vector3(2.0, 1.2, 2.0))
+	_add_cover(Vector3(8.0, 0.0, -2.0), Vector3(2.0, 1.2, 2.0))
+
+func _office_layout_boxes() -> Array[Array]:
+	return [
+		["North perimeter", Vector3(0.0, 2.5, -33.0), Vector3(68.0, 5.0, 1.0)],
+		["South perimeter", Vector3(0.0, 2.5, 33.0), Vector3(68.0, 5.0, 1.0)],
+		["West perimeter", Vector3(-33.0, 2.5, 0.0), Vector3(1.0, 5.0, 68.0)],
+		["East perimeter", Vector3(33.0, 2.5, 0.0), Vector3(1.0, 5.0, 68.0)],
+		["Main hall west", Vector3(-7.0, 2.0, -8.0), Vector3(0.7, 4.0, 42.0)],
+		["Main hall east", Vector3(7.0, 2.0, -8.0), Vector3(0.7, 4.0, 42.0)],
+		["West rooms divider", Vector3(-20.0, 2.0, -8.0), Vector3(0.7, 4.0, 22.0)],
+		["East rooms divider", Vector3(20.0, 2.0, -8.0), Vector3(0.7, 4.0, 22.0)],
+		["Back hall west", Vector3(-15.0, 2.0, -24.0), Vector3(18.0, 4.0, 0.7)],
+		["Back hall east", Vector3(15.0, 2.0, -24.0), Vector3(18.0, 4.0, 0.7)],
+		["Lobby west", Vector3(-15.0, 2.0, 9.0), Vector3(16.0, 4.0, 0.7)],
+		["Lobby east", Vector3(15.0, 2.0, 9.0), Vector3(16.0, 4.0, 0.7)]
+	]
+
+func _office_visual_pass() -> void:
+	var trim := _material(Color("#c7c2b4"))
+	var dark := _material(Color("#55585a"))
+	var glass := _material(Color("#78939a"))
+	for x in [-7.35, 7.35, -20.35, 20.35]:
+		_add_detail_box("Office skirting", Vector3(x, 0.22, -8.0), Vector3(0.12, 0.32, 42.0), dark)
+		_add_detail_box("Office ceiling beam", Vector3(x, 4.45, -8.0), Vector3(0.24, 0.24, 42.0), trim)
+	for z in [-20.0, -5.0, 10.0, 24.0]:
+		_add_detail_box("Corridor beam", Vector3(0.0, 4.55, z), Vector3(14.0, 0.22, 0.3), dark)
+	for x in [-31.8, 31.8]:
+		for z in [-20.0, -10.0, 0.0, 10.0]:
+			_add_detail_box("Office window", Vector3(x, 2.8, z), Vector3(0.08, 1.3, 3.4), glass)
+	_add_detail_box("A sign backing", Vector3(-29.0, 2.2, -18.0), Vector3(0.16, 1.0, 2.4), dark)
+	_add_detail_box("B sign backing", Vector3(29.0, 2.2, 18.0), Vector3(2.4, 1.0, 0.16), dark)
+	_add_site_label("A", Vector3(-28.85, 2.2, -18.0), Color("#f0b85f"))
+	_add_site_label("B", Vector3(29.0, 2.2, 18.0), Color("#6dd0d3"))
+
+func _office_environment_pass() -> void:
+	var desk := _material(Color("#695747"))
+	var metal := _material(Color("#42484a"))
+	for desk_pos in [Vector3(-23.0, 0.45, -12.0), Vector3(-23.0, 0.45, -4.0), Vector3(23.0, 0.45, -12.0), Vector3(23.0, 0.45, -4.0)]:
+		_add_detail_box("Office desk", desk_pos, Vector3(3.0, 0.9, 1.6), desk)
+		_add_detail_box("Office monitor", desk_pos + Vector3(0.0, 0.85, -0.25), Vector3(0.9, 0.65, 0.12), metal)
+	for lamp_z in [-24.0, -12.0, 0.0, 12.0, 24.0]:
+		_add_detail_box("Office ceiling light", Vector3(0.0, 4.88, lamp_z), Vector3(2.6, 0.08, 0.55), _material(Color("#eee8d7")))
+
+func _add_detail_box(label: String, center: Vector3, dimensions: Vector3, material: Material) -> void:
+	var instance := MeshInstance3D.new()
+	instance.name = label
+	var mesh := BoxMesh.new()
+	mesh.size = dimensions
+	instance.mesh = mesh
+	instance.material_override = material
+	instance.position = center
+	add_child(instance)
+
 func _inferno_layout() -> void:
 	_add_box("Apartments block", Vector3(-18.0, 3.0, -9.0), Vector3(13.0, 6.0, 18.0), _material(WALL_COLOR))
 	_add_box("Arch divider", Vector3(0.0, 2.0, 0.0), Vector3(2.0, 4.0, 22.0), _material(WALL_COLOR))
@@ -297,7 +357,7 @@ func _vertigo_layout() -> void:
 	_add_cover(Vector3(9.0, 0.0, -16.0), Vector3(4.0, 1.5, 3.0))
 
 func get_route_landmarks() -> Dictionary:
-	if selected_map != "Dust II":
+	if selected_map != "Office":
 		return {}
 	return {
 		"T Spawn": Vector3(0.0, 0.0, 26.0),
@@ -454,7 +514,7 @@ func get_navigation_obstacles() -> Array[Rect2]:
 	# Dust II cover props are solid in the world too. Keep the navigation
 	# obstacle grid in sync so bots route around crates instead of walking
 	# directly through their collision shapes.
-	if selected_map == "Dust II":
+	if selected_map == "Office":
 		var dust_cover_boxes: Array[Array] = [
 			[Vector3(-24.0, 0.0, -21.0), Vector3(4.0, 1.8, 3.0)],
 			[Vector3(-21.0, 0.0, -14.0), Vector3(3.0, 1.5, 3.0)],
