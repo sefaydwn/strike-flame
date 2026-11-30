@@ -52,7 +52,7 @@ func _build_menu() -> void:
 		nav.text = _nav_caption(item)
 		nav.custom_minimum_size = Vector2(0, 48 if is_portrait else 54)
 		nav.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		nav.add_theme_font_size_override("font_size", 14 if is_portrait else 16)
+		nav.add_theme_font_size_override("font_size", 10 if is_portrait else 16)
 		nav.add_theme_color_override("font_color", WHITE)
 		nav.add_theme_stylebox_override("normal", _panel_style(Color("#253444") if item == current_page else PANEL, ACCENT if item == current_page else Color("#304050")))
 		nav.add_theme_stylebox_override("hover", _panel_style(PANEL_HOVER, ACCENT))
@@ -235,10 +235,10 @@ func _clear_page() -> void:
 func _nav_caption(page: String) -> String:
 	match page:
 		"ANA SAYFA": return "⌂  OYNA"
-		"ENVANTER": return "◈  ENVANTER"
-		"MAĞAZA": return "▣  MAĞAZA"
-		"KASALAR": return "◇  KASALAR"
-		"AYARLAR": return "⚙  AYARLAR"
+		"ENVANTER": return "◈  ENV."
+		"MAĞAZA": return "▣  MAĞ."
+		"KASALAR": return "◇  KASA"
+		"AYARLAR": return "⚙  AYAR"
 	return page
 
 func _label(value: String, size: int, color: Color) -> Label:
