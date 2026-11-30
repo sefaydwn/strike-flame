@@ -12,8 +12,10 @@ func _run_match_tests() -> void:
 	set_meta("selected_game_mode", "1v1 Düello")
 	var duel_scene := load("res://scenes/game.tscn")
 	assert(duel_scene != null)
-	var duel_root := duel_scene.instantiate()
+	var duel_root: Node = duel_scene.instantiate()
 	root.add_child(duel_root)
+	await process_frame
+	await physics_frame
 	await process_frame
 	await physics_frame
 	var duel_director := root.get_node("Game/MatchDirector") as MatchDirector
