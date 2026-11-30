@@ -172,8 +172,6 @@ func _process(delta: float) -> void:
 		if not in_buy_zone:
 			_buy_panel.visible = false
 	if is_instance_valid(_match_director):
-		if _match_director.bomb_planted:
-			_phase_label.text = "BOMB PLANTED  •  %02d" % int(ceil(_match_director.bomb_time_left))
 		var seconds := int(ceil(_match_director.time_left))
 		var timer_text := "%02d:%02d" % [seconds / 60, seconds % 60]
 		_money_label.text = "$%d" % _match_director.alpha_money
@@ -181,6 +179,8 @@ func _process(delta: float) -> void:
 			_phase_label.text = "BUY PHASE  •  " + timer_text
 		elif _match_director.state == MatchDirector.MatchState.LIVE:
 			_phase_label.text = "ROUND LIVE  •  " + timer_text
+		if _match_director.bomb_planted:
+			_phase_label.text = "BOMB PLANTED  •  %02d" % int(ceil(_match_director.bomb_time_left))
 	if _hit_marker_visible:
 		_hit_marker_timer -= delta
 		if _hit_marker_timer <= 0.0:
