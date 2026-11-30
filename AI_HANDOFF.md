@@ -277,3 +277,11 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Commit: `7a55e38ca0643594372c8a30dcfc8b6251d61e1b`.
 - Godot validation for this change is queued as run 46498164220. The earlier spawn correction commit `1fd8376d` passed Godot validation run 46497938623; its Android APK run 46497938680 was still in progress at the time of this update.
 - This is a code-level multi-touch correction, not proof that all control positions or movement feel are correct on the Galaxy S23 Ultra. Physical-device testing remains required.
+
+
+## Bot line-of-sight navigation correction — 2026-11-30
+
+- Updated `scripts/ai/bot_controller.gd`: bots now continue following their NavigationAgent path when the selected target is within engagement distance but is occluded by a wall/cover. Previously they stopped and repeatedly failed their raycast, leaving them stuck behind obstacles.
+- Added a target ancestry check to determine whether the ray reaches the intended opponent before entering the stationary firing behavior.
+- Commit: `2396457e3b1fac7065a90b90f813357d586e3325`.
+- CI is triggered by this change. This should reduce wall-stuck behavior, but it does not fix the coarse navigation mesh, tactical positioning, bot clumping, or prove gameplay on device.
