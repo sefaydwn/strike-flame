@@ -40,18 +40,18 @@ func _run_match_tests() -> void:
 	_check(local_player != null, "Local player was not created in the match scene.")
 	_check(InputMap.has_action("weapon_switch"), "Weapon switch input action is missing.")
 	var starting_weapon := local_player.get("_active_weapon") as WeaponBase
-	_check(starting_weapon != null and starting_weapon.weapon_name == "RIFLE", "Rifle should be the default weapon.")
+	_check(starting_weapon != null and starting_weapon.weapon_name == "Glock-18", "Glock-18 should be the default sidearm.")
+	_check(starting_weapon.magazine_size == 20, "Default Glock-18 magazine should contain 20 rounds.")
 	local_player.call("_switch_weapon")
-	var pistol_weapon := local_player.get("_active_weapon") as WeaponBase
-	_check(pistol_weapon != null and pistol_weapon.weapon_name == "PISTOL", "Weapon switch did not select the pistol.")
-	_check(pistol_weapon.magazine_size == 20, "Default Glock-18 magazine should contain 20 rounds.")
+	var rifle_weapon := local_player.get("_active_weapon") as WeaponBase
+	_check(rifle_weapon != null and rifle_weapon.weapon_name == "AK-47", "Weapon switch did not select the primary weapon.")
 	_check(WeaponCatalog.WEAPONS.size() >= 34, "Full CS2-inspired weapon catalog is missing entries.")
 	_check(local_player.can_buy_at_spawn(), "Player should be able to buy from the spawn area during buy phase.")
 	_check(local_player.purchase_weapon("p250"), "Player should be able to purchase an affordable pistol during buy phase.")
 	_check(local_player.get("_active_weapon").weapon_name == "P250", "Purchased P250 should be equipped.")
 	_check(root.get_node("Game/MatchDirector").alpha_money == 500, "P250 purchase should deduct its price from team economy.")
 	local_player.call("_switch_weapon")
-	_check(local_player.get("_active_weapon") == starting_weapon, "Weapon switch did not return to the rifle.")
+	_check(local_player.get("_active_weapon") == starting_weapon, "Weapon switch did not return to the Glock-18.")
 	current_scene.queue_free()
 	current_scene = null
 	await process_frame
