@@ -28,8 +28,22 @@ func _ready() -> void:
 	_camera = get_parent() as Camera3D
 	_base_position = position
 	_base_rotation = rotation
+	_attach_authored_weapon_model()
 	_create_muzzle_flash()
 	ammo_changed.emit(magazine_ammo, reserve_ammo)
+
+
+func _attach_authored_weapon_model() -> void:
+	if not has_node("/root/AssetPipeline"):
+		return
+	var authored_model := AssetPipeline.instantiate_weapon(weapon_name)
+	if authored_model == null:
+		return
+	authored_model.name = "AuthoredWeaponModel"
+	for child in get_children():
+		if child is MeshInstance3D:
+			child.visible = false
+	add_child(authored_model)
 
 func _process(delta: float) -> void:
 	cooldown = maxf(cooldown - delta, 0.0)
