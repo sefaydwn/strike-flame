@@ -87,15 +87,15 @@ func _dust_layout_boxes() -> Array[Array]:
 	return [
 		["A Long west facade", Vector3(-30.0, 2.5, -5.0), Vector3(1.0, 5.0, 42.0)],
 		["A Long east facade", Vector3(-18.0, 2.5, -9.0), Vector3(1.0, 5.0, 34.0)],
-		["A Long corner", Vector3(-24.0, 2.5, 17.0), Vector3(12.0, 5.0, 1.0)],
+		["A Long corner cover", Vector3(-27.5, 2.5, 17.0), Vector3(5.0, 5.0, 1.0)],
 		["A site rear wall", Vector3(-24.0, 2.5, -29.0), Vector3(12.0, 5.0, 1.0)],
 		["Mid west facade", Vector3(-6.0, 2.5, 0.0), Vector3(1.0, 5.0, 48.0)],
 		["Mid east facade", Vector3(6.0, 2.5, 0.0), Vector3(1.0, 5.0, 48.0)],
-		["Mid north crosswall west", Vector3(-2.8, 2.5, -24.0), Vector3(6.4, 5.0, 1.0)],
-		["Mid north crosswall east", Vector3(2.8, 2.5, -24.0), Vector3(6.4, 5.0, 1.0)],
+		["Mid north crosswall west", Vector3(-4.0, 2.5, -24.0), Vector3(4.0, 5.0, 1.0)],
+		["Mid north crosswall east", Vector3(4.0, 2.5, -24.0), Vector3(4.0, 5.0, 1.0)],
 		["B Tunnels west facade", Vector3(18.0, 2.5, 15.0), Vector3(1.0, 5.0, 34.0)],
 		["B Tunnels east facade", Vector3(30.0, 2.5, 15.0), Vector3(1.0, 5.0, 34.0)],
-		["B site rear wall", Vector3(24.0, 2.5, -2.0), Vector3(12.0, 5.0, 1.0)]
+		# Leave the north end of B Tunnels open for the CT rotation.
 	]
 
 func _add_route_marker(label: String, center: Vector3, color: Color) -> void:
