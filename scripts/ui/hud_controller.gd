@@ -7,6 +7,7 @@ var _ammo_label: Label
 var _health_label: Label
 var _score_label: Label
 var _phase_label: Label
+var _context_label: Label
 var _hit_marker_timer := 0.0
 var _hit_marker_visible := false
 var _match_director: MatchDirector
@@ -25,6 +26,14 @@ func _ready() -> void:
 	_phase_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_phase_label.position = Vector2(-150.0, 56.0)
 	_phase_label.size = Vector2(300.0, 28.0)
+	_context_label = _make_label(13, HORIZONTAL_ALIGNMENT_LEFT)
+	_context_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_context_label.position = Vector2(24.0, 18.0)
+	_context_label.size = Vector2(280.0, 28.0)
+	var selected_mode := str(get_tree().get_meta("selected_game_mode", "5v5 Rekabetçi"))
+	var selected_map := str(get_tree().get_meta("selected_map", "Dust II"))
+	_context_label.text = "%s  /  %s" % [selected_mode.to_upper(), selected_map.to_upper()]
+	_context_label.add_theme_color_override("font_color", Color("#69d9e5"))
 	_health_label = _make_label(22, HORIZONTAL_ALIGNMENT_LEFT)
 	_health_label.text = "100 HP"
 	_health_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
