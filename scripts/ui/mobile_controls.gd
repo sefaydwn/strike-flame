@@ -19,12 +19,15 @@ const BUTTONS := {
 	"jump": {"center": Vector2(0.87, 0.49), "radius": 0.055, "label": "JUMP"},
 	"reload": {"center": Vector2(0.72, 0.88), "radius": 0.05, "label": "R"},
 	"crouch": {"center": Vector2(0.69, 0.68), "radius": 0.05, "label": "C"},
-	"weapon_switch": {"center": Vector2(0.70, 0.49), "radius": 0.047, "label": "SW"}
+	"weapon_switch": {"center": Vector2(0.70, 0.49), "radius": 0.047, "label": "SW"},
+	"use": {"center": Vector2(0.54, 0.82), "radius": 0.052, "label": "USE"}
 }
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if not InputMap.has_action("use"):
+		InputMap.add_action("use")
 	_player = get_tree().get_first_node_in_group("local_player")
 	queue_redraw()
 
