@@ -1,0 +1,184 @@
+extends CharacterBody3D
+class_name BotController
+
+@export_enum("ALPHA", "BRAVO") var team := 1
+@export var max_health := 100
+@export var move_speed := 3.7
+@export var shoot_distance := 13.0
+@export var weapon_range := 34.0
+@export var damage_per_shot := 12
+@export var fire_interval := 0.72
+
+@onready var navigation_agent: NavigationAgent3D = $NavigationAgent3D
+
+var health := 100
+var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
+var _target: Node3D
+var _retarget_timer := 0.0
+var _shot_timer := 0.0
+var _team_group := ""
+
+func _ready() -> void:
+	health = max_health
+	_team_group = "team_alpha" if team == 0 else "team_bravo"
+	add_to_group(_team_group)
+	add_to_group("combatants")
+	navigation_agent.path_desired_distance = 0.55
+	navigation_agent.target_desired_distance = shoot_distance * 0.75
+	navigation_agent.avoidance_enabled = true
+	_build_character_visual()
+
+func _physics_process(delta: float) -> void:
+	_shot_timer = maxf(_shot_timer - delta, 0.0)
+	_retarget_timer -= delta
+	if _retarget_timer <= 0.0 or not is_instance_valid(_target):
+		_target = _find_target()
+		_retarget_timer = 0.35
+
+	if not is_on_floor():
+		velocity.y -= gravity * delta
+
+	if not is_instance_valid(_target):
+		_brake(delta)
+		move_and_slide()
+		return
+
+	var target_position := _target.global_position
+	var distance := global_position.distance_to(target_position)
+	navigation_agent.target_position = target_position
+	var direction := Vector3.ZERO
+	if distance > shoot_distance * 0.8:
+		var next_position := navigation_agent.get_next_path_position()
+		direction = next_position - global_position
+		direction.y = 0.0
+		if direction.length_squared() < 0.01:
+			direction = target_position - global_position
+			direction.y = 0.0
+		if direction.length_squared() > 0.01:
+			direction = direction.normalized()
+		velocity.x = move_toward(velocity.x, direction.x * move_speed, 12.0 * delta)
+		velocity.z = move_toward(velocity.z, direction.z * move_speed, 12.0 * delta)
+	else:
+		_brake(delta)
+		_try_fire_at_target(distance)
+
+	if Vector2(target_position.x - global_position.x, target_position.z - global_position.z).length() > 0.1:
+		look_at(Vector3(target_position.x, global_position.y, target_position.z), Vector3.UP)
+	move_and_slide()
+
+func _find_target() -> Node3D:
+	var opposing_group := "team_bravo" if team == 0 else "team_alpha"
+	var candidates := get_tree().get_nodes_in_group(opposing_group)
+	var nearest: Node3D
+	var nearest_distance := INF
+	for candidate in candidates:
+		if not candidate is Node3D or candidate == self:
+			continue
+		if candidate.has_method("is_alive") and not candidate.is_alive():
+			continue
+		if "health" in candidate and int(candidate.health) <= 0:
+			continue
+		var candidate_node := candidate as Node3D
+		var distance := global_position.distance_squared_to(candidate_node.global_position)
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest = candidate_node
+	return nearest
+
+func _try_fire_at_target(distance: float) -> void:
+	if _shot_timer > 0.0 or distance > weapon_range or not is_instance_valid(_target):
+		return
+	var origin := global_position + Vector3.UP * 1.48
+	var destination := _target.global_position + Vector3.UP * 1.15
+	var query := PhysicsRayQueryParameters3D.create(origin, destination)
+	query.exclude = [get_rid()]
+	query.collision_mask = 1
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return
+	var collider: Object = hit.get("collider")
+	var hit_node := collider as Node
+	while is_instance_valid(hit_node):
+		if hit_node == _target and hit_node.has_method("apply_damage"):
+			hit_node.apply_damage(damage_per_shot, team)
+			_shot_timer = fire_interval
+			return
+		hit_node = hit_node.get_parent()
+
+func _brake(delta: float) -> void:
+	velocity.x = move_toward(velocity.x, 0.0, 14.0 * delta)
+	velocity.z = move_toward(velocity.z, 0.0, 14.0 * delta)
+
+func apply_damage(amount: int, attacker_team: int = -1) -> void:
+	if amount <= 0 or health <= 0:
+		return
+	health = maxi(health - amount, 0)
+	if health == 0:
+		var director := get_tree().get_first_node_in_group("match_director") as MatchDirector
+		if is_instance_valid(director):
+			director.register_player_eliminated(_match_team())
+			if attacker_team >= 0:
+				director.award_kill(attacker_team)
+		queue_free()
+
+func _match_team() -> MatchDirector.Team:
+	return MatchDirector.Team.ALPHA if team == 0 else MatchDirector.Team.BRAVO
+
+func _build_character_visual() -> void:
+	var armor := StandardMaterial3D.new()
+	armor.albedo_color = Color(0.12, 0.20, 0.22) if team == 0 else Color(0.25, 0.29, 0.19)
+	armor.roughness = 0.86
+	var fabric := StandardMaterial3D.new()
+	fabric.albedo_color = Color(0.055, 0.07, 0.08) if team == 0 else Color(0.12, 0.13, 0.09)
+	fabric.roughness = 0.94
+	var helmet_material := StandardMaterial3D.new()
+	helmet_material.albedo_color = Color(0.20, 0.25, 0.26) if team == 0 else Color(0.34, 0.31, 0.20)
+	helmet_material.roughness = 0.72
+	_add_capsule("Torso", Vector3(0, 1.05, 0), 0.29, 0.72, armor)
+	_add_sphere("Head", Vector3(0, 1.62, 0), 0.19, helmet_material)
+	_add_sphere("Helmet", Vector3(0, 1.73, 0), 0.21, armor)
+	_add_capsule("LeftArm", Vector3(-0.34, 1.08, -0.01), 0.105, 0.58, fabric)
+	_add_capsule("RightArm", Vector3(0.34, 1.08, -0.01), 0.105, 0.58, fabric)
+	_add_capsule("LeftLeg", Vector3(-0.14, 0.40, 0), 0.13, 0.72, fabric)
+	_add_capsule("RightLeg", Vector3(0.14, 0.40, 0), 0.13, 0.72, fabric)
+	_add_box("ChestRig", Vector3(0, 1.13, -0.19), Vector3(0.43, 0.34, 0.12), helmet_material)
+	_add_cylinder("RifleBarrel", Vector3(0.22, 1.12, -0.48), 0.035, 0.52, helmet_material)
+
+func _add_capsule(node_name: String, at: Vector3, radius: float, height: float, material: Material) -> void:
+	var mesh := CapsuleMesh.new()
+	mesh.radius = radius
+	mesh.height = height
+	mesh.radial_segments = 12
+	mesh.rings = 4
+	_add_mesh(node_name, at, mesh, material)
+
+func _add_sphere(node_name: String, at: Vector3, radius: float, material: Material) -> void:
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	mesh.radial_segments = 16
+	mesh.rings = 8
+	_add_mesh(node_name, at, mesh, material)
+
+func _add_box(node_name: String, at: Vector3, box_size: Vector3, material: Material) -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = box_size
+	_add_mesh(node_name, at, mesh, material)
+
+func _add_cylinder(node_name: String, at: Vector3, radius: float, height: float, material: Material) -> void:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mesh.radial_segments = 10
+	var instance := _add_mesh(node_name, at, mesh, material)
+	instance.rotation.x = deg_to_rad(90.0)
+
+func _add_mesh(node_name: String, at: Vector3, mesh: Mesh, material: Material) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.name = node_name
+	instance.position = at
+	instance.mesh = mesh
+	instance.material_override = material
+	add_child(instance)
+	return instance
