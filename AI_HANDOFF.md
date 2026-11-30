@@ -290,6 +290,7 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Added a secondary procedural pistol viewmodel alongside the rifle. Rifle and pistol have independent magazine/reserve ammo, fire rates, damage and reload timing.
 - Added weapon switching through the new mobile SW control and the desktop weapon_switch action; ammo HUD refreshes on swap. The pistol is still procedural placeholder geometry, not a final authored asset.
 - Added regression assertions that instantiate the match scene, verify rifle default, switch to pistol, validate the 12-round magazine, then switch back.
+- HUD now identifies the active weapon beside magazine/reserve ammo; ammo display refreshes on initial player setup and weapon swap.
 - Added a first visual dressing pass to Dust II: facade plinths, cornices, roof caps, pilasters, inset panels and A/B site signs. These are non-colliding decorations; the map remains a greybox and is not production-ready.
 - Latest Godot validation run: 46499754265 (in progress at last check). Latest Android debug APK run: 46499753758 (in progress at last check). Confirm both before reporting.
 - Next work: verify weapon-switch regression and Android export; implement weapon-specific HUD state and animation, then complete Dust II route geometry/navigation and map collision QA. Do not start polishing all four maps in parallel.
