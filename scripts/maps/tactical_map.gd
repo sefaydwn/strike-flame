@@ -13,7 +13,8 @@ var _material_cache: Dictionary = {}
 
 func _ready() -> void:
 	add_to_group("tactical_map")
-	selected_map = "Office"
+	var requested_map := str(get_tree().get_meta("selected_map", "Dust II"))
+	selected_map = "Office" if requested_map.to_lower() == "office" else "Dust II"
 	_build_environment()
 	_build_layout()
 
@@ -44,7 +45,7 @@ func _build_environment() -> void:
 	add_child(sun)
 
 func _build_layout() -> void:
-	# Prefer the authored production scene; retain procedural greybox only as a safe fallback.
+	# Each selectable map has its own authored wrapper and a distinct fallback.
 	if _try_load_production_map():
 		return
 	var floor_material := _material(_floor_tint())
@@ -54,9 +55,14 @@ func _build_layout() -> void:
 	_add_box("West perimeter", Vector3(-33.0, 2.5, 0.0), Vector3(1.0, 6.0, 68.0), _material(WALL_COLOR))
 	_add_box("East perimeter", Vector3(33.0, 2.5, 0.0), Vector3(1.0, 6.0, 68.0), _material(WALL_COLOR))
 
-	_office_layout()
-	_office_visual_pass()
-	_office_environment_pass()
+	if selected_map == "Office":
+		_office_layout()
+		_office_visual_pass()
+		_office_environment_pass()
+	else:
+		_dust_layout()
+		_dust_visual_pass()
+		_dust_environment_pass()
 
 	_add_site_marker("A", Vector3(-22.0, 0.015, -19.0), SITE_A_COLOR)
 	_add_site_marker("B", Vector3(22.0, 0.015, 19.0), SITE_B_COLOR)
@@ -66,10 +72,11 @@ func _build_layout() -> void:
 func _try_load_production_map() -> bool:
 	if not has_node("/root/AssetPipeline"):
 		return false
-	var production_scene := AssetPipeline.instantiate_map("Office")
+	var map_key := "office" if selected_map == "Office" else "dust_ii"
+	var production_scene := AssetPipeline.instantiate_map(map_key)
 	if production_scene == null:
 		return false
-	production_scene.name = "Office_Production"
+	production_scene.name = selected_map.replace(" ", "_") + "_Production"
 	add_child(production_scene)
 	set_meta("production_asset_scene_loaded", true)
 	return true
@@ -357,8 +364,19 @@ func _vertigo_layout() -> void:
 	_add_cover(Vector3(9.0, 0.0, -16.0), Vector3(4.0, 1.5, 3.0))
 
 func get_route_landmarks() -> Dictionary:
-	if selected_map != "Office":
-		return {}
+	if selected_map == "Office":
+		return {
+			"T Spawn": Vector3(0.0, 0.0, 26.0),
+			"Front Entrance": Vector3(0.0, 0.0, 16.0),
+			"Lobby": Vector3(0.0, 0.0, 9.0),
+			"Main Hall": Vector3(0.0, 0.0, -8.0),
+			"Office Rooms": Vector3(-20.0, 0.0, -8.0),
+			"Hostage Area": Vector3(20.0, 0.0, -8.0),
+			"Back Hall": Vector3(0.0, 0.0, -24.0),
+			"A Site": Vector3(-22.0, 0.0, -19.0),
+			"B Site": Vector3(22.0, 0.0, 19.0),
+			"CT Spawn": Vector3(0.0, 0.0, -26.0)
+		}
 	return {
 		"T Spawn": Vector3(0.0, 0.0, 26.0),
 		"A Long": Vector3(-24.0, 0.0, 8.0),
@@ -495,6 +513,9 @@ func get_navigation_obstacles() -> Array[Rect2]:
 				[Vector3(8.0, 0.0, 18.0), Vector3(4.0, 1.5, 4.0)],
 				[Vector3(0.0, 0.0, -4.0), Vector3(3.0, 1.2, 3.0)]
 			]
+		"Office":
+			for item in _office_layout_boxes():
+				layout_boxes.append([item[1], item[2]])
 		"Vertigo":
 			layout_boxes = [
 				[Vector3(-20.0, 0.0, -8.0), Vector3(10.0, 6.0, 19.0)],
@@ -514,7 +535,7 @@ func get_navigation_obstacles() -> Array[Rect2]:
 	# Dust II cover props are solid in the world too. Keep the navigation
 	# obstacle grid in sync so bots route around crates instead of walking
 	# directly through their collision shapes.
-	if selected_map == "Office":
+	if selected_map == "Dust II":
 		var dust_cover_boxes: Array[Array] = [
 			[Vector3(-24.0, 0.0, -21.0), Vector3(4.0, 1.8, 3.0)],
 			[Vector3(-21.0, 0.0, -14.0), Vector3(3.0, 1.5, 3.0)],
