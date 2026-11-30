@@ -260,3 +260,11 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Fixed the node declaration in commit `c46e32f8`.
 - Hardened the menu Play path in commit `0f064192`: it now instantiates the PackedScene before calling `change_scene_to_packed`, so invalid scene structures are caught and shown as a specific menu error instead of silently failing.
 - Validation and APK workflows for these changes are running. Only an APK built from the latest commit and a successful match-entry regression test should be handed to the owner for testing.
+
+
+## Elimination spectator and round respawn — 2026-11-30
+
+- Fixed the player death lifecycle in `scripts/player/fps_controller.gd`: elimination now disables movement, hides the weapon and switches the camera to a third-person follow view of the nearest living combatant (including the opposing bot in 1v1).
+- On the next `round_started` signal, the local player is restored to 100 HP, velocity/crouch state/capsule height are reset, the camera returns to first person and the weapon is shown again. This prevents the local player remaining permanently dead after the round reset.
+- Commit: `13e66e4e5fbbb808ec7b119fe7e4d95c5cd04f64`.
+- This change is awaiting fresh Godot CI validation. It has not yet been tested on a physical Android device. Camera target switching and spawn repositioning after death remain follow-up polish.
