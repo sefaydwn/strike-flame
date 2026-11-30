@@ -8,7 +8,8 @@
 
 ## Milestone 1 — Playable FPS vertical slice
 - [ ] Touch joystick and independent look region.
-- [ ] Fire, reload, jump, crouch and weapon-switch controls with safe-area layout.
+- [ ] Fire, reload, jump and crouch controls with safe-area layout.
+- [x] Rifle/pistol switching with independent ammo and mobile touch action.
 - [ ] First-person weapon model, recoil, hit confirmation and damage feedback.
 - [ ] One small, fully navigable test arena with collision and clear sightlines.
 
@@ -25,6 +26,7 @@
 - [ ] Inferno-inspired original tactical layout.
 - [ ] Sandyard and Vertigo original layouts.
 - [ ] Distinct material sets, lighting, props, landmarks and map callouts.
+- [x] Dust II first-pass facade trim, architectural panels and A/B site signage (visual greybox dressing only).
 - [ ] Operator showcase, concise main menu, mode/map selection and settings.
 
 ## Milestone 4 — Progression and polish
