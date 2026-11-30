@@ -135,6 +135,26 @@ func _vertigo_layout() -> void:
 	_add_cover(Vector3(-8.0, 0.0, 16.0), Vector3(4.0, 1.5, 3.0))
 	_add_cover(Vector3(9.0, 0.0, -16.0), Vector3(4.0, 1.5, 3.0))
 
+func get_team_spawn_points(team: int, count: int) -> Array[Vector3]:
+	var alpha_points: Array[Vector3] = [
+		Vector3(-3.0, 0.0, 27.0),
+		Vector3(3.0, 0.0, 27.0),
+		Vector3(-7.0, 0.0, 24.0),
+		Vector3(7.0, 0.0, 24.0)
+	]
+	var bravo_points: Array[Vector3] = [
+		Vector3(-3.0, 0.0, -27.0),
+		Vector3(3.0, 0.0, -27.0),
+		Vector3(-7.0, 0.0, -27.0),
+		Vector3(7.0, 0.0, -27.0),
+		Vector3(0.0, 0.0, -29.0)
+	]
+	var source := alpha_points if team == 0 else bravo_points
+	var result: Array[Vector3] = []
+	for index in range(mini(count, source.size())):
+		result.append(source[index])
+	return result
+
 func get_route_landmarks() -> Dictionary:
 	if selected_map != "Dust II":
 		return {}
