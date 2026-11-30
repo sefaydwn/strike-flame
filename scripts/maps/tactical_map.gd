@@ -44,6 +44,9 @@ func _build_environment() -> void:
 	add_child(sun)
 
 func _build_layout() -> void:
+	# Prefer the authored production scene; retain procedural greybox only as a safe fallback.
+	if _try_load_production_map():
+		return
 	var floor_material := _material(_floor_tint())
 	_add_box("Ground", Vector3(0.0, -0.55, 0.0), Vector3(68.0, 1.0, 68.0), floor_material)
 	_add_box("North perimeter", Vector3(0.0, 2.5, -33.0), Vector3(68.0, 6.0, 1.0), _material(WALL_COLOR))
@@ -58,6 +61,18 @@ func _build_layout() -> void:
 	_add_site_marker("A", Vector3(-22.0, 0.015, -19.0), SITE_A_COLOR)
 	_add_site_marker("B", Vector3(22.0, 0.015, 19.0), SITE_B_COLOR)
 	_add_landmark("Central lane", Vector3(0.0, 0.02, 0.0))
+
+
+func _try_load_production_map() -> bool:
+	if not has_node("/root/AssetPipeline"):
+		return false
+	var production_scene := AssetPipeline.instantiate_map("Dust II")
+	if production_scene == null:
+		return false
+	production_scene.name = "DustII_Production"
+	add_child(production_scene)
+	set_meta("production_asset_scene_loaded", true)
+	return true
 
 func _dust_layout() -> void:
 	# Dust II greybox: three readable lanes with deliberate openings between them.
