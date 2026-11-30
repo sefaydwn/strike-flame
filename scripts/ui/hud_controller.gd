@@ -37,7 +37,7 @@ func _ready() -> void:
 	_ammo_label.size = Vector2(160.0, 48.0)
 	queue_redraw()
 
-func _make_label(font_size: int, alignment: HorizontalAlignment) -> Label:
+func _make_label(font_size: int, alignment: int) -> Label:
 	var label := Label.new()
 	label.horizontal_alignment = alignment
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
