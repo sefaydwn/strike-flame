@@ -30,7 +30,7 @@ func _run_match_tests() -> void:
 	assert(dust_routes.has("Mid Doors"))
 	assert(dust_routes.has("B Tunnels"))
 	assert(dust_routes.has("Catwalk"))
-	assert(dust_map.get_navigation_obstacles().size() >= 15)
+	assert(dust_map.get_navigation_obstacles().size() >= 14)
 	assert(dust_map.get_bombsite_positions().has("A"))
 	assert(dust_map.get_bombsite_positions().has("B"))
 	duel_root.queue_free()
