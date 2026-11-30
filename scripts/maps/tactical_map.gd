@@ -1,0 +1,170 @@
+extends Node3D
+class_name TacticalMap
+
+const MAP_EXTENT := 34.0
+const WALL_COLOR := Color("#b7a184")
+const FLOOR_COLOR := Color("#77756c")
+const COVER_COLOR := Color("#756b5c")
+const SITE_A_COLOR := Color("#d59b48")
+const SITE_B_COLOR := Color("#4bbbc4")
+
+var selected_map := "Dust II"
+
+func _ready() -> void:
+	selected_map = str(get_tree().get_meta("selected_map", "Dust II"))
+	_build_environment()
+	_build_layout()
+
+func _build_environment() -> void:
+	var world := WorldEnvironment.new()
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var sky_material := ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color("#526b83")
+	sky_material.sky_horizon_color = Color("#c6b59a")
+	sky_material.ground_bottom_color = Color("#282d31")
+	sky_material.ground_horizon_color = Color("#a89a82")
+	sky.sky_material = sky_material
+	environment.sky = sky
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color("#c8bca8")
+	environment.ambient_light_energy = 0.72
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	world.environment = environment
+	add_child(world)
+
+	var sun := DirectionalLight3D.new()
+	sun.name = "Sun"
+	sun.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
+	sun.light_energy = 1.25
+	sun.shadow_enabled = true
+	add_child(sun)
+
+func _build_layout() -> void:
+	var floor_material := _material(_floor_tint())
+	_add_box("Ground", Vector3(0.0, -0.55, 0.0), Vector3(68.0, 1.0, 68.0), floor_material)
+	_add_box("North perimeter", Vector3(0.0, 2.5, -33.0), Vector3(68.0, 6.0, 1.0), _material(WALL_COLOR))
+	_add_box("South perimeter", Vector3(0.0, 2.5, 33.0), Vector3(68.0, 6.0, 1.0), _material(WALL_COLOR))
+	_add_box("West perimeter", Vector3(-33.0, 2.5, 0.0), Vector3(1.0, 6.0, 68.0), _material(WALL_COLOR))
+	_add_box("East perimeter", Vector3(33.0, 2.5, 0.0), Vector3(1.0, 6.0, 68.0), _material(WALL_COLOR))
+
+	var variant := _variant_index()
+	match variant:
+		0:
+			_dust_layout()
+		1:
+			_inferno_layout()
+		2:
+			_sandyard_layout()
+		_:
+			_vertigo_layout()
+
+	_add_site_marker("A", Vector3(-22.0, 0.015, -19.0), SITE_A_COLOR)
+	_add_site_marker("B", Vector3(22.0, 0.015, 19.0), SITE_B_COLOR)
+	_add_landmark("Central lane", Vector3(0.0, 0.02, 0.0))
+
+func _dust_layout() -> void:
+	_add_box("Long A wall", Vector3(-15.0, 2.0, -7.0), Vector3(1.0, 4.0, 25.0), _material(WALL_COLOR))
+	_add_box("A short wall", Vector3(-23.0, 2.0, 5.0), Vector3(16.0, 4.0, 1.0), _material(WALL_COLOR))
+	_add_box("Mid divider", Vector3(0.0, 2.0, -2.0), Vector3(1.0, 4.0, 18.0), _material(WALL_COLOR))
+	_add_box("B approach wall", Vector3(15.0, 2.0, 8.0), Vector3(1.0, 4.0, 23.0), _material(WALL_COLOR))
+	_add_cover(Vector3(-7.0, 0.0, -17.0), Vector3(4.0, 1.6, 3.0))
+	_add_cover(Vector3(8.0, 0.0, 15.0), Vector3(4.0, 1.6, 3.0))
+	_add_cover(Vector3(2.0, 0.0, -12.0), Vector3(3.0, 1.4, 3.0))
+	_add_cover(Vector3(-4.0, 0.0, 12.0), Vector3(3.0, 1.4, 3.0))
+
+func _inferno_layout() -> void:
+	_add_box("Apartments block", Vector3(-18.0, 3.0, -9.0), Vector3(13.0, 6.0, 18.0), _material(WALL_COLOR))
+	_add_box("Arch divider", Vector3(0.0, 2.0, 0.0), Vector3(2.0, 4.0, 22.0), _material(WALL_COLOR))
+	_add_box("Banana wall", Vector3(18.0, 2.0, 10.0), Vector3(14.0, 4.0, 2.0), _material(WALL_COLOR))
+	_add_cover(Vector3(-4.0, 0.0, -18.0), Vector3(5.0, 1.5, 3.0))
+	_add_cover(Vector3(9.0, 0.0, -8.0), Vector3(3.0, 1.7, 5.0))
+	_add_cover(Vector3(22.0, 0.0, 18.0), Vector3(4.0, 1.5, 3.0))
+
+func _sandyard_layout() -> void:
+	_add_box("Market block", Vector3(-17.0, 2.5, 0.0), Vector3(9.0, 5.0, 22.0), _material(WALL_COLOR))
+	_add_box("Warehouse block", Vector3(17.0, 2.5, -1.0), Vector3(10.0, 5.0, 22.0), _material(WALL_COLOR))
+	_add_box("Courtyard divider", Vector3(0.0, 1.5, 13.0), Vector3(22.0, 3.0, 2.0), _material(WALL_COLOR))
+	_add_cover(Vector3(-7.0, 0.0, -19.0), Vector3(4.0, 1.5, 4.0))
+	_add_cover(Vector3(8.0, 0.0, 18.0), Vector3(4.0, 1.5, 4.0))
+	_add_cover(Vector3(0.0, 0.0, -4.0), Vector3(3.0, 1.2, 3.0))
+
+func _vertigo_layout() -> void:
+	_add_box("West tower", Vector3(-20.0, 3.0, -8.0), Vector3(10.0, 6.0, 19.0), _material(WALL_COLOR))
+	_add_box("East tower", Vector3(20.0, 3.0, 9.0), Vector3(10.0, 6.0, 19.0), _material(WALL_COLOR))
+	_add_box("Raised bridge", Vector3(0.0, 1.0, 0.0), Vector3(19.0, 2.0, 5.0), _material(Color("#8b8981")))
+	_add_box("Bridge rail north", Vector3(0.0, 2.0, -2.7), Vector3(19.0, 2.0, 0.5), _material(WALL_COLOR))
+	_add_box("Bridge rail south", Vector3(0.0, 2.0, 2.7), Vector3(19.0, 2.0, 0.5), _material(WALL_COLOR))
+	_add_cover(Vector3(-8.0, 0.0, 16.0), Vector3(4.0, 1.5, 3.0))
+	_add_cover(Vector3(9.0, 0.0, -16.0), Vector3(4.0, 1.5, 3.0))
+
+func _variant_index() -> int:
+	match selected_map:
+		"Inferno":
+			return 1
+		"Sandyard":
+			return 2
+		"Vertigo":
+			return 3
+		_:
+			return 0
+
+func _floor_tint() -> Color:
+	match selected_map:
+		"Inferno":
+			return Color("#777065")
+		"Sandyard":
+			return Color("#b29a76")
+		"Vertigo":
+			return Color("#777f82")
+		_:
+			return FLOOR_COLOR
+
+func _material(color: Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.88
+	return mat
+
+func _add_box(label: String, center: Vector3, dimensions: Vector3, material: Material) -> void:
+	var body := StaticBody3D.new()
+	body.name = label
+	body.position = center
+	var mesh_instance := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = dimensions
+	mesh_instance.mesh = mesh
+	mesh_instance.material_override = material
+	body.add_child(mesh_instance)
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = dimensions
+	collision.shape = shape
+	body.add_child(collision)
+	add_child(body)
+
+func _add_cover(center: Vector3, dimensions: Vector3) -> void:
+	_add_box("Tactical cover", center + Vector3.UP * dimensions.y * 0.5, dimensions, _material(COVER_COLOR))
+
+func _add_site_marker(label: String, center: Vector3, color: Color) -> void:
+	var marker := MeshInstance3D.new()
+	marker.name = "Bomb Site " + label
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 4.0
+	mesh.bottom_radius = 4.0
+	mesh.height = 0.025
+	marker.mesh = mesh
+	marker.position = center
+	marker.material_override = _material(Color(color, 0.24))
+	add_child(marker)
+
+func _add_landmark(label: String, center: Vector3) -> void:
+	var marker := MeshInstance3D.new()
+	marker.name = label
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(1.0, 0.03, 12.0)
+	marker.mesh = mesh
+	marker.position = center
+	marker.material_override = _material(Color("#d4c6a4"))
+	add_child(marker)
