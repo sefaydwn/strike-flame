@@ -83,7 +83,8 @@ func _dust_layout_boxes() -> Array[Array]:
 	return [
 		# A Long: two long sandstone facades, open at both ends.
 		["A Long west facade", Vector3(-30.0, 2.5, -5.0), Vector3(1.0, 5.0, 42.0)],
-		["A Long east facade north", Vector3(-18.0, 2.5, -17.0), Vector3(1.0, 5.0, 18.0)],
+		["A Long east facade north upper", Vector3(-18.0, 2.5, -24.0), Vector3(1.0, 5.0, 4.0)],
+		["A Long east facade north lower", Vector3(-18.0, 2.5, -11.0), Vector3(1.0, 5.0, 6.0)],
 		["A Long east facade south", Vector3(-18.0, 2.5, 10.0), Vector3(1.0, 5.0, 14.0)],
 		["A site rear wall", Vector3(-24.0, 2.5, -29.0), Vector3(12.0, 5.0, 1.0)],
 		# Mid walls are broken into sections so Short, Lower Mid and CT routes connect.
@@ -107,9 +108,13 @@ func _dust_visual_pass() -> void:
 	var inset := _material(Color("#9d876b"))
 	var facades := [
 		[Vector3(-29.42, 0.0, -5.0), 42.0],
-		[Vector3(-18.58, 0.0, -9.0), 34.0],
-		[Vector3(-5.42, 0.0, 0.0), 48.0],
-		[Vector3(5.42, 0.0, 0.0), 48.0],
+		[Vector3(-18.58, 0.0, -24.0), 4.0],
+		[Vector3(-18.58, 0.0, -11.0), 6.0],
+		[Vector3(-18.58, 0.0, 10.0), 14.0],
+		[Vector3(-5.42, 0.0, -19.0), 10.0],
+		[Vector3(-5.42, 0.0, 18.0), 12.0],
+		[Vector3(5.42, 0.0, -19.0), 10.0],
+		[Vector3(5.42, 0.0, 18.0), 12.0],
 		[Vector3(18.58, 0.0, 15.0), 34.0],
 		[Vector3(29.42, 0.0, 15.0), 34.0]
 	]
