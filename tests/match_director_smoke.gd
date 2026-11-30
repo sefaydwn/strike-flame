@@ -9,6 +9,20 @@ func _initialize() -> void:
 	call_deferred("_run_match_tests")
 
 func _run_match_tests() -> void:
+	set_meta("selected_game_mode", "1v1 Düello")
+	var duel_scene := load("res://scenes/game.tscn")
+	assert(duel_scene != null)
+	var duel_root := duel_scene.instantiate()
+	root.add_child(duel_root)
+	await process_frame
+	await physics_frame
+	var duel_director := root.get_node("Game/MatchDirector") as MatchDirector
+	assert(duel_director != null)
+	assert(duel_director.players_per_team == 1)
+	assert(duel_director.state == MatchDirector.MatchState.BUY_PHASE)
+	assert(get_nodes_in_group("team_bravo").size() == 1)
+	duel_root.queue_free()
+	await process_frame
 	set_meta("selected_game_mode", "2v2 Yoldaş")
 	var duo := MatchDirector.new()
 	root.add_child(duo)
