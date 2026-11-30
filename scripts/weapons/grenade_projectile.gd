@@ -99,6 +99,12 @@ func _flash_nearby_players(center: Vector3) -> void:
 		local_player._show_interaction_hint("FLAŞ PATLADI")
 
 func _spawn_smoke(center: Vector3) -> void:
+	var smoke_zone := Node3D.new()
+	smoke_zone.name = "SmokeObscurer"
+	smoke_zone.add_to_group("smoke_obscurers")
+	smoke_zone.set_meta("radius", 4.8)
+	get_tree().current_scene.add_child(smoke_zone)
+	smoke_zone.global_position = center
 	for i in range(7):
 		var cloud := MeshInstance3D.new()
 		cloud.name = "SmokeCloud"
@@ -114,13 +120,12 @@ func _spawn_smoke(center: Vector3) -> void:
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 		material.roughness = 1.0
 		cloud.material_override = material
-		get_tree().current_scene.add_child(cloud)
+		smoke_zone.add_child(cloud)
 		var angle := TAU * float(i) / 7.0
-		cloud.global_position = center + Vector3(cos(angle) * 1.15, 0.75 + float(i % 2) * 0.55, sin(angle) * 1.15)
-		var fade := cloud.create_tween()
-		fade.tween_property(material, "albedo_color:a", 0.0, 6.5).set_delay(1.0)
-		fade.tween_callback(cloud.queue_free)
-
+		cloud.position = Vector3(cos(angle) * 1.15, 0.75 + float(i % 2) * 0.55, sin(angle) * 1.15)
+	var cleanup := smoke_zone.create_tween()
+	cleanup.tween_interval(7.5)
+	cleanup.tween_callback(smoke_zone.queue_free)
 
 func _all_combat_targets() -> Array[Node]:
 	var targets: Array[Node] = []

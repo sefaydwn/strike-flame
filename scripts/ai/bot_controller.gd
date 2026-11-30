@@ -92,6 +92,8 @@ func _has_line_of_sight_to_target() -> bool:
 		return false
 	var origin := global_position + Vector3.UP * 1.48
 	var destination := _target.global_position + Vector3.UP * 1.15
+	if _segment_blocked_by_smoke(origin, destination):
+		return false
 	var query := PhysicsRayQueryParameters3D.create(origin, destination)
 	query.exclude = [get_rid()]
 	query.collision_mask = 1
@@ -105,6 +107,22 @@ func _has_line_of_sight_to_target() -> bool:
 		hit_node = hit_node.get_parent()
 	return false
 
+
+func _segment_blocked_by_smoke(origin: Vector3, destination: Vector3) -> bool:
+	var segment := destination - origin
+	var length_squared := segment.length_squared()
+	if length_squared <= 0.001:
+		return false
+	for smoke in get_tree().get_nodes_in_group("smoke_obscurers"):
+		if not smoke is Node3D:
+			continue
+		var center := (smoke as Node3D).global_position
+		var t := clampf((center - origin).dot(segment) / length_squared, 0.0, 1.0)
+		var closest := origin + segment * t
+		var radius := float(smoke.get_meta("radius", 4.8))
+		if center.distance_to(closest) <= radius:
+			return true
+	return false
 
 func _try_fire_at_target(distance: float) -> void:
 	if _shot_timer > 0.0 or distance > weapon_range or not is_instance_valid(_target):
