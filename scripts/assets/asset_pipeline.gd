@@ -57,7 +57,16 @@ func instantiate_character(team_key: String) -> Node3D:
 	return instantiate_scene("characters/" + team_key)
 
 func instantiate_weapon(weapon_key: String) -> Node3D:
-	var safe_key := weapon_key.to_lower().replace(" ", "_").replace("-", "_")
+	var safe_key := weapon_key.to_lower().strip_edges().replace(" ", "_").replace("-", "_")
+	# Display-name aliases used by the current weapon catalog.
+	var aliases := {
+		"ak_47": "ak47",
+		"galil_ar": "galil_ar",
+		"dual_berettas": "dual_berettas",
+		"cz75_auto": "cz75",
+		"zeus_x27": "zeus"
+	}
+	safe_key = str(aliases.get(safe_key, safe_key))
 	return instantiate_scene("weapons/" + safe_key)
 
 func instantiate_map(map_key: String) -> Node3D:
