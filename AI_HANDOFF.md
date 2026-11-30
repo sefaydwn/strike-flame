@@ -104,3 +104,12 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Temporary debug keystore generation is now non-interactive and the documented GODOT_ANDROID_KEYSTORE_DEBUG_* environment variables are passed to export.
 - New Android run 46375882987 is verifying the corrected settings path. Do not report APK success until artifact upload is confirmed.
 - Match regression suite was strengthened to assert the halftime side swap, OT side swap, 12-12 overtime trigger, 4-0 OT win and 13-0 regulation win. Latest validation run 46375896711 is queued at last check.
+
+
+## Progress update — bomb objective and round transition refactor
+- MatchDirector now models both stable teams (ALPHA/BRAVO) independently from attacker/defender sides.
+- Added bomb plant validation (only attacking team, only during live play), fuse countdown/detonation, defender defuse with/without kit timing, cancel-defuse, and bomb outcome signals.
+- Added team alive counters and elimination resolution. If all attackers are eliminated after planting, the bomb can still win by detonation; if the defending team is eliminated, attackers win.
+- Round transitions were changed from nested async coroutines to timer-signal scheduling. This avoids unawaited-coroutine lifecycle problems when bomb/elim events resolve rounds from _process.
+- Regression suite now covers 12-12 overtime, OT side swap and 4-0 set win, regulation first-to-13, bomb defuse and elimination round reset. The latest test revision is queued/running; verify its CI result.
+- Android export diagnostic: after correcting the settings filename, verbose output loaded editor_settings-4.5.tres but export still failed with a blank configuration error. Godot issue reports and the 4.5.1 workaround identify ETC2/ASTC texture import as a required Android export setting. project.godot now sets textures/vram_compression/import_etc2_astc=true. Run 46376048005 is testing this fix; confirm APK artifact before reporting success.
