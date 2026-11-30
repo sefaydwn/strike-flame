@@ -16,6 +16,7 @@ extends Node
 ]
 
 var _director: MatchDirector
+var _map: TacticalMap
 var _active_bots: Array[BotController] = []
 var _spawning := false
 
@@ -25,6 +26,7 @@ func _ready() -> void:
 func _connect_and_spawn() -> void:
 	await get_tree().process_frame
 	_director = get_tree().get_first_node_in_group("match_director") as MatchDirector
+	_map = get_tree().get_first_node_in_group("tactical_map") as TacticalMap
 	if not is_instance_valid(_director) or bot_scene == null:
 		push_warning("BotRoster requires a MatchDirector and bot scene.")
 		return
@@ -42,12 +44,14 @@ func _spawn_roster() -> void:
 	_clear_previous_bots()
 	# Let round-state listeners and NavigationServer finish their frame before agents appear.
 	await get_tree().physics_frame
-	var alpha_count := mini(maxi(_director.players_per_team - 1, 0), alpha_spawn_points.size())
-	var bravo_count := mini(_director.players_per_team, bravo_spawn_points.size())
-	for index in range(alpha_count):
-		_spawn_bot(MatchDirector.Team.ALPHA, alpha_spawn_points[index])
-	for index in range(bravo_count):
-		_spawn_bot(MatchDirector.Team.BRAVO, bravo_spawn_points[index])
+	var alpha_count := maxi(_director.players_per_team - 1, 0)
+	var bravo_count := _director.players_per_team
+	var alpha_points := _get_spawn_points(MatchDirector.Team.ALPHA, alpha_count, alpha_spawn_points)
+	var bravo_points := _get_spawn_points(MatchDirector.Team.BRAVO, bravo_count, bravo_spawn_points)
+	for spawn_position in alpha_points:
+		_spawn_bot(MatchDirector.Team.ALPHA, spawn_position)
+	for spawn_position in bravo_points:
+		_spawn_bot(MatchDirector.Team.BRAVO, spawn_position)
 	_spawning = false
 
 func _clear_previous_bots() -> void:
@@ -65,3 +69,11 @@ func _spawn_bot(bot_team: MatchDirector.Team, spawn_position: Vector3) -> void:
 	bot.position = spawn_position
 	get_parent().add_child(bot)
 	_active_bots.append(bot)
+
+func _get_spawn_points(team: MatchDirector.Team, count: int, fallback: Array[Vector3]) -> Array[Vector3]:
+	if is_instance_valid(_map):
+		return _map.get_team_spawn_points(int(team), count)
+	var points: Array[Vector3] = []
+	for index in range(mini(count, fallback.size())):
+		points.append(fallback[index])
+	return points
