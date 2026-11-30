@@ -36,11 +36,20 @@ const WEAPONS := {
 	"scar20": {"name":"SCAR-20","category":"KESKİN NİŞANCI","slot":"primary","price":5000,"mag":20,"reserve":90,"rate":0.25,"damage":80,"reload":3.1,"range":300.0,"recoil":4.0},
 	"g3sg1": {"name":"G3SG1","category":"KESKİN NİŞANCI","slot":"primary","price":5000,"mag":20,"reserve":90,"rate":0.25,"damage":80,"reload":3.1,"range":300.0,"recoil":4.0},
 	"m249": {"name":"M249","category":"AĞIR SİLAH","slot":"primary","price":5200,"mag":100,"reserve":200,"rate":0.075,"damage":32,"reload":5.7,"range":190.0,"recoil":4.2},
-	"negev": {"name":"Negev","category":"AĞIR SİLAH","slot":"primary","price":1700,"mag":150,"reserve":300,"rate":0.065,"damage":25,"reload":5.7,"range":160.0,"recoil":4.8}
+	"negev": {"name":"Negev","category":"AĞIR SİLAH","slot":"primary","price":1700,"mag":150,"reserve":300,"rate":0.065,"damage":25,"reload":5.7,"range":160.0,"recoil":4.8},
+	"zeus": {"name":"Zeus x27","category":"EKİPMAN","slot":"gear","price":200},
+	"kevlar": {"name":"Kevlar Yelek","category":"EKİPMAN","slot":"gear","price":650},
+	"vesthelm": {"name":"Yelek + Kask","category":"EKİPMAN","slot":"gear","price":1000},
+	"defusekit": {"name":"İmha Kiti","category":"EKİPMAN","slot":"gear","price":400},
+	"flashbang": {"name":"Flaş Bombası","category":"EKİPMAN","slot":"gear","price":200},
+	"smoke_grenade": {"name":"Sis Bombası","category":"EKİPMAN","slot":"gear","price":300},
+	"he_grenade": {"name":"El Bombası","category":"EKİPMAN","slot":"gear","price":300},
+	"molotov": {"name":"Molotof / Yanıcı","category":"EKİPMAN","slot":"gear","price":400},
+	"decoy": {"name":"Sahte Bomba","category":"EKİPMAN","slot":"gear","price":50}
 }
 
 static func get_weapon(weapon_id: String) -> Dictionary:
 	return WEAPONS.get(weapon_id, {}).duplicate(true)
 
 static func get_categories() -> Array[String]:
-	return ["TABANCA", "HAFİF MAKİNELİ", "POMPALI", "TÜFEK", "KESKİN NİŞANCI", "AĞIR SİLAH"]
+	return ["TABANCA", "HAFİF MAKİNELİ", "POMPALI", "TÜFEK", "KESKİN NİŞANCI", "AĞIR SİLAH", "EKİPMAN"]
