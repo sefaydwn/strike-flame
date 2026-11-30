@@ -30,10 +30,10 @@ func _build_menu() -> void:
 	add_child(root)
 
 	var top := HBoxContainer.new()
-	top.custom_minimum_size.y = 76
+	top.custom_minimum_size.y = 54
 	top.add_theme_constant_override("separation", 22)
 	root.add_child(top)
-	_pad(top, 28, 0)
+	_pad(top, 18, 0)
 	var logo := Label.new()
 	logo.text = "SF"
 	logo.add_theme_font_size_override("font_size", 27)
@@ -61,7 +61,7 @@ func _build_menu() -> void:
 	root.add_child(body)
 
 	var sidebar := VBoxContainer.new()
-	sidebar.custom_minimum_size.x = 190
+	sidebar.custom_minimum_size.x = 150
 	sidebar.add_theme_constant_override("separation", 8)
 	body.add_child(sidebar)
 	_pad(sidebar, 20, 12)
@@ -82,9 +82,9 @@ func _build_menu() -> void:
 
 	var content := VBoxContainer.new()
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.add_theme_constant_override("separation", 16)
+	content.add_theme_constant_override("separation", 8)
 	body.add_child(content)
-	_pad(content, 34, 26)
+	_pad(content, 18, 5)
 
 	var heading := HBoxContainer.new()
 	content.add_child(heading)
@@ -93,7 +93,7 @@ func _build_menu() -> void:
 	heading.add_child(heading_text)
 	var eyebrow := _label("MULTIPLAYER  /  OFFLINE", 11, ACCENT)
 	heading_text.add_child(eyebrow)
-	var title := _label("OYNA", 34, WHITE)
+	var title := _label("OYNA", 26, WHITE)
 	heading_text.add_child(title)
 	var subtitle := _label("Modunu seç, haritanı belirle ve çatışmaya katıl.", 14, MUTED)
 	heading_text.add_child(subtitle)
@@ -103,7 +103,7 @@ func _build_menu() -> void:
 
 	var hero := PanelContainer.new()
 	hero.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	hero.custom_minimum_size.y = 230
+	hero.custom_minimum_size.y = 112
 	hero.add_theme_stylebox_override("panel", _panel_style(Color("#182635"), Color("#33485b")))
 	content.add_child(hero)
 	var hero_row := HBoxContainer.new()
@@ -117,7 +117,7 @@ func _build_menu() -> void:
 	hero_copy.add_child(_label("HER RAUNT\nKENDİ HİKÂYESİNİ YAZAR.", 29, WHITE))
 	hero_copy.add_child(_label("Hassas nişan al. Takımını koru. Hedefi tamamla.", 13, MUTED))
 	var hero_art := PanelContainer.new()
-	hero_art.custom_minimum_size.x = 190
+	hero_art.custom_minimum_size.x = 145
 	hero_art.add_theme_stylebox_override("panel", _panel_style(Color("#223344"), Color("#435b70")))
 	hero_row.add_child(hero_art)
 	var art_label := _label("OPERATÖR\nÖNİZLEMESİ", 13, Color("#b6c4d0"))
@@ -152,7 +152,7 @@ func _build_menu() -> void:
 	content.add_child(play_row)
 	var play := Button.new()
 	play.text = "MAÇA GİR     ▶"
-	play.custom_minimum_size = Vector2(0, 62)
+	play.custom_minimum_size = Vector2(0, 48)
 	play.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	play.add_theme_font_size_override("font_size", 20)
 	play.add_theme_color_override("font_color", Color("#101820"))
@@ -166,9 +166,9 @@ func _build_menu() -> void:
 	_pad(content, 34, 26)
 
 	var footer := HBoxContainer.new()
-	footer.custom_minimum_size.y = 46
+	footer.custom_minimum_size.y = 28
 	root.add_child(footer)
-	_pad(footer, 28, 0)
+	_pad(footer, 18, 0)
 	footer.add_child(_label("STRIKE FLAME  ©  2026", 10, MUTED))
 	var foot_spacer := Control.new()
 	foot_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -198,7 +198,7 @@ func _add_nav(parent: VBoxContainer, glyph: String, caption: String, active: boo
 func _choice_button(caption: String, active: bool) -> Button:
 	var button := Button.new()
 	button.text = caption
-	button.custom_minimum_size.y = 48
+	button.custom_minimum_size.y = 38
 	button.add_theme_font_size_override("font_size", 14)
 	button.add_theme_color_override("font_color", WHITE)
 	button.add_theme_stylebox_override("normal", _panel_style(Color("#253444") if active else PANEL, ACCENT if active else Color("#304050")))
