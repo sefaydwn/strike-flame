@@ -1,9 +1,17 @@
 extends Control
 
 const GAME_SCENE := "res://scenes/game.tscn"
+const BG := Color("#0b1017")
+const PANEL := Color("#151e29")
+const PANEL_HOVER := Color("#202d3a")
+const ACCENT := Color("#e8a43b")
+const MUTED := Color("#8795a4")
+const WHITE := Color("#edf2f6")
 
-var mode_select: OptionButton
-var map_select: OptionButton
+var selected_mode := "1v1 Düello"
+var selected_map := "Dust II"
+var mode_buttons: Dictionary = {}
+var map_buttons: Dictionary = {}
 var status_label: Label
 
 func _ready() -> void:
@@ -11,176 +19,226 @@ func _ready() -> void:
 
 func _build_menu() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-
 	var background := ColorRect.new()
-	background.color = Color("#090f18")
+	background.color = BG
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(background)
-
-	var glow := ColorRect.new()
-	glow.color = Color(0.10, 0.19, 0.25, 0.28)
-	glow.position = Vector2(0, 0)
-	glow.size = Vector2(520, 900)
-	glow.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
-	background.add_child(glow)
 
 	var root := VBoxContainer.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_theme_constant_override("separation", 0)
 	add_child(root)
 
-	var header := HBoxContainer.new()
-	header.custom_minimum_size.y = 78
-	header.add_theme_constant_override("separation", 18)
-	root.add_child(header)
-	var header_pad := Control.new()
-	header_pad.custom_minimum_size.x = 38
-	header.add_child(header_pad)
+	var top := HBoxContainer.new()
+	top.custom_minimum_size.y = 76
+	top.add_theme_constant_override("separation", 22)
+	root.add_child(top)
+	_pad(top, 28, 0)
+	var logo := Label.new()
+	logo.text = "SF"
+	logo.add_theme_font_size_override("font_size", 27)
+	logo.add_theme_color_override("font_color", ACCENT)
+	top.add_child(logo)
 	var brand := Label.new()
-	brand.text = "STRIKE  /  FLAME"
-	brand.add_theme_font_size_override("font_size", 23)
-	brand.add_theme_color_override("font_color", Color("#e9f0f5"))
-	header.add_child(brand)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(spacer)
-	var build_tag := Label.new()
-	build_tag.text = "TACTICAL FPS     •     OFFLINE"
-	build_tag.add_theme_font_size_override("font_size", 12)
-	build_tag.add_theme_color_override("font_color", Color("#8293a4"))
-	build_tag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	header.add_child(build_tag)
-	var right_pad := Control.new()
-	right_pad.custom_minimum_size.x = 38
-	header.add_child(right_pad)
+	brand.text = "STRIKE FLAME"
+	brand.add_theme_font_size_override("font_size", 20)
+	brand.add_theme_color_override("font_color", WHITE)
+	top.add_child(brand)
+	var top_spacer := Control.new()
+	top_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(top_spacer)
+	var credits := Label.new()
+	credits.text = "●  800"
+	credits.add_theme_font_size_override("font_size", 16)
+	credits.add_theme_color_override("font_color", Color("#e9c477"))
+	credits.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	top.add_child(credits)
+	_pad(top, 26, 0)
 
-	var center := CenterContainer.new()
-	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	root.add_child(center)
+	var body := HBoxContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 0)
+	root.add_child(body)
 
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(590, 470)
-	panel.add_theme_stylebox_override("panel", _panel_style())
-	center.add_child(panel)
+	var sidebar := VBoxContainer.new()
+	sidebar.custom_minimum_size.x = 190
+	sidebar.add_theme_constant_override("separation", 8)
+	body.add_child(sidebar)
+	_pad(sidebar, 20, 12)
+	_add_nav(sidebar, "⌂", "ANA SAYFA", true)
+	_add_nav(sidebar, "◈", "ENVANTER", false)
+	_add_nav(sidebar, "▣", "MAĞAZA", false)
+	_add_nav(sidebar, "◇", "KASALAR", false)
+	_add_nav(sidebar, "⚙", "AYARLAR", false)
+	var side_spacer := Control.new()
+	side_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sidebar.add_child(side_spacer)
+	var profile := Label.new()
+	profile.text = "OYUNCU\nSEVİYE 01"
+	profile.add_theme_font_size_override("font_size", 12)
+	profile.add_theme_color_override("font_color", MUTED)
+	sidebar.add_child(profile)
+	_pad(sidebar, 20, 12)
 
 	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 14)
-	panel.add_child(content)
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_theme_constant_override("separation", 16)
+	body.add_child(content)
+	_pad(content, 34, 26)
 
-	var top_space := Control.new()
-	top_space.custom_minimum_size.y = 18
-	content.add_child(top_space)
+	var heading := HBoxContainer.new()
+	content.add_child(heading)
+	var heading_text := VBoxContainer.new()
+	heading_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.add_child(heading_text)
+	var eyebrow := _label("MULTIPLAYER  /  OFFLINE", 11, ACCENT)
+	heading_text.add_child(eyebrow)
+	var title := _label("OYNA", 34, WHITE)
+	heading_text.add_child(title)
+	var subtitle := _label("Modunu seç, haritanı belirle ve çatışmaya katıl.", 14, MUTED)
+	heading_text.add_child(subtitle)
+	var online := _label("SUNUCU: ÇEVRİMDIŞI", 11, Color("#d7a75a"))
+	online.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	heading.add_child(online)
 
-	var eyebrow := Label.new()
-	eyebrow.text = "SEASON  ZERO     /     COMBAT READY"
-	eyebrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	eyebrow.add_theme_font_size_override("font_size", 12)
-	eyebrow.add_theme_color_override("font_color", Color("#e5a84b"))
-	content.add_child(eyebrow)
+	var hero := PanelContainer.new()
+	hero.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hero.custom_minimum_size.y = 230
+	hero.add_theme_stylebox_override("panel", _panel_style(Color("#182635"), Color("#33485b")))
+	content.add_child(hero)
+	var hero_row := HBoxContainer.new()
+	hero_row.add_theme_constant_override("separation", 20)
+	hero.add_child(hero_row)
+	var hero_copy := VBoxContainer.new()
+	hero_copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hero_copy.alignment = BoxContainer.ALIGNMENT_CENTER
+	hero_row.add_child(hero_copy)
+	hero_copy.add_child(_label("STRIKE FLAME  /  TACTICAL OPERATIONS", 11, ACCENT))
+	hero_copy.add_child(_label("HER RAUNT\nKENDİ HİKÂYESİNİ YAZAR.", 29, WHITE))
+	hero_copy.add_child(_label("Hassas nişan al. Takımını koru. Hedefi tamamla.", 13, MUTED))
+	var hero_art := PanelContainer.new()
+	hero_art.custom_minimum_size.x = 190
+	hero_art.add_theme_stylebox_override("panel", _panel_style(Color("#223344"), Color("#435b70")))
+	hero_row.add_child(hero_art)
+	var art_label := _label("OPERATÖR\nÖNİZLEMESİ", 13, Color("#b6c4d0"))
+	art_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	art_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	hero_art.add_child(art_label)
 
-	var title := Label.new()
-	title.text = "STRIKE FLAME"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 42)
-	title.add_theme_color_override("font_color", Color("#f3f6f8"))
-	content.add_child(title)
+	content.add_child(_label("OYUN MODU", 13, WHITE))
+	var modes := HBoxContainer.new()
+	modes.add_theme_constant_override("separation", 10)
+	content.add_child(modes)
+	for mode in ["1v1 Düello", "2v2 Yoldaş", "5v5 Rekabetçi"]:
+		var button := _choice_button(mode, selected_mode == mode)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.pressed.connect(_select_mode.bind(mode))
+		modes.add_child(button)
+		mode_buttons[mode] = button
 
-	var subtitle := Label.new()
-	subtitle.text = "TAKTİKSEL ÇATIŞMA  •  HER RAUNT YENİ BİR MÜCADELE"
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.add_theme_font_size_override("font_size", 11)
-	subtitle.add_theme_color_override("font_color", Color("#91a0ae"))
-	content.add_child(subtitle)
+	content.add_child(_label("HARİTA", 13, WHITE))
+	var maps := HBoxContainer.new()
+	maps.add_theme_constant_override("separation", 10)
+	content.add_child(maps)
+	for map_name in ["Dust II", "Inferno", "Sandyard", "Vertigo"]:
+		var button := _choice_button(map_name, selected_map == map_name)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.pressed.connect(_select_map.bind(map_name))
+		maps.add_child(button)
+		map_buttons[map_name] = button
 
-	var gap := Control.new()
-	gap.custom_minimum_size.y = 14
-	content.add_child(gap)
-
-	var selectors := HBoxContainer.new()
-	selectors.add_theme_constant_override("separation", 12)
-	content.add_child(selectors)
-	mode_select = _add_selector(selectors, "OYUN MODU", ["5v5 Rekabetçi", "2v2 Yoldaş"])
-	map_select = _add_selector(selectors, "HARİTA", ["Dust II", "Inferno", "Sandyard", "Vertigo"])
-
+	var play_row := HBoxContainer.new()
+	play_row.add_theme_constant_override("separation", 14)
+	content.add_child(play_row)
 	var play := Button.new()
-	play.text = "MAÇA GİR   〉"
-	play.custom_minimum_size = Vector2(0, 58)
-	play.add_theme_font_size_override("font_size", 18)
+	play.text = "MAÇA GİR     ▶"
+	play.custom_minimum_size = Vector2(0, 62)
+	play.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	play.add_theme_font_size_override("font_size", 20)
 	play.add_theme_color_override("font_color", Color("#101820"))
-	play.add_theme_stylebox_override("normal", _button_style(Color("#e5a84b")))
-	play.add_theme_stylebox_override("hover", _button_style(Color("#f2bd68")))
-	play.add_theme_stylebox_override("pressed", _button_style(Color("#c88a35")))
+	play.add_theme_stylebox_override("normal", _panel_style(ACCENT, ACCENT))
+	play.add_theme_stylebox_override("hover", _panel_style(Color("#f5bd62"), Color("#f5bd62")))
 	play.pressed.connect(_start_match)
-	content.add_child(play)
+	play_row.add_child(play)
+	status_label = _label("1v1 DÜELLO  •  DUST II", 12, MUTED)
+	status_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	play_row.add_child(status_label)
+	_pad(content, 34, 26)
 
-	status_label = Label.new()
-	status_label.text = "ÇEVRİMDIŞI ANTRENMAN  •  YAKINDA DAHA FAZLA İÇERİK"
-	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	status_label.add_theme_font_size_override("font_size", 10)
-	status_label.add_theme_color_override("font_color", Color("#718191"))
-	content.add_child(status_label)
-
-	var bottom_space := Control.new()
-	bottom_space.custom_minimum_size.y = 10
-	content.add_child(bottom_space)
-
-	var footer := Label.new()
-	footer.text = "STRIKE FLAME  /  ANDROID"
-	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	footer.add_theme_font_size_override("font_size", 10)
-	footer.add_theme_color_override("font_color", Color("#526170"))
+	var footer := HBoxContainer.new()
+	footer.custom_minimum_size.y = 46
 	root.add_child(footer)
+	_pad(footer, 28, 0)
+	footer.add_child(_label("STRIKE FLAME  ©  2026", 10, MUTED))
+	var foot_spacer := Control.new()
+	foot_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer.add_child(foot_spacer)
+	footer.add_child(_label("BUILD 0.1  •  ANDROID", 10, MUTED))
+	_pad(footer, 28, 0)
 
-func _add_selector(parent: HBoxContainer, caption: String, options: Array) -> OptionButton:
-	var column := VBoxContainer.new()
-	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	column.add_theme_constant_override("separation", 7)
-	parent.add_child(column)
+func _pad(parent: Control, horizontal: float, vertical: float) -> void:
+	parent.add_theme_constant_override("margin_left", int(horizontal))
+	parent.add_theme_constant_override("margin_right", int(horizontal))
+	parent.add_theme_constant_override("margin_top", int(vertical))
+	parent.add_theme_constant_override("margin_bottom", int(vertical))
+
+func _label(value: String, size: int, color: Color) -> Label:
 	var label := Label.new()
-	label.text = caption
-	label.add_theme_font_size_override("font_size", 11)
-	label.add_theme_color_override("font_color", Color("#9aa9b7"))
-	column.add_child(label)
-	var selector := OptionButton.new()
-	selector.custom_minimum_size.y = 46
-	selector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	selector.add_theme_stylebox_override("normal", _button_style(Color("#1b2835")))
-	selector.add_theme_stylebox_override("hover", _button_style(Color("#263747")))
-	selector.add_theme_color_override("font_color", Color("#edf2f5"))
-	for option in options:
-		selector.add_item(str(option))
-	column.add_child(selector)
-	return selector
+	label.text = value
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", color)
+	return label
 
-func _panel_style() -> StyleBoxFlat:
+func _add_nav(parent: VBoxContainer, glyph: String, caption: String, active: bool) -> void:
+	var label := _label(glyph + "   " + caption, 13, ACCENT if active else MUTED)
+	label.custom_minimum_size.y = 42
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	parent.add_child(label)
+
+func _choice_button(caption: String, active: bool) -> Button:
+	var button := Button.new()
+	button.text = caption
+	button.custom_minimum_size.y = 48
+	button.add_theme_font_size_override("font_size", 14)
+	button.add_theme_color_override("font_color", WHITE)
+	button.add_theme_stylebox_override("normal", _panel_style(Color("#253444") if active else PANEL, ACCENT if active else Color("#304050")))
+	button.add_theme_stylebox_override("hover", _panel_style(PANEL_HOVER, ACCENT))
+	return button
+
+func _panel_style(fill: Color, outline: Color) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#111c27")
-	style.border_color = Color("#293b4b")
+	style.bg_color = fill
+	style.border_color = outline
 	style.set_border_width_all(1)
-	style.set_corner_radius_all(8)
-	style.content_margin_left = 34
-	style.content_margin_right = 34
-	style.content_margin_top = 24
-	style.content_margin_bottom = 24
+	style.set_corner_radius_all(5)
+	style.content_margin_left = 16
+	style.content_margin_right = 16
+	style.content_margin_top = 12
+	style.content_margin_bottom = 12
 	return style
 
-func _button_style(color: Color) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = color
-	style.set_corner_radius_all(5)
-	style.content_margin_left = 14
-	style.content_margin_right = 14
-	style.content_margin_top = 9
-	style.content_margin_bottom = 9
-	return style
+func _select_mode(value: String) -> void:
+	selected_mode = value
+	for key in mode_buttons:
+		var button: Button = mode_buttons[key]
+		button.add_theme_stylebox_override("normal", _panel_style(Color("#253444") if key == selected_mode else PANEL, ACCENT if key == selected_mode else Color("#304050")))
+	_update_status()
+
+func _select_map(value: String) -> void:
+	selected_map = value
+	for key in map_buttons:
+		var button: Button = map_buttons[key]
+		button.add_theme_stylebox_override("normal", _panel_style(Color("#253444") if key == selected_map else PANEL, ACCENT if key == selected_map else Color("#304050")))
+	_update_status()
+
+func _update_status() -> void:
+	if is_instance_valid(status_label):
+		status_label.text = selected_mode.to_upper() + "  •  " + selected_map.to_upper()
 
 func _start_match() -> void:
-	if mode_select == null or map_select == null:
-		return
-	get_tree().set_meta("selected_game_mode", mode_select.get_item_text(mode_select.selected))
-	get_tree().set_meta("selected_map", map_select.get_item_text(map_select.selected))
-	status_label.text = "MAÇ HAZIRLANIYOR..."
+	get_tree().set_meta("selected_game_mode", selected_mode)
+	get_tree().set_meta("selected_map", selected_map)
+	status_label.text = "MAÇ YÜKLENİYOR..."
 	var error := get_tree().change_scene_to_file(GAME_SCENE)
 	if error != OK:
-		status_label.text = "OYUN SAHNESİ AÇILAMADI  •  " + str(error)
+		status_label.text = "SAHNE AÇILAMADI  •  " + error_string(error)
