@@ -9,6 +9,7 @@ const SITE_A_COLOR := Color("#d59b48")
 const SITE_B_COLOR := Color("#4bbbc4")
 
 var selected_map := "Dust II"
+var _material_cache: Dictionary = {}
 
 func _ready() -> void:
 	add_to_group("tactical_map")
@@ -123,6 +124,35 @@ func _dust_visual_pass() -> void:
 		for panel_index in range(post_count):
 			var panel_z := center_z - length * 0.5 + 1.0 + (float(panel_index) + 0.5) * (length - 2.0) / float(post_count)
 			_add_detail_box("Recessed facade panel", Vector3(face_x + direction * 0.035, 2.65, panel_z), Vector3(0.045, 2.3, maxf(1.4, (length - 2.0) / float(post_count) - 1.0)), inset)
+
+	# Distinctive Dust II route landmarks: long approach, short stairs,
+	# lower-mid connector, and the two tunnel mouths. All trim is textured
+	# and deliberately kept outside the central player movement lanes.
+	var arch_stone := _material(Color("#d7c19b"))
+	var arch_shadow := _material(Color("#79664f"))
+	# A Long gate frame and upper lintel.
+	_add_detail_box("A Long gate left pier", Vector3(-29.0, 2.0, 13.0), Vector3(1.0, 4.0, 1.0), arch_stone)
+	_add_detail_box("A Long gate right pier", Vector3(-19.0, 2.0, 13.0), Vector3(1.0, 4.0, 1.0), arch_stone)
+	_add_detail_box("A Long gate lintel", Vector3(-24.0, 4.0, 13.0), Vector3(10.0, 0.65, 1.0), arch_stone)
+	_add_detail_box("A Long gate shadow", Vector3(-24.0, 3.55, 12.42), Vector3(8.0, 0.12, 0.12), arch_shadow)
+	# Short/Catwalk stair sidewalls and landing edge.
+	_add_detail_box("Catwalk stair sidewall left", Vector3(-12.0, 0.85, -12.0), Vector3(0.35, 1.7, 9.0), arch_stone)
+	_add_detail_box("Catwalk stair sidewall right", Vector3(-8.0, 0.85, -12.0), Vector3(0.35, 1.7, 9.0), arch_stone)
+	_add_detail_box("Catwalk landing fascia", Vector3(-10.0, 1.45, -7.0), Vector3(4.8, 0.35, 2.0), arch_shadow)
+	# Mid-to-lower-mid connector marker frame, leaving the passage clear.
+	_add_detail_box("Lower mid connector left", Vector3(-5.35, 1.7, 8.0), Vector3(0.42, 3.4, 0.55), arch_stone)
+	_add_detail_box("Lower mid connector right", Vector3(-0.65, 1.7, 8.0), Vector3(0.42, 3.4, 0.55), arch_stone)
+	_add_detail_box("Lower mid connector lintel", Vector3(-3.0, 3.35, 8.0), Vector3(5.1, 0.45, 0.7), arch_stone)
+	# B tunnel mouth ribs give the route a readable repeated silhouette.
+	for tunnel_side in [-1.0, 1.0]:
+		var tunnel_x := 24.0 + tunnel_side * 5.0
+		_add_detail_box("B tunnel entrance pier", Vector3(tunnel_x, 1.8, 1.8), Vector3(0.55, 3.6, 0.7), arch_stone)
+	_add_detail_box("B tunnel entrance lintel", Vector3(24.0, 3.65, 1.8), Vector3(10.5, 0.55, 0.75), arch_stone)
+	# Site floor markings are thin textured strips, not collision geometry.
+	_add_detail_box("A site boundary front", Vector3(-22.0, 0.025, -14.0), Vector3(10.0, 0.035, 0.16), _material(Color("#b78b4c")))
+	_add_detail_box("A site boundary side", Vector3(-27.0, 0.025, -19.0), Vector3(0.16, 0.035, 10.0), _material(Color("#b78b4c")))
+	_add_detail_box("B site boundary front", Vector3(22.0, 0.025, 14.0), Vector3(10.0, 0.035, 0.16), _material(Color("#579da0")))
+	_add_detail_box("B site boundary side", Vector3(27.0, 0.025, 19.0), Vector3(0.16, 0.035, 10.0), _material(Color("#579da0")))
 
 	# Raised site identity boards and route-specific color accents.
 	_add_detail_box("A site sign backing", Vector3(-22.0, 2.15, -27.9), Vector3(0.18, 1.1, 2.8), trim_shadow)
@@ -265,9 +295,40 @@ func _floor_tint() -> Color:
 	return FLOOR_COLOR
 
 func _material(color: Color) -> StandardMaterial3D:
+	# Reuse a small PBR material set. Procedural seamless noise gives every
+	# visible surface a stone/plaster grain without shipping oversized textures.
+	var key := color.to_html()
+	if _material_cache.has(key):
+		return _material_cache[key] as StandardMaterial3D
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
-	mat.roughness = 0.88
+	mat.roughness = 0.9
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var albedo_noise := NoiseTexture2D.new()
+	albedo_noise.width = 256
+	albedo_noise.height = 256
+	albedo_noise.seamless = true
+	var albedo_source := FastNoiseLite.new()
+	albedo_source.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	albedo_source.frequency = 0.035
+	albedo_source.fractal_octaves = 3
+	albedo_source.fractal_gain = 0.42
+	albedo_noise.noise = albedo_source
+	mat.albedo_texture = albedo_noise
+	var normal_noise := NoiseTexture2D.new()
+	normal_noise.width = 256
+	normal_noise.height = 256
+	normal_noise.seamless = true
+	normal_noise.as_normal_map = true
+	normal_noise.bump_strength = 0.16
+	var normal_source := FastNoiseLite.new()
+	normal_source.noise_type = FastNoiseLite.TYPE_PERLIN
+	normal_source.frequency = 0.055
+	normal_source.fractal_octaves = 2
+	normal_noise.noise = normal_source
+	mat.normal_texture = normal_noise
+	mat.normal_scale = 0.28
+	_material_cache[key] = mat
 	return mat
 
 func _add_box(label: String, center: Vector3, dimensions: Vector3, material: Material) -> void:
