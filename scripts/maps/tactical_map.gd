@@ -78,18 +78,24 @@ func _dust_layout() -> void:
 	_add_route_marker("Catwalk", Vector3(-10.0, 0.035, -12.0), Color("#c6b58e"))
 
 func _dust_layout_boxes() -> Array[Array]:
+	# Segmented walls deliberately preserve doorways and cross-lane rotations.
+	# T Spawn is south (+Z), CT Spawn is north (-Z); A is west and B is east.
 	return [
+		# A Long: two long sandstone facades, open at both ends.
 		["A Long west facade", Vector3(-30.0, 2.5, -5.0), Vector3(1.0, 5.0, 42.0)],
-		["A Long east facade", Vector3(-18.0, 2.5, -9.0), Vector3(1.0, 5.0, 34.0)],
-		["A Long corner cover", Vector3(-27.5, 2.5, 17.0), Vector3(5.0, 5.0, 1.0)],
+		["A Long east facade north", Vector3(-18.0, 2.5, -17.0), Vector3(1.0, 5.0, 18.0)],
+		["A Long east facade south", Vector3(-18.0, 2.5, 10.0), Vector3(1.0, 5.0, 14.0)],
 		["A site rear wall", Vector3(-24.0, 2.5, -29.0), Vector3(12.0, 5.0, 1.0)],
-		["Mid west facade", Vector3(-6.0, 2.5, 0.0), Vector3(1.0, 5.0, 48.0)],
-		["Mid east facade", Vector3(6.0, 2.5, 0.0), Vector3(1.0, 5.0, 48.0)],
+		# Mid walls are broken into sections so Short, Lower Mid and CT routes connect.
+		["Mid west upper", Vector3(-6.0, 2.5, -19.0), Vector3(1.0, 5.0, 10.0)],
+		["Mid west lower", Vector3(-6.0, 2.5, 18.0), Vector3(1.0, 5.0, 12.0)],
+		["Mid east upper", Vector3(6.0, 2.5, -19.0), Vector3(1.0, 5.0, 10.0)],
+		["Mid east lower", Vector3(6.0, 2.5, 18.0), Vector3(1.0, 5.0, 12.0)],
 		["Mid north crosswall west", Vector3(-4.0, 2.5, -24.0), Vector3(4.0, 5.0, 1.0)],
 		["Mid north crosswall east", Vector3(4.0, 2.5, -24.0), Vector3(4.0, 5.0, 1.0)],
+		# B Tunnels form a corridor with a south entrance and a north rotation exit.
 		["B Tunnels west facade", Vector3(18.0, 2.5, 15.0), Vector3(1.0, 5.0, 34.0)],
-		["B Tunnels east facade", Vector3(30.0, 2.5, 15.0), Vector3(1.0, 5.0, 34.0)],
-		# Leave the north end of B Tunnels open for the CT rotation.
+		["B Tunnels east facade", Vector3(30.0, 2.5, 15.0), Vector3(1.0, 5.0, 34.0)]
 	]
 
 
