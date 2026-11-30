@@ -74,10 +74,15 @@ jobs:
       - name: Import project
         run: godot --headless --editor --path . --import --quit
 
+      - name: Create temporary debug signing key
+        run: |
+          keytool -genkeypair -v -keystore "$RUNNER_TEMP/debug.keystore" -storepass android -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+
       - name: Export debug APK
         run: |
           mkdir -p build
-          test -f "$RUNNER_TEMP/debug.keystore"\n          GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$RUNNER_TEMP/debug.keystore" GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android godot --headless --verbose --path . --export-debug "Android" build/StrikeFlame-debug.apk
+          test -f "$RUNNER_TEMP/debug.keystore"
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$RUNNER_TEMP/debug.keystore" GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android godot --headless --verbose --path . --export-debug "Android" build/StrikeFlame-debug.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
