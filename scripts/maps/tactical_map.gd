@@ -327,6 +327,23 @@ func get_navigation_obstacles() -> Array[Rect2]:
 				layout_boxes.append([item[1], item[2]])
 	for item in layout_boxes:
 		obstacles.append(_nav_rect(item[0], item[1]))
+
+	# Dust II cover props are solid in the world too. Keep the navigation
+	# obstacle grid in sync so bots route around crates instead of walking
+	# directly through their collision shapes.
+	if selected_map == "Dust II":
+		var dust_cover_boxes: Array[Array] = [
+			[Vector3(-24.0, 0.0, -21.0), Vector3(4.0, 1.8, 3.0)],
+			[Vector3(-21.0, 0.0, -14.0), Vector3(3.0, 1.5, 3.0)],
+			[Vector3(-24.0, 0.0, 1.0), Vector3(3.0, 1.4, 3.0)],
+			[Vector3(22.0, 0.0, 15.0), Vector3(4.0, 1.7, 3.0)],
+			[Vector3(24.0, 0.0, 25.0), Vector3(3.0, 1.4, 3.0)],
+			[Vector3(0.0, 0.0, 7.0), Vector3(3.0, 1.4, 3.0)],
+			[Vector3(-4.0, 0.0, -7.0), Vector3(3.0, 1.4, 3.0)],
+			[Vector3(4.0, 0.0, -22.0), Vector3(4.0, 1.6, 3.0)]
+		]
+		for cover in dust_cover_boxes:
+			obstacles.append(_nav_rect(cover[0], cover[1]))
 	return obstacles
 
 func _nav_rect(center: Vector3, dimensions: Vector3) -> Rect2:
