@@ -287,15 +287,25 @@ func _office_layout() -> void:
 	_add_cover(Vector3(8.0, 0.0, -2.0), Vector3(2.0, 1.2, 2.0))
 
 func _office_layout_boxes() -> Array[Array]:
+	# Segmented interior partitions create real doorways between the lobby,
+	# main hall and side rooms. Keep this single list authoritative for nav.
 	return [
 		["North perimeter", Vector3(0.0, 2.5, -33.0), Vector3(68.0, 5.0, 1.0)],
 		["South perimeter", Vector3(0.0, 2.5, 33.0), Vector3(68.0, 5.0, 1.0)],
 		["West perimeter", Vector3(-33.0, 2.5, 0.0), Vector3(1.0, 5.0, 68.0)],
 		["East perimeter", Vector3(33.0, 2.5, 0.0), Vector3(1.0, 5.0, 68.0)],
-		["Main hall west", Vector3(-7.0, 2.0, -8.0), Vector3(0.7, 4.0, 42.0)],
-		["Main hall east", Vector3(7.0, 2.0, -8.0), Vector3(0.7, 4.0, 42.0)],
-		["West rooms divider", Vector3(-20.0, 2.0, -8.0), Vector3(0.7, 4.0, 22.0)],
-		["East rooms divider", Vector3(20.0, 2.0, -8.0), Vector3(0.7, 4.0, 22.0)],
+		# Main hall walls: two 3m doorways per side, with broad combat lanes.
+		["Main hall west north", Vector3(-7.0, 2.0, -22.5), Vector3(0.7, 4.0, 13.0)],
+		["Main hall west center", Vector3(-7.0, 2.0, -8.0), Vector3(0.7, 4.0, 10.0)],
+		["Main hall west south", Vector3(-7.0, 2.0, 8.0), Vector3(0.7, 4.0, 10.0)],
+		["Main hall east north", Vector3(7.0, 2.0, -22.5), Vector3(0.7, 4.0, 13.0)],
+		["Main hall east center", Vector3(7.0, 2.0, -8.0), Vector3(0.7, 4.0, 10.0)],
+		["Main hall east south", Vector3(7.0, 2.0, 8.0), Vector3(0.7, 4.0, 10.0)],
+		# Outer office partitions have a central doorway into each room wing.
+		["West rooms divider north", Vector3(-20.0, 2.0, -15.0), Vector3(0.7, 4.0, 8.0)],
+		["West rooms divider south", Vector3(-20.0, 2.0, -4.0), Vector3(0.7, 4.0, 8.0)],
+		["East rooms divider north", Vector3(20.0, 2.0, -15.0), Vector3(0.7, 4.0, 8.0)],
+		["East rooms divider south", Vector3(20.0, 2.0, -4.0), Vector3(0.7, 4.0, 8.0)],
 		["Back hall west", Vector3(-15.0, 2.0, -24.0), Vector3(18.0, 4.0, 0.7)],
 		["Back hall east", Vector3(15.0, 2.0, -24.0), Vector3(18.0, 4.0, 0.7)],
 		["Lobby west", Vector3(-15.0, 2.0, 9.0), Vector3(16.0, 4.0, 0.7)],
