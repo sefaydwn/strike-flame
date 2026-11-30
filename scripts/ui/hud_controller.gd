@@ -68,6 +68,7 @@ func _ready() -> void:
 	_interaction_label.visible = false
 	_interaction_label.add_theme_color_override("font_color", Color("#f4c76b"))
 	_create_buy_ui()
+	get_viewport().size_changed.connect(_layout_buy_panel)
 	_flash_overlay = ColorRect.new()
 	_flash_overlay.name = "FlashOverlay"
 	_flash_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -98,9 +99,6 @@ func _create_buy_ui() -> void:
 
 	_buy_panel = PanelContainer.new()
 	_buy_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_buy_panel.position = Vector2(-310, -365)
-	_buy_panel.size = Vector2(620, 730)
-	_buy_panel.custom_minimum_size = Vector2(620, 730)
 	_buy_panel.visible = false
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color("#101923", 0.97)
@@ -142,6 +140,17 @@ func _create_buy_ui() -> void:
 	_buy_list.add_theme_constant_override("separation", 8)
 	scroll.add_child(_buy_list)
 	_build_weapon_buttons()
+	_layout_buy_panel()
+
+func _layout_buy_panel() -> void:
+	if not is_instance_valid(_buy_panel):
+		return
+	var viewport_size := get_viewport_rect().size
+	var panel_width := clampf(viewport_size.x - 28.0, 320.0, 620.0)
+	var panel_height := clampf(viewport_size.y - 88.0, 280.0, 730.0)
+	_buy_panel.size = Vector2(panel_width, panel_height)
+	_buy_panel.position = Vector2(-panel_width * 0.5, -panel_height * 0.5)
+	_buy_panel.custom_minimum_size = Vector2(minf(panel_width, 320.0), minf(panel_height, 280.0))
 
 func _build_weapon_buttons() -> void:
 	for child in _buy_list.get_children():
