@@ -50,6 +50,7 @@ func _physics_process(delta: float) -> void:
 	var distance := global_position.distance_to(target_position)
 	var has_line_of_sight := _has_line_of_sight_to_target()
 	var approach_position := target_position + _formation_offset
+	var direction := Vector3.ZERO
 	if distance > shoot_distance * 0.8 or not has_line_of_sight:
 		navigation_agent.target_position = approach_position
 		var next_position := navigation_agent.get_next_path_position()
