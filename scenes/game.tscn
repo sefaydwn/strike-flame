@@ -9,6 +9,8 @@
 [ext_resource type="PackedScene" path="res://scenes/ai/bot.tscn" id="7_bot"]
 [ext_resource type="PackedScene" path="res://scenes/maps/tactical_map.tscn" id="8_map"]
 
+[node name="Game" type="Node3D"]
+
 [node name="MapRoot" parent="." instance=ExtResource("8_map")]
 
 [node name="NavigationRegion3D" parent="." instance=ExtResource("5_nav")]
