@@ -38,6 +38,15 @@ func _ready() -> void:
 	if not OS.has_feature("mobile"):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	health_changed.emit(health, max_health)
+	call_deferred("_place_at_alpha_spawn")
+
+func _place_at_alpha_spawn() -> void:
+	await get_tree().process_frame
+	var map := get_tree().get_first_node_in_group("tactical_map") as TacticalMap
+	if is_instance_valid(map):
+		var points := map.get_team_spawn_points(0, 1)
+		if not points.is_empty():
+			global_position = points[0]
 
 func _connect_round_reset() -> void:
 	await get_tree().process_frame
@@ -179,6 +188,11 @@ func _on_round_started(_round_number: int) -> void:
 	health = max_health
 	velocity = Vector3.ZERO
 	_is_crouching = false
+	var map := get_tree().get_first_node_in_group("tactical_map") as TacticalMap
+	if is_instance_valid(map):
+		var spawn_points := map.get_team_spawn_points(0, 1)
+		if not spawn_points.is_empty():
+			global_position = spawn_points[0]
 	var shape := collision_shape.shape as CapsuleShape3D
 	if shape:
 		shape.height = standing_height
