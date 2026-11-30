@@ -9,6 +9,7 @@ var _score_label: Label
 var _phase_label: Label
 var _context_label: Label
 var _money_label: Label
+var _interaction_label: Label
 var _buy_button: Button
 var _buy_panel: PanelContainer
 var _buy_list: VBoxContainer
@@ -52,6 +53,12 @@ func _ready() -> void:
 	_money_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	_money_label.position = Vector2(24.0, 48.0)
 	_money_label.size = Vector2(180.0, 32.0)
+	_interaction_label = _make_label(15, HORIZONTAL_ALIGNMENT_CENTER)
+	_interaction_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_interaction_label.position = Vector2(-210.0, -205.0)
+	_interaction_label.size = Vector2(420.0, 30.0)
+	_interaction_label.visible = false
+	_interaction_label.add_theme_color_override("font_color", Color("#f4c76b"))
 	_create_buy_ui()
 	queue_redraw()
 
@@ -165,6 +172,8 @@ func _process(delta: float) -> void:
 		if not in_buy_zone:
 			_buy_panel.visible = false
 	if is_instance_valid(_match_director):
+		if _match_director.bomb_planted:
+			_phase_label.text = "BOMB PLANTED  •  %02d" % int(ceil(_match_director.bomb_time_left))
 		var seconds := int(ceil(_match_director.time_left))
 		var timer_text := "%02d:%02d" % [seconds / 60, seconds % 60]
 		_money_label.text = "$%d" % _match_director.alpha_money
@@ -192,6 +201,11 @@ func _purchase_weapon(weapon_id: String) -> void:
 		_buy_panel.visible = false
 	else:
 		_phase_label.text = "YETERSİZ BAKİYE / SATIN ALMA KAPALI"
+
+func set_interaction_hint(message: String) -> void:
+	if is_instance_valid(_interaction_label):
+		_interaction_label.text = message
+		_interaction_label.visible = true
 
 func set_ammo(current: int, reserve: int) -> void:
 	if is_instance_valid(_ammo_label):
