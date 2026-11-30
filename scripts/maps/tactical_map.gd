@@ -11,6 +11,7 @@ const SITE_B_COLOR := Color("#4bbbc4")
 var selected_map := "Dust II"
 
 func _ready() -> void:
+	add_to_group("tactical_map")
 	selected_map = str(get_tree().get_meta("selected_map", "Dust II"))
 	_build_environment()
 	_build_layout()
@@ -168,3 +169,28 @@ func _add_landmark(label: String, center: Vector3) -> void:
 	marker.position = center
 	marker.material_override = _material(Color("#d4c6a4"))
 	add_child(marker)
+
+func get_team_spawn_points(team: int, count: int) -> Array[Vector3]:
+	# Each layout uses clear staging lanes outside its main wall/cover footprints.
+	# ALPHA stages south; BRAVO stages north. Keep all points inside the perimeter.
+	var alpha_points: Array[Vector3]
+	var bravo_points: Array[Vector3]
+	match selected_map:
+		"Inferno":
+			alpha_points = [Vector3(-10.0, 0.0, 25.0), Vector3(-5.0, 0.0, 26.0), Vector3(5.0, 0.0, 26.0), Vector3(10.0, 0.0, 25.0)]
+			bravo_points = [Vector3(-10.0, 0.0, -25.0), Vector3(-5.0, 0.0, -26.0), Vector3(0.0, 0.0, -26.0), Vector3(5.0, 0.0, -26.0), Vector3(10.0, 0.0, -25.0)]
+		"Sandyard":
+			alpha_points = [Vector3(-10.0, 0.0, 24.0), Vector3(-5.0, 0.0, 26.0), Vector3(5.0, 0.0, 26.0), Vector3(10.0, 0.0, 24.0)]
+			bravo_points = [Vector3(-10.0, 0.0, -24.0), Vector3(-5.0, 0.0, -26.0), Vector3(0.0, 0.0, -26.0), Vector3(5.0, 0.0, -26.0), Vector3(10.0, 0.0, -24.0)]
+		"Vertigo":
+			alpha_points = [Vector3(-11.0, 0.0, 24.0), Vector3(-5.0, 0.0, 26.0), Vector3(5.0, 0.0, 26.0), Vector3(11.0, 0.0, 24.0)]
+			bravo_points = [Vector3(-11.0, 0.0, -24.0), Vector3(-5.0, 0.0, -26.0), Vector3(0.0, 0.0, -26.0), Vector3(5.0, 0.0, -26.0), Vector3(11.0, 0.0, -24.0)]
+		_:
+			alpha_points = [Vector3(-10.0, 0.0, 24.0), Vector3(-5.0, 0.0, 26.0), Vector3(5.0, 0.0, 26.0), Vector3(10.0, 0.0, 24.0)]
+			bravo_points = [Vector3(-10.0, 0.0, -24.0), Vector3(-5.0, 0.0, -26.0), Vector3(0.0, 0.0, -26.0), Vector3(5.0, 0.0, -26.0), Vector3(10.0, 0.0, -24.0)]
+	var source := alpha_points if team == 0 else bravo_points
+	var result: Array[Vector3] = []
+	for index in range(mini(count, source.size())):
+		result.append(source[index])
+	return result
+
