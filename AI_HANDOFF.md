@@ -223,6 +223,8 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Hardened `scripts/ui/main_menu.gd`: it now preloads the game PackedScene before attempting the scene change and writes a specific load/transition error to the Godot debugger.
 - Added a headless regression test that calls the menu's actual `_start_match()` path, waits for scene transition, checks the loaded Game scene, and verifies both teams have spawn data.
 - Moved the local player spawn to the south staging area at z=26 so the player starts near ALPHA's Dust II spawn rather than inside the old center/CT position.
+- The previous map regression threshold expected 15 blockers while the updated Dust II layout correctly returned 14; that failed assertion left the SceneTree test process alive. Lowered the threshold to 14, converted test assertions to fail fast with a nonzero exit, and added a 90-second watchdog.
+- Added workflow concurrency to cancel superseded validation runs instead of allowing a backlog of stale pushes.
 - Godot validation for the latest fix is queued; do not claim the device issue is conclusively resolved until CI passes and the owner tests a newly built APK. The previous APK does not contain these fixes.
 
 ## Dust II implementation progress — 2026-11-30
