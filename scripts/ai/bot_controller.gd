@@ -33,6 +33,8 @@ var _right_arm_pivot: Node3D
 var _left_leg_pivot: Node3D
 var _right_leg_pivot: Node3D
 var _gait_phase := 0.0
+var _authored_animation_player: AnimationPlayer
+var _current_character_animation := ""
 
 func _ready() -> void:
 	health = max_health
@@ -53,9 +55,12 @@ func _process(delta: float) -> void:
 	_animate_fallback_character(delta)
 
 func _animate_fallback_character(delta: float) -> void:
+	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
+	if is_instance_valid(_authored_animation_player):
+		var moving := horizontal_speed > 0.2
+		_play_authored_character_animation("run" if moving else "idle")
 	if not is_instance_valid(_fallback_character_root):
 		return
-	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
 	if horizontal_speed > 0.12:
 		_gait_phase += delta * lerpf(5.5, 10.0, clampf(horizontal_speed / move_speed, 0.0, 1.0))
 	else:
@@ -256,6 +261,17 @@ func is_alive() -> bool:
 func _match_team() -> MatchDirector.Team:
 	return MatchDirector.Team.ALPHA if team == 0 else MatchDirector.Team.BRAVO
 
+func _play_authored_character_animation(state: String) -> void:
+	if not is_instance_valid(_authored_animation_player):
+		return
+	var candidates := ["run", "Run", "walk", "Walk"] if state == "run" else ["idle", "Idle", "idle_loop", "Idle_Loop"]
+	for animation_name in candidates:
+		if _authored_animation_player.has_animation(animation_name):
+			if _current_character_animation != animation_name:
+				_authored_animation_player.play(animation_name)
+				_current_character_animation = animation_name
+			return
+
 func _build_character_visual() -> void:
 	# Authored team scenes take priority. The fallback is a rounded, animated
 	# modular tactical silhouette rather than the old stack of box primitives.
@@ -265,6 +281,10 @@ func _build_character_visual() -> void:
 		if character_model != null:
 			character_model.name = "CharacterModel"
 			add_child(character_model)
+			var animation_nodes := character_model.find_children("*", "AnimationPlayer", true, false)
+			if not animation_nodes.is_empty():
+				_authored_animation_player = animation_nodes[0] as AnimationPlayer
+				_play_authored_character_animation("idle")
 			return
 
 	_fallback_character_root = Node3D.new()
