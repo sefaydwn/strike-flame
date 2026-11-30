@@ -66,14 +66,49 @@ func _build_layout() -> void:
 	_add_landmark("Central lane", Vector3(0.0, 0.02, 0.0))
 
 func _dust_layout() -> void:
-	_add_box("Long A wall", Vector3(-15.0, 2.0, -7.0), Vector3(1.0, 4.0, 25.0), _material(WALL_COLOR))
-	_add_box("A short wall", Vector3(-23.0, 2.0, 5.0), Vector3(16.0, 4.0, 1.0), _material(WALL_COLOR))
-	_add_box("Mid divider", Vector3(0.0, 2.0, -2.0), Vector3(1.0, 4.0, 18.0), _material(WALL_COLOR))
-	_add_box("B approach wall", Vector3(15.0, 2.0, 8.0), Vector3(1.0, 4.0, 23.0), _material(WALL_COLOR))
-	_add_cover(Vector3(-7.0, 0.0, -17.0), Vector3(4.0, 1.6, 3.0))
-	_add_cover(Vector3(8.0, 0.0, 15.0), Vector3(4.0, 1.6, 3.0))
-	_add_cover(Vector3(2.0, 0.0, -12.0), Vector3(3.0, 1.4, 3.0))
-	_add_cover(Vector3(-4.0, 0.0, 12.0), Vector3(3.0, 1.4, 3.0))
+	# Dust II greybox: three readable lanes with deliberate openings between them.
+	# Keep this geometry list shared with navigation so bots do not path through walls.
+	for item in _dust_layout_boxes():
+		_add_box(str(item[0]), item[1], item[2], _material(WALL_COLOR))
+	_add_cover(Vector3(-24.0, 0.0, -21.0), Vector3(4.0, 1.8, 3.0))
+	_add_cover(Vector3(-21.0, 0.0, -14.0), Vector3(3.0, 1.5, 3.0))
+	_add_cover(Vector3(-24.0, 0.0, 1.0), Vector3(3.0, 1.4, 3.0))
+	_add_cover(Vector3(22.0, 0.0, 15.0), Vector3(4.0, 1.7, 3.0))
+	_add_cover(Vector3(24.0, 0.0, 25.0), Vector3(3.0, 1.4, 3.0))
+	_add_cover(Vector3(0.0, 0.0, 7.0), Vector3(3.0, 1.4, 3.0))
+	_add_cover(Vector3(-4.0, 0.0, -7.0), Vector3(3.0, 1.4, 3.0))
+	_add_cover(Vector3(4.0, 0.0, -22.0), Vector3(4.0, 1.6, 3.0))
+	_add_route_marker("A Long", Vector3(-24.0, 0.035, 8.0), Color("#d59b48"))
+	_add_route_marker("Mid Doors", Vector3(0.0, 0.035, -15.0), Color("#c6b58e"))
+	_add_route_marker("B Tunnels", Vector3(24.0, 0.035, 8.0), Color("#4bbbc4"))
+	_add_route_marker("Catwalk", Vector3(-10.0, 0.035, -12.0), Color("#c6b58e"))
+
+func _dust_layout_boxes() -> Array[Array]:
+	return [
+		["A Long west facade", Vector3(-30.0, 2.5, -5.0), Vector3(1.0, 5.0, 42.0)],
+		["A Long east facade", Vector3(-18.0, 2.5, -9.0), Vector3(1.0, 5.0, 34.0)],
+		["A Long corner", Vector3(-24.0, 2.5, 17.0), Vector3(12.0, 5.0, 1.0)],
+		["A site rear wall", Vector3(-24.0, 2.5, -29.0), Vector3(12.0, 5.0, 1.0)],
+		["Mid west facade", Vector3(-6.0, 2.5, 0.0), Vector3(1.0, 5.0, 48.0)],
+		["Mid east facade", Vector3(6.0, 2.5, 0.0), Vector3(1.0, 5.0, 48.0)],
+		["Mid north crosswall west", Vector3(-2.8, 2.5, -24.0), Vector3(6.4, 5.0, 1.0)],
+		["Mid north crosswall east", Vector3(2.8, 2.5, -24.0), Vector3(6.4, 5.0, 1.0)],
+		["B Tunnels west facade", Vector3(18.0, 2.5, 15.0), Vector3(1.0, 5.0, 34.0)],
+		["B Tunnels east facade", Vector3(30.0, 2.5, 15.0), Vector3(1.0, 5.0, 34.0)],
+		["B site rear wall", Vector3(24.0, 2.5, -2.0), Vector3(12.0, 5.0, 1.0)]
+	]
+
+func _add_route_marker(label: String, center: Vector3, color: Color) -> void:
+	var marker := MeshInstance3D.new()
+	marker.name = "Route " + label
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.65
+	mesh.bottom_radius = 0.65
+	mesh.height = 0.035
+	marker.mesh = mesh
+	marker.position = center
+	marker.material_override = _material(Color(color, 0.55))
+	add_child(marker)
 
 func _inferno_layout() -> void:
 	_add_box("Apartments block", Vector3(-18.0, 3.0, -9.0), Vector3(13.0, 6.0, 18.0), _material(WALL_COLOR))
@@ -209,16 +244,8 @@ func get_navigation_obstacles() -> Array[Rect2]:
 				[Vector3(9.0, 0.0, -16.0), Vector3(4.0, 1.5, 3.0)]
 			]
 		_:
-			layout_boxes = [
-				[Vector3(-15.0, 0.0, -7.0), Vector3(1.0, 4.0, 25.0)],
-				[Vector3(-23.0, 0.0, 5.0), Vector3(16.0, 4.0, 1.0)],
-				[Vector3(0.0, 0.0, -2.0), Vector3(1.0, 4.0, 18.0)],
-				[Vector3(15.0, 0.0, 8.0), Vector3(1.0, 4.0, 23.0)],
-				[Vector3(-7.0, 0.0, -17.0), Vector3(4.0, 1.6, 3.0)],
-				[Vector3(8.0, 0.0, 15.0), Vector3(4.0, 1.6, 3.0)],
-				[Vector3(2.0, 0.0, -12.0), Vector3(3.0, 1.4, 3.0)],
-				[Vector3(-4.0, 0.0, 12.0), Vector3(3.0, 1.4, 3.0)]
-			]
+			for item in _dust_layout_boxes():
+				layout_boxes.append([item[1], item[2]])
 	for item in layout_boxes:
 		obstacles.append(_nav_rect(item[0], item[1]))
 	return obstacles
