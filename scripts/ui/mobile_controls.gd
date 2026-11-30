@@ -21,7 +21,8 @@ const BUTTONS := {
 	"crouch": {"center": Vector2(0.69, 0.68), "radius": 0.05, "label": "C"},
 	"weapon_switch": {"center": Vector2(0.70, 0.49), "radius": 0.047, "label": "SW"},
 	"use": {"center": Vector2(0.54, 0.82), "radius": 0.052, "label": "USE"},
-	"grenade_throw": {"center": Vector2(0.54, 0.66), "radius": 0.048, "label": "GR"}
+	"grenade_throw": {"center": Vector2(0.54, 0.66), "radius": 0.048, "label": "GR"},
+	"grenade_cycle": {"center": Vector2(0.54, 0.53), "radius": 0.042, "label": "G+"}
 }
 
 func _ready() -> void:
