@@ -8,6 +8,10 @@ var _health_label: Label
 var _score_label: Label
 var _phase_label: Label
 var _context_label: Label
+var _money_label: Label
+var _buy_button: Button
+var _buy_panel: PanelContainer
+var _buy_list: VBoxContainer
 var _hit_marker_timer := 0.0
 var _hit_marker_visible := false
 var _match_director: MatchDirector
@@ -39,11 +43,16 @@ func _ready() -> void:
 	_health_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	_health_label.position = Vector2(28.0, -78.0)
 	_health_label.size = Vector2(150.0, 48.0)
-	_ammo_label = _make_label(22, HORIZONTAL_ALIGNMENT_RIGHT)
-	_ammo_label.text = "30 / 90"
+	_ammo_label = _make_label(20, HORIZONTAL_ALIGNMENT_RIGHT)
+	_ammo_label.text = "GLOCK-18   20 / 120"
 	_ammo_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_ammo_label.position = Vector2(-260.0, -78.0)
-	_ammo_label.size = Vector2(232.0, 48.0)
+	_ammo_label.position = Vector2(-310.0, -78.0)
+	_ammo_label.size = Vector2(285.0, 48.0)
+	_money_label = _make_label(18, HORIZONTAL_ALIGNMENT_LEFT)
+	_money_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_money_label.position = Vector2(24.0, 48.0)
+	_money_label.size = Vector2(180.0, 32.0)
+	_create_buy_ui()
 	queue_redraw()
 
 func _make_label(font_size: int, alignment: int) -> Label:
@@ -54,6 +63,89 @@ func _make_label(font_size: int, alignment: int) -> Label:
 	label.add_theme_color_override("font_color", Color(0.93, 0.96, 0.98, 1.0))
 	add_child(label)
 	return label
+
+func _create_buy_ui() -> void:
+	_buy_button = Button.new()
+	_buy_button.text = "SATIN AL  [B]"
+	_buy_button.custom_minimum_size = Vector2(190, 54)
+	_buy_button.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_buy_button.position = Vector2(-95, -145)
+	_buy_button.add_theme_font_size_override("font_size", 19)
+	_buy_button.pressed.connect(_toggle_buy_menu)
+	add_child(_buy_button)
+
+	_buy_panel = PanelContainer.new()
+	_buy_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_buy_panel.position = Vector2(-310, -365)
+	_buy_panel.size = Vector2(620, 730)
+	_buy_panel.custom_minimum_size = Vector2(620, 730)
+	_buy_panel.visible = false
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#101923", 0.97)
+	style.border_color = Color("#69d9e5")
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(10)
+	style.content_margin_left = 18
+	style.content_margin_right = 18
+	style.content_margin_top = 14
+	style.content_margin_bottom = 14
+	_buy_panel.add_theme_stylebox_override("panel", style)
+	add_child(_buy_panel)
+
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation", 10)
+	_buy_panel.add_child(layout)
+	var header := HBoxContainer.new()
+	layout.add_child(header)
+	var title := Label.new()
+	title.text = "SİLAH PAZARI"
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.add_theme_font_size_override("font_size", 24)
+	title.add_theme_color_override("font_color", Color("#69d9e5"))
+	header.add_child(title)
+	var close := Button.new()
+	close.text = "KAPAT  ✕"
+	close.pressed.connect(func(): _buy_panel.visible = false)
+	header.add_child(close)
+	var info := Label.new()
+	info.text = "Yalnızca doğma alanında ve satın alma süresince kullanılabilir."
+	info.add_theme_font_size_override("font_size", 13)
+	info.add_theme_color_override("font_color", Color("#aab8c4"))
+	layout.add_child(info)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	layout.add_child(scroll)
+	_buy_list = VBoxContainer.new()
+	_buy_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_buy_list.add_theme_constant_override("separation", 8)
+	scroll.add_child(_buy_list)
+	_build_weapon_buttons()
+
+func _build_weapon_buttons() -> void:
+	for child in _buy_list.get_children():
+		child.queue_free()
+	for category in WeaponCatalog.get_categories():
+		var heading := Label.new()
+		heading.text = "— " + category + " —"
+		heading.add_theme_font_size_override("font_size", 16)
+		heading.add_theme_color_override("font_color", Color("#69d9e5"))
+		_buy_list.add_child(heading)
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.add_theme_constant_override("h_separation", 8)
+		grid.add_theme_constant_override("v_separation", 6)
+		_buy_list.add_child(grid)
+		for weapon_id in WeaponCatalog.WEAPONS:
+			var data: Dictionary = WeaponCatalog.WEAPONS[weapon_id]
+			if str(data.category) != category:
+				continue
+			var button := Button.new()
+			button.text = "%s   $%d" % [data.name, int(data.price)]
+			button.custom_minimum_size = Vector2(0, 42)
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			button.add_theme_font_size_override("font_size", 14)
+			button.pressed.connect(_purchase_weapon.bind(str(weapon_id)))
+			grid.add_child(button)
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(_match_director):
@@ -68,9 +160,14 @@ func _process(delta: float) -> void:
 		_player = get_tree().get_first_node_in_group("local_player") as FPSController
 	if is_instance_valid(_player):
 		_health_label.text = "%03d HP" % _player.health
+		var in_buy_zone := _player.can_buy_at_spawn()
+		_buy_button.visible = in_buy_zone
+		if not in_buy_zone:
+			_buy_panel.visible = false
 	if is_instance_valid(_match_director):
 		var seconds := int(ceil(_match_director.time_left))
 		var timer_text := "%02d:%02d" % [seconds / 60, seconds % 60]
+		_money_label.text = "$%d" % _match_director.alpha_money
 		if _match_director.state == MatchDirector.MatchState.BUY_PHASE:
 			_phase_label.text = "BUY PHASE  •  " + timer_text
 		elif _match_director.state == MatchDirector.MatchState.LIVE:
@@ -80,6 +177,21 @@ func _process(delta: float) -> void:
 		if _hit_marker_timer <= 0.0:
 			_hit_marker_visible = false
 			queue_redraw()
+
+func _toggle_buy_menu() -> void:
+	if not is_instance_valid(_player) or not _player.can_buy_at_spawn():
+		return
+	_build_weapon_buttons()
+	_buy_panel.visible = not _buy_panel.visible
+
+func _purchase_weapon(weapon_id: String) -> void:
+	if not is_instance_valid(_player):
+		return
+	if _player.purchase_weapon(weapon_id):
+		_money_label.text = "$%d" % _match_director.alpha_money
+		_buy_panel.visible = false
+	else:
+		_phase_label.text = "YETERSİZ BAKİYE / SATIN ALMA KAPALI"
 
 func set_ammo(current: int, reserve: int) -> void:
 	if is_instance_valid(_ammo_label):
@@ -99,12 +211,17 @@ func _on_score_changed(alpha: int, bravo: int) -> void:
 
 func _on_buy_phase_started(_round: int, _duration: float, pistol_round: bool) -> void:
 	_phase_label.text = "PISTOL ROUND" if pistol_round else "BUY PHASE"
+	if is_instance_valid(_buy_panel):
+		_buy_panel.visible = false
 
 func _on_live_phase_started(_round: int, _duration: float) -> void:
 	_phase_label.text = "ROUND LIVE"
+	_buy_panel.visible = false
 
 func _on_match_ended(winning_team: String) -> void:
 	_phase_label.text = "MATCH WON  •  " + winning_team.to_upper()
+	_buy_button.visible = false
+	_buy_panel.visible = false
 
 func _draw() -> void:
 	if show_crosshair:
