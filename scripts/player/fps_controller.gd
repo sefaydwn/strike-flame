@@ -281,8 +281,8 @@ func _throw_selected_grenade() -> void:
 		return
 	var grenade := RigidBody3D.new()
 	grenade.set_script(grenade_script)
-	grenade.grenade_kind = grenade_id
-	grenade.throwing_team = 0
+	grenade.set("grenade_kind", grenade_id)
+	grenade.set("throwing_team", 0)
 	get_tree().current_scene.add_child(grenade)
 	grenade.global_position = camera.global_position - camera.global_transform.basis.z * 0.65
 	grenade.linear_velocity = -camera.global_transform.basis.z * 13.0 + Vector3.UP * 4.2
