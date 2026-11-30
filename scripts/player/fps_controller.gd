@@ -9,6 +9,7 @@ class_name FPSController
 @export var max_health := 100
 
 @onready var head: Node3D = $Head
+@onready var weapon: WeaponBase = $Head/Camera3D/WeaponViewModel
 var health := 100
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
@@ -33,6 +34,12 @@ func apply_touch_look(relative_motion: Vector2) -> void:
 func _apply_look(delta: Vector2) -> void:
 	rotate_y(-delta.x * look_sensitivity)
 	head.rotation.x = clampf(head.rotation.x - delta.y * look_sensitivity, deg_to_rad(-85), deg_to_rad(85))
+
+func _process(_delta: float) -> void:
+	if Input.is_action_pressed("fire"):
+		weapon.try_fire()
+	if Input.is_action_just_pressed("reload"):
+		weapon.reload_weapon()
 
 func _physics_process(delta: float) -> void:
 	if not is_on_floor():
