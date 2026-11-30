@@ -24,6 +24,7 @@ var _base_rotation := Vector3.ZERO
 var _fire_tween: Tween
 var _muzzle_flash: MeshInstance3D
 var _authored_model_instance: Node3D
+var _fallback_model_instance: Node3D
 
 func _ready() -> void:
 	magazine_ammo = magazine_size
@@ -44,19 +45,107 @@ func _attach_authored_weapon_model() -> void:
 	_refresh_authored_weapon_model()
 
 func _refresh_authored_weapon_model() -> void:
-	if weapon_asset_key.is_empty() or not has_node("/root/AssetPipeline"):
-		return
-	var authored_model := AssetPipeline.instantiate_weapon(weapon_asset_key)
-	if authored_model == null:
-		return
 	if is_instance_valid(_authored_model_instance):
 		_authored_model_instance.queue_free()
-	authored_model.name = "AuthoredWeaponModel"
+		_authored_model_instance = null
+	if is_instance_valid(_fallback_model_instance):
+		_fallback_model_instance.queue_free()
+		_fallback_model_instance = null
+	var authored_model: Node3D
+	if not weapon_asset_key.is_empty() and has_node("/root/AssetPipeline"):
+		authored_model = AssetPipeline.instantiate_weapon(weapon_asset_key)
+	if authored_model != null:
+		authored_model.name = "AuthoredWeaponModel"
+		_hide_default_weapon_meshes()
+		_authored_model_instance = authored_model
+		add_child(_authored_model_instance)
+		return
+	if not weapon_asset_key.is_empty():
+		_build_weapon_fallback()
+
+func _hide_default_weapon_meshes() -> void:
 	for child in get_children():
 		if child is MeshInstance3D and child != _muzzle_flash:
 			child.visible = false
-	_authored_model_instance = authored_model
-	add_child(_authored_model_instance)
+
+func _build_weapon_fallback() -> void:
+	_hide_default_weapon_meshes()
+	var model := Node3D.new()
+	model.name = "WeaponSpecificFallback_" + weapon_asset_key
+	_fallback_model_instance = model
+	add_child(model)
+	var dark := _weapon_material(Color("#11171b"), 0.82, 0.08)
+	var polymer := _weapon_material(Color("#252d31"), 0.78, 0.04)
+	var metal := _weapon_material(Color("#515b60"), 0.36, 0.72)
+	var accent := _weapon_material(Color("#8c795b"), 0.58, 0.22)
+	var is_pistol := weapon_asset_key in ["glock_18", "usp_s", "p2000", "dual_berettas", "p250", "five_seven", "tec9", "cz75", "desert_eagle", "r8_revolver"]
+	var is_shotgun := weapon_asset_key in ["nova", "xm1014", "mag7", "sawed_off"]
+	var is_sniper := weapon_asset_key in ["ssg08", "awp", "scar20", "g3sg1"]
+	var is_lmg := weapon_asset_key in ["m249", "negev"]
+	var barrel_length := 0.58 if is_pistol else (1.02 if is_sniper else (0.72 if is_shotgun else 0.82))
+	var receiver_length := 0.34 if is_pistol else (0.48 if is_lmg else 0.43)
+	var mag_height := 0.17 if is_pistol else (0.34 if weapon_asset_key == "pp_bizon" else (0.28 if is_lmg else 0.22))
+	_add_model_box(model, "Receiver", Vector3(0, 0, -0.12), Vector3(0.15, 0.14, receiver_length), metal)
+	_add_model_box(model, "TopRail", Vector3(0, 0.105, -0.15), Vector3(0.10, 0.035, receiver_length + 0.12), dark)
+	_add_model_cylinder(model, "Barrel", Vector3(0, 0.005, -0.28 - barrel_length * 0.5), 0.025 if not is_pistol else 0.021, barrel_length, metal)
+	_add_model_box(model, "MuzzleDevice", Vector3(0, 0.005, -0.30 - barrel_length), Vector3(0.065, 0.065, 0.09), dark)
+	_add_model_box(model, "Grip", Vector3(0, -0.17, 0.055), Vector3(0.115, 0.25, 0.14), polymer)
+	if not is_pistol:
+		_add_model_box(model, "Handguard", Vector3(0, 0.005, -0.37), Vector3(0.145, 0.13, 0.34 if not is_sniper else 0.46), polymer)
+		_add_model_box(model, "Stock", Vector3(0, 0.005, 0.30), Vector3(0.13, 0.12, 0.34 if not is_shotgun else 0.25), dark)
+		_add_model_box(model, "Magazine", Vector3(0, -0.18, -0.055), Vector3(0.105, mag_height, 0.13), polymer)
+		_add_model_box(model, "MagazineBase", Vector3(0, -0.18 - mag_height * 0.5, -0.055), Vector3(0.12, 0.035, 0.15), dark)
+		if is_shotgun:
+			_add_model_cylinder(model, "TubeMagazine", Vector3(0, -0.105, -0.45), 0.035, 0.54, metal)
+			_add_model_box(model, "PumpGrip", Vector3(0, -0.11, -0.40), Vector3(0.17, 0.09, 0.22), accent)
+		if is_sniper:
+			_add_model_box(model, "ScopeBody", Vector3(0, 0.19, -0.12), Vector3(0.085, 0.09, 0.34), dark)
+			_add_model_cylinder(model, "ScopeObjective", Vector3(0, 0.19, -0.31), 0.075, 0.055, metal)
+			_add_model_box(model, "ScopeMount", Vector3(0, 0.14, -0.12), Vector3(0.12, 0.06, 0.13), metal)
+		if is_lmg:
+			_add_model_box(model, "AmmoBox", Vector3(0, -0.20, -0.08), Vector3(0.18, 0.22, 0.22), accent)
+	else:
+		_add_model_box(model, "Slide", Vector3(0, 0.09, -0.16), Vector3(0.13, 0.09, receiver_length + 0.12), metal)
+		if weapon_asset_key == "r8_revolver":
+			_add_model_cylinder(model, "RevolverCylinder", Vector3(0, -0.01, -0.04), 0.075, 0.15, accent)
+		if weapon_asset_key == "desert_eagle":
+			_add_model_box(model, "DeagleSlideTop", Vector3(0, 0.15, -0.15), Vector3(0.14, 0.035, 0.36), dark)
+	_add_model_box(model, "EjectionPort", Vector3(0.078, 0.045, -0.13), Vector3(0.012, 0.045, 0.13), dark)
+	if weapon_asset_key in ["ak47", "galil_ar", "famas", "m4a4", "m4a1_s", "aug", "sg553"]:
+		_add_model_box(model, "Optic", Vector3(0, 0.17, -0.13), Vector3(0.09, 0.085, 0.13), dark)
+	if is_instance_valid(_muzzle_flash):
+		_muzzle_flash.position.z = -0.34 - barrel_length - 0.08
+
+func _weapon_material(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = roughness
+	material.metallic = metallic
+	return material
+
+func _add_model_box(parent: Node3D, label: String, at: Vector3, dimensions: Vector3, material: Material) -> void:
+	var instance := MeshInstance3D.new()
+	instance.name = label
+	var mesh := BoxMesh.new()
+	mesh.size = dimensions
+	instance.mesh = mesh
+	instance.material_override = material
+	instance.position = at
+	parent.add_child(instance)
+
+func _add_model_cylinder(parent: Node3D, label: String, at: Vector3, radius: float, length: float, material: Material) -> void:
+	var instance := MeshInstance3D.new()
+	instance.name = label
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = length
+	mesh.radial_segments = 16
+	instance.mesh = mesh
+	instance.material_override = material
+	instance.position = at
+	instance.rotation.x = deg_to_rad(90.0)
+	parent.add_child(instance)
 
 func _process(delta: float) -> void:
 	cooldown = maxf(cooldown - delta, 0.0)
