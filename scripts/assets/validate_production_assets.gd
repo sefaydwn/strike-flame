@@ -21,10 +21,11 @@ func _run_validation() -> void:
 
 	var missing: Array[String] = []
 	var found := 0
-	if ResourceLoader.exists(ROOT + "maps/dust_ii.tscn"):
-		found += 1
-	else:
-		missing.append("maps/dust_ii.tscn (complete map wrapper required)")
+	for map_key in ["dust_ii", "office"]:
+		if ResourceLoader.exists(ROOT + "maps/" + map_key + ".tscn"):
+			found += 1
+		else:
+			missing.append("maps/" + map_key + ".tscn (complete map wrapper required)")
 	for asset_key in required:
 		var tscn_path := ROOT + asset_key + ".tscn"
 		var glb_path := ROOT + asset_key + ".glb"
