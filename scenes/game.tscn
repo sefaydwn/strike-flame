@@ -13,7 +13,7 @@
 
 [node name="MapRoot" parent="." instance=ExtResource("8_map")]
 
-[node name="MatchDirector" type="Node3D"]
+[node name="MatchDirector" type="Node3D" parent="."]
 script = ExtResource("1_match")
 
 [node name="NavigationRegion3D" parent="." instance=ExtResource("5_nav")]
