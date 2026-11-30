@@ -204,3 +204,12 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Commits: `f1850e96` (map obstacle data), `678b2b78` (navigation grid).
 - Important limitation: this is a coarse, flat, procedural navigation grid, not a baked production navmesh. Vertigo's raised bridge/vertical traversal and fine-grained collision edges still need dedicated navigation authoring. Confirm NavigationServer connectivity and bot movement in headless/device tests before calling it validated.
 - Android APK run `46383154849` (manual workflow_dispatch, run #48) was observed in progress at 2026-11-30 08:36 UTC. It was started from commit `340dc3bc`, before the navigation changes. Check its final conclusion/artifact separately; it will not contain these later navigation commits.
+
+## User playtest correction — 2026-11-30
+- User reported that the main-menu UI did not match the requested Standoff 2-style presentation and the Play button did not enter a match.
+- Root cause found in `scenes/game.tscn`: the scene had no explicit root node and, more importantly, the `MatchDirector` script was declared as an external resource but never attached to a node. Thus the match state machine was never created and the bot roster could not find its director. This was not caught because the previous CI only launched the menu scene and never instantiated the game scene.
+- Fixed by adding a `Game` Node3D root and a `MatchDirector` node with the declared script.
+- Reworked `scripts/ui/main_menu.gd` toward a premium tactical shooter layout: sidebar navigation, top profile/currency strip, hero panel, mode/map selectors and prominent play action. This is an original UI inspired by genre conventions, not a pixel-perfect copy or use of Standoff 2 assets. The hero currently has a labelled operator-preview panel; a real 3D operator preview remains to be implemented.
+- Added `1v1 Düello` mode. MatchDirector accepts 1 player per team; roster logic therefore produces one enemy bot and no friendly bot, with local player as ALPHA.
+- Commits: `52035b13` (1v1 sizing), `163b2730` (game root), `4021c6cc` (menu redesign), `48dfece9` (1v1/game scene test), latest scene integration commit recorded in Actions.
+- Validation now must instantiate `res://scenes/game.tscn` and assert MatchDirector exists, 1v1 mode enters BUY_PHASE, and exactly one BRAVO bot is spawned. Menu-only launch is insufficient.
