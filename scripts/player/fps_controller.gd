@@ -53,6 +53,8 @@ func _ready() -> void:
 		InputMap.add_action("weapon_switch")
 	if not InputMap.has_action("use"):
 		InputMap.add_action("use")
+	if not InputMap.has_action("grenade_throw"):
+		InputMap.add_action("grenade_throw")
 	player_died.connect(_on_player_died)
 	call_deferred("_connect_round_reset")
 	if not OS.has_feature("mobile"):
@@ -114,6 +116,8 @@ func _process(_delta: float) -> void:
 		_toggle_crouch()
 	if Input.is_action_just_pressed("use"):
 		_try_bomb_interaction()
+	if Input.is_action_just_pressed("grenade_throw"):
+		_throw_selected_grenade()
 	if Input.is_action_just_released("use") and _is_defusing:
 		var director := get_tree().get_first_node_in_group("match_director") as MatchDirector
 		if is_instance_valid(director):
@@ -260,6 +264,30 @@ func _switch_weapon() -> void:
 	_pistol.visible = _active_weapon == _pistol
 	_on_ammo_changed(_active_weapon.magazine_ammo, _active_weapon.reserve_ammo)
 
+
+func _throw_selected_grenade() -> void:
+	if _is_spectating:
+		return
+	var grenade_id := ""
+	for candidate in ["he_grenade", "flashbang", "smoke_grenade", "molotov", "decoy"]:
+		if int(utility_inventory.get(candidate, 0)) > 0:
+			grenade_id = candidate
+			break
+	if grenade_id.is_empty():
+		_show_interaction_hint("EL BOMBASI YOK")
+		return
+	var grenade_script := load("res://scripts/weapons/grenade_projectile.gd") as Script
+	if grenade_script == null:
+		return
+	var grenade := RigidBody3D.new()
+	grenade.set_script(grenade_script)
+	grenade.grenade_kind = grenade_id
+	grenade.throwing_team = 0
+	get_tree().current_scene.add_child(grenade)
+	grenade.global_position = camera.global_position - camera.global_transform.basis.z * 0.65
+	grenade.linear_velocity = -camera.global_transform.basis.z * 13.0 + Vector3.UP * 4.2
+	utility_inventory[grenade_id] = maxi(int(utility_inventory.get(grenade_id, 0)) - 1, 0)
+	_show_interaction_hint(grenade_id.to_upper().replace("_", " ") + " ATILDI")
 
 func _try_bomb_interaction() -> void:
 	var director := get_tree().get_first_node_in_group("match_director") as MatchDirector
