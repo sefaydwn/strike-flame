@@ -170,6 +170,65 @@ func _add_landmark(label: String, center: Vector3) -> void:
 	marker.material_override = _material(Color("#d4c6a4"))
 	add_child(marker)
 
+
+func get_navigation_obstacles() -> Array[Rect2]:
+	var obstacles: Array[Rect2] = [
+		_nav_rect(Vector3(0.0, 0.0, -33.0), Vector3(68.0, 6.0, 1.0)),
+		_nav_rect(Vector3(0.0, 0.0, 33.0), Vector3(68.0, 6.0, 1.0)),
+		_nav_rect(Vector3(-33.0, 0.0, 0.0), Vector3(1.0, 6.0, 68.0)),
+		_nav_rect(Vector3(33.0, 0.0, 0.0), Vector3(1.0, 6.0, 68.0))
+	]
+	var layout_boxes: Array[Array] = []
+	match selected_map:
+		"Inferno":
+			layout_boxes = [
+				[Vector3(-18.0, 0.0, -9.0), Vector3(13.0, 6.0, 18.0)],
+				[Vector3(0.0, 0.0, 0.0), Vector3(2.0, 4.0, 22.0)],
+				[Vector3(18.0, 0.0, 10.0), Vector3(14.0, 4.0, 2.0)],
+				[Vector3(-4.0, 0.0, -18.0), Vector3(5.0, 1.5, 3.0)],
+				[Vector3(9.0, 0.0, -8.0), Vector3(3.0, 1.7, 5.0)],
+				[Vector3(22.0, 0.0, 18.0), Vector3(4.0, 1.5, 3.0)]
+			]
+		"Sandyard":
+			layout_boxes = [
+				[Vector3(-17.0, 0.0, 0.0), Vector3(9.0, 5.0, 22.0)],
+				[Vector3(17.0, 0.0, -1.0), Vector3(10.0, 5.0, 22.0)],
+				[Vector3(0.0, 0.0, 13.0), Vector3(22.0, 3.0, 2.0)],
+				[Vector3(-7.0, 0.0, -19.0), Vector3(4.0, 1.5, 4.0)],
+				[Vector3(8.0, 0.0, 18.0), Vector3(4.0, 1.5, 4.0)],
+				[Vector3(0.0, 0.0, -4.0), Vector3(3.0, 1.2, 3.0)]
+			]
+		"Vertigo":
+			layout_boxes = [
+				[Vector3(-20.0, 0.0, -8.0), Vector3(10.0, 6.0, 19.0)],
+				[Vector3(20.0, 0.0, 9.0), Vector3(10.0, 6.0, 19.0)],
+				[Vector3(0.0, 0.0, 0.0), Vector3(19.0, 2.0, 5.0)],
+				[Vector3(0.0, 0.0, -2.7), Vector3(19.0, 2.0, 0.5)],
+				[Vector3(0.0, 0.0, 2.7), Vector3(19.0, 2.0, 0.5)],
+				[Vector3(-8.0, 0.0, 16.0), Vector3(4.0, 1.5, 3.0)],
+				[Vector3(9.0, 0.0, -16.0), Vector3(4.0, 1.5, 3.0)]
+			]
+		_:
+			layout_boxes = [
+				[Vector3(-15.0, 0.0, -7.0), Vector3(1.0, 4.0, 25.0)],
+				[Vector3(-23.0, 0.0, 5.0), Vector3(16.0, 4.0, 1.0)],
+				[Vector3(0.0, 0.0, -2.0), Vector3(1.0, 4.0, 18.0)],
+				[Vector3(15.0, 0.0, 8.0), Vector3(1.0, 4.0, 23.0)],
+				[Vector3(-7.0, 0.0, -17.0), Vector3(4.0, 1.6, 3.0)],
+				[Vector3(8.0, 0.0, 15.0), Vector3(4.0, 1.6, 3.0)],
+				[Vector3(2.0, 0.0, -12.0), Vector3(3.0, 1.4, 3.0)],
+				[Vector3(-4.0, 0.0, 12.0), Vector3(3.0, 1.4, 3.0)]
+			]
+	for item in layout_boxes:
+		obstacles.append(_nav_rect(item[0], item[1]))
+	return obstacles
+
+func _nav_rect(center: Vector3, dimensions: Vector3) -> Rect2:
+	return Rect2(
+		Vector2(center.x - dimensions.x * 0.5, center.z - dimensions.z * 0.5),
+		Vector2(dimensions.x, dimensions.z)
+	)
+
 func get_team_spawn_points(team: int, count: int) -> Array[Vector3]:
 	# Each layout uses clear staging lanes outside its main wall/cover footprints.
 	# ALPHA stages south; BRAVO stages north. Keep all points inside the perimeter.
