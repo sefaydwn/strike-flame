@@ -145,3 +145,15 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Commit: d309fee36aff25d8af8e21b928d35157c3655b2e.
 - Validation run 46376918178 was started for this commit. At handoff time it was still in progress; inspect its final result before treating the roster change as validated.
 - Remaining AI limitations: procedural character geometry is still placeholder-quality; navigation uses a simple test region rather than map-baked navigation; bots currently pursue nearest visible opponents and do not yet execute tactical bomb-site roles, cover usage or coordinated team tactics.
+
+
+## Progress update — landscape startup and main menu — 2026-11-30
+- Fixed Android orientation: project.godot now sets window/handheld/orientation=0 (landscape) instead of portrait.
+- Added a dedicated startup menu scene at scenes/ui/main_menu.tscn with scripts/ui/main_menu.gd. The menu shows STRIKE FLAME branding, 5v5/2v2 mode selection, map selection (Dust II, Inferno, Sandyard, Vertigo), and a Maça Gir button.
+- Changed project.godot application/run/main_scene to the menu scene so the app no longer drops directly into gameplay.
+- Moved the previous gameplay scene structure into scenes/game.tscn. The menu launches this scene when Maça Gir is pressed. The old scenes/main.tscn remains in the repository but is no longer the startup scene.
+- The selected mode/map are stored as SceneTree metadata before loading gameplay. The current gameplay scene still needs to consume these selections and load distinct map layouts; selectors are currently menu UI and do not yet switch to completed map implementations.
+- Corrected scenes/game.tscn load_steps declaration.
+- Commits: 7958cebb (game scene), 61e14813 (menu script), e734486c (menu scene), 8f551c29 (startup scene + landscape orientation), 3fdac416 (game scene resource count).
+- Validation run 46377362855 was still in progress at handoff update; inspect final result before claiming the full startup path passes CI.
+- Device caveat: landscape behavior is configured in project settings but still needs confirmation on the user's Android device. APK workflow remains manual-only; do not build APK until deliberate test request/release checkpoint.
