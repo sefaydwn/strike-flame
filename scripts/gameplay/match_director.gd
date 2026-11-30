@@ -281,6 +281,8 @@ func spend(team: Team, amount: int) -> bool:
 	return true
 
 func award_kill(team: Team) -> void:
+	if state != MatchState.LIVE:
+		return
 	if team == Team.ALPHA:
 		alpha_money += kill_reward
 	else:
