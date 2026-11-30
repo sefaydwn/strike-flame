@@ -27,6 +27,7 @@ var _is_spectating := false
 var _spectator_target: Node3D
 var _pistol: WeaponBase
 var _active_weapon: WeaponBase
+var _owned_weapon_ids := {"primary":"ak47", "secondary":"glock_18"}
 
 func _ready() -> void:
 	add_to_group("local_player")
@@ -37,7 +38,12 @@ func _ready() -> void:
 	weapon.ammo_changed.connect(_on_ammo_changed)
 	weapon.hit_confirmed.connect(_on_weapon_hit_confirmed)
 	_create_pistol()
-	_on_ammo_changed(weapon.magazine_ammo, weapon.reserve_ammo)
+	_apply_catalog_weapon(weapon, "ak47")
+	_apply_catalog_weapon(_pistol, "glock_18")
+	_active_weapon = _pistol
+	weapon.visible = false
+	_pistol.visible = true
+	_on_ammo_changed(_active_weapon.magazine_ammo, _active_weapon.reserve_ammo)
 	if not InputMap.has_action("weapon_switch"):
 		InputMap.add_action("weapon_switch")
 	player_died.connect(_on_player_died)
@@ -114,18 +120,9 @@ func _physics_process(delta: float) -> void:
 	velocity.z = move_toward(velocity.z, target.z, acceleration * control * delta)
 	move_and_slide()
 
-
 func _create_pistol() -> void:
 	_pistol = WeaponBase.new()
-	_pistol.name = "PistolViewModel"
-	_pistol.weapon_name = "PISTOL"
-	_pistol.magazine_size = 12
-	_pistol.reserve_ammo = 48
-	_pistol.fire_rate = 0.24
-	_pistol.damage = 22
-	_pistol.reload_seconds = 1.45
-	_pistol.max_range = 115.0
-	_pistol.recoil_degrees = 3.2
+	_pistol.name = "SecondaryWeaponViewModel"
 	_pistol.position = Vector3(0.25, -0.22, -0.42)
 	_pistol.scale = Vector3(0.72, 0.72, 0.72)
 	camera.add_child(_pistol)
@@ -156,6 +153,51 @@ func _add_weapon_box(parent: Node3D, node_name: String, at: Vector3, dimensions:
 	mesh_instance.material_override = material
 	mesh_instance.position = at
 	parent.add_child(mesh_instance)
+
+func _apply_catalog_weapon(target: WeaponBase, weapon_id: String) -> void:
+	var data := WeaponCatalog.get_weapon(weapon_id)
+	if data.is_empty():
+		return
+	target.weapon_name = str(data.name)
+	target.magazine_size = int(data.mag)
+	target.magazine_ammo = target.magazine_size
+	target.reserve_ammo = int(data.reserve)
+	target.fire_rate = float(data.rate)
+	target.damage = int(data.damage)
+	target.reload_seconds = float(data.reload)
+	target.max_range = float(data.range)
+	target.recoil_degrees = float(data.recoil)
+
+func can_buy_at_spawn() -> bool:
+	var director := get_tree().get_first_node_in_group("match_director") as MatchDirector
+	if not is_instance_valid(director) or not director.can_buy() or _is_spectating:
+		return false
+	var map := get_tree().get_first_node_in_group("tactical_map") as TacticalMap
+	if not is_instance_valid(map):
+		return false
+	var spawns := map.get_team_spawn_points(0, 5)
+	for spawn in spawns:
+		if global_position.distance_to(spawn) <= 12.0:
+			return true
+	return false
+
+func purchase_weapon(weapon_id: String) -> bool:
+	if not can_buy_at_spawn():
+		return false
+	var data := WeaponCatalog.get_weapon(weapon_id)
+	if data.is_empty():
+		return false
+	var director := get_tree().get_first_node_in_group("match_director") as MatchDirector
+	if not is_instance_valid(director) or not director.spend(MatchDirector.Team.ALPHA, int(data.price)):
+		return false
+	var target := weapon if str(data.slot) == "primary" else _pistol
+	_apply_catalog_weapon(target, weapon_id)
+	_owned_weapon_ids[str(data.slot)] = weapon_id
+	_active_weapon = target
+	weapon.visible = target == weapon
+	_pistol.visible = target == _pistol
+	_on_ammo_changed(target.magazine_ammo, target.reserve_ammo)
+	return true
 
 func _switch_weapon() -> void:
 	if not is_instance_valid(_pistol) or _is_spectating:
