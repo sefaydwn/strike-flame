@@ -185,3 +185,6 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Fixed the 2v2 regression test to set metadata on the SceneTree (the same object read by MatchDirector), not on the root Viewport node.
 - Commits: map script 8eb6316e; map scene 2ae1149f; game scene integration 4fd27a4f; SceneTree metadata test fix 1c221acd.
 - Latest Godot validation runs triggered by these commits: 46382416562, 46382402151, 46382385175 and 4638... for the metadata test fix. At last inspection earlier runs were still marked in progress; check Actions before claiming validation passed. The connected log fetch returned NOT_FOUND for an in-progress job, so no successful test result is claimed here.
+
+- Spawn correction: the local player start is now at `(0, 0, -20)`, a clear lane that avoids the wall/divider footprints in all four current blockout variants. The earlier `(0, 0, 5)` start intersected some central partitions.
+- Godot validation run 46382455088 completed successfully after the SceneTree metadata test fix; this run includes the selectable map scene and 2v2 mode test. Later spawn-only changes were pushed in 3cc6cd9d and 3356110c; verify the newest run 46382553689 before claiming the latest spawn commit has passed.
