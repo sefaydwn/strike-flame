@@ -213,3 +213,12 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Added `1v1 Düello` mode. MatchDirector accepts 1 player per team; roster logic therefore produces one enemy bot and no friendly bot, with local player as ALPHA.
 - Commits: `52035b13` (1v1 sizing), `163b2730` (game root), `4021c6cc` (menu redesign), `48dfece9` (1v1/game scene test), latest scene integration commit recorded in Actions.
 - Validation now must instantiate `res://scenes/game.tscn` and assert MatchDirector exists, 1v1 mode enters BUY_PHASE, and exactly one BRAVO bot is spawned. Menu-only launch is insufficient.
+
+
+## Map production direction — 2026-11-30
+- Added `docs/MAP_PRODUCTION_PLAN.md` as the map quality contract and production sequence.
+- Be explicit: current Dust II/Inferno/Sandyard/Vertigo are primitive greybox prototypes, not production maps.
+- Build Dust II first as the quality benchmark: T/CT spawn, A Long, A Short/Catwalk, Mid, B Tunnels, both sites, clear rotations and validated sightlines.
+- Validate route graph, collision, bomb volumes, spawns and bot navigation before replacing greybox with modular original PBR architecture and environment art.
+- Then profile and optimize on Android. Only after Dust II passes the documented gates should the pipeline expand to the other maps.
+- Preserve original geometry and licensed/original assets; do not copy proprietary Counter-Strike map assets.
