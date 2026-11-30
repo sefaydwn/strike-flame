@@ -370,7 +370,13 @@ func _toggle_crouch() -> void:
 	_camera_tween.tween_property(head, "position:y", target_head_y, 0.12)
 
 func _on_weapon_shot_fired() -> void:
-	head.rotation.x = clampf(head.rotation.x - deg_to_rad(0.45), deg_to_rad(-85), deg_to_rad(85))
+	# Camera kick follows the equipped weapon's recoil stat instead of using
+	# one identical impulse for every pistol, SMG, rifle and sniper.
+	var weapon_recoil := 1.4
+	if is_instance_valid(_active_weapon):
+		weapon_recoil = _active_weapon.recoil_degrees
+	var camera_kick := deg_to_rad(clampf(weapon_recoil * 0.55, 0.35, 3.8))
+	head.rotation.x = clampf(head.rotation.x - camera_kick, deg_to_rad(-85), deg_to_rad(85))
 
 func _on_ammo_changed(current: int, reserve: int) -> void:
 	var hud := get_tree().get_first_node_in_group("game_hud")
