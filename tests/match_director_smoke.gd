@@ -89,6 +89,8 @@ func _run_match_tests() -> void:
 	var eliminated_attacker: MatchDirector.Team = elimination_match.get_attacking_team()
 	for _player_index in range(elimination_match.players_per_team):
 		elimination_match.register_player_eliminated(eliminated_attacker)
+	await create_timer(0.05).timeout
+	await process_frame
 	assert(elimination_match.state == MatchDirector.MatchState.BUY_PHASE)
 	assert(elimination_match.round_number == 2)
 	quit(0)
