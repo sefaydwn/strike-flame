@@ -233,6 +233,14 @@ func _match_team() -> MatchDirector.Team:
 	return MatchDirector.Team.ALPHA if team == 0 else MatchDirector.Team.BRAVO
 
 func _build_character_visual() -> void:
+	# Authored, rigged team character scenes take priority over primitive fallback visuals.
+	if has_node("/root/AssetPipeline"):
+		var team_asset := "alpha" if team == 0 else "bravo"
+		var character_model := AssetPipeline.instantiate_character(team_asset)
+		if character_model != null:
+			character_model.name = "CharacterModel"
+			add_child(character_model)
+			return
 	var armor := StandardMaterial3D.new()
 	armor.albedo_color = Color(0.12, 0.20, 0.22) if team == 0 else Color(0.25, 0.29, 0.19)
 	armor.roughness = 0.86
