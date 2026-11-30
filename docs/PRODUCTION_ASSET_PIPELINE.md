@@ -13,6 +13,7 @@ All authored resources live below `res://assets/production/`.
 | Asset | Preferred source | Resolver key |
 |---|---|---|
 | CS:GO Office map scene | `.tscn` wrapper with imported `.glb` meshes | `maps/office` |
+| Dust II map scene | `.tscn` wrapper with imported `.glb` meshes | `maps/dust_ii` |
 | ALPHA character | Rigged `.glb` or `.tscn` | `characters/alpha` |
 | BRAVO character | Rigged `.glb` or `.tscn` | `characters/bravo` |
 | Weapon viewmodels | Per-weapon `.glb` or `.tscn` | `weapons/<weapon_key>` |
