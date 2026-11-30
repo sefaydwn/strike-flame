@@ -124,14 +124,9 @@ func _show_home() -> void:
 	var modes := _choice_row(["1v1 Düello", "2v2 Yoldaş", "5v5 Rekabetçi"], mode_buttons, true)
 	page_host.add_child(modes)
 	page_host.add_child(_label("HARİTA", 18, WHITE))
-	var map_card := PanelContainer.new()
-	map_card.add_theme_stylebox_override("panel", _panel_style(Color("#253444"), ACCENT))
-	page_host.add_child(map_card)
-	var map_copy := VBoxContainer.new()
-	map_copy.add_theme_constant_override("separation", 3)
-	map_card.add_child(map_copy)
-	map_copy.add_child(_label("DUST II", 22, WHITE))
-	map_copy.add_child(_label("A Long • Mid • Catwalk • B Tunnels • A/B bombalama alanları", 13, MUTED))
+	var maps := _choice_row(["Dust II", "Office"], map_buttons, false)
+	page_host.add_child(maps)
+	page_host.add_child(_label("Dust II: A Long • Mid • Catwalk • B Tunnels     |     Office: Lobby • Main Hall • Office Rooms", 13, MUTED))
 
 	var play := Button.new()
 	play.text = "MAÇA GİR     ▶"
@@ -296,7 +291,7 @@ func _update_status() -> void:
 
 func _start_match() -> void:
 	get_tree().set_meta("selected_game_mode", selected_mode)
-	get_tree().set_meta("selected_map", "Dust II")
+	get_tree().set_meta("selected_map", selected_map)
 	if is_instance_valid(status_label):
 		status_label.text = "MAÇ YÜKLENİYOR..."
 	var packed_scene := ResourceLoader.load(GAME_SCENE, "PackedScene") as PackedScene
