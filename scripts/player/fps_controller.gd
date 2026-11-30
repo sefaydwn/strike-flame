@@ -25,14 +25,20 @@ var _is_crouching := false
 var _camera_tween: Tween
 var _is_spectating := false
 var _spectator_target: Node3D
+var _pistol: WeaponBase
+var _active_weapon: WeaponBase
 
 func _ready() -> void:
 	add_to_group("local_player")
 	add_to_group("team_alpha")
 	health = max_health
+	_active_weapon = weapon
 	weapon.shot_fired.connect(_on_weapon_shot_fired)
 	weapon.ammo_changed.connect(_on_ammo_changed)
 	weapon.hit_confirmed.connect(_on_weapon_hit_confirmed)
+	_create_pistol()
+	if not InputMap.has_action("weapon_switch"):
+		InputMap.add_action("weapon_switch")
 	player_died.connect(_on_player_died)
 	call_deferred("_connect_round_reset")
 	if not OS.has_feature("mobile"):
@@ -62,6 +68,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_apply_look(event.relative)
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif event is InputEventKey and event.pressed and (event.keycode == KEY_1 or event.keycode == KEY_2):
+		_switch_weapon()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if not OS.has_feature("mobile"):
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -85,9 +93,11 @@ func _process(_delta: float) -> void:
 		_update_spectator_camera()
 		return
 	if Input.is_action_pressed("fire"):
-		weapon.try_fire()
+		_active_weapon.try_fire()
 	if Input.is_action_just_pressed("reload"):
-		weapon.reload_weapon()
+		_active_weapon.reload_weapon()
+	if Input.is_action_just_pressed("weapon_switch"):
+		_switch_weapon()
 	if Input.is_action_just_pressed("crouch"):
 		_toggle_crouch()
 
@@ -104,6 +114,57 @@ func _physics_process(delta: float) -> void:
 	velocity.x = move_toward(velocity.x, target.x, acceleration * control * delta)
 	velocity.z = move_toward(velocity.z, target.z, acceleration * control * delta)
 	move_and_slide()
+
+
+func _create_pistol() -> void:
+	_pistol = WeaponBase.new()
+	_pistol.name = "PistolViewModel"
+	_pistol.weapon_name = "PISTOL"
+	_pistol.magazine_size = 12
+	_pistol.reserve_ammo = 48
+	_pistol.fire_rate = 0.24
+	_pistol.damage = 22
+	_pistol.reload_seconds = 1.45
+	_pistol.max_range = 115.0
+	_pistol.recoil_degrees = 3.2
+	_pistol.position = Vector3(0.25, -0.22, -0.42)
+	_pistol.scale = Vector3(0.72, 0.72, 0.72)
+	camera.add_child(_pistol)
+	var metal := _weapon_material(Color("#303a43"), 0.42, 0.65)
+	var grip := _weapon_material(Color("#11171c"), 0.9, 0.0)
+	_add_weapon_box(_pistol, "Slide", Vector3(0.0, 0.035, -0.23), Vector3(0.13, 0.12, 0.43), metal)
+	_add_weapon_box(_pistol, "Frame", Vector3(0.0, -0.045, -0.18), Vector3(0.12, 0.08, 0.31), metal)
+	_add_weapon_box(_pistol, "Grip", Vector3(0.0, -0.17, -0.02), Vector3(0.115, 0.25, 0.14), grip)
+	_add_weapon_box(_pistol, "Muzzle", Vector3(0.0, 0.035, -0.47), Vector3(0.075, 0.07, 0.12), grip)
+	_pistol.shot_fired.connect(_on_weapon_shot_fired)
+	_pistol.ammo_changed.connect(_on_ammo_changed)
+	_pistol.hit_confirmed.connect(_on_weapon_hit_confirmed)
+	_pistol.visible = false
+
+func _weapon_material(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = roughness
+	material.metallic = metallic
+	return material
+
+func _add_weapon_box(parent: Node3D, node_name: String, at: Vector3, dimensions: Vector3, material: Material) -> void:
+	var mesh_instance := MeshInstance3D.new()
+	mesh_instance.name = node_name
+	var mesh := BoxMesh.new()
+	mesh.size = dimensions
+	mesh_instance.mesh = mesh
+	mesh_instance.material_override = material
+	mesh_instance.position = at
+	parent.add_child(mesh_instance)
+
+func _switch_weapon() -> void:
+	if not is_instance_valid(_pistol) or _is_spectating:
+		return
+	_active_weapon = _pistol if _active_weapon == weapon else weapon
+	weapon.visible = _active_weapon == weapon
+	_pistol.visible = _active_weapon == _pistol
+	_on_ammo_changed(_active_weapon.magazine_ammo, _active_weapon.reserve_ammo)
 
 func _toggle_crouch() -> void:
 	_is_crouching = not _is_crouching
@@ -152,6 +213,8 @@ func apply_damage(amount: int, attacker_team: int = -1) -> void:
 		camera.top_level = true
 		camera.current = true
 		weapon.visible = false
+		if is_instance_valid(_pistol):
+			_pistol.visible = false
 		set_physics_process(false)
 		set_process(true)
 		_update_spectator_camera()
@@ -202,7 +265,9 @@ func _on_round_started(_round_number: int) -> void:
 	camera.position = Vector3.ZERO
 	camera.rotation = Vector3.ZERO
 	camera.current = true
-	weapon.visible = true
+	weapon.visible = _active_weapon == weapon
+	if is_instance_valid(_pistol):
+		_pistol.visible = _active_weapon == _pistol
 	set_physics_process(true)
 	set_process(true)
 	health_changed.emit(health, max_health)
