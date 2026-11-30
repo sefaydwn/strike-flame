@@ -1,5 +1,10 @@
 extends SceneTree
 
+func _finish_round_and_wait(director: MatchDirector, winning_side: String) -> void:
+	director.finish_round(winning_side)
+	await create_timer(0.02).timeout
+	await process_frame
+
 func _initialize() -> void:
 	call_deferred("_run_match_tests")
 
@@ -23,7 +28,7 @@ func _run_match_tests() -> void:
 		director.begin_live_round()
 		var alpha_wins := round_index % 2 == 0
 		var winning_side := "attackers" if alpha_wins == director.alpha_attacks else "defenders"
-		await director.finish_round(winning_side)
+		await _finish_round_and_wait(director, winning_side)
 		if round_index == 11:
 			assert(director.alpha_attacks != first_half_side)
 
@@ -39,7 +44,7 @@ func _run_match_tests() -> void:
 		assert(director.state == MatchDirector.MatchState.BUY_PHASE)
 		director.begin_live_round()
 		var alpha_attacking := director.alpha_attacks
-		await director.finish_round("attackers" if alpha_attacking else "defenders")
+		await _finish_round_and_wait(director, "attackers" if alpha_attacking else "defenders")
 		if round_index == 2:
 			assert(director.alpha_attacks != overtime_start_side)
 
