@@ -1,0 +1,17 @@
+MAP 1
+Filename:
+Original download URL:
+Author / publisher:
+License:
+Intended engine (Godot / Unity / Unreal / other):
+Included companion files (textures, materials, archives):
+Notes:
+
+MAP 2
+Filename:
+Original download URL:
+Author / publisher:
+License:
+Intended engine (Godot / Unity / Unreal / other):
+Included companion files (textures, materials, archives):
+Notes:
