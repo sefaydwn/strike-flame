@@ -54,6 +54,7 @@ func _build_layout() -> void:
 	match variant:
 		0:
 			_dust_layout()
+			_dust_visual_pass()
 		1:
 			_inferno_layout()
 		2:
@@ -97,6 +98,66 @@ func _dust_layout_boxes() -> Array[Array]:
 		["B Tunnels east facade", Vector3(30.0, 2.5, 15.0), Vector3(1.0, 5.0, 34.0)],
 		# Leave the north end of B Tunnels open for the CT rotation.
 	]
+
+
+func _dust_visual_pass() -> void:
+	# Non-colliding architectural dressing: facade bands, pilasters and inset panels.
+	# Gameplay collision remains owned by the greybox wall list above.
+	var trim := _material(Color("#d2b997"))
+	var trim_shadow := _material(Color("#806d55"))
+	var inset := _material(Color("#9d876b"))
+	var facades := [
+		[Vector3(-29.42, 0.0, -5.0), 42.0],
+		[Vector3(-18.58, 0.0, -9.0), 34.0],
+		[Vector3(-5.42, 0.0, 0.0), 48.0],
+		[Vector3(5.42, 0.0, 0.0), 48.0],
+		[Vector3(18.58, 0.0, 15.0), 34.0],
+		[Vector3(29.42, 0.0, 15.0), 34.0]
+	]
+	for facade_index in range(facades.size()):
+		var facade: Array = facades[facade_index]
+		var face_x: float = facade[0].x
+		var center_z: float = facade[0].z
+		var length: float = facade[1]
+		var direction := 1.0 if face_x < 0.0 else -1.0
+		_add_detail_box("Facade plinth", Vector3(face_x, 0.28, center_z), Vector3(0.12, 0.34, length - 1.0), trim_shadow)
+		_add_detail_box("Facade upper cornice", Vector3(face_x, 4.72, center_z), Vector3(0.18, 0.24, length - 0.5), trim)
+		_add_detail_box("Facade roof cap", Vector3(face_x, 5.08, center_z), Vector3(0.34, 0.18, length + 0.2), trim_shadow)
+		var post_count := maxi(2, int(length / 8.0))
+		for post_index in range(post_count + 1):
+			var post_z := center_z - length * 0.5 + 1.0 + float(post_index) * (length - 2.0) / float(post_count)
+			_add_detail_box("Facade pilaster", Vector3(face_x + direction * 0.075, 2.48, post_z), Vector3(0.16, 4.25, 0.34), trim)
+			_add_detail_box("Pilaster capital", Vector3(face_x + direction * 0.11, 4.48, post_z), Vector3(0.24, 0.22, 0.62), trim_shadow)
+		for panel_index in range(post_count):
+			var panel_z := center_z - length * 0.5 + 1.0 + (float(panel_index) + 0.5) * (length - 2.0) / float(post_count)
+			_add_detail_box("Recessed facade panel", Vector3(face_x + direction * 0.035, 2.65, panel_z), Vector3(0.045, 2.3, maxf(1.4, (length - 2.0) / float(post_count) - 1.0)), inset)
+
+	# Raised site identity boards and route-specific color accents.
+	_add_detail_box("A site sign backing", Vector3(-22.0, 2.15, -27.9), Vector3(0.18, 1.1, 2.8), trim_shadow)
+	_add_detail_box("B site sign backing", Vector3(27.9, 2.15, 19.0), Vector3(2.8, 1.1, 0.18), trim_shadow)
+	_add_site_label("A", Vector3(-21.86, 2.15, -27.9), Color("#f0b85f"))
+	_add_site_label("B", Vector3(27.9, 2.15, 19.0), Color("#6dd0d3"))
+
+func _add_detail_box(label: String, center: Vector3, dimensions: Vector3, material: Material) -> void:
+	var instance := MeshInstance3D.new()
+	instance.name = label
+	var mesh := BoxMesh.new()
+	mesh.size = dimensions
+	instance.mesh = mesh
+	instance.material_override = material
+	instance.position = center
+	add_child(instance)
+
+func _add_site_label(value: String, at: Vector3, color: Color) -> void:
+	var label := Label3D.new()
+	label.name = "Site " + value + " sign"
+	label.text = value
+	label.font_size = 64
+	label.outline_size = 10
+	label.modulate = color
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.position = at
+	add_child(label)
 
 func _add_route_marker(label: String, center: Vector3, color: Color) -> void:
 	var marker := MeshInstance3D.new()
