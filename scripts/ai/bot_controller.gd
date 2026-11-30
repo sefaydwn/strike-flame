@@ -47,7 +47,7 @@ func _physics_process(delta: float) -> void:
 	var distance := global_position.distance_to(target_position)
 	navigation_agent.target_position = target_position
 	var direction := Vector3.ZERO
-	if distance > shoot_distance * 0.8:
+	if distance > shoot_distance * 0.8 or not _has_line_of_sight_to_target():
 		var next_position := navigation_agent.get_next_path_position()
 		direction = next_position - global_position
 		direction.y = 0.0
@@ -82,6 +82,25 @@ func _find_target() -> Node3D:
 			nearest_distance = distance
 			nearest = candidate_node
 	return nearest
+
+func _has_line_of_sight_to_target() -> bool:
+	if not is_instance_valid(_target):
+		return false
+	var origin := global_position + Vector3.UP * 1.48
+	var destination := _target.global_position + Vector3.UP * 1.15
+	var query := PhysicsRayQueryParameters3D.create(origin, destination)
+	query.exclude = [get_rid()]
+	query.collision_mask = 1
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return false
+	var hit_node := hit.get("collider") as Node
+	while is_instance_valid(hit_node):
+		if hit_node == _target:
+			return true
+		hit_node = hit_node.get_parent()
+	return false
+
 
 func _try_fire_at_target(distance: float) -> void:
 	if _shot_timer > 0.0 or distance > weapon_range or not is_instance_valid(_target):
