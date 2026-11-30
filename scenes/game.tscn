@@ -14,7 +14,7 @@
 [node name="NavigationRegion3D" parent="." instance=ExtResource("5_nav")]
 
 [node name="Player" parent="." instance=ExtResource("2_player")]
-position = Vector3(0, 0, 5)
+position = Vector3(0, 0, 15)
 
 [node name="BotRoster" type="Node" parent="."]
 script = ExtResource("6_roster")
