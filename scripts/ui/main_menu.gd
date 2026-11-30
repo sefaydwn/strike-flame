@@ -239,6 +239,12 @@ func _start_match() -> void:
 	get_tree().set_meta("selected_game_mode", selected_mode)
 	get_tree().set_meta("selected_map", selected_map)
 	status_label.text = "MAÇ YÜKLENİYOR..."
-	var error := get_tree().change_scene_to_file(GAME_SCENE)
+	var packed_scene := ResourceLoader.load(GAME_SCENE, "PackedScene") as PackedScene
+	if packed_scene == null:
+		status_label.text = "OYUN SAHNESİ YÜKLENEMEDİ"
+		push_error("MainMenu: Could not load " + GAME_SCENE + ". Check scene and attached scripts in the Godot debugger.")
+		return
+	var error := get_tree().change_scene_to_packed(packed_scene)
 	if error != OK:
 		status_label.text = "SAHNE AÇILAMADI  •  " + error_string(error)
+		push_error("MainMenu: change_scene_to_packed failed: " + error_string(error))
