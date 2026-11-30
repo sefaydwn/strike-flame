@@ -37,6 +37,7 @@ func _ready() -> void:
 	weapon.ammo_changed.connect(_on_ammo_changed)
 	weapon.hit_confirmed.connect(_on_weapon_hit_confirmed)
 	_create_pistol()
+	_on_ammo_changed(weapon.magazine_ammo, weapon.reserve_ammo)
 	if not InputMap.has_action("weapon_switch"):
 		InputMap.add_action("weapon_switch")
 	player_died.connect(_on_player_died)
@@ -181,7 +182,9 @@ func _on_weapon_shot_fired() -> void:
 
 func _on_ammo_changed(current: int, reserve: int) -> void:
 	var hud := get_tree().get_first_node_in_group("game_hud")
-	if is_instance_valid(hud) and hud.has_method("set_ammo"):
+	if is_instance_valid(hud) and hud.has_method("set_weapon_info"):
+		hud.set_weapon_info(_active_weapon.weapon_name, current, reserve)
+	elif is_instance_valid(hud) and hud.has_method("set_ammo"):
 		hud.set_ammo(current, reserve)
 
 func _on_weapon_hit_confirmed(_target: Node) -> void:
