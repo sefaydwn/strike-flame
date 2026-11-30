@@ -121,3 +121,11 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - This confirms an APK export and artifact upload, not installation or playability on a physical Android device.
 - A newer Android workflow run 46376149763 was building the subsequent event-driven bomb/round-transition code at last check. Verify it and prefer its artifact if successful.
 - Godot regression workflow run 46376175228 passed import/parse, full match smoke tests, and headless main-scene launch for the event-driven round system.
+
+
+## Current verified Android build
+- Newer APK workflow run 46376149763 completed successfully using the event-driven round-transition code and Android ETC2/ASTC setting.
+- Current artifact: StrikeFlame-Android-debug, artifact ID 15356901260, size 27,390,327 bytes (~26.1 MiB), SHA-256 cc8ba58badaf5f06b165fca8f3161c0c1c1f47c36dd7d01eb3718de4aa1a5616. Artifact expires 2026-12-14.
+- This is the preferred APK artifact over the earlier 46376048005 build.
+- Latest validation run 46376208381 passed project import, MR12/bomb/defuse/elimination regression suite and headless main scene launch.
+- Physical Android installation and gameplay remain unverified; request owner device playtest before claiming the game is playable.
