@@ -316,10 +316,6 @@ func _office_layout_boxes() -> Array[Array]:
 	# Segmented interior partitions create real doorways between the lobby,
 	# main hall and side rooms. Keep this single list authoritative for nav.
 	return [
-		["North perimeter", Vector3(0.0, 2.5, -33.0), Vector3(68.0, 5.0, 1.0)],
-		["South perimeter", Vector3(0.0, 2.5, 33.0), Vector3(68.0, 5.0, 1.0)],
-		["West perimeter", Vector3(-33.0, 2.5, 0.0), Vector3(1.0, 5.0, 68.0)],
-		["East perimeter", Vector3(33.0, 2.5, 0.0), Vector3(1.0, 5.0, 68.0)],
 		# Main hall walls: two 3m doorways per side, with broad combat lanes.
 		["Main hall west north", Vector3(-7.0, 2.0, -22.5), Vector3(0.7, 4.0, 13.0)],
 		["Main hall west center", Vector3(-7.0, 2.0, -8.0), Vector3(0.7, 4.0, 10.0)],
