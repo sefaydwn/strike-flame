@@ -64,6 +64,7 @@ func _create_fallback_material() -> StandardMaterial3D:
 	material.albedo_color = Color("#b7a184")
 	material.roughness = 0.94
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	return material
 
 func _repair_surface_materials(mesh_instance: MeshInstance3D, fallback: StandardMaterial3D) -> int:
@@ -76,10 +77,12 @@ func _repair_surface_materials(mesh_instance: MeshInstance3D, fallback: Standard
 		var needs_repair := material == null
 		if material is StandardMaterial3D:
 			var standard := material as StandardMaterial3D
-			# Some GLB material imports can resolve to pure black with no
-			# albedo texture. Replace only that failure signature, not textured
-			# dark materials such as doors, tires or metal.
-			if standard.albedo_texture == null and standard.albedo_color.r < 0.035 and standard.albedo_color.g < 0.035 and standard.albedo_color.b < 0.035:
+			# A near-black albedo tint multiplies the imported texture and
+			# can turn even valid GLB images into black silhouettes/icons.
+			# Preserve genuinely dark textured materials when their tint is
+			# not black; repair only the black multiplier / missing material.
+			var black_tint := standard.albedo_color.r < 0.035 and standard.albedo_color.g < 0.035 and standard.albedo_color.b < 0.035
+			if black_tint:
 				needs_repair = true
 		if needs_repair:
 			mesh_instance.set_surface_override_material(surface_index, fallback)
