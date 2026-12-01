@@ -45,9 +45,11 @@ func _build_environment() -> void:
 	add_child(sun)
 
 func _build_layout() -> void:
-	# Each selectable map has its own authored wrapper and a distinct fallback.
-	if _try_load_production_map():
-		return
+	# Load the production model when available, but never let a successful
+	# wrapper hide the playable layout. Some Android GLB imports can render
+	# without a reliable floor/collision surface, so always add the gameplay
+	# floor, lane walls, cover, and site markers beneath/around the model.
+	_try_load_production_map()
 	var floor_material := _material(_floor_tint())
 	_add_box("Ground", Vector3(0.0, -0.55, 0.0), Vector3(68.0, 1.0, 68.0), floor_material)
 	_add_box("North perimeter", Vector3(0.0, 2.5, -33.0), Vector3(68.0, 6.0, 1.0), _material(WALL_COLOR))
