@@ -269,7 +269,8 @@ func _add_site_label(value: String, at: Vector3, color: Color) -> void:
 	label.name = "Site " + value + " sign"
 	label.text = value
 	label.font_size = 64
-	label.outline_size = 10
+	label.outline_size = 6
+	label.outline_modulate = Color("#4a3c2d", 0.92)
 	label.modulate = color
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.position = at
