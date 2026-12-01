@@ -17,6 +17,13 @@ func _ready() -> void:
 	selected_map = "Office" if requested_map.to_lower() == "office" else "Dust II"
 	_build_environment()
 	_build_layout()
+	var floor_found := has_node("Ground")
+	set_meta("fallback_layout_built", floor_found)
+	set_meta("active_map_name", selected_map)
+	if not floor_found:
+		push_error("TacticalMap: Ground mesh was not created; rebuilding emergency floor.")
+		_add_box("Ground_Emergency", Vector3(0.0, -0.55, 0.0), Vector3(68.0, 1.0, 68.0), _material(Color("#77756c")))
+	print("TacticalMap ready: %s | fallback floor: %s" % [selected_map, str(floor_found)])
 
 func _build_environment() -> void:
 	var world := WorldEnvironment.new()
@@ -435,40 +442,17 @@ func _floor_tint() -> Color:
 	return FLOOR_COLOR
 
 func _material(color: Color) -> StandardMaterial3D:
-	# Reuse a small PBR material set. Procedural seamless noise gives every
-	# visible surface a stone/plaster grain without shipping oversized textures.
+	# Reliable mobile fallback material: avoid runtime NoiseTexture2D generation.
+	# On some Android Compatibility devices procedural textures can appear black
+	# or remain unready during the first frames, making the entire map look absent.
 	var key := color.to_html()
 	if _material_cache.has(key):
 		return _material_cache[key] as StandardMaterial3D
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
-	mat.roughness = 0.9
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	mat.uv1_scale = Vector3(3.5, 3.5, 3.5)
-	var albedo_noise := NoiseTexture2D.new()
-	albedo_noise.width = 256
-	albedo_noise.height = 256
-	albedo_noise.seamless = true
-	var albedo_source := FastNoiseLite.new()
-	albedo_source.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	albedo_source.frequency = 0.035
-	albedo_source.fractal_octaves = 3
-	albedo_source.fractal_gain = 0.42
-	albedo_noise.noise = albedo_source
-	mat.albedo_texture = albedo_noise
-	var normal_noise := NoiseTexture2D.new()
-	normal_noise.width = 256
-	normal_noise.height = 256
-	normal_noise.seamless = true
-	normal_noise.as_normal_map = true
-	normal_noise.bump_strength = 0.16
-	var normal_source := FastNoiseLite.new()
-	normal_source.noise_type = FastNoiseLite.TYPE_PERLIN
-	normal_source.frequency = 0.055
-	normal_source.fractal_octaves = 2
-	normal_noise.noise = normal_source
-	mat.normal_texture = normal_noise
-	mat.normal_scale = 0.28
+	mat.roughness = 0.92
+	mat.metallic = 0.0
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_material_cache[key] = mat
 	return mat
 
