@@ -285,7 +285,14 @@ func _add_route_marker(label: String, center: Vector3, color: Color) -> void:
 	mesh.height = 0.035
 	marker.mesh = mesh
 	marker.position = center
-	marker.material_override = _material(Color(color, 0.55))
+	var marker_material := StandardMaterial3D.new()
+	marker_material.albedo_color = Color(color, 0.68)
+	marker_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	marker_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	marker_material.emission_enabled = true
+	marker_material.emission = color
+	marker_material.emission_energy_multiplier = 0.35
+	marker.material_override = marker_material
 	add_child(marker)
 
 func _office_layout() -> void:
@@ -492,7 +499,16 @@ func _add_site_marker(label: String, center: Vector3, color: Color) -> void:
 	mesh.height = 0.025
 	marker.mesh = mesh
 	marker.position = center
-	marker.material_override = _material(Color(color, 0.24))
+	# Floor markers avoid procedural noise textures, which can show up as
+	# black glyph-like patches on some Android Compatibility devices.
+	var marker_material := StandardMaterial3D.new()
+	marker_material.albedo_color = Color(color, 0.52)
+	marker_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	marker_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	marker_material.emission_enabled = true
+	marker_material.emission = color
+	marker_material.emission_energy_multiplier = 0.28
+	marker.material_override = marker_material
 	add_child(marker)
 
 func _add_landmark(label: String, center: Vector3) -> void:
