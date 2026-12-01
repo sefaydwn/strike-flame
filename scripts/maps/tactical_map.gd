@@ -453,6 +453,10 @@ func _material(color: Color) -> StandardMaterial3D:
 	mat.roughness = 0.92
 	mat.metallic = 0.0
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# Mobile Compatibility rendering can under-light procedural fallback geometry;
+	# keep the playable layout readable even when imported PBR assets fail.
+	if OS.has_feature("mobile"):
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_material_cache[key] = mat
 	return mat
 
