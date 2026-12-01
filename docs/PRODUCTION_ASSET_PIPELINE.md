@@ -4,19 +4,21 @@ Strike Flame uses authored, imported assets for final visuals. Runtime GDScript 
 
 ## Runtime resolver
 
-`scripts/assets/asset_pipeline.gd` is registered as the `AssetPipeline` autoload. It resolves optional authored scenes by stable asset key and caches loaded PackedScenes. The game remains bootable while a production asset is absent. Current character and weapon fallback meshes have been improved with modular geometry and basic locomotion/silhouette variation, but they are still procedural prototypes, not authored production models.
+`scripts/assets/asset_pipeline.gd` is registered as the `AssetPipeline` autoload. It resolves optional authored scenes by stable asset key and caches loaded PackedScenes. The game remains bootable while optional character/weapon assets are absent. Dust II is different: its production wrapper is only selected when the canonical map GLB is present, otherwise TacticalMap uses its prototype fallback.
 
 ## Canonical asset paths
 
 All authored resources live below `res://assets/production/`.
 
-| Asset | Preferred source | Resolver key |
+| Asset | Canonical source | Resolver key |
 |---|---|---|
 | CS:GO Office map scene | `.tscn` wrapper with imported `.glb` meshes | `maps/office` |
-| Dust II map scene | `.tscn` wrapper with imported `.glb` meshes | `maps/dust_ii` |
+| Dust II map scene | `maps/dust_ii.tscn` wrapper + `maps/de_dust2_-_cs_map.glb` | `maps/dust_ii` |
 | ALPHA character | Rigged `.glb` or `.tscn` | `characters/alpha` |
 | BRAVO character | Rigged `.glb` or `.tscn` | `characters/bravo` |
 | Weapon viewmodels | Per-weapon `.glb` or `.tscn` | `weapons/<weapon_key>` |
+
+The Dust II wrapper normalizes the imported map to a 68-unit horizontal play-space, centers it, aligns its lowest mesh bounds to ground level, and generates static triangle collision from imported mesh instances. This is an initial automatic collision pass; it still requires an in-engine review for walkable surfaces, collision seams, stairs, navigation, spawn placement, and Android performance.
 
 For a map, prefer a `.tscn` wrapper that instances one or more imported GLB modules and owns gameplay collision, NavigationRegion3D, NavigationLink3D, bombsite volumes, spawn markers and route metadata. Do not rely on visual mesh names alone to define gameplay.
 
@@ -59,7 +61,9 @@ Godot's `.pck` is a resource pack, not Unreal Engine's `.pak`. It packages impor
 - Lightweight hit feedback, muzzle flash, tracers and impact decals; avoid expensive overdraw.
 
 ## Licensing and source control
+
 Use original assets or assets with explicit redistribution rights. Record author, source URL, license, attribution and modifications. Do not extract proprietary CS2 or Standoff 2 models, maps, textures, sounds, animations or UI. Commit source models and textures when practical; keep generated import cache out of Git.
 
 ## Validation gates
-An asset is not considered integrated merely because it exists in the repository. Verify import success, scene instantiation, scale/origin, collision, navigation, animation, draw calls, memory, and frame pacing on the target Android device. Until then, describe it as integrated but unverified.
+
+An asset is not considered integrated merely because it exists in the repository. Verify import success, scene instantiation, scale/origin, collision, navigation, animation, draw calls, memory, and frame pacing on the target Android device. The Dust II wrapper and resolver now point at the canonical GLB path, but runtime import and in-game validation are still pending.
