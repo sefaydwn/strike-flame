@@ -78,6 +78,15 @@ func _try_load_production_map() -> bool:
 		return false
 	production_scene.name = selected_map.replace(" ", "_") + "_Production"
 	add_child(production_scene)
+
+	# A wrapper scene can instantiate successfully while its GLB import fails
+	# inside _ready(). Only treat the production map as loaded when the wrapper
+	# confirms that its visual model and collision meshes are ready.
+	if not bool(production_scene.get_meta("model_loaded", false)):
+		push_warning("%s production model did not initialize; using the readable tactical fallback." % selected_map)
+		production_scene.queue_free()
+		return false
+
 	set_meta("production_asset_scene_loaded", true)
 	return true
 
