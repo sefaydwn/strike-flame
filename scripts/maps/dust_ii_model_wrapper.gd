@@ -74,7 +74,10 @@ func _repair_surface_materials(mesh_instance: MeshInstance3D, fallback: Standard
 		var material: Material = mesh_instance.get_surface_override_material(surface_index)
 		if material == null:
 			material = mesh_instance.mesh.surface_get_material(surface_index)
-		var needs_repair := material == null
+		var needs_repair := material == null or OS.has_feature("mobile")
+		# Imported GLB PBR textures can fail on some Android Compatibility drivers.
+		# Use one deterministic fallback material on mobile so the actual map geometry
+		# remains visible instead of rendering as black silhouettes.
 		if material is StandardMaterial3D:
 			var standard := material as StandardMaterial3D
 			# A near-black tint multiplies imported textures into black
