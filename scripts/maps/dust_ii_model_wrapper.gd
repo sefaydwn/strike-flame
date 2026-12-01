@@ -77,13 +77,17 @@ func _repair_surface_materials(mesh_instance: MeshInstance3D, fallback: Standard
 		var needs_repair := material == null
 		if material is StandardMaterial3D:
 			var standard := material as StandardMaterial3D
-			# A near-black albedo tint multiplies the imported texture and
-			# can turn even valid GLB images into black silhouettes/icons.
-			# Preserve genuinely dark textured materials when their tint is
-			# not black; repair only the black multiplier / missing material.
+			# A near-black tint multiplies imported textures into black
+			# silhouettes/icons. Repair this signature for Android too.
 			var black_tint := standard.albedo_color.r < 0.035 and standard.albedo_color.g < 0.035 and standard.albedo_color.b < 0.035
 			if black_tint:
 				needs_repair = true
+			if standard.albedo_texture == null and standard.albedo_color.a < 0.05:
+				needs_repair = true
+		elif material != null:
+			# Custom shader materials from static GLBs may not be portable
+			# to the Android Compatibility renderer.
+			needs_repair = true
 		if needs_repair:
 			mesh_instance.set_surface_override_material(surface_index, fallback)
 			repaired += 1
