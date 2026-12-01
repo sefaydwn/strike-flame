@@ -39,10 +39,13 @@ func _ready() -> void:
 	)
 	var mesh_nodes := source.find_children("*", "MeshInstance3D", true, false)
 	var collision_count := 0
+	var repaired_surface_count := 0
+	var fallback_material := _create_fallback_material()
 	for candidate in mesh_nodes:
 		var mesh_instance := candidate as MeshInstance3D
 		if mesh_instance == null or mesh_instance.mesh == null:
 			continue
+		repaired_surface_count += _repair_surface_materials(mesh_instance, fallback_material)
 		mesh_instance.create_trimesh_collision()
 		mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		collision_count += 1
@@ -53,7 +56,35 @@ func _ready() -> void:
 	set_meta("model_loaded", true)
 	set_meta("model_scale", uniform_scale)
 	set_meta("collision_mesh_count", collision_count)
-	print("Dust II production map loaded: %d mesh collision bodies, scale %.5f" % [collision_count, uniform_scale])
+	set_meta("repaired_surface_count", repaired_surface_count)
+	print("Dust II production map loaded: %d mesh collision bodies, %d material repairs, scale %.5f" % [collision_count, repaired_surface_count, uniform_scale])
+
+func _create_fallback_material() -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color("#b7a184")
+	material.roughness = 0.94
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return material
+
+func _repair_surface_materials(mesh_instance: MeshInstance3D, fallback: StandardMaterial3D) -> int:
+	var repaired := 0
+	var surface_count := mesh_instance.mesh.get_surface_count()
+	for surface_index in range(surface_count):
+		var material: Material = mesh_instance.get_surface_override_material(surface_index)
+		if material == null:
+			material = mesh_instance.mesh.surface_get_material(surface_index)
+		var needs_repair := material == null
+		if material is StandardMaterial3D:
+			var standard := material as StandardMaterial3D
+			# Some GLB material imports can resolve to pure black with no
+			# albedo texture. Replace only that failure signature, not textured
+			# dark materials such as doors, tires or metal.
+			if standard.albedo_texture == null and standard.albedo_color.r < 0.035 and standard.albedo_color.g < 0.035 and standard.albedo_color.b < 0.035:
+				needs_repair = true
+		if needs_repair:
+			mesh_instance.set_surface_override_material(surface_index, fallback)
+			repaired += 1
+	return repaired
 
 func _calculate_bounds(root: Node3D) -> AABB:
 	var found := false
