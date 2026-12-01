@@ -1,30 +1,33 @@
 extends Node3D
-## Runtime wrapper for the imported Dust II GLB.
-## The source asset is normalized to the game's 68 m play-space and receives
-## static triangle collision. Keep gameplay spawn/objective data in TacticalMap.
+## Runtime wrapper for the canonical imported Dust II GLB.
+## The source is normalized to the game's play-space and receives mesh collision.
 
-const MODEL_PATH := "res://assets/production/maps/dust_ii.glb"
+const MODEL_PATH := "res://assets/production/maps/de_dust2_-_cs_map.glb"
 const TARGET_SPAN := 68.0
 
 func _ready() -> void:
 	if not ResourceLoader.exists(MODEL_PATH):
-		push_warning("Dust II model is missing: " + MODEL_PATH)
+		push_error("Dust II production model is missing: " + MODEL_PATH)
 		return
 	var packed := ResourceLoader.load(MODEL_PATH) as PackedScene
 	if packed == null:
-		push_warning("Dust II GLB could not be loaded as a scene.")
+		push_error("Dust II production GLB failed to import as a PackedScene: " + MODEL_PATH)
 		return
 	var source := packed.instantiate()
+	if not source is Node3D:
+		source.free()
+		push_error("Dust II root must be Node3D.")
+		return
 	source.name = "DustII_Imported"
 	add_child(source)
 	var bounds := _calculate_bounds(source)
 	if bounds.size.length_squared() <= 0.0001:
-		push_warning("Dust II GLB contains no usable mesh bounds.")
+		push_error("Dust II GLB contains no usable mesh bounds.")
 		source.queue_free()
 		return
 	var horizontal_span := maxf(bounds.size.x, bounds.size.z)
 	if horizontal_span <= 0.001:
-		push_warning("Dust II GLB has invalid horizontal dimensions.")
+		push_error("Dust II GLB has invalid horizontal dimensions.")
 		source.queue_free()
 		return
 	var uniform_scale := TARGET_SPAN / horizontal_span
@@ -34,25 +37,34 @@ func _ready() -> void:
 		-bounds.position.y * uniform_scale,
 		-bounds.get_center().z * uniform_scale
 	)
-	# Generate collision from imported mesh surfaces; visual-only detail remains
-	# part of the same mesh, avoiding a separate, mismatched greybox collision.
 	var mesh_nodes := source.find_children("*", "MeshInstance3D", true, false)
+	var collision_count := 0
 	for candidate in mesh_nodes:
 		var mesh_instance := candidate as MeshInstance3D
-		if mesh_instance != null and mesh_instance.mesh != null:
-			mesh_instance.create_trimesh_collision()
-			mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		mesh_instance.create_trimesh_collision()
+		mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		collision_count += 1
+	if collision_count == 0:
+		push_error("Dust II GLB imported but contains no MeshInstance3D surfaces.")
+		source.queue_free()
+		return
 	set_meta("model_loaded", true)
 	set_meta("model_scale", uniform_scale)
+	set_meta("collision_mesh_count", collision_count)
+	print("Dust II production map loaded: %d mesh collision bodies, scale %.5f" % [collision_count, uniform_scale])
 
 func _calculate_bounds(root: Node3D) -> AABB:
 	var found := false
 	var combined := AABB()
+	var root_inverse := root.global_transform.affine_inverse()
 	for candidate in root.find_children("*", "MeshInstance3D", true, false):
 		var mesh_instance := candidate as MeshInstance3D
 		if mesh_instance == null or mesh_instance.mesh == null:
 			continue
-		var mesh_bounds: AABB = mesh_instance.transform * mesh_instance.get_aabb()
+		var relative_transform := root_inverse * mesh_instance.global_transform
+		var mesh_bounds: AABB = relative_transform * mesh_instance.get_aabb()
 		if not found:
 			combined = mesh_bounds
 			found = true
