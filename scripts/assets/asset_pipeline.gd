@@ -4,6 +4,7 @@ extends Node
 
 const OPTIONAL_PACK_PATH := "user://content/strike_flame_assets.pck"
 const ASSET_ROOT := "res://assets/production/"
+const DUST_II_MODEL_PATH := ASSET_ROOT + "maps/de_dust2_-_cs_map.glb"
 
 var _mounted_pack := false
 var _scene_cache: Dictionary = {}
@@ -58,7 +59,6 @@ func instantiate_character(team_key: String) -> Node3D:
 
 func instantiate_weapon(weapon_key: String) -> Node3D:
 	var safe_key := weapon_key.to_lower().strip_edges().replace(" ", "_").replace("-", "_")
-	# Display-name aliases used by the current weapon catalog.
 	var aliases := {
 		"ak_47": "ak47",
 		"galil_ar": "galil_ar",
@@ -70,16 +70,16 @@ func instantiate_weapon(weapon_key: String) -> Node3D:
 	return instantiate_scene("weapons/" + safe_key)
 
 func instantiate_map(map_key: String) -> Node3D:
-	# A map must have both its gameplay wrapper and the source model. Missing
-	# production content must preserve the procedural fallback in TacticalMap.
 	var safe_key := map_key.strip_edges().to_lower().replace(" ", "_")
 	var path := ASSET_ROOT + "maps/" + safe_key + ".tscn"
 	if not ResourceLoader.exists(path):
 		return null
-	if safe_key == "dust_ii" and not ResourceLoader.exists(ASSET_ROOT + "maps/dust_ii.glb"):
+	if safe_key == "dust_ii" and not ResourceLoader.exists(DUST_II_MODEL_PATH):
+		push_error("Dust II wrapper exists but its canonical production GLB is missing: " + DUST_II_MODEL_PATH)
 		return null
 	var packed := ResourceLoader.load(path) as PackedScene
 	if packed == null:
+		push_error("Production map wrapper could not be loaded: " + path)
 		return null
 	var instance := packed.instantiate()
 	if instance is Node3D:
