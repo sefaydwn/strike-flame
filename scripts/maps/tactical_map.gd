@@ -360,16 +360,6 @@ func _office_environment_pass() -> void:
 	for lamp_z in [-24.0, -12.0, 0.0, 12.0, 24.0]:
 		_add_detail_box("Office ceiling light", Vector3(0.0, 4.88, lamp_z), Vector3(2.6, 0.08, 0.55), _material(Color("#eee8d7")))
 
-func _add_detail_box(label: String, center: Vector3, dimensions: Vector3, material: Material) -> void:
-	var instance := MeshInstance3D.new()
-	instance.name = label
-	var mesh := BoxMesh.new()
-	mesh.size = dimensions
-	instance.mesh = mesh
-	instance.material_override = material
-	instance.position = center
-	add_child(instance)
-
 func _inferno_layout() -> void:
 	_add_box("Apartments block", Vector3(-18.0, 3.0, -9.0), Vector3(13.0, 6.0, 18.0), _material(WALL_COLOR))
 	_add_box("Arch divider", Vector3(0.0, 2.0, 0.0), Vector3(2.0, 4.0, 22.0), _material(WALL_COLOR))
