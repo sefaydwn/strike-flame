@@ -15,12 +15,12 @@ func _ready() -> void:
 func _mount_optional_pack() -> void:
 	if not FileAccess.file_exists(OPTIONAL_PACK_PATH):
 		return
-	var error := ProjectSettings.load_resource_pack(OPTIONAL_PACK_PATH, false)
-	if error == OK:
+	var mounted := ProjectSettings.load_resource_pack(OPTIONAL_PACK_PATH, false)
+	if mounted:
 		_mounted_pack = true
 		print("Strike Flame: optional production asset pack mounted.")
 	else:
-		push_warning("Strike Flame: asset pack could not be mounted: %s" % error)
+		push_warning("Strike Flame: asset pack could not be mounted: %s" % OPTIONAL_PACK_PATH)
 
 func is_external_pack_mounted() -> bool:
 	return _mounted_pack
