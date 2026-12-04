@@ -52,8 +52,9 @@ func _refresh_authored_weapon_model() -> void:
 		_fallback_model_instance.queue_free()
 		_fallback_model_instance = null
 	var authored_model: Node3D
-	if not weapon_asset_key.is_empty() and has_node("/root/AssetPipeline"):
-		authored_model = AssetPipeline.instantiate_weapon(weapon_asset_key)
+	var asset_pipeline := get_node_or_null("/root/AssetPipeline")
+	if not weapon_asset_key.is_empty() and asset_pipeline != null:
+		authored_model = asset_pipeline.call("instantiate_weapon", weapon_asset_key) as Node3D
 	if authored_model != null:
 		authored_model.name = "AuthoredWeaponModel"
 		_hide_default_weapon_meshes()
