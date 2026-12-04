@@ -196,7 +196,7 @@ func _dust_visual_pass() -> void:
 	_add_detail_box("Lower mid connector lintel", Vector3(-3.0, 3.35, 8.0), Vector3(5.1, 0.45, 0.7), arch_stone)
 	# B tunnel mouth ribs give the route a readable repeated silhouette.
 	for tunnel_side in [-1.0, 1.0]:
-		var tunnel_x := 24.0 + tunnel_side * 5.0
+		var tunnel_x: float = 24.0 + float(tunnel_side) * 5.0
 		_add_detail_box("B tunnel entrance pier", Vector3(tunnel_x, 1.8, 1.8), Vector3(0.55, 3.6, 0.7), arch_stone)
 	_add_detail_box("B tunnel entrance lintel", Vector3(24.0, 3.65, 1.8), Vector3(10.5, 0.55, 0.75), arch_stone)
 	# Site floor markings are thin textured strips, not collision geometry.
