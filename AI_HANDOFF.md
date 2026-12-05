@@ -491,3 +491,8 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Fixed local career result accounting: MatchDirector emits lowercase team identifiers (alpha/bravo), so the old uppercase comparison could mark an Alpha victory as a loss. The comparison now normalizes the team string before checking.
 - Added a match regression assertion that completing a 13–0 Alpha match increments ProfileData wins and matches played.
 - Pending CI validation and Android export.
+
+## Android fullscreen and aspect adaptation — 2026-12-05
+- Set the project window mode to fullscreen and stretch aspect to `expand`, retaining `canvas_items` scaling. This avoids fixed 16:9 letterboxing on wider Android screens while preserving UI proportions and revealing additional horizontal viewport space rather than distorting the scene.
+- GameSettings explicitly requests fullscreen on Android at startup as a second safeguard.
+- Needs fresh Android APK export and device verification on a 19.5:9-class phone; check HUD/touch-control edge placement and system bars on device.
