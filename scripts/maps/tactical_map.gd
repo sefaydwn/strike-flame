@@ -11,6 +11,7 @@ const SITE_B_COLOR := Color("#4bbbc4")
 var selected_map := "Office"
 var single_site_mode := false
 var _material_cache: Dictionary = {}
+var _resolved_production_spawns: Dictionary = {}
 
 func _ready() -> void:
 	add_to_group("tactical_map")
@@ -714,6 +715,12 @@ func _resolve_production_spawn_surface(desired: Vector3) -> Vector3:
 	# Probe the actual walkable collision mesh around each authored lane point.
 	# Crucially, exclude the hidden catch floor: it is only a last-resort fall
 	# guard and must never be mistaken for the playable map surface.
+	set_meta("last_spawn_surface_resolved", false)
+	var cache_key := str(desired.x) + ":" + str(desired.z)
+	if _resolved_production_spawns.has(cache_key):
+		set_meta("last_spawn_surface_resolved", true)
+		set_meta("production_spawn_surface_hits", int(get_meta("production_spawn_surface_hits", 0)) + 1)
+		return _resolved_production_spawns[cache_key] as Vector3
 	var world := get_world_3d()
 	if world == null:
 		return desired
@@ -726,7 +733,6 @@ func _resolve_production_spawn_surface(desired: Vector3) -> Vector3:
 
 	var space := world.direct_space_state
 	var probe_count := 0
-	set_meta("last_spawn_surface_resolved", false)
 	for ring in range(0, 7):
 		var offsets: Array[Vector2] = []
 		if ring == 0:
@@ -755,6 +761,7 @@ func _resolve_production_spawn_surface(desired: Vector3) -> Vector3:
 			if hit_normal.dot(Vector3.UP) < 0.72 or hit_position.y < -0.08 or hit_position.y > 1.0:
 				continue
 			var resolved := Vector3(candidate.x, hit_position.y + 0.045, candidate.z)
+			_resolved_production_spawns[cache_key] = resolved
 			set_meta("production_spawn_probe_count", int(get_meta("production_spawn_probe_count", 0)) + probe_count)
 			set_meta("production_spawn_surface_hits", int(get_meta("production_spawn_surface_hits", 0)) + 1)
 			set_meta("last_spawn_surface_resolved", true)
