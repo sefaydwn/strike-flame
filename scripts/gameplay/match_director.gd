@@ -288,7 +288,7 @@ func _record_local_career_result(winning_team: String) -> void:
 		return
 	var key := str(local_player.get_instance_id())
 	var row: Dictionary = player_stats.get(key, {})
-	var won := winning_team == "ALPHA"
+	var won := winning_team.to_lower() == "alpha"
 	profile.call("record_match", won, int(row.get("kills", 0)), int(row.get("deaths", 0)))
 
 func can_buy() -> bool:
