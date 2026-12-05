@@ -40,6 +40,7 @@ var _current_character_animation := ""
 var _match_director: MatchDirector
 var _tactical_map: TacticalMap
 var _assigned_site := "A"
+var _is_defusing_bomb := false
 
 func _ready() -> void:
 	health = max_health
@@ -99,6 +100,10 @@ func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 
+	if _update_bomb_objective(delta):
+		move_and_slide()
+		return
+
 	if not is_instance_valid(_target):
 		_move_toward_tactical_objective(delta)
 		move_and_slide()
@@ -133,6 +138,77 @@ func _physics_process(delta: float) -> void:
 	if Vector2(target_position.x - global_position.x, target_position.z - global_position.z).length() > 0.1:
 		look_at(Vector3(target_position.x, global_position.y, target_position.z), Vector3.UP)
 	move_and_slide()
+
+func _update_bomb_objective(delta: float) -> bool:
+	if not is_instance_valid(_match_director) or _match_director.state != MatchDirector.MatchState.LIVE:
+		if _is_defusing_bomb and is_instance_valid(_match_director):
+			_match_director.cancel_defuse(_match_team())
+		_is_defusing_bomb = false
+		return false
+
+	var own_team := _match_team()
+	if _match_director.bomb_planted:
+		if own_team != _match_director.get_defending_team():
+			if _is_defusing_bomb:
+				_match_director.cancel_defuse(own_team)
+				_is_defusing_bomb = false
+			return false
+
+		var bomb_distance := global_position.distance_to(_match_director.bomb_position)
+		if _is_defusing_bomb:
+			if bomb_distance > 3.0:
+				_match_director.cancel_defuse(own_team)
+				_is_defusing_bomb = false
+				return false
+			_brake(delta)
+			if is_instance_valid(_target):
+				var enemy_distance := global_position.distance_to(_target.global_position)
+				if enemy_distance <= shoot_distance and _has_line_of_sight_to_target():
+					_try_fire_at_target(enemy_distance)
+			return true
+
+		if bomb_distance <= 2.6:
+			_is_defusing_bomb = _match_director.begin_defuse(own_team, false)
+			if _is_defusing_bomb:
+				_brake(delta)
+				return true
+		return false
+
+	if _is_defusing_bomb:
+		_match_director.cancel_defuse(own_team)
+		_is_defusing_bomb = false
+
+	if own_team != _match_director.get_attacking_team() or not _is_site_carrier():
+		return false
+	if not is_instance_valid(_tactical_map):
+		return false
+	var sites := _tactical_map.get_bombsite_positions()
+	var site_position: Vector3 = sites.get(_assigned_site, global_position)
+	if global_position.distance_to(site_position) > 2.6:
+		return false
+
+	# Do not start a plant while an opponent is actively engaging this bot.
+	if is_instance_valid(_target):
+		var target_distance := global_position.distance_to(_target.global_position)
+		if target_distance <= shoot_distance and _has_line_of_sight_to_target():
+			return false
+	var planted := _match_director.plant_bomb(own_team, global_position)
+	if planted:
+		_brake(delta)
+	return planted
+
+
+func _is_site_carrier() -> bool:
+	# One carrier per assigned lane; if that bot is eliminated, the next
+	# living squad member on the same lane automatically takes over.
+	for ally in get_tree().get_nodes_in_group(_team_group):
+		if ally == self or not ally is BotController:
+			continue
+		var ally_bot := ally as BotController
+		if ally_bot.is_alive() and ally_bot._assigned_site == _assigned_site and ally_bot.squad_slot < squad_slot:
+			return false
+	return true
+
 
 func _get_tactical_objective() -> Vector3:
 	if not is_instance_valid(_tactical_map):
@@ -307,6 +383,9 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null) -
 		return
 	health = maxi(health - amount, 0)
 	if health == 0:
+		if _is_defusing_bomb and is_instance_valid(_match_director):
+			_match_director.cancel_defuse(_match_team())
+			_is_defusing_bomb = false
 		var director := get_tree().get_first_node_in_group("match_director") as MatchDirector
 		if is_instance_valid(director):
 			director.record_elimination(attacker_team, _match_team(), attacker, self)
