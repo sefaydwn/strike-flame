@@ -294,3 +294,13 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Added a first visual dressing pass to Dust II: facade plinths, cornices, roof caps, pilasters, inset panels and A/B site signs. These are non-colliding decorations; the map remains a greybox and is not production-ready.
 - Latest Godot validation run: 46499754265 (in progress at last check). Latest Android debug APK run: 46499753758 (in progress at last check). Confirm both before reporting.
 - Next work: verify weapon-switch regression and Android export; implement weapon-specific HUD state and animation, then complete Dust II route geometry/navigation and map collision QA. Do not start polishing all four maps in parallel.
+
+
+## Progress update — 2026-12-05 (combat feedback)
+- Added `kill_awarded(team, reward)` to MatchDirector. It emits after a valid live-round kill reward is applied, so UI can react without polling economy values.
+- HUD now listens for team kill rewards and displays a timed team-coloured elimination/reward banner.
+- HUD now implements `show_headshot_marker(dealt_damage)`, showing a distinct timed headshot message and reusing the hit marker.
+- FPSController connects both primary and secondary weapons to the headshot callback. This closes the previous gap where the weapon signal existed but the HUD had no dedicated receiver.
+- Changes committed in `fb31ef57` (match event) and `e4f695f5` (HUD integration).
+- GitHub Actions runs triggered for the HUD commit: Godot validation run 47483543696 and Android debug APK run 47483543704. Both were pending/in progress at the last check; verify results before claiming validation or APK availability.
+- No local Godot runtime or Android device playtest was performed in this session. Headshot hitbox height heuristic still requires in-game calibration.
