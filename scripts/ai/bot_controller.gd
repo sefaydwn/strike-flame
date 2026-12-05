@@ -345,12 +345,18 @@ func _try_throw_he_grenade(distance: float) -> void:
 	var predicted_impact := _target.global_position
 	if _target is CharacterBody3D:
 		predicted_impact += (_target as CharacterBody3D).velocity * 0.18
+	_throw_he_grenade_toward(predicted_impact, distance)
+
+
+func _throw_he_grenade_toward(target_position: Vector3, distance: float = 8.0) -> bool:
+	if _he_grenades_remaining <= 0:
+		return false
 	# Never throw an explosive into a friendly who is already fighting near the target.
 	for ally in get_tree().get_nodes_in_group(_team_group):
 		if ally == self or not ally is Node3D:
 			continue
-		if (ally as Node3D).global_position.distance_to(predicted_impact) < 7.0:
-			return
+		if (ally as Node3D).global_position.distance_to(target_position) < 7.0:
+			return false
 	var grenade := RigidBody3D.new()
 	grenade.set_script(GRENADE_PROJECTILE_SCRIPT)
 	grenade.set("grenade_kind", "he_grenade")
@@ -358,14 +364,15 @@ func _try_throw_he_grenade(distance: float) -> void:
 	grenade.set("throwing_actor", self)
 	get_tree().current_scene.add_child(grenade)
 	grenade.global_position = global_position + Vector3.UP * 1.25
-	var launch_direction := predicted_impact - grenade.global_position
+	var launch_direction := target_position - grenade.global_position
 	launch_direction.y = 0.0
 	if launch_direction.length_squared() < 0.01:
 		grenade.queue_free()
-		return
+		return false
 	var launch_speed := clampf(distance * 0.62, 5.5, 8.5)
 	grenade.linear_velocity = launch_direction.normalized() * launch_speed + Vector3.UP * 4.0
 	_he_grenades_remaining -= 1
+	return true
 
 
 func _try_fire_at_target(distance: float) -> void:
