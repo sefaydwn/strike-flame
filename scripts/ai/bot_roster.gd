@@ -98,8 +98,13 @@ func _get_spawn_points(team: MatchDirector.Team, count: int, fallback: Array[Vec
 	# The local player occupies Alpha slot 0; Alpha bots must begin at slot 1.
 	# Bravo has no local human player in this offline 5v5 setup.
 	var start_index := 1 if team == MatchDirector.Team.ALPHA else 0
+	var spawn_side := 0
+	if team == MatchDirector.Team.ALPHA:
+		spawn_side = 0 if _director.alpha_attacks else 1
+	else:
+		spawn_side = 1 if _director.alpha_attacks else 0
 	if is_instance_valid(_map):
-		return _map.get_team_spawn_points(int(team), count, start_index)
+		return _map.get_team_spawn_points(spawn_side, count, start_index)
 	var points: Array[Vector3] = []
 	for index in range(start_index, mini(start_index + count, fallback.size())):
 		points.append(fallback[index])
