@@ -10,6 +10,7 @@ const GRENADE_PROJECTILE_SCRIPT := preload("res://scripts/weapons/grenade_projec
 @export var weapon_range := 34.0
 @export var damage_per_shot := 12
 @export var fire_interval := 0.72
+@export var weapon_id := "ak47"
 @export var magazine_capacity := 30
 @export var reload_duration := 2.25
 @export var burst_size := 3
@@ -46,6 +47,7 @@ var _is_defusing_bomb := false
 var _he_grenades_remaining := 1
 
 func _ready() -> void:
+	_apply_weapon_profile()
 	health = max_health
 	_magazine_ammo = magazine_capacity
 	_team_group = "team_alpha" if team == 0 else "team_bravo"
@@ -67,6 +69,17 @@ func _ready() -> void:
 	navigation_agent.target_desired_distance = shoot_distance * 0.75
 	navigation_agent.avoidance_enabled = false
 	_build_character_visual()
+
+func _apply_weapon_profile() -> void:
+	var data := WeaponCatalog.get_weapon(weapon_id)
+	if data.is_empty():
+		return
+	damage_per_shot = int(data.get("damage", damage_per_shot))
+	fire_interval = float(data.get("rate", fire_interval))
+	magazine_capacity = int(data.get("mag", magazine_capacity))
+	reload_duration = float(data.get("reload", reload_duration))
+	weapon_range = minf(float(data.get("range", weapon_range)), 240.0)
+
 
 func _process(delta: float) -> void:
 	_animate_fallback_character(delta)
