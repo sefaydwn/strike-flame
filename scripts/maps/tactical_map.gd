@@ -48,18 +48,43 @@ func _ready() -> void:
 
 func _build_environment() -> void:
 	var world := WorldEnvironment.new()
+	world.name = "MapWorldEnvironment"
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color("#526b83")
-	sky_material.sky_horizon_color = Color("#c6b59a")
+	var sky_top := Color("#526b83")
+	var sky_horizon := Color("#c6b59a")
+	var ground_horizon := Color("#a89a82")
+	var ambient_color := Color("#c8bca8")
+	var sun_energy := 1.25
+	match selected_map:
+		"Inferno":
+			sky_top = Color("#60758a")
+			sky_horizon = Color("#e0b99a")
+			ground_horizon = Color("#9b7967")
+			ambient_color = Color("#d7b9a1")
+			sun_energy = 1.12
+		"Sandyard":
+			sky_top = Color("#6487a1")
+			sky_horizon = Color("#ead4a9")
+			ground_horizon = Color("#c5a574")
+			ambient_color = Color("#e0c99e")
+			sun_energy = 1.38
+		"Vertigo":
+			sky_top = Color("#4b667f")
+			sky_horizon = Color("#9aaab2")
+			ground_horizon = Color("#707b80")
+			ambient_color = Color("#aebdc4")
+			sun_energy = 1.05
+	sky_material.sky_top_color = sky_top
+	sky_material.sky_horizon_color = sky_horizon
 	sky_material.ground_bottom_color = Color("#282d31")
-	sky_material.ground_horizon_color = Color("#a89a82")
+	sky_material.ground_horizon_color = ground_horizon
 	sky.sky_material = sky_material
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("#c8bca8")
+	environment.ambient_light_color = ambient_color
 	environment.ambient_light_energy = 0.72
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	world.environment = environment
@@ -68,7 +93,7 @@ func _build_environment() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
-	sun.light_energy = 1.25
+	sun.light_energy = sun_energy
 	sun.shadow_enabled = true
 	add_child(sun)
 

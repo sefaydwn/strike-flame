@@ -28,6 +28,21 @@ func _run() -> void:
 			return
 		root.add_child(map)
 		await process_frame
+		var world_environment := map.get_node_or_null("MapWorldEnvironment") as WorldEnvironment
+		if not _check(world_environment != null and world_environment.environment != null and world_environment.environment.sky != null, "%s sky environment was not initialized." % map_name):
+			return
+		var sky_material := world_environment.environment.sky.sky_material as ProceduralSkyMaterial
+		if not _check(sky_material != null, "%s procedural sky material is missing." % map_name):
+			return
+		var expected_sky_top := {
+			"Dust II": Color("#526b83"),
+			"Inferno": Color("#60758a"),
+			"Sandyard": Color("#6487a1"),
+			"Vertigo": Color("#4b667f"),
+			"Office": Color("#526b83")
+		}
+		if not _check(sky_material.sky_top_color == expected_sky_top[map_name], "%s did not apply its own sky profile." % map_name):
+			return
 
 		if map_name == "Dust II":
 			var production := map.get_node_or_null("Dust_II_Production")
