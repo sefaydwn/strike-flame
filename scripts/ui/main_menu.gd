@@ -86,6 +86,12 @@ func _build_menu() -> void:
 	var player_name := _label("FRAG  ●", 16, WHITE)
 	profile_info.add_child(player_name)
 	profile_info.add_child(_label("◉  01     ━━━━━━━━━", 12, Color("#d5b34d")))
+	var profile_open := Button.new()
+	profile_open.text = "PROFILE  /  STATS"
+	profile_open.custom_minimum_size.y = 28
+	profile_open.add_theme_font_size_override("font_size", 11)
+	profile_open.pressed.connect(_open_page.bind("PROFIL"))
+	profile_info.add_child(profile_open)
 
 	var friends := PanelContainer.new()
 	friends.anchor_left = 0.078
@@ -122,6 +128,7 @@ func _build_menu() -> void:
 	find_friends.custom_minimum_size.y = 34
 	find_friends.add_theme_color_override("font_color", WHITE)
 	find_friends.add_theme_stylebox_override("normal", _panel_style(Color("#3a4657"), Color("#56677b")))
+	find_friends.pressed.connect(_open_page.bind("ARKADAŞLAR"))
 	friend_column.add_child(find_friends)
 
 	var currency := HBoxContainer.new()
@@ -131,7 +138,14 @@ func _build_menu() -> void:
 	currency.anchor_bottom = 0.065
 	currency.alignment = BoxContainer.ALIGNMENT_END
 	add_child(currency)
-	currency.add_child(_label("C 102  ＋     G 121.88  ＋", 18, Color("#e4e6e9")))
+	var credits_button := Button.new()
+	credits_button.text = "C  %d  ＋" % int(_profile_value("credits", 102))
+	credits_button.pressed.connect(_open_page.bind("MAĞAZA"))
+	currency.add_child(credits_button)
+	var gold_button := Button.new()
+	gold_button.text = "G  %.2f  ＋" % float(_profile_value("gold", 121.88))
+	gold_button.pressed.connect(_open_page.bind("MAĞAZA"))
+	currency.add_child(gold_button)
 
 	# Character presentation remains a 3D scene behind the UI, not a flat image.
 	var operator_view := SubViewportContainer.new()
@@ -159,20 +173,25 @@ func _build_menu() -> void:
 	promo_column.add_theme_constant_override("separation", 10)
 	add_child(promo_column)
 	var event_card := _promo_card("BREAKOUT", "FREE PASS   ✦", Color("#254d78"), Color("#dbe7f4"))
+	event_card.pressed.connect(_open_page.bind("ETKİNLİK"))
 	promo_column.add_child(event_card)
 	var events_row := HBoxContainer.new()
 	var events_button := Button.new()
 	events_button.text = "🎁\nEVENTS"
 	events_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	events_button.custom_minimum_size.y = 70
+	events_button.pressed.connect(_open_page.bind("ETKİNLİK"))
 	events_row.add_child(events_button)
 	var pass_button := Button.new()
 	pass_button.text = "◈\nCOMMANDER PASS"
 	pass_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pass_button.custom_minimum_size.y = 70
+	pass_button.pressed.connect(_open_page.bind("KOMUTAN"))
 	events_row.add_child(pass_button)
 	promo_column.add_child(events_row)
-	promo_column.add_child(_promo_card("VISIT SHOP", "✦  FEATURED OFFER", Color("#7d365d"), Color("#f4d7e7")))
+	var shop_card := _promo_card("VISIT SHOP", "✦  FEATURED OFFER", Color("#7d365d"), Color("#f4d7e7"))
+	shop_card.pressed.connect(_open_page.bind("MAĞAZA"))
+	promo_column.add_child(shop_card)
 
 	var mode_panel := PanelContainer.new()
 	mode_panel.anchor_left = 0.795
@@ -230,14 +249,18 @@ func _nav_page(item: String) -> String:
 		"MAĞAZA": return "MAĞAZA"
 		"KASALAR": return "KASALAR"
 		"AYARLAR": return "AYARLAR"
+		"ETKİNLİK": return "ETKİNLİK"
+		"SOHBET": return "SOHBET"
 	return "ANA SAYFA"
 
-func _promo_card(title_text: String, subtitle: String, fill: Color, accent: Color) -> Control:
-	var card := PanelContainer.new()
+func _promo_card(title_text: String, subtitle: String, fill: Color, accent: Color) -> Button:
+	var card := Button.new()
 	card.custom_minimum_size.y = 92
-	card.add_theme_stylebox_override("panel", _panel_style(fill, fill.lightened(0.18)))
+	card.add_theme_stylebox_override("normal", _panel_style(fill, fill.lightened(0.18)))
+	card.add_theme_stylebox_override("hover", _panel_style(fill.lightened(0.12), accent))
 	var column := VBoxContainer.new()
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(_label(title_text, 20, accent))
 	column.add_child(_label(subtitle, 11, Color("#ffffff")))
 	card.add_child(column)
@@ -378,6 +401,71 @@ func _open_page(page: String) -> void:
 			_show_info_page("KASALAR", "KASA MERKEZİ", "Kasa ve kozmetik açma sistemi henüz aktif değil.", "KASA MERKEZİ\nİÇERİKLER DAHA SONRA EKLENECEK")
 		"AYARLAR":
 			_show_settings()
+		"PROFIL":
+			_show_profile_page()
+		"ARKADAŞLAR":
+			_show_friends_page()
+		"ETKİNLİK":
+			_show_info_page("ETKİNLİKLER", "BREAKOUT OPERASYONU", "Etkinlik paneli yerel arayüzde açıldı. Çevrimdışı sürümde sunucu görevleri ve ödül teslimi kapalıdır.", "ETKİNLİK DURUMU\nSUNUCU BAĞLANTISI GEREKLİ")
+		"KOMUTAN":
+			_show_info_page("COMMANDER PASS", "SEZON İLERLEMESİ", "Komutan kartı ekranı açıldı. Sezon ilerlemesi ve premium ödüller çevrimiçi servis gerektirir.", "DURUM\nÇEVRİMDIŞI — KİLİTLİ")
+		"SOHBET":
+			_show_info_page("SOHBET", "ARKADAŞ SOHBETİ", "Yerel sürümde sohbet arayüzü açılır; mesaj gönderimi ve çevrimiçi arkadaş durumu henüz etkin değil.", "BAĞLANTI DURUMU\nÇEVRİMDIŞI MOD")
+
+func _profile_value(key: String, fallback: Variant) -> Variant:
+	var profile := get_node_or_null("/root/ProfileData")
+	return profile.get(key) if is_instance_valid(profile) else fallback
+
+func _show_profile_page() -> void:
+	_clear_page()
+	page_host.add_child(_label("PLAYER PROFILE", 32, WHITE))
+	var profile := get_node_or_null("/root/ProfileData")
+	if not is_instance_valid(profile):
+		_show_info_page("PROFIL", "PROFIL VERİSİ YÜKLENEMEDİ", "Profil servisi bulunamadı.", "")
+		return
+	var name_input := LineEdit.new()
+	name_input.text = str(profile.get("player_name"))
+	name_input.placeholder_text = "Oyuncu adı"
+	name_input.custom_minimum_size.y = 48
+	page_host.add_child(_label("OYUNCU ADI", 15, ACCENT))
+	page_host.add_child(name_input)
+	var save_name := Button.new()
+	save_name.text = "PROFİLİ KAYDET"
+	save_name.custom_minimum_size.y = 44
+	save_name.pressed.connect(func() -> void:
+		var clean_name := name_input.text.strip_edges()
+		if clean_name.length() >= 3 and clean_name.length() <= 16:
+			profile.set("player_name", clean_name)
+			profile.call("save_profile")
+			_open_page("PROFIL")
+	)
+	page_host.add_child(save_name)
+	var stats_panel := _settings_panel()
+	page_host.add_child(stats_panel)
+	var stats := GridContainer.new()
+	stats.columns = 2
+	stats.add_theme_constant_override("h_separation", 28)
+	stats.add_theme_constant_override("v_separation", 14)
+	stats_panel.add_child(stats)
+	for pair in [["LEVEL", str(profile.get("level"))], ["XP", str(profile.get("experience"))], ["MATCHES", str(profile.get("matches_played"))], ["WINS", str(profile.get("wins"))], ["LOSSES", str(profile.get("losses"))], ["WIN RATE", "%.1f%%" % float(profile.call("get_win_rate"))], ["KILLS", str(profile.get("kills"))], ["DEATHS", str(profile.get("deaths"))], ["K/D", "%.2f" % float(profile.call("get_kd_ratio"))]]:
+		stats.add_child(_label(str(pair[0]), 14, MUTED))
+		stats.add_child(_label(str(pair[1]), 19, WHITE))
+	_add_back_button()
+
+func _show_friends_page() -> void:
+	_clear_page()
+	page_host.add_child(_label("FRIENDS", 32, WHITE))
+	page_host.add_child(_label("Bu sürümde çevrimdışı bot/yerel profil sistemi aktiftir. Gerçek arkadaş daveti çevrimiçi servis gerektirir.", 16, MUTED))
+	for friend_name in ["[LqaTM] apich 〝alph", "[PKH] Aura East", "[POTUS] CuckKooo", "[sxema] CuckKooo xd", "[axel] D4RKS1DE", "Deshuz", "[GHOUL] ExeKostya", "[NCORE] ExeKostya"]:
+		var friend_button := Button.new()
+		friend_button.text = "◉  " + friend_name + "     · Offline recently"
+		friend_button.custom_minimum_size.y = 42
+		friend_button.pressed.connect(_show_friend_detail.bind(friend_name))
+		page_host.add_child(friend_button)
+	_add_back_button()
+
+func _show_friend_detail(friend_name: String) -> void:
+	_show_info_page("FRIEND", friend_name, "Arkadaş profili yerel örnek listededir. Davet ve mesaj gönderme çevrimiçi altyapı gerektirir.", "DURUM\nOFFLINE RECENTLY")
 
 func _show_info_page(title_text: String, heading: String, description: String, detail: String) -> void:
 	_clear_page()
