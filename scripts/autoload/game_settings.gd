@@ -12,6 +12,7 @@ var gyro_enabled := false
 var gyro_sensitivity := 1.6
 var gyro_vertical_sensitivity := 1.6
 var gyro_invert_y := false
+var gyro_deadzone := 0.02
 var gyro_mode := "Sürekli"
 var joystick_scale := 1.0
 var joystick_deadzone := 0.12
@@ -35,6 +36,7 @@ func _load_settings() -> void:
 	gyro_sensitivity = float(config.get_value("controls", "gyro_sensitivity", gyro_sensitivity))
 	gyro_vertical_sensitivity = float(config.get_value("controls", "gyro_vertical_sensitivity", gyro_vertical_sensitivity))
 	gyro_invert_y = bool(config.get_value("controls", "gyro_invert_y", gyro_invert_y))
+	gyro_deadzone = float(config.get_value("controls", "gyro_deadzone", gyro_deadzone))
 	gyro_mode = str(config.get_value("controls", "gyro_mode", gyro_mode))
 	joystick_scale = float(config.get_value("controls", "joystick_scale", joystick_scale))
 	joystick_deadzone = float(config.get_value("controls", "joystick_deadzone", joystick_deadzone))
@@ -52,6 +54,7 @@ func save_settings() -> void:
 	config.set_value("controls", "gyro_sensitivity", gyro_sensitivity)
 	config.set_value("controls", "gyro_vertical_sensitivity", gyro_vertical_sensitivity)
 	config.set_value("controls", "gyro_invert_y", gyro_invert_y)
+	config.set_value("controls", "gyro_deadzone", gyro_deadzone)
 	config.set_value("controls", "gyro_mode", gyro_mode)
 	config.set_value("controls", "joystick_scale", joystick_scale)
 	config.set_value("controls", "joystick_deadzone", joystick_deadzone)
