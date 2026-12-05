@@ -96,11 +96,14 @@ func _run() -> void:
 	var mobile_controls := controls_scene.instantiate()
 	root.add_child(mobile_controls)
 	settings_node.set("render_scale", 0.76)
+	settings_node.set("anisotropic_filtering_level", 4)
 	settings_node.set("graphics_quality", "Düşük")
 	settings_node.call("apply_graphics")
 	if not _check(absf(root.scaling_3d_scale - 0.76) < 0.001, "Render scale did not apply to the main viewport."):
 		return
 	if not _check(root.msaa_3d == Viewport.MSAA_DISABLED, "Low graphics profile should disable MSAA."):
+		return
+	if not _check(root.anisotropic_filtering_level == Viewport.ANISOTROPY_16X, "16x anisotropic texture filtering did not apply."):
 		return
 	settings_node.set("graphics_quality", "Yüksek")
 	settings_node.call("apply_graphics")
@@ -108,6 +111,7 @@ func _run() -> void:
 		return
 	settings_node.set("graphics_quality", "Orta")
 	settings_node.set("render_scale", 0.88)
+	settings_node.set("anisotropic_filtering_level", 2)
 	settings_node.call("apply_graphics")
 	settings_node.set("control_handedness", "Sağ el")
 	settings_node.set("joystick_mode", "Sabit")
