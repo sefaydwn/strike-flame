@@ -79,10 +79,20 @@ func _build_layout() -> void:
 
 
 func _try_load_production_map() -> bool:
-	if not has_node("/root/AssetPipeline"):
-		return false
 	var map_key := "office" if selected_map == "Office" else "dust_ii"
-	var production_scene := AssetPipeline.instantiate_map(map_key)
+	var production_scene: Node3D
+	var asset_pipeline := get_node_or_null("/root/AssetPipeline")
+	if is_instance_valid(asset_pipeline):
+		production_scene = asset_pipeline.call("instantiate_map", map_key) as Node3D
+	else:
+		# Headless --script test runs do not always register autoload names as
+		# global identifiers. Load the packaged wrapper directly in that case.
+		var wrapper_path := "res://assets/production/maps/" + map_key + ".tscn"
+		if not ResourceLoader.exists(wrapper_path):
+			return false
+		var wrapper_pack := ResourceLoader.load(wrapper_path) as PackedScene
+		if wrapper_pack != null:
+			production_scene = wrapper_pack.instantiate() as Node3D
 	if production_scene == null:
 		return false
 	production_scene.name = selected_map.replace(" ", "_") + "_Production"
