@@ -84,6 +84,7 @@ func _build_menu() -> void:
 	profile_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	profile_row.add_child(profile_info)
 	var player_name := Button.new()
+	player_name.name = "LobbyPlayerName"
 	player_name.text = str(_profile_value("player_name", "FRAG")) + "  ●"
 	player_name.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	player_name.add_theme_font_size_override("font_size", 16)
@@ -565,6 +566,9 @@ func _show_profile_page() -> void:
 		if clean_name.length() >= 3 and clean_name.length() <= 16:
 			profile.set("player_name", clean_name)
 			profile.call("save_profile")
+			var lobby_name := get_node_or_null("LobbyPlayerName")
+			if is_instance_valid(lobby_name):
+				lobby_name.text = clean_name + "  ●"
 			_open_page("PROFIL")
 	)
 	page_host.add_child(save_name)
