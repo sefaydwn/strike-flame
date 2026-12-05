@@ -47,11 +47,21 @@ func _run() -> void:
 				return
 			await physics_frame
 			await physics_frame
+			map.set_meta("production_spawn_surface_hits", 0)
+			var alpha_lead_spawn := map.get_team_spawn_points(0, 1)
+			var alpha_lead_resolved := bool(map.get_meta("last_spawn_surface_resolved", false))
+			map.set_meta("production_spawn_surface_hits", 0)
+			var bravo_lead_spawn := map.get_team_spawn_points(1, 1)
+			var bravo_lead_resolved := bool(map.get_meta("last_spawn_surface_resolved", false))
+			if not _check(alpha_lead_spawn.size() == 1 and alpha_lead_resolved, "The local Alpha spawn must snap to a real Dust II walkable surface, not the hidden catch floor."):
+				return
+			if not _check(bravo_lead_spawn.size() == 1 and bravo_lead_resolved, "The Bravo spawn must snap to a real Dust II walkable surface, not the hidden catch floor."):
+				return
 			var alpha_spawn_points := map.get_team_spawn_points(0, 5)
 			var bravo_spawn_points := map.get_team_spawn_points(1, 5)
 			if not _check(alpha_spawn_points.size() == 5 and bravo_spawn_points.size() == 5, "Dust II should provide complete spawn formations for both teams."):
 				return
-			if not _check(int(map.get_meta("production_spawn_surface_hits", 0)) >= 2, "Dust II team spawns did not resolve onto actual GLB walkable surfaces; only the catch floor may be available."):
+			if not _check(int(map.get_meta("production_spawn_surface_hits", 0)) >= 2, "Dust II team formations did not resolve onto actual GLB walkable surfaces; only the catch floor may be available."):
 				return
 			for spawn_point in alpha_spawn_points + bravo_spawn_points:
 				if not _check(spawn_point.y >= -0.04 and spawn_point.y <= 1.05, "Dust II spawn resolved outside the normalized playable floor height."):
