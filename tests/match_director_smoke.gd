@@ -145,11 +145,22 @@ func _run_match_tests() -> void:
 	_check(dust_routes.has("B Tunnels"), "Assertion failed at test line 52")
 	_check(dust_routes.has("Catwalk"), "Assertion failed at test line 53")
 	_check(dust_map.get_navigation_obstacles().size() >= 14, "Assertion failed at test line 54")
-	_check(dust_map.get_bombsite_positions().has("A"), "Assertion failed at test line 55")
-	_check(dust_map.get_bombsite_positions().has("B"), "Assertion failed at test line 56")
+	_check(dust_map.get_bombsite_positions().has("A"), "Duel mode must retain bombsite A.")
+	_check(dust_map.get_bombsite_positions().size() == 1 and not dust_map.get_bombsite_positions().has("B"), "Duel mode must expose exactly one active bombsite.")
+	_check(not dust_map.has_node("Bomb Site B"), "Duel mode must hide the unused B-site marker.")
+	var duel_bot := get_first_node_in_group("team_bravo") as BotController
+	_check(duel_bot != null and duel_bot._assigned_site == "A", "Duel bot must use the single active A site.")
 	duel_root.queue_free()
 	await process_frame
 	set_meta("selected_game_mode", "2v2 Yoldaş")
+	var duo_map_scene := load("res://scenes/maps/tactical_map.tscn") as PackedScene
+	var duo_map := duo_map_scene.instantiate() as TacticalMap
+	root.add_child(duo_map)
+	await process_frame
+	_check(duo_map.get_bombsite_positions().size() == 1 and duo_map.get_bombsite_positions().has("A"), "2v2 mode must expose exactly one active bombsite.")
+	_check(not duo_map.has_node("Bomb Site B"), "2v2 mode must hide the unused B-site marker.")
+	duo_map.queue_free()
+	await process_frame
 	var duo := MatchDirector.new()
 	root.add_child(duo)
 	await process_frame
