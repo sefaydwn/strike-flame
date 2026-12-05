@@ -413,9 +413,10 @@ func _play_authored_character_animation(state: String) -> void:
 func _build_character_visual() -> void:
 	# Authored team scenes take priority. The fallback is a rounded, animated
 	# modular tactical silhouette rather than the old stack of box primitives.
-	if has_node("/root/AssetPipeline"):
+	var asset_pipeline := get_node_or_null("/root/AssetPipeline")
+	if is_instance_valid(asset_pipeline) and asset_pipeline.has_method("instantiate_character"):
 		var team_asset := "alpha" if team == 0 else "bravo"
-		var character_model := AssetPipeline.instantiate_character(team_asset)
+		var character_model := asset_pipeline.call("instantiate_character", team_asset) as Node3D
 		if character_model != null:
 			character_model.name = "CharacterModel"
 			add_child(character_model)
