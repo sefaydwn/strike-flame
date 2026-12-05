@@ -819,4 +819,7 @@ func _resolve_production_spawn_surface(desired: Vector3) -> Vector3:
 	_resolved_production_spawns[cache_key] = resolved
 	set_meta("production_spawn_surface_hits", int(get_meta("production_spawn_surface_hits", 0)) + 1)
 	set_meta("last_spawn_surface_resolved", true)
+	if OS.is_debug_build():
+		var correction_distance := Vector2(resolved.x - desired.x, resolved.z - desired.z).length()
+		print("Dust II spawn resolved: desired=%s actual=%s floor=%.2f offset=%.2fm" % [str(desired), str(resolved), float(get_meta("production_floor_height", resolved.y - 0.05)), correction_distance])
 	return resolved
