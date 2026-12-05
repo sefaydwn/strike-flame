@@ -83,6 +83,8 @@ func _run() -> void:
 	var logo_mark := menu.find_child("StrikeFlameMark", true, false) as TextureRect
 	if not _check(logo_mark != null and logo_mark.texture != null, "Original Strike Flame vector emblem did not load in the main menu."):
 		return
+	if not _check(str(menu.get("selected_mode")) == "5v5 Rekabetçi", "Main menu should default to the requested 5v5 competitive mode."):
+		return
 	var menu_map_buttons: Dictionary = menu.get("map_buttons")
 	for expected_map in ["Dust II", "Inferno", "Sandyard", "Vertigo"]:
 		if not _check(menu_map_buttons.has(expected_map), "Main menu is missing the %s map selector." % expected_map):
