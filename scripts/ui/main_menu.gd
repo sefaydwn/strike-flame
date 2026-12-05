@@ -65,7 +65,7 @@ func _build_menu() -> void:
 	profile.anchor_left = 0.078
 	profile.anchor_top = 0.012
 	profile.anchor_right = 0.245
-	profile.anchor_bottom = 0.115
+	profile.anchor_bottom = 0.132
 	profile.add_theme_stylebox_override("panel", _panel_style(Color("#202a39"), Color("#202a39")))
 	add_child(profile)
 	var profile_row := HBoxContainer.new()
@@ -83,19 +83,19 @@ func _build_menu() -> void:
 	var profile_info := VBoxContainer.new()
 	profile_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	profile_row.add_child(profile_info)
-	var player_name := _label(str(_profile_value("player_name", "FRAG")) + "  ●", 16, WHITE)
+	var player_name := Button.new()
+	player_name.text = str(_profile_value("player_name", "FRAG")) + "  ●"
+	player_name.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	player_name.add_theme_font_size_override("font_size", 16)
+	player_name.add_theme_color_override("font_color", WHITE)
+	player_name.add_theme_stylebox_override("normal", _panel_style(Color(0, 0, 0, 0), Color(0, 0, 0, 0)))
+	player_name.pressed.connect(_open_page.bind("PROFIL"))
 	profile_info.add_child(player_name)
 	profile_info.add_child(_label("◉  %02d     XP %d / 1000" % [int(_profile_value("level", 1)), int(_profile_value("experience", 0)) % 1000], 12, Color("#d5b34d")))
-	var profile_open := Button.new()
-	profile_open.text = "PROFILE  /  STATS"
-	profile_open.custom_minimum_size.y = 28
-	profile_open.add_theme_font_size_override("font_size", 11)
-	profile_open.pressed.connect(_open_page.bind("PROFIL"))
-	profile_info.add_child(profile_open)
 
 	var friends := PanelContainer.new()
 	friends.anchor_left = 0.078
-	friends.anchor_top = 0.135
+	friends.anchor_top = 0.15
 	friends.anchor_right = 0.245
 	friends.anchor_bottom = 0.84
 	friends.add_theme_stylebox_override("panel", _panel_style(Color("#252d3a"), Color("#3a4658")))
@@ -257,6 +257,7 @@ func _promo_card(title_text: String, subtitle: String, fill: Color, accent: Colo
 	card.add_theme_stylebox_override("normal", _panel_style(fill, fill.lightened(0.18)))
 	card.add_theme_stylebox_override("hover", _panel_style(fill.lightened(0.12), accent))
 	var column := VBoxContainer.new()
+	column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(_label(title_text, 20, accent))
