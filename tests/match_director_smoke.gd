@@ -107,7 +107,7 @@ func _run_match_tests() -> void:
 	if is_instance_valid(next_carrier) and not bravo_bots.is_empty():
 		test_director.begin_live_round()
 		var sites := loaded_map.get_bombsite_positions()
-		next_carrier.global_position = sites.get("A", Vector3.ZERO)
+		next_carrier.global_position = sites.get(next_carrier._assigned_site, sites.get("A", Vector3.ZERO))
 		next_carrier.set("_target", null)
 		next_carrier.call("_update_bomb_objective", 0.016)
 		_check(test_director.bomb_planted, "The assigned living carrier should plant the bomb at its site.")
