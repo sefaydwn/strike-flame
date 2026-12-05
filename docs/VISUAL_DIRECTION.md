@@ -54,3 +54,14 @@ Do not mark a feature complete because it parses or appears in a menu. Require:
 ## Image asset status
 
 The generated cinematic concept collage is present in the conversation as the visual target. The current GitHub connector supports text/blob operations but does not expose a binary upload handoff from the generated image file in this session. Therefore this document records the exact visual direction without pretending that a PNG/JPG has been committed. Add the original high-resolution concept image under `assets/reference/strike_flame_concept.jpg` when a binary upload route is available; keep it as reference-only and do not package it into the Android APK.
+
+## Additional reference — Critical Ops-style lobby composition (2026-12-05)
+The owner supplied a landscape lobby screenshot and requested a close layout/color/placement match. This is a second, more specific reference for the main menu hub. Keep the original STRIKE FLAME identity and original operator artwork; do not copy Critical Ops logos, exact character artwork, event art or monetization marks.
+
+- Narrow near-black vertical icon rail on the far left.
+- Profile/avatar and player progress at the upper-left of the content area; friends list directly below it in a muted slate panel.
+- Large central operator presentation with a dark desaturated blue/steel background.
+- Top-right credits/currency readout.
+- Right-side stacked promotional cards: blue event card, two compact event/pass tiles, then magenta shop card.
+- Bottom-right dark game-mode selector directly above a large bright green PLAY button.
+- Match the screenshot's proportions and alignment on landscape phones/tablets. Keep controls touch-friendly and preserve the established 3D operator requirement.
