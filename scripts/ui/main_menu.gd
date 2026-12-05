@@ -83,7 +83,7 @@ func _build_menu() -> void:
 	var profile_info := VBoxContainer.new()
 	profile_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	profile_row.add_child(profile_info)
-	var player_name := _label("FRAG  ●", 16, WHITE)
+	var player_name := _label(str(_profile_value("player_name", "FRAG")) + "  ●", 16, WHITE)
 	profile_info.add_child(player_name)
 	profile_info.add_child(_label("◉  01     ━━━━━━━━━", 12, Color("#d5b34d")))
 	var profile_open := Button.new()
