@@ -62,11 +62,11 @@ func _run() -> void:
 	await process_frame
 	menu.call("_open_page", "AYARLAR")
 	await process_frame
-	if not _check(menu.find_children("*", "HSlider", true, false).size() >= 8, "Advanced settings sliders were not created."):
+	if not _check(menu.find_children("*", "HSlider", true, false).size() >= 10, "Advanced settings sliders were not created."):
 		return
 	if not _check(menu.find_children("*", "CheckButton", true, false).size() >= 3, "Touch and gyroscope toggles were not created."):
 		return
-	if not _check(menu.find_children("*", "OptionButton", true, false).size() >= 4, "Handedness, graphics and gyro mode pickers were not created."):
+	if not _check(menu.find_children("*", "OptionButton", true, false).size() >= 5, "Handedness, joystick, graphics and gyro mode pickers were not created."):
 		return
 	var layout_option_found := false
 	for candidate in menu.find_children("*", "Label", true, false):
@@ -96,6 +96,11 @@ func _run() -> void:
 	var mobile_controls := controls_scene.instantiate()
 	root.add_child(mobile_controls)
 	settings_node.set("control_handedness", "Sağ el")
+	settings_node.set("joystick_mode", "Sabit")
+	if not _check(mobile_controls.call("_button_center", "aim", Vector2(1000.0, 500.0)) != Vector2.ZERO, "Aim button target is missing."):
+		return
+	if not _check(mobile_controls.call("_button_center", "sprint", Vector2(1000.0, 500.0)) != Vector2.ZERO, "Sprint button target is missing."):
+		return
 	var right_fire: Vector2 = mobile_controls.call("_button_center", "fire", Vector2(1000.0, 500.0))
 	var right_stick: Vector2 = mobile_controls.call("_joystick_origin", Vector2(1000.0, 500.0))
 	settings_node.set("control_handedness", "Sol el")
@@ -105,6 +110,15 @@ func _run() -> void:
 		return
 	if not _check(right_stick.x < 300.0 and left_stick.x > 700.0, "Movement joystick did not move to the opposite side."):
 		return
+	settings_node.set("control_handedness", "Sağ el")
+	settings_node.set("joystick_mode", "Dinamik")
+	var viewport_size := mobile_controls.get_viewport_rect().size
+	var dynamic_touch := Vector2(viewport_size.x * 0.25, viewport_size.y * 0.72)
+	mobile_controls.call("_begin_touch", 77, dynamic_touch)
+	var dynamic_origin: Vector2 = mobile_controls.call("_effective_joystick_origin", viewport_size)
+	if not _check(dynamic_origin.distance_to(dynamic_touch) < 1.0, "Dynamic joystick did not anchor to the initial touch point."):
+		return
+	mobile_controls.call("_end_touch", 77)
 	mobile_controls.queue_free()
 	print("Left/right HUD layout test passed: joystick and action targets mirror correctly.")
 
