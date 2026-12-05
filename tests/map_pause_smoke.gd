@@ -103,6 +103,17 @@ func _run() -> void:
 		return
 	if not _check(menu.find_children("*", "GridContainer", true, false).size() >= 1, "Career statistics grid is missing from profile page."):
 		return
+	var nickname_input := menu.find_children("*", "LineEdit", true, false)[0] as LineEdit
+	nickname_input.text = "TESTER"
+	for profile_button in menu.find_children("*", "Button", true, false):
+		if (profile_button as Button).text == "PROFİLİ KAYDET":
+			(profile_button as Button).pressed.emit()
+			break
+	if not _check(str(profile_data.get("player_name")) == "TESTER", "Profile nickname save did not update persistent profile data."):
+		return
+	var lobby_name := menu.find_child("LobbyPlayerName", true, false) as Button
+	if not _check(is_instance_valid(lobby_name) and lobby_name.text == "TESTER  ●", "Lobby header did not refresh after nickname save."):
+		return
 	menu.call("_open_page", "ARKADAŞLAR")
 	await process_frame
 	if not _check(menu.find_children("*", "Button", true, false).size() >= 8, "Friend list actions did not initialize."):
