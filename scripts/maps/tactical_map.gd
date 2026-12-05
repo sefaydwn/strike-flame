@@ -12,6 +12,7 @@ var selected_map := "Office"
 var single_site_mode := false
 var _material_cache: Dictionary = {}
 var _resolved_production_spawns: Dictionary = {}
+var _resolved_team_spawn_formations: Dictionary = {}
 var _production_walkable_samples: Array[Vector3] = []
 var _production_floor_grid: Dictionary = {}
 var _production_floor_scan_complete := false
@@ -668,9 +669,9 @@ func _nav_rect(center: Vector3, dimensions: Vector3) -> Rect2:
 		Vector2(dimensions.x, dimensions.z)
 	)
 
-func get_team_spawn_points(team: int, count: int) -> Array[Vector3]:
-	# Spawn formations are map-aware: Office's narrower central entrances
-	# keep every teammate inside the connected lobby/back-hall route.
+func get_team_spawn_points(team: int, count: int, start_index: int = 0) -> Array[Vector3]:
+	# The local Alpha player owns slot 0. BotRoster requests Alpha from slot 1,
+	# preventing the first Alpha bot from spawning on top of the human player.
 	var alpha_points: Array[Vector3]
 	var bravo_points: Array[Vector3]
 	if selected_map == "Office":
@@ -705,11 +706,22 @@ func get_team_spawn_points(team: int, count: int) -> Array[Vector3]:
 		]
 	var source := alpha_points if team == 0 else bravo_points
 	var result: Array[Vector3] = []
-	for index in range(mini(count, source.size())):
-		var spawn_point: Vector3 = source[index]
-		if selected_map == "Dust II" and bool(get_meta("using_production_map", false)):
-			spawn_point = _resolve_production_spawn_surface(spawn_point)
-		result.append(spawn_point)
+	if selected_map == "Dust II" and bool(get_meta("using_production_map", false)):
+		var team_key := str(team)
+		if not _resolved_team_spawn_formations.has(team_key):
+			var formation: Array[Vector3] = []
+			var reserved_positions: Array[Vector3] = []
+			for authored_point in source:
+				var resolved_point := _resolve_production_spawn_surface(authored_point, reserved_positions)
+				formation.append(resolved_point)
+				reserved_positions.append(resolved_point)
+			_resolved_team_spawn_formations[team_key] = formation
+		var cached_formation: Array = _resolved_team_spawn_formations[team_key]
+		for index in range(start_index, mini(start_index + count, cached_formation.size())):
+			result.append(cached_formation[index] as Vector3)
+	else:
+		for index in range(start_index, mini(start_index + count, source.size())):
+			result.append(source[index])
 	return result
 
 
@@ -792,7 +804,7 @@ func get_production_floor_grid() -> Dictionary:
 	return _production_floor_grid.duplicate()
 
 
-func _resolve_production_spawn_surface(desired: Vector3) -> Vector3:
+func _resolve_production_spawn_surface(desired: Vector3, reserved_positions: Array[Vector3] = []) -> Vector3:
 	set_meta("last_spawn_surface_resolved", false)
 	var cache_key := str(desired.x) + ":" + str(desired.z)
 	if _resolved_production_spawns.has(cache_key):
@@ -806,12 +818,26 @@ func _resolve_production_spawn_surface(desired: Vector3) -> Vector3:
 
 	var nearest_point := _production_walkable_samples[0]
 	var nearest_distance := INF
-	for sample in _production_walkable_samples:
-		var delta := Vector2(sample.x - desired.x, sample.z - desired.z)
-		var distance_squared := delta.length_squared()
-		if distance_squared < nearest_distance:
-			nearest_distance = distance_squared
-			nearest_point = sample
+	var minimum_separation := 3.0
+	for pass_index in range(2):
+		nearest_distance = INF
+		for sample in _production_walkable_samples:
+			var too_close := false
+			for reserved in reserved_positions:
+				var separation := Vector2(sample.x - reserved.x, sample.z - reserved.z).length()
+				if separation < minimum_separation:
+					too_close = true
+					break
+			if too_close and pass_index == 0:
+				continue
+			var delta := Vector2(sample.x - desired.x, sample.z - desired.z)
+			var distance_squared := delta.length_squared()
+			if distance_squared < nearest_distance:
+				nearest_distance = distance_squared
+				nearest_point = sample
+		if nearest_distance < INF:
+			break
+		minimum_separation = 1.8
 
 	# Snap to a sampled point on the real GLB floor. The catch floor is excluded
 	# from discovery, so it can no longer hide a bad authored spawn location.
