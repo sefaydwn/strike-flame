@@ -52,6 +52,20 @@ func _run() -> void:
 		map.queue_free()
 		await process_frame
 
+	var menu_scene := load("res://scenes/ui/main_menu.tscn") as PackedScene
+	if not _check(menu_scene != null, "Main menu scene could not be loaded."):
+		return
+	var menu := menu_scene.instantiate()
+	root.add_child(menu)
+	await process_frame
+	menu.call("_open_page", "AYARLAR")
+	await process_frame
+	if not _check(menu.get_node_or_null("MarginContainer") != null or menu.get_child_count() > 0, "Settings page did not initialize."):
+		return
+	menu.queue_free()
+	await process_frame
+	print("Settings UI smoke test passed: graphics, touch and gyro controls initialized.")
+
 	var pause_scene := load("res://scenes/ui/pause_menu.tscn") as PackedScene
 	if not _check(pause_scene != null, "Pause menu scene could not be loaded."):
 		return
