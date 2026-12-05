@@ -13,6 +13,9 @@ var experience := 0
 var level := 1
 var credits := 102
 var gold := 121.88
+var owned_items: Array[String] = ["ak47_standard", "glock_standard"]
+var equipped_item := "ak47_standard"
+const CASE_REWARDS := ["desert_camo", "carbon_mesh", "ember_stripe", "urban_digital"]
 
 func _ready() -> void:
 	_load_profile()
@@ -31,6 +34,11 @@ func _load_profile() -> void:
 	level = maxi(1, int(config.get_value("profile", "level", 1)))
 	credits = int(config.get_value("wallet", "credits", credits))
 	gold = float(config.get_value("wallet", "gold", gold))
+	var saved_items: Array = config.get_value("inventory", "owned_items", owned_items)
+	owned_items.clear()
+	for item in saved_items:
+		owned_items.append(str(item))
+	equipped_item = str(config.get_value("inventory", "equipped_item", equipped_item))
 
 func save_profile() -> void:
 	var config := ConfigFile.new()
@@ -44,6 +52,8 @@ func save_profile() -> void:
 	config.set_value("stats", "deaths", deaths)
 	config.set_value("wallet", "credits", credits)
 	config.set_value("wallet", "gold", gold)
+	config.set_value("inventory", "owned_items", owned_items)
+	config.set_value("inventory", "equipped_item", equipped_item)
 	config.save(SAVE_PATH)
 
 func record_match(won: bool, match_kills: int, match_deaths: int) -> void:
@@ -63,3 +73,38 @@ func get_kd_ratio() -> float:
 
 func get_win_rate() -> float:
 	return 100.0 * float(wins) / float(maxi(matches_played, 1))
+
+
+func owns_item(item_id: String) -> bool:
+	return owned_items.has(item_id)
+
+func purchase_item(item_id: String, price: int) -> bool:
+	if owns_item(item_id) or price < 0 or credits < price:
+		return false
+	credits -= price
+	owned_items.append(item_id)
+	save_profile()
+	return true
+
+func equip_item(item_id: String) -> bool:
+	if not owns_item(item_id):
+		return false
+	equipped_item = item_id
+	save_profile()
+	return true
+
+func open_case(price: int = 250) -> String:
+	if credits < price:
+		return ""
+	credits -= price
+	var available: Array[String] = []
+	for reward in CASE_REWARDS:
+		if not owns_item(reward):
+			available.append(reward)
+	if available.is_empty():
+		save_profile()
+		return ""
+	var reward_id := available[randi_range(0, available.size() - 1)]
+	owned_items.append(reward_id)
+	save_profile()
+	return reward_id
