@@ -42,6 +42,7 @@ func _ready() -> void:
 	var collision_count := 0
 	var repaired_surface_count := 0
 	var visible_mesh_count := 0
+	var textured_surface_count := 0
 	var fallback_material := _create_fallback_material()
 	for candidate in mesh_nodes:
 		var mesh_instance := candidate as MeshInstance3D
@@ -50,6 +51,12 @@ func _ready() -> void:
 		mesh_instance.visible = true
 		if mesh_instance.mesh.get_surface_count() > 0 and mesh_instance.get_aabb().size.length_squared() > 0.0001:
 			visible_mesh_count += 1
+		for surface_index in range(mesh_instance.mesh.get_surface_count()):
+			var source_material: Material = mesh_instance.get_surface_override_material(surface_index)
+			if source_material == null:
+				source_material = mesh_instance.mesh.surface_get_material(surface_index)
+			if source_material is BaseMaterial3D and (source_material as BaseMaterial3D).get("albedo_texture") != null:
+				textured_surface_count += 1
 		repaired_surface_count += _repair_surface_materials(mesh_instance, fallback_material)
 		mesh_instance.create_trimesh_collision()
 		mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if OS.has_feature("mobile") else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -62,9 +69,10 @@ func _ready() -> void:
 	set_meta("model_scale", uniform_scale)
 	set_meta("collision_mesh_count", collision_count)
 	set_meta("visible_mesh_count", visible_mesh_count)
+	set_meta("textured_surface_count", textured_surface_count)
 	set_meta("repaired_surface_count", repaired_surface_count)
 	set_meta("model_bounds", bounds.size)
-	print("Dust II production map loaded: %d collision meshes, %d visible meshes, %d material repairs, scale %.5f" % [collision_count, visible_mesh_count, repaired_surface_count, uniform_scale])
+	print("Dust II production map loaded: %d collision meshes, %d visible meshes, %d textured surfaces, %d material repairs, scale %.5f" % [collision_count, visible_mesh_count, textured_surface_count, repaired_surface_count, uniform_scale])
 
 func _create_fallback_material() -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
