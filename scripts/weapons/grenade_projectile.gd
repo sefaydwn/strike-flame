@@ -3,6 +3,7 @@ class_name GrenadeProjectile
 
 var grenade_kind := "he_grenade"
 var throwing_team := 0
+var throwing_actor: Node
 var _detonated := false
 
 const GRENADE_COLORS := {
@@ -77,7 +78,7 @@ func _apply_radius_damage(center: Vector3, radius: float, maximum_damage: float)
 			continue
 		var amount := maxi(1, int(round(maximum_damage * (1.0 - distance / radius))))
 		if target.has_method("apply_damage"):
-			target.apply_damage(amount, throwing_team)
+			target.apply_damage(amount, throwing_team, throwing_actor)
 
 func _flash_nearby_players(center: Vector3) -> void:
 	var local_player := get_tree().get_first_node_in_group("local_player")
