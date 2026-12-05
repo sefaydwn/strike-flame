@@ -51,6 +51,10 @@ var overtime_alpha_score := 0
 var overtime_bravo_score := 0
 var alpha_alive := 5
 var bravo_alive := 5
+var alpha_kills := 0
+var bravo_kills := 0
+var alpha_deaths := 0
+var bravo_deaths := 0
 var bomb_planted := false
 var bomb_time_left := 0.0
 var bomb_position := Vector3.ZERO
@@ -292,7 +296,27 @@ func spend(team: Team, amount: int) -> bool:
 	economy_changed.emit(alpha_money, bravo_money)
 	return true
 
+func record_elimination(killer_team: int, victim_team: Team) -> void:
+	if state != MatchState.LIVE:
+		return
+	if victim_team == Team.ALPHA:
+		alpha_deaths += 1
+	else:
+		bravo_deaths += 1
+	if killer_team < 0 or killer_team == victim_team:
+		return
+	if killer_team == Team.ALPHA:
+		alpha_kills += 1
+		alpha_money += kill_reward
+	else:
+		bravo_kills += 1
+		bravo_money += kill_reward
+	economy_changed.emit(alpha_money, bravo_money)
+	kill_awarded.emit(killer_team, kill_reward)
+
+
 func award_kill(team: Team) -> void:
+	# Kept for non-character reward sources; character deaths use record_elimination().
 	if state != MatchState.LIVE:
 		return
 	if team == Team.ALPHA:
