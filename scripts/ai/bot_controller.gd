@@ -234,7 +234,7 @@ func _try_fire_at_target(distance: float) -> void:
 	while is_instance_valid(hit_node):
 		if hit_node == _target and hit_node.has_method("apply_damage"):
 			var damage_scale := clampf(1.0 - maxf(distance - shoot_distance, 0.0) / maxf(weapon_range - shoot_distance, 1.0) * 0.5, 0.5, 1.0)
-			hit_node.apply_damage(maxi(int(round(float(damage_per_shot) * damage_scale)), 1), team)
+			hit_node.apply_damage(maxi(int(round(float(damage_per_shot) * damage_scale)), 1), team, self)
 			break
 		hit_node = hit_node.get_parent()
 
@@ -253,14 +253,14 @@ func _brake(delta: float) -> void:
 	velocity.x = move_toward(velocity.x, 0.0, 14.0 * delta)
 	velocity.z = move_toward(velocity.z, 0.0, 14.0 * delta)
 
-func apply_damage(amount: int, attacker_team: int = -1) -> void:
+func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null) -> void:
 	if amount <= 0 or health <= 0:
 		return
 	health = maxi(health - amount, 0)
 	if health == 0:
 		var director := get_tree().get_first_node_in_group("match_director") as MatchDirector
 		if is_instance_valid(director):
-			director.record_elimination(attacker_team, _match_team())
+			director.record_elimination(attacker_team, _match_team(), attacker, self)
 			director.register_player_eliminated(_match_team())
 		queue_free()
 
