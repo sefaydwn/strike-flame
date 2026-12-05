@@ -79,6 +79,16 @@ func _run() -> void:
 			var expected_floor_height := float(map.get_meta("production_floor_height", -1.0))
 			if not _check(expected_floor_height > 0.5 and expected_floor_height < 8.0, "Dust II dominant production floor height was not discovered from GLB collision."):
 				return
+			var floor_grid: Dictionary = map.call("get_production_floor_grid")
+			if not _check(floor_grid.size() >= 100, "Dust II walkable sample grid is too sparse for bot navigation."):
+				return
+			for cell_variant in floor_grid.keys():
+				var cell: Vector2i = cell_variant
+				var sample_point: Vector3 = floor_grid[cell]
+				var expected_x := -32.0 + float(cell.x) * 2.0
+				var expected_z := -32.0 + float(cell.y) * 2.0
+				if not _check(absf(sample_point.x - expected_x) < 0.05 and absf(sample_point.z - expected_z) < 0.05, "Dust II floor-scan cell indices drifted away from the actual map coordinates."):
+					return
 			for spawn_point in alpha_spawn_points + bravo_spawn_points:
 				if not _check(absf(spawn_point.y - (expected_floor_height + 0.05)) <= 0.35, "Dust II spawn did not align with the discovered production floor height."):
 					return
