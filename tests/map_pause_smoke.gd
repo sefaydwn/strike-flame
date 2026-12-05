@@ -80,7 +80,6 @@ func _run() -> void:
 	var menu := menu_scene.instantiate()
 	root.add_child(menu)
 	await process_frame
-	var left_rail := menu.find_child("*", "Panel", true, false)
 	if not _check(menu.find_children("*", "Panel", true, false).size() > 0, "Reference-style left navigation rail did not initialize."):
 		return
 	if not _check(menu.find_child("MenuOperator", true, false) != null, "3D lobby operator scene did not initialize."):
