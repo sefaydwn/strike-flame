@@ -319,3 +319,9 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - MatchDirector stores per-combatant name/team/kills/deaths and returns rows sorted by kills, then deaths. BotRoster registers each spawned bot; the local Alpha player registers at spawn. The scoreboard now lists individual combatants and their K/D alongside team scores, alive counts and economy.
 - Relevant commits: `2a69dd2e` (individual scoreboard rows), `d6ae9d03` (register roster), `1a97dcf6` (register bots), `cd5fa77d` (register local player), `a5266c59` (formatting compatibility).
 - The last observed Godot validation run imported/parsed the project successfully, but its regression-test phase was cancelled by a newer push. A fresh validation for the final commit is required. The latest Android export run was cancelled before artifact creation; no APK is verified.
+
+
+## Progress update — 2026-12-05 (grenade attribution and roster completeness)
+- Scoreboard rows now include every spawned bot and the local player, including 0/0 records before their first elimination. Individual K/D is sorted by kills then deaths.
+- Hitscan and player-thrown HE/molotov damage carry the attacker node through `apply_damage`, so grenade eliminations can be credited to the correct player. Friendly-fire filtering remains in place for hitscan and explosive radius damage.
+- Final source files re-fetched and checked for registration, attacker attribution, and individual scoreboard rendering. No fresh successful validation run exists: the previous validation was cancelled by later pushes. The Android workflow was cancelled and produced no artifact. Do not claim an APK is available.
