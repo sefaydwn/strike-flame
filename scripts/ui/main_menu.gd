@@ -367,6 +367,7 @@ func _on_gyro_mode_changed(value: String) -> void:
 	_set_setting("gyro_mode", value)
 
 func _reset_settings() -> void:
+	_slider_change_in_progress = true
 	_set_setting("graphics_quality", "Orta")
 	_set_setting("target_fps", 60)
 	_set_setting("look_sensitivity", 1.0)
@@ -383,6 +384,10 @@ func _reset_settings() -> void:
 	_set_setting("control_handedness", "Sağ el")
 	_set_setting("button_scale", 1.0)
 	_set_setting("camera_fov", 85.0)
+	_slider_change_in_progress = false
+	var settings := _game_settings()
+	if is_instance_valid(settings):
+		settings.call("save_settings")
 	_show_settings()
 func _add_back_button() -> void:
 	var back := Button.new()
