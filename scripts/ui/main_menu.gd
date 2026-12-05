@@ -215,8 +215,8 @@ func _show_settings() -> void:
 	var graphics_column := VBoxContainer.new()
 	graphics_column.add_theme_constant_override("separation", 10)
 	graphics_panel.add_child(graphics_column)
-	_add_setting_picker(graphics_column, "Grafik profili", ["Düşük", "Orta", "Yüksek"], GameSettings.graphics_quality, _on_graphics_quality_changed)
-	_add_setting_picker(graphics_column, "FPS sınırı", ["30", "60", "90", "120"], str(GameSettings.target_fps), _on_target_fps_changed)
+	_add_setting_picker(graphics_column, "Grafik profili", ["Düşük", "Orta", "Yüksek"], str(_setting_value("graphics_quality", "Orta")), _on_graphics_quality_changed)
+	_add_setting_picker(graphics_column, "FPS sınırı", ["30", "60", "90", "120"], str(int(_setting_value("target_fps", 60))), _on_target_fps_changed)
 	graphics_column.add_child(_label("Düşük: daha yüksek performans  •  Yüksek: daha net görüntü ve gölgeler", 13, MUTED))
 
 	page_host.add_child(_label("NİŞAN VE KONTROLLER", 18, ACCENT))
@@ -225,9 +225,9 @@ func _show_settings() -> void:
 	var control_column := VBoxContainer.new()
 	control_column.add_theme_constant_override("separation", 9)
 	control_panel.add_child(control_column)
-	_add_setting_slider(control_column, "Dokunmatik kamera hassasiyeti", 0.5, 2.5, 0.05, GameSettings.look_sensitivity, _on_look_sensitivity_changed)
-	_add_setting_slider(control_column, "Joystick boyutu", 0.75, 1.35, 0.05, GameSettings.joystick_scale, _on_joystick_scale_changed)
-	_add_setting_slider(control_column, "Aksiyon tuşu boyutu", 0.75, 1.35, 0.05, GameSettings.button_scale, _on_button_scale_changed)
+	_add_setting_slider(control_column, "Dokunmatik kamera hassasiyeti", 0.5, 2.5, 0.05, float(_setting_value("look_sensitivity", 1.0)), _on_look_sensitivity_changed)
+	_add_setting_slider(control_column, "Joystick boyutu", 0.75, 1.35, 0.05, float(_setting_value("joystick_scale", 1.0)), _on_joystick_scale_changed)
+	_add_setting_slider(control_column, "Aksiyon tuşu boyutu", 0.75, 1.35, 0.05, float(_setting_value("button_scale", 1.0)), _on_button_scale_changed)
 
 	page_host.add_child(_label("JİROSKOP", 18, ACCENT))
 	var gyro_panel := _settings_panel()
@@ -237,12 +237,12 @@ func _show_settings() -> void:
 	gyro_panel.add_child(gyro_column)
 	var gyro_toggle := CheckButton.new()
 	gyro_toggle.text = "Jiroskopla nişan alma"
-	gyro_toggle.button_pressed = GameSettings.gyro_enabled
+	gyro_toggle.button_pressed = bool(_setting_value("gyro_enabled", false))
 	gyro_toggle.add_theme_font_size_override("font_size", 17)
 	gyro_toggle.toggled.connect(_on_gyro_toggled)
 	gyro_column.add_child(gyro_toggle)
-	_add_setting_slider(gyro_column, "Jiroskop hassasiyeti", 0.5, 4.0, 0.1, GameSettings.gyro_sensitivity, _on_gyro_sensitivity_changed)
-	_add_setting_picker(gyro_column, "Jiroskop çalışma şekli", ["Sürekli", "Sağ alanda dokunurken"], GameSettings.gyro_mode, _on_gyro_mode_changed)
+	_add_setting_slider(gyro_column, "Jiroskop hassasiyeti", 0.5, 4.0, 0.1, float(_setting_value("gyro_sensitivity", 1.6)), _on_gyro_sensitivity_changed)
+	_add_setting_picker(gyro_column, "Jiroskop çalışma şekli", ["Sürekli", "Sağ alanda dokunurken"], str(_setting_value("gyro_mode", "Sürekli")), _on_gyro_mode_changed)
 	gyro_column.add_child(_label("Not: Jiroskop seçeneği sensörü destekleyen telefonlarda çalışır.", 13, MUTED))
 
 	var reset := Button.new()
