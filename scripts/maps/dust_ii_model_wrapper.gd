@@ -101,13 +101,15 @@ func _repair_surface_materials(mesh_instance: MeshInstance3D, fallback: Standard
 			# silhouettes/icons. Copy the source PBR material and correct only
 			# that multiplier so stone, sand and prop textures remain intact.
 			var black_tint := standard.albedo_color.r < 0.035 and standard.albedo_color.g < 0.035 and standard.albedo_color.b < 0.035
-			if black_tint and standard.albedo_texture != null:
-				var repaired_standard := standard.duplicate() as StandardMaterial3D
-				repaired_standard.albedo_color = Color.WHITE
-				repaired_standard.cull_mode = BaseMaterial3D.CULL_DISABLED
-				compatible_material = repaired_standard
-				preserve_source_texture = true
-				needs_repair = true
+			if black_tint:
+				if standard.albedo_texture != null:
+					var repaired_standard := standard.duplicate() as StandardMaterial3D
+					repaired_standard.albedo_color = Color.WHITE
+					repaired_standard.cull_mode = BaseMaterial3D.CULL_DISABLED
+					compatible_material = repaired_standard
+					preserve_source_texture = true
+				else:
+					needs_repair = true
 			if standard.albedo_texture == null and standard.albedo_color.a < 0.05:
 				needs_repair = true
 		elif material != null:
