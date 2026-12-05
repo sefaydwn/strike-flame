@@ -101,7 +101,7 @@ func _run() -> void:
 			var bravo_attacking_first: Vector3 = bravo_attacking_slots[0]
 			if not _check(alpha_defending_first.distance_to(bravo_spawn_points[1]) < 0.05, "Alpha bots did not switch to CT-side spawns after halftime."):
 				return
-			if not _check(bravo_attacking_first.distance_to(alpha_spawn_points[0]) < 0.05, "Bravo bots did not switch to T-side spawns after halftime.")
+			if not _check(bravo_attacking_first.distance_to(alpha_spawn_points[0]) < 0.05, "Bravo bots did not switch to T-side spawns after halftime."):
 				return
 			roster_probe.free()
 			test_director.free()
