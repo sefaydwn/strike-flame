@@ -104,7 +104,7 @@ func _begin_touch(index: int, position: Vector2) -> void:
 	for action in BUTTONS:
 		var data: Dictionary = BUTTONS[action]
 		var button_radius := _button_radius(float(data.radius), minf(viewport_size.x, viewport_size.y))
-		if position.distance_to(Vector2(data.center) * viewport_size) <= button_radius:
+		if position.distance_to(_button_center(action, viewport_size)) <= button_radius:
 			_button_touches[index] = action
 			var active_count := int(_button_action_counts.get(action, 0)) + 1
 			_button_action_counts[action] = active_count
