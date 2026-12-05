@@ -69,11 +69,22 @@ func _ready() -> void:
 
 func _place_at_alpha_spawn() -> void:
 	await get_tree().process_frame
+	_place_local_player_at_team_spawn()
+
+func _place_local_player_at_team_spawn() -> void:
 	var map := get_tree().get_first_node_in_group("tactical_map") as TacticalMap
-	if is_instance_valid(map):
-		var points := map.get_team_spawn_points(0, 1)
-		if not points.is_empty():
-			global_position = points[0]
+	var director := get_tree().get_first_node_in_group("match_director") as MatchDirector
+	if not is_instance_valid(map) or not is_instance_valid(director):
+		return
+	# The local player is always Alpha. After the half-time side swap Alpha
+	# must move from T spawn to CT spawn rather than remaining at the old end.
+	var spawn_side := 0 if director.alpha_attacks else 1
+	var points := map.get_team_spawn_points(spawn_side, 1)
+	if points.is_empty():
+		return
+	global_position = points[0]
+	velocity = Vector3.ZERO
+	rotation.y = 0.0 if spawn_side == 0 else PI
 
 func _connect_round_reset() -> void:
 	await get_tree().process_frame
@@ -462,11 +473,7 @@ func _on_round_started(_round_number: int) -> void:
 	_update_utility_hud()
 	velocity = Vector3.ZERO
 	_is_crouching = false
-	var map := get_tree().get_first_node_in_group("tactical_map") as TacticalMap
-	if is_instance_valid(map):
-		var spawn_points := map.get_team_spawn_points(0, 1)
-		if not spawn_points.is_empty():
-			global_position = spawn_points[0]
+	_place_local_player_at_team_spawn()
 	var shape := collision_shape.shape as CapsuleShape3D
 	if shape:
 		shape.height = standing_height
