@@ -219,6 +219,7 @@ func _show_settings() -> void:
 	graphics_panel.add_child(graphics_column)
 	_add_setting_picker(graphics_column, "Grafik profili", ["Düşük", "Orta", "Yüksek"], str(_setting_value("graphics_quality", "Orta")), _on_graphics_quality_changed)
 	_add_setting_picker(graphics_column, "FPS sınırı", ["30", "60", "90", "120"], str(int(_setting_value("target_fps", 60))), _on_target_fps_changed)
+	_add_setting_slider(graphics_column, "3D çözünürlük ölçeği", 0.65, 1.0, 0.05, float(_setting_value("render_scale", 0.88)), _on_render_scale_changed)
 	_add_setting_slider(graphics_column, "Görüş açısı (FOV)", 70.0, 110.0, 1.0, float(_setting_value("camera_fov", 85.0)), _on_camera_fov_changed)
 	graphics_column.add_child(_label("Düşük: daha yüksek performans  •  Yüksek: daha net görüntü ve gölgeler", 13, MUTED))
 
@@ -231,6 +232,8 @@ func _show_settings() -> void:
 	_add_setting_slider(control_column, "Yatay nişan hassasiyeti", 0.5, 2.5, 0.05, float(_setting_value("look_sensitivity", 1.0)), _on_look_sensitivity_changed)
 	_add_setting_slider(control_column, "Dikey nişan hassasiyeti", 0.5, 2.5, 0.05, float(_setting_value("look_vertical_sensitivity", 1.0)), _on_look_vertical_sensitivity_changed)
 	_add_setting_slider(control_column, "Joystick boyutu", 0.75, 1.35, 0.05, float(_setting_value("joystick_scale", 1.0)), _on_joystick_scale_changed)
+	_add_setting_picker(control_column, "Joystick tipi", ["Sabit", "Dinamik"], str(_setting_value("joystick_mode", "Sabit")), _on_joystick_mode_changed)
+	_add_setting_slider(control_column, "Nişan alırken hassasiyet", 0.35, 1.0, 0.05, float(_setting_value("aim_sensitivity", 0.72)), _on_aim_sensitivity_changed)
 	_add_setting_slider(control_column, "Joystick ölü bölgesi", 0.05, 0.30, 0.01, float(_setting_value("joystick_deadzone", 0.12)), _on_joystick_deadzone_changed)
 	_add_setting_slider(control_column, "Aksiyon tuşu boyutu", 0.75, 1.35, 0.05, float(_setting_value("button_scale", 1.0)), _on_button_scale_changed)
 	_add_setting_picker(control_column, "Kontrol yerleşimi", ["Sağ el", "Sol el"], str(_setting_value("control_handedness", "Sağ el")), _on_control_handedness_changed)
@@ -321,6 +324,15 @@ func _add_setting_slider(parent: VBoxContainer, caption: String, minimum: float,
 func _on_graphics_quality_changed(value: String) -> void:
 	_set_setting("graphics_quality", value)
 
+func _on_render_scale_changed(value: float) -> void:
+	_set_setting("render_scale", value)
+
+func _on_aim_sensitivity_changed(value: float) -> void:
+	_set_setting("aim_sensitivity", value)
+
+func _on_joystick_mode_changed(value: String) -> void:
+	_set_setting("joystick_mode", value)
+
 func _on_camera_fov_changed(value: float) -> void:
 	_set_setting("camera_fov", value)
 
@@ -369,9 +381,11 @@ func _on_gyro_mode_changed(value: String) -> void:
 func _reset_settings() -> void:
 	_slider_change_in_progress = true
 	_set_setting("graphics_quality", "Orta")
+	_set_setting("render_scale", 0.88)
 	_set_setting("target_fps", 60)
 	_set_setting("look_sensitivity", 1.0)
 	_set_setting("look_vertical_sensitivity", 1.0)
+	_set_setting("aim_sensitivity", 0.72)
 	_set_setting("invert_look_y", false)
 	_set_setting("gyro_enabled", false)
 	_set_setting("gyro_sensitivity", 1.6)
@@ -381,6 +395,7 @@ func _reset_settings() -> void:
 	_set_setting("gyro_mode", "Sürekli")
 	_set_setting("joystick_scale", 1.0)
 	_set_setting("joystick_deadzone", 0.12)
+	_set_setting("joystick_mode", "Sabit")
 	_set_setting("control_handedness", "Sağ el")
 	_set_setting("button_scale", 1.0)
 	_set_setting("camera_fov", 85.0)
