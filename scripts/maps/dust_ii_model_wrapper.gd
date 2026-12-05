@@ -19,6 +19,7 @@ func _ready() -> void:
 		push_error("Dust II root must be Node3D.")
 		return
 	source.name = "DustII_Imported"
+	source.visible = true
 	add_child(source)
 	var bounds := _calculate_bounds(source)
 	if bounds.size.length_squared() <= 0.0001:
@@ -40,24 +41,30 @@ func _ready() -> void:
 	var mesh_nodes := source.find_children("*", "MeshInstance3D", true, false)
 	var collision_count := 0
 	var repaired_surface_count := 0
+	var visible_mesh_count := 0
 	var fallback_material := _create_fallback_material()
 	for candidate in mesh_nodes:
 		var mesh_instance := candidate as MeshInstance3D
 		if mesh_instance == null or mesh_instance.mesh == null:
 			continue
+		mesh_instance.visible = true
+		if mesh_instance.mesh.get_surface_count() > 0 and mesh_instance.get_aabb().size.length_squared() > 0.0001:
+			visible_mesh_count += 1
 		repaired_surface_count += _repair_surface_materials(mesh_instance, fallback_material)
 		mesh_instance.create_trimesh_collision()
-		mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if OS.has_feature("mobile") else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		collision_count += 1
-	if collision_count == 0:
-		push_error("Dust II GLB imported but contains no MeshInstance3D surfaces.")
+	if collision_count == 0 or visible_mesh_count == 0:
+		push_error("Dust II GLB imported but contains no visible MeshInstance3D surfaces.")
 		source.queue_free()
 		return
 	set_meta("model_loaded", true)
 	set_meta("model_scale", uniform_scale)
 	set_meta("collision_mesh_count", collision_count)
+	set_meta("visible_mesh_count", visible_mesh_count)
 	set_meta("repaired_surface_count", repaired_surface_count)
-	print("Dust II production map loaded: %d mesh collision bodies, %d material repairs, scale %.5f" % [collision_count, repaired_surface_count, uniform_scale])
+	set_meta("model_bounds", bounds.size)
+	print("Dust II production map loaded: %d collision meshes, %d visible meshes, %d material repairs, scale %.5f" % [collision_count, visible_mesh_count, repaired_surface_count, uniform_scale])
 
 func _create_fallback_material() -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
@@ -94,6 +101,10 @@ func _repair_surface_materials(mesh_instance: MeshInstance3D, fallback: Standard
 		if needs_repair:
 			mesh_instance.set_surface_override_material(surface_index, fallback)
 			repaired += 1
+	# A node-level override takes precedence over every imported GLB surface.
+	# On Android this avoids black PBR textures and shader variants entirely.
+	if OS.has_feature("mobile"):
+		mesh_instance.material_override = fallback
 	return repaired
 
 func _calculate_bounds(root: Node3D) -> AABB:
