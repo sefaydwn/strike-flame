@@ -24,8 +24,9 @@ func _ready() -> void:
 		push_error("TacticalMap: Ground mesh was not created; rebuilding emergency floor.")
 		_add_box("Ground_Emergency", Vector3(0.0, -0.55, 0.0), Vector3(68.0, 1.0, 68.0), _material(Color("#77756c")))
 	print("TacticalMap ready: %s | production: %s | fallback floor: %s" % [selected_map, str(get_meta("using_production_map", false)), str(floor_found)])
-	if Engine.has_singleton("GameSettings") or get_node_or_null("/root/GameSettings") != null:
-		GameSettings.call_deferred("apply_graphics")
+	var game_settings := get_node_or_null("/root/GameSettings")
+	if is_instance_valid(game_settings):
+		game_settings.call_deferred("apply_graphics")
 
 func _build_environment() -> void:
 	var world := WorldEnvironment.new()
