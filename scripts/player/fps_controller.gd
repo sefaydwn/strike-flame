@@ -464,8 +464,8 @@ func apply_damage(amount: int, attacker_team: int = -1) -> void:
 	health_changed.emit(health, max_health)
 	if health == 0:
 		var director := get_tree().get_first_node_in_group("match_director") as MatchDirector
-		if is_instance_valid(director) and attacker_team >= 0:
-			director.award_kill(attacker_team)
+		if is_instance_valid(director):
+			director.record_elimination(attacker_team, MatchDirector.Team.ALPHA)
 		_is_spectating = true
 		_spectator_target = _find_spectator_target()
 		camera.top_level = true
