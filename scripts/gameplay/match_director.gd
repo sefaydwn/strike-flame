@@ -55,6 +55,7 @@ var alpha_kills := 0
 var bravo_kills := 0
 var alpha_deaths := 0
 var bravo_deaths := 0
+var player_stats: Dictionary = {}
 var bomb_planted := false
 var bomb_time_left := 0.0
 var bomb_position := Vector3.ZERO
@@ -296,13 +297,14 @@ func spend(team: Team, amount: int) -> bool:
 	economy_changed.emit(alpha_money, bravo_money)
 	return true
 
-func record_elimination(killer_team: int, victim_team: Team) -> void:
+func record_elimination(killer_team: int, victim_team: Team, killer: Node = null, victim: Node = null) -> void:
 	if state != MatchState.LIVE:
 		return
 	if victim_team == Team.ALPHA:
 		alpha_deaths += 1
 	else:
 		bravo_deaths += 1
+	_record_player_death(victim, victim_team)
 	if killer_team < 0 or killer_team == victim_team:
 		return
 	if killer_team == Team.ALPHA:
@@ -311,8 +313,42 @@ func record_elimination(killer_team: int, victim_team: Team) -> void:
 	else:
 		bravo_kills += 1
 		bravo_money += kill_reward
+	_record_player_kill(killer, killer_team)
 	economy_changed.emit(alpha_money, bravo_money)
 	kill_awarded.emit(killer_team, kill_reward)
+
+
+func _record_player_kill(player: Node, player_team: int) -> void:
+	if not is_instance_valid(player):
+		return
+	var key := str(player.get_instance_id())
+	var entry: Dictionary = player_stats.get(key, {"name": player.name, "team": player_team, "kills": 0, "deaths": 0})
+	entry["kills"] = int(entry.get("kills", 0)) + 1
+	entry["name"] = str(player.name)
+	entry["team"] = player_team
+	player_stats[key] = entry
+
+
+func _record_player_death(player: Node, player_team: Team) -> void:
+	if not is_instance_valid(player):
+		return
+	var key := str(player.get_instance_id())
+	var entry: Dictionary = player_stats.get(key, {"name": player.name, "team": int(player_team), "kills": 0, "deaths": 0})
+	entry["deaths"] = int(entry.get("deaths", 0)) + 1
+	entry["name"] = str(player.name)
+	entry["team"] = int(player_team)
+	player_stats[key] = entry
+
+
+func get_player_scoreboard_rows() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	for entry in player_stats.values():
+		rows.append(entry.duplicate())
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a.get("kills", 0)) == int(b.get("kills", 0)):
+			return int(a.get("deaths", 0)) < int(b.get("deaths", 0))
+		return int(a.get("kills", 0)) > int(b.get("kills", 0)))
+	return rows
 
 
 func award_kill(team: Team) -> void:
