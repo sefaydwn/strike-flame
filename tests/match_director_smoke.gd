@@ -69,6 +69,30 @@ func _run_match_tests() -> void:
 	_check(str(utility_status.get("selected", "")) == "smoke_grenade", "Grenade cycling order should advance to smoke after flash.")
 	local_player.call("_switch_weapon")
 	_check(local_player.get("_active_weapon") == rifle_weapon, "Weapon switch did not return to the primary weapon.")
+
+	# Verify that the attacking squad assigns exactly one bomb carrier and
+	# promotes the next living bot when the carrier is eliminated.
+	await physics_frame
+	await physics_frame
+	var alpha_bots: Array[BotController] = []
+	for combatant in get_nodes_in_group("team_alpha"):
+		if combatant is BotController:
+			alpha_bots.append(combatant as BotController)
+	_check(alpha_bots.size() == 4, "5v5 should spawn four Alpha bots alongside the local player.")
+	var carrier_count := 0
+	var first_carrier: BotController
+	for bot in alpha_bots:
+		if bot._is_site_carrier():
+			carrier_count += 1
+			first_carrier = bot
+	_check(carrier_count == 1, "The attacking squad must have exactly one bomb carrier across A and B lanes.")
+	first_carrier.health = 0
+	carrier_count = 0
+	for bot in alpha_bots:
+		if bot.is_alive() and bot._is_site_carrier():
+			carrier_count += 1
+	_check(carrier_count == 1, "The next living bot must take over bomb-carrier duty.")
+
 	current_scene.queue_free()
 	current_scene = null
 	await process_frame
