@@ -170,7 +170,9 @@ func _draw() -> void:
 		draw_string(font, center - Vector2(text_size.x * 0.5, -font_size * 0.35), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color.WHITE)
 
 func _joystick_radius(viewport_size: Vector2) -> float:
-	return clampf(minf(viewport_size.x, viewport_size.y) * 0.105 * float(_setting_value("joystick_scale", 1.0)), 72.0, joystick_radius * float(_setting_value("joystick_scale", 1.0)))
+	var scale := float(_setting_value("joystick_scale", 1.0))
+	var maximum_radius := maxf(72.0, joystick_radius * scale)
+	return clampf(minf(viewport_size.x, viewport_size.y) * 0.105 * scale, 72.0, maximum_radius)
 
 func _button_radius(normalized_radius: float, scale_factor: float) -> float:
 	# A fixed 48 px minimum caused adjacent actions to overlap on common
