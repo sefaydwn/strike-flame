@@ -364,3 +364,10 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Extended the match regression suite to instantiate two BRAVO BotController instances under 2v2 metadata and assert that both receive the active A-site role.
 - Godot validation run 47489386403 passed import/parse, match rules (including autonomous plant/defuse, carrier handoff and 2v2 bot site assignment), map/pause regression and headless main-scene launch.
 - Android debug APK run 47489386426 completed successfully. Artifact `StrikeFlame-Android-debug` ID `15919624040`, size 29,015,452 bytes (~27.7 MiB), SHA-256 `86a4277fe7c036eea0b7bafdf151358ff6cf5b43a2d23a41a4d058c6d7fd3635`, expires 2026-12-19. This APK contains the same gameplay source as run 47489212504 plus the latest 2v2 bot regression coverage.
+
+## Progress update — 2026-12-05 (main menu map selection and vector brand mark)
+- Main menu map picker now exposes all four requested maps: Dust II, Inferno, Sandyard and Vertigo. The old Office option is no longer shown in the player-facing map selector; Office remains only as an internal fallback/test scene.
+- Added an original, lightweight vector emblem at `assets/ui/strike_flame_mark.svg` and replaced the plain “SF” header placeholder with the emblem plus STRIKE FLAME wordmark. A fallback text mark remains if the SVG texture fails to load.
+- Extended map/pause smoke tests to assert that the emblem texture loads, all four map choices exist, and selecting Inferno updates the menu's selected map.
+- Godot validation run 47489667230 passed import/parse, match rules, map/settings/touch/pause tests, and headless main-scene launch.
+- Android debug APK run 47489667194 is building this UI change; verify the artifact after upload. The previous verified APK remains run 47489386426 / artifact 15919624040 and does not include the new vector emblem or four-map UI picker.
