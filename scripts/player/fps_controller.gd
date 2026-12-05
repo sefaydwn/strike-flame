@@ -94,7 +94,7 @@ func _place_local_player_at_team_spawn() -> void:
 	var spawn_position: Vector3 = points[0]
 	# Imported maps can have a floor height that differs slightly from the
 	# authored spawn plane. Snap the capsule to the actual collision surface.
-	var ray_start := spawn_position + Vector3.UP * 12.0
+	var ray_start := spawn_position + Vector3.UP * 3.0
 	var ray_end := spawn_position - Vector3.UP * 40.0
 	var query := PhysicsRayQueryParameters3D.create(ray_start, ray_end, 1, [get_rid()])
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
