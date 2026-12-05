@@ -47,6 +47,7 @@ func _ready() -> void:
 	weapon.shot_fired.connect(_on_weapon_shot_fired)
 	weapon.ammo_changed.connect(_on_ammo_changed)
 	weapon.hit_confirmed.connect(_on_weapon_hit_confirmed)
+	weapon.headshot_confirmed.connect(_on_weapon_headshot_confirmed)
 	_create_pistol()
 	_apply_catalog_weapon(weapon, "ak47")
 	_apply_catalog_weapon(_pistol, "glock_18")
@@ -200,6 +201,7 @@ func _create_pistol() -> void:
 	_pistol.shot_fired.connect(_on_weapon_shot_fired)
 	_pistol.ammo_changed.connect(_on_ammo_changed)
 	_pistol.hit_confirmed.connect(_on_weapon_hit_confirmed)
+	_pistol.headshot_confirmed.connect(_on_weapon_headshot_confirmed)
 	_pistol.visible = false
 
 func _weapon_material(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:
@@ -431,6 +433,16 @@ func _on_weapon_hit_confirmed(_target: Node) -> void:
 	var hud := get_tree().get_first_node_in_group("game_hud")
 	if is_instance_valid(hud) and hud.has_method("show_hit_marker"):
 		hud.show_hit_marker()
+
+
+func _on_weapon_headshot_confirmed(_target: Node, dealt_damage: int) -> void:
+	var hud := get_tree().get_first_node_in_group("game_hud")
+	if not is_instance_valid(hud):
+		return
+	if hud.has_method("show_headshot_marker"):
+		hud.show_headshot_marker(dealt_damage)
+	elif hud.has_method("set_interaction_hint"):
+		hud.set_interaction_hint("KAFA VURUŞU  ·  %d HASAR" % dealt_damage)
 
 func is_alive() -> bool:
 	return health > 0
