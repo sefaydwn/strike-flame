@@ -68,10 +68,31 @@ func _spawn_bot(bot_team: MatchDirector.Team, spawn_position: Vector3, squad_slo
 	bot.team = int(bot_team)
 	bot.squad_slot = squad_slot
 	bot.squad_size = squad_size
+	bot.weapon_id = _select_bot_weapon(bot_team, squad_slot)
 	bot.position = spawn_position
 	get_parent().add_child(bot)
 	_director.register_combatant(bot, int(bot_team))
 	_active_bots.append(bot)
+
+func _select_bot_weapon(bot_team: MatchDirector.Team, squad_slot: int) -> String:
+	if _director.is_pistol_round():
+		return "glock_18" if bot_team == _director.get_attacking_team() else "usp_s"
+	var team_money := _director.alpha_money if bot_team == MatchDirector.Team.ALPHA else _director.bravo_money
+	var is_attacker := bot_team == _director.get_attacking_team()
+	if team_money >= 4750 and squad_slot == 0:
+		return "awp"
+	if team_money >= 3000:
+		if squad_slot == 1:
+			return "sg553" if is_attacker else "aug"
+		return "ak47" if is_attacker else "m4a4"
+	if team_money >= 2050:
+		return "galil_ar" if is_attacker else "famas"
+	if team_money >= 1250:
+		return "mac10" if is_attacker else "mp9"
+	if team_money >= 700:
+		return "desert_eagle"
+	return "glock_18" if is_attacker else "usp_s"
+
 
 func _get_spawn_points(team: MatchDirector.Team, count: int, fallback: Array[Vector3]) -> Array[Vector3]:
 	if is_instance_valid(_map):
