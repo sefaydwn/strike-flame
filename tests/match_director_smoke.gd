@@ -124,6 +124,7 @@ func _run_match_tests() -> void:
 		var impact_point := Vector3(30.0, 0.0, 30.0)
 		grenade_target.global_position = impact_point
 		var friendly_health_before := next_carrier.health
+		var target_health_before := grenade_target.health
 		var grenade_thrown: bool = next_carrier.call("_throw_he_grenade_toward", impact_point, 8.0)
 		_check(grenade_thrown, "Bot should spend its per-round HE grenade when a safe target point is available.")
 		var grenade := current_scene.find_child("Thrown_he_grenade", true, false) as GrenadeProjectile
@@ -131,7 +132,7 @@ func _run_match_tests() -> void:
 		if is_instance_valid(grenade):
 			grenade.global_position = impact_point
 			grenade.call("_detonate")
-		_check(grenade_target.health < 100, "Bot HE grenade should damage an opponent inside its blast radius.")
+		_check(grenade_target.health < target_health_before, "Bot HE grenade should damage an opponent inside its blast radius.")
 		_check(next_carrier.health == friendly_health_before, "Bot HE grenade must not damage its throwing teammate.")
 
 	current_scene.queue_free()
