@@ -28,7 +28,7 @@ func _run() -> void:
 			return
 		root.add_child(map)
 		await process_frame
-		var world_environment := map.get_node_or_null("WorldEnvironment") as WorldEnvironment
+		var world_environment := map.get_node_or_null("MapWorldEnvironment") as WorldEnvironment
 		if not _check(world_environment != null and world_environment.environment != null and world_environment.environment.sky != null, "%s sky environment was not initialized." % map_name):
 			return
 		var sky_material := world_environment.environment.sky.sky_material as ProceduralSkyMaterial
