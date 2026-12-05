@@ -70,6 +70,7 @@ func _spawn_bot(bot_team: MatchDirector.Team, spawn_position: Vector3, squad_slo
 	bot.squad_size = squad_size
 	bot.position = spawn_position
 	get_parent().add_child(bot)
+	_director.register_combatant(bot, int(bot_team))
 	_active_bots.append(bot)
 
 func _get_spawn_points(team: MatchDirector.Team, count: int, fallback: Array[Vector3]) -> Array[Vector3]:
