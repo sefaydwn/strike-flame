@@ -277,7 +277,19 @@ func _on_round_reset_timeout() -> void:
 
 func _end_match(winning_team: String) -> void:
 	state = MatchState.MATCH_END
+	_record_local_career_result(winning_team)
 	match_ended.emit(winning_team)
+
+
+func _record_local_career_result(winning_team: String) -> void:
+	var profile := get_node_or_null("/root/ProfileData")
+	var local_player := get_tree().get_first_node_in_group("local_player")
+	if not is_instance_valid(profile) or not is_instance_valid(local_player):
+		return
+	var key := str(local_player.get_instance_id())
+	var row: Dictionary = player_stats.get(key, {})
+	var won := winning_team == "ALPHA"
+	profile.call("record_match", won, int(row.get("kills", 0)), int(row.get("deaths", 0)))
 
 func can_buy() -> bool:
 	return state == MatchState.BUY_PHASE
