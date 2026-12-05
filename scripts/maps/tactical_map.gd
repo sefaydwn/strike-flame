@@ -48,6 +48,7 @@ func _ready() -> void:
 
 func _build_environment() -> void:
 	var world := WorldEnvironment.new()
+	world.name = "MapWorldEnvironment"
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
