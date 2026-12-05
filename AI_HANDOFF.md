@@ -376,3 +376,10 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Changed the main menu default from 1v1 Duel to `5v5 Rekabetçi` to match the current primary game target. 1v1 remains available as an additional mode; 2v2 and 5v5 remain selectable.
 - Added a regression assertion that the menu starts in 5v5 by default. Godot validation run 47489801915 passed all stages, including map/menu tests and headless main-scene launch.
 - Android debug APK run 47489801921 is building the default-mode update; verify the uploaded artifact before marking this build checkpoint complete.
+
+## Progress update — 2026-12-05 (dynamic tactical map preview)
+- Added `scripts/ui/map_preview.gd` (`MapPreview`), a lightweight CanvasItem tactical diagram with distinct Dust II, Inferno, Sandyard, Vertigo and Office layouts. It displays A/B markers in 5v5 and A-only in 1v1/2v2.
+- Integrated the preview panel into the home page. Changing the selected map redraws its route layout; changing mode toggles the active-site display. This is a schematic preview, not a screenshot or a claim of production map art.
+- Regression tests verify preview initialization, Inferno selection refresh and the 2v2 single-site preview state.
+- Godot validation run 47490021040 passed all checks.
+- Android debug APK run 47490020998 completed successfully. Artifact `StrikeFlame-Android-debug` ID `15920520568`, size 29,030,047 bytes (~27.7 MiB), SHA-256 `4842eb6ca46094f3ee576668dc448797781dcc390aed060864550ce0d6108c57`, expires 2026-12-19. This is the latest verified Android export and includes the tactical map preview.
