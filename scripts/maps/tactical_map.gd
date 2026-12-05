@@ -702,5 +702,61 @@ func get_team_spawn_points(team: int, count: int) -> Array[Vector3]:
 	var source := alpha_points if team == 0 else bravo_points
 	var result: Array[Vector3] = []
 	for index in range(mini(count, source.size())):
-		result.append(source[index])
+		var spawn_point: Vector3 = source[index]
+		if selected_map == "Dust II" and bool(get_meta("using_production_map", false)):
+			spawn_point = _resolve_production_spawn_surface(spawn_point)
+		result.append(spawn_point)
 	return result
+
+
+func _resolve_production_spawn_surface(desired: Vector3) -> Vector3:
+	# The imported Dust II GLB is not authored against the greybox spawn grid.
+	# Probe the actual walkable collision mesh around each authored lane point.
+	# Crucially, exclude the hidden catch floor: it is only a last-resort fall
+	# guard and must never be mistaken for the playable map surface.
+	var world := get_world_3d()
+	if world == null:
+		return desired
+	var excluded_rids: Array[RID] = []
+	var production := get_node_or_null("Dust_II_Production")
+	if is_instance_valid(production):
+		var safety_floor := production.get_node_or_null("DustIISafetyFloor") as StaticBody3D
+		if is_instance_valid(safety_floor):
+			excluded_rids.append(safety_floor.get_rid())
+
+	var space := world.direct_space_state
+	var probe_count := 0
+	for ring in range(0, 7):
+		var offsets: Array[Vector2] = []
+		if ring == 0:
+			offsets.append(Vector2.ZERO)
+		else:
+			for x_step in range(-ring, ring + 1):
+				for z_step in range(-ring, ring + 1):
+					if abs(x_step) == ring or abs(z_step) == ring:
+						offsets.append(Vector2(float(x_step) * 2.0, float(z_step) * 2.0))
+		for offset in offsets:
+			probe_count += 1
+			var candidate := desired + Vector3(offset.x, 0.0, offset.y)
+			var ray_start := to_global(candidate + Vector3.UP * 2.5)
+			var ray_end := to_global(candidate - Vector3.UP * 2.0)
+			var query := PhysicsRayQueryParameters3D.create(ray_start, ray_end, 1, excluded_rids)
+			var hit := space.intersect_ray(query)
+			if hit.is_empty():
+				continue
+			var hit_normal: Vector3 = hit.get("normal", Vector3.ZERO)
+			var hit_position: Vector3 = to_local(hit["position"])
+			var collider: Object = hit.get("collider")
+			if collider is CharacterBody3D:
+				continue
+			# Reject wall sides, roof tops and crate tops. GLB normalization puts
+			# the lowest map extent near Y=0; walkable ground belongs close to it.
+			if hit_normal.dot(Vector3.UP) < 0.72 or hit_position.y < -0.08 or hit_position.y > 1.0:
+				continue
+			var resolved := Vector3(candidate.x, hit_position.y + 0.045, candidate.z)
+			set_meta("production_spawn_probe_count", int(get_meta("production_spawn_probe_count", 0)) + probe_count)
+			set_meta("production_spawn_surface_hits", int(get_meta("production_spawn_surface_hits", 0)) + 1)
+			return resolved
+	push_warning("Dust II: no walkable GLB floor found near spawn %s after %d probes; catch floor remains fallback." % [str(desired), probe_count])
+	set_meta("production_spawn_probe_count", int(get_meta("production_spawn_probe_count", 0)) + probe_count)
+	return desired
