@@ -59,8 +59,21 @@ func _run() -> void:
 				return
 			var alpha_spawn_points := map.get_team_spawn_points(0, 5)
 			var bravo_spawn_points := map.get_team_spawn_points(1, 5)
+			var alpha_bot_spawn_points := map.get_team_spawn_points(0, 4, 1)
 			if not _check(alpha_spawn_points.size() == 5 and bravo_spawn_points.size() == 5, "Dust II should provide complete spawn formations for both teams."):
 				return
+			if not _check(alpha_bot_spawn_points.size() == 4, "Alpha BotRoster should receive four slots after reserving slot zero for the local player."):
+				return
+			if not _check(alpha_spawn_points[0].distance_to(alpha_bot_spawn_points[0]) >= 1.7, "The first Alpha bot spawn overlaps the local player's reserved spawn slot."):
+				return
+			for team_points in [alpha_spawn_points, bravo_spawn_points]:
+				for first_index in range(team_points.size()):
+					for second_index in range(first_index + 1, team_points.size()):
+						var first_point: Vector3 = team_points[first_index]
+						var second_point: Vector3 = team_points[second_index]
+						var separation := Vector2(first_point.x - second_point.x, first_point.z - second_point.z).length()
+						if not _check(separation >= 1.7, "Dust II team formation contains overlapping or excessively close spawn points."):
+							return
 			if not _check(int(map.get_meta("production_spawn_surface_hits", 0)) >= 2, "Dust II team formations did not resolve onto actual GLB walkable surfaces; only the catch floor may be available."):
 				return
 			var expected_floor_height := float(map.get_meta("production_floor_height", -1.0))
