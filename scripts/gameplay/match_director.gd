@@ -13,6 +13,7 @@ signal bomb_plant_completed(team: int, fuse_seconds: float)
 signal bomb_defused(team: int)
 signal bomb_detonated
 signal player_eliminated(team: int, alive_remaining: int)
+signal kill_awarded(team: int, reward: int)
 signal match_ended(winning_team: String)
 
 enum MatchState { WARMUP, BUY_PHASE, LIVE, ROUND_END, MATCH_END }
@@ -299,6 +300,7 @@ func award_kill(team: Team) -> void:
 	else:
 		bravo_money += kill_reward
 	economy_changed.emit(alpha_money, bravo_money)
+	kill_awarded.emit(team, kill_reward)
 
 func award_bomb_plant() -> void:
 	var attacking_team := get_attacking_team()
