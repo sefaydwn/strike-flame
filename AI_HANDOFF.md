@@ -476,3 +476,8 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Expanded map smoke test to require a representative visual-dressing node for Inferno, Sandyard, Vertigo and Office.
 - These are a themed greybox art pass, not finished production maps. No matching licensed production map asset for Inferno/Sandyard/Vertigo currently exists in the repository; their route topology, collision, navigation and Android performance still need full quality gates and device review.
 - Pending CI validation and Android export for this branch.
+
+## Per-map sky and ambient lighting — 2026-12-05
+- Added separate procedural sky horizon/top colors, ground horizon tint, ambient color and directional sun energy for Inferno, Sandyard and Vertigo. Dust II and Office retain the established neutral desert profile.
+- Extended map smoke tests to inspect each instantiated WorldEnvironment and assert its selected sky profile, in addition to the themed visual mesh checks.
+- Lighting profiles are a first-pass art-direction treatment; final sun angle, exposure, shadows and Android frame pacing still require on-device visual review.
