@@ -37,11 +37,17 @@ var _right_leg_pivot: Node3D
 var _gait_phase := 0.0
 var _authored_animation_player: AnimationPlayer
 var _current_character_animation := ""
+var _match_director: MatchDirector
+var _tactical_map: TacticalMap
+var _assigned_site := "A"
 
 func _ready() -> void:
 	health = max_health
 	_magazine_ammo = magazine_capacity
 	_team_group = "team_alpha" if team == 0 else "team_bravo"
+	_match_director = get_tree().get_first_node_in_group("match_director") as MatchDirector
+	_tactical_map = get_tree().get_first_node_in_group("tactical_map") as TacticalMap
+	_assigned_site = "A" if squad_slot % 2 == 0 else "B"
 	# Give each bot a stable lane around its current target. This prevents
 	# the squad from collapsing into a shoulder-to-shoulder firing line.
 	var formation_angle := TAU * float(squad_slot) / float(maxi(squad_size, 1))
@@ -94,22 +100,27 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= gravity * delta
 
 	if not is_instance_valid(_target):
-		_brake(delta)
+		_move_toward_tactical_objective(delta)
 		move_and_slide()
 		return
 
 	var target_position := _target.global_position
 	var distance := global_position.distance_to(target_position)
 	var has_line_of_sight := _has_line_of_sight_to_target()
-	var approach_position := target_position + _formation_offset
+	var objective := _get_tactical_objective()
+	var objective_distance := global_position.distance_to(objective)
+	# When combat is far from the assigned site, keep advancing toward the
+	# squad objective instead of dragging every defender across the whole map.
+	var prioritize_objective := objective_distance > 4.0 and distance > shoot_distance * 1.65
+	var approach_position := objective + _formation_offset if prioritize_objective else target_position + _formation_offset
 	var direction := Vector3.ZERO
-	if distance > shoot_distance * 0.8 or not has_line_of_sight:
+	if prioritize_objective or distance > shoot_distance * 0.8 or not has_line_of_sight:
 		navigation_agent.target_position = approach_position
 		var next_position := navigation_agent.get_next_path_position()
 		direction = next_position - global_position
 		direction.y = 0.0
 		if direction.length_squared() < 0.01:
-			direction = target_position - global_position
+			direction = approach_position - global_position
 			direction.y = 0.0
 		if direction.length_squared() > 0.01:
 			direction = direction.normalized()
@@ -122,6 +133,46 @@ func _physics_process(delta: float) -> void:
 	if Vector2(target_position.x - global_position.x, target_position.z - global_position.z).length() > 0.1:
 		look_at(Vector3(target_position.x, global_position.y, target_position.z), Vector3.UP)
 	move_and_slide()
+
+func _get_tactical_objective() -> Vector3:
+	if not is_instance_valid(_tactical_map):
+		return global_position
+	var sites := _tactical_map.get_bombsite_positions()
+	var assigned_position: Vector3 = sites.get(_assigned_site, global_position)
+	if not is_instance_valid(_match_director):
+		return assigned_position
+	if _match_director.bomb_planted:
+		if team == int(_match_director.get_defending_team()):
+			return _match_director.bomb_position
+		return _match_director.bomb_position + _formation_offset.normalized() * 5.0
+	var is_attacker := team == int(_match_director.get_attacking_team())
+	# Attackers split across A/B; defenders hold the corresponding approach.
+	if is_attacker:
+		return assigned_position
+	return assigned_position + _formation_offset.normalized() * 3.0
+
+
+func _move_toward_tactical_objective(delta: float) -> void:
+	var objective := _get_tactical_objective()
+	var offset := objective - global_position
+	offset.y = 0.0
+	if offset.length() <= 2.2:
+		_brake(delta)
+		return
+	navigation_agent.target_position = objective
+	var next_position := navigation_agent.get_next_path_position()
+	var direction := next_position - global_position
+	direction.y = 0.0
+	if direction.length_squared() < 0.01:
+		direction = offset
+	if direction.length_squared() > 0.01:
+		direction = direction.normalized()
+		velocity.x = move_toward(velocity.x, direction.x * move_speed, 10.0 * delta)
+		velocity.z = move_toward(velocity.z, direction.z * move_speed, 10.0 * delta)
+		look_at(Vector3(objective.x, global_position.y, objective.z), Vector3.UP)
+	else:
+		_brake(delta)
+
 
 func _find_target() -> Node3D:
 	var opposing_group := "team_bravo" if team == 0 else "team_alpha"
@@ -136,13 +187,11 @@ func _find_target() -> Node3D:
 		var candidate_node := candidate as Node3D
 		var distance := global_position.distance_to(candidate_node.global_position)
 		var focused_allies := _count_friendly_focus(candidate_node)
-		# Strongly prefer an opponent who is not already being engaged by a
-		# teammate. The old distance-only-sized penalty let an entire squad
-		# select the same nearest target and advance in a single firing lane.
-		# Keep the penalty finite so bots can still focus one opponent when
-		# every other opponent is dead or unreachable.
+		# Prefer threats near our assigned site and avoid piling onto the same
+		# opponent already covered by several squadmates.
 		var focus_penalty := float(focused_allies) * maxf(shoot_distance * 1.8, 24.0)
-		var target_score := distance + focus_penalty
+		var objective_distance := candidate_node.global_position.distance_to(_get_tactical_objective())
+		var target_score := distance + focus_penalty + objective_distance * 0.32
 		if target_score < best_score:
 			best_score = target_score
 			best_target = candidate_node
