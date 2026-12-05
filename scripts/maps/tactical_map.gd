@@ -746,12 +746,12 @@ func _ensure_production_floor_samples() -> void:
 	# (-10, 0, 25) is a valid point or trusting the invisible catch floor.
 	var height_bands: Dictionary = {}
 	var probe_count := 0
-	var x_index := 0
-	for x in range(-32, 33, 2):
-		var z_index := 0
-		for z in range(-32, 33, 2):
+	for x_index in range(33):
+		var x := -32.0 + float(x_index) * 2.0
+		for z_index in range(33):
+			var z := -32.0 + float(z_index) * 2.0
 			probe_count += 1
-			var ray_start := to_global(Vector3(float(x), 40.0, float(z)))
+			var ray_start := to_global(Vector3(x, 40.0, z))
 			var ray_end := to_global(Vector3(float(x), -12.0, float(z)))
 			var query := PhysicsRayQueryParameters3D.create(ray_start, ray_end, 1, excluded_rids)
 			var hit := world.direct_space_state.intersect_ray(query)
@@ -770,8 +770,6 @@ func _ensure_production_floor_samples() -> void:
 				"point": hit_position
 			})
 			height_bands[band] = band_samples
-			z_index += 1
-		x_index += 1
 
 	var best_band := 0
 	var best_count := 0
@@ -828,7 +826,7 @@ func _resolve_production_spawn_surface(desired: Vector3, reserved_positions: Arr
 				if separation < minimum_separation:
 					too_close = true
 					break
-			if too_close and pass_index == 0:
+			if too_close:
 				continue
 			var delta := Vector2(sample.x - desired.x, sample.z - desired.z)
 			var distance_squared := delta.length_squared()
