@@ -66,6 +66,15 @@ func _run() -> void:
 		return
 	if not _check(menu.find_children("*", "CheckButton", true, false).size() >= 3, "Touch and gyroscope toggles were not created."):
 		return
+	if not _check(menu.find_children("*", "OptionButton", true, false).size() >= 4, "Handedness, graphics and gyro mode pickers were not created."):
+		return
+	var layout_option_found := false
+	for candidate in menu.find_children("*", "Label", true, false):
+		if (candidate as Label).text == "Kontrol yerleşimi":
+			layout_option_found = true
+			break
+	if not _check(layout_option_found, "Left/right handed control layout selector is missing."):
+		return
 	menu.queue_free()
 	await process_frame
 	print("Settings UI smoke test passed: graphics, touch and gyro controls initialized.")
