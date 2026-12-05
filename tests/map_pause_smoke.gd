@@ -139,9 +139,32 @@ func _run() -> void:
 		return
 	menu.call("_open_mode_picker")
 	await process_frame
-	if not _check(menu.find_child("ModePicker", true, false) != null, "Mode picker popup did not open."):
+	var mode_popup := menu.find_child("ModePicker", true, false)
+	if not _check(mode_popup != null, "Mode picker popup did not open."):
 		return
-	menu.find_child("ModePicker", true, false).queue_free()
+	var map_choice_found := false
+	for choice in mode_popup.find_children("*", "Button", true, false):
+		if (choice as Button).text.contains("Inferno"):
+			map_choice_found = true
+			(choice as Button).pressed.emit()
+			break
+	if not _check(map_choice_found and str(menu.get("selected_map")) == "Inferno", "Lobby map picker did not change the selected map."):
+		return
+	if not _check((menu.get("mode_display_button") as Button).text.contains("INFERNO"), "Lobby selector did not display the newly selected map."):
+		return
+	menu.call("_select_map", "Dust II")
+	menu.call("_open_mode_picker")
+	await process_frame
+	mode_popup = menu.find_child("ModePicker", true, false)
+	var duel_choice_found := false
+	for choice in mode_popup.find_children("*", "Button", true, false):
+		if (choice as Button).text.contains("1v1 Düello"):
+			duel_choice_found = true
+			(choice as Button).pressed.emit()
+			break
+	if not _check(duel_choice_found and str(menu.get("selected_mode")) == "1v1 Düello", "Lobby mode selection did not update to 1v1."):
+		return
+	menu.call("_select_mode", "5v5 Rekabetçi")
 	menu.call("_open_page", "AYARLAR")
 	await process_frame
 	if not _check(menu.find_children("*", "HSlider", true, false).size() >= 10, "Advanced settings sliders were not created."):
