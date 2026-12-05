@@ -80,24 +80,24 @@ func _run() -> void:
 	var menu := menu_scene.instantiate()
 	root.add_child(menu)
 	await process_frame
-	var logo_mark := menu.find_child("StrikeFlameMark", true, false) as TextureRect
-	if not _check(logo_mark != null and logo_mark.texture != null, "Original Strike Flame vector emblem did not load in the main menu."):
+	var left_rail := menu.find_child("*", "Panel", true, false)
+	if not _check(left_rail != null, "Reference-style left navigation rail did not initialize."):
 		return
-	if not _check(str(menu.get("selected_mode")) == "5v5 Rekabetçi", "Main menu should default to the requested 5v5 competitive mode."):
+	if not _check(menu.find_child("MenuOperator", true, false) != null, "3D lobby operator scene did not initialize."):
 		return
-	var preview := menu.find_child("MapPreview", true, false) as MapPreview
-	if not _check(preview != null and preview.map_name == "Dust II", "Main menu tactical map preview did not initialize for Dust II."):
+	if not _check(menu.find_child("ModePicker", true, false) == null, "Mode picker should remain closed until requested."):
 		return
-	var menu_map_buttons: Dictionary = menu.get("map_buttons")
-	for expected_map in ["Dust II", "Inferno", "Sandyard", "Vertigo"]:
-		if not _check(menu_map_buttons.has(expected_map), "Main menu is missing the %s map selector." % expected_map):
-			return
-	menu.call("_select_map", "Inferno")
-	if not _check(str(menu.get("selected_map")) == "Inferno" and preview.map_name == "Inferno", "Selecting Inferno did not update the active map choice and preview."):
+	if not _check(str(menu.get("selected_mode")) == "5v5 Rekabetçi", "Hub should default to 5v5 competitive mode."):
 		return
-	menu.call("_select_mode", "2v2 Yoldaş")
-	if not _check(preview.single_site_mode, "Map preview did not switch to a single-site layout for 2v2."):
+	if not _check(menu.find_child("*", "SubViewportContainer", true, false) != null, "Central operator viewport is missing."):
 		return
+	if not _check(menu.get("mode_display_button") != null and (menu.get("mode_display_button") as Button).text.contains("SELECT GAME MODE"), "Right-side game-mode selector is missing."):
+		return
+	menu.call("_open_mode_picker")
+	await process_frame
+	if not _check(menu.find_child("ModePicker", true, false) != null, "Mode picker popup did not open."):
+		return
+	menu.find_child("ModePicker", true, false).queue_free()
 	menu.call("_open_page", "AYARLAR")
 	await process_frame
 	if not _check(menu.find_children("*", "HSlider", true, false).size() >= 10, "Advanced settings sliders were not created."):
