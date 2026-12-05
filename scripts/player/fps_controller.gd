@@ -40,6 +40,9 @@ func _ready() -> void:
 	add_to_group("local_player")
 	add_to_group("team_alpha")
 	health = max_health
+	var settings := get_node_or_null("/root/GameSettings")
+	if is_instance_valid(settings):
+		camera.fov = clampf(float(settings.get("camera_fov")), 70.0, 110.0)
 	_active_weapon = weapon
 	weapon.shot_fired.connect(_on_weapon_shot_fired)
 	weapon.ammo_changed.connect(_on_ammo_changed)
@@ -110,15 +113,16 @@ func apply_touch_look(relative_motion: Vector2) -> void:
 	else:
 		_apply_look(relative_motion)
 
-func apply_gyro_look(angular_velocity: Vector3, delta: float, sensitivity: float) -> void:
+func apply_gyro_look(angular_velocity: Vector3, delta: float, sensitivity: float, vertical_sensitivity: float = 1.0, invert_vertical: bool = false) -> void:
 	if _is_spectating or delta <= 0.0:
 		return
 	# Android reports angular velocity in radians/second. Y drives yaw and X
-	# drives pitch in landscape mode; the sensitivity setting scales both.
+	# drives pitch in landscape mode; both axes have independent sensitivity.
 	var yaw_delta := angular_velocity.y * delta * sensitivity
-	var pitch_delta := angular_velocity.x * delta * sensitivity
+	var pitch_delta := angular_velocity.x * delta * sensitivity * vertical_sensitivity
+	var pitch_direction := 1.0 if invert_vertical else -1.0
 	rotate_y(-yaw_delta)
-	head.rotation.x = clampf(head.rotation.x - pitch_delta, deg_to_rad(-85), deg_to_rad(85))
+	head.rotation.x = clampf(head.rotation.x + pitch_delta * pitch_direction, deg_to_rad(-85), deg_to_rad(85))
 
 func _apply_spectator_look(delta: Vector2) -> void:
 	camera.rotate_y(-delta.x * look_sensitivity)
