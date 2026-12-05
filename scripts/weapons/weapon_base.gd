@@ -189,7 +189,7 @@ func _trace_shot() -> void:
 			var is_headshot := _is_headshot(damage_target, hit.get("position", origin))
 			if is_headshot:
 				dealt_damage = roundi(float(damage) * 4.0)
-			damage_target.apply_damage(dealt_damage, shooter_team)
+			damage_target.apply_damage(dealt_damage, shooter_team, _get_shooter_node())
 			hit_confirmed.emit(damage_target)
 			if is_headshot:
 				headshot_confirmed.emit(damage_target, dealt_damage)
@@ -203,6 +203,15 @@ func _is_headshot(target: Node, world_hit_position: Vector3) -> bool:
 	# Player and bot origins are at floor level; their modeled head sits above 1.45m.
 	var local_hit := (target as Node3D).to_local(world_hit_position)
 	return local_hit.y >= 1.45
+
+
+func _get_shooter_node() -> Node:
+	var shooter := get_parent() as Node
+	while is_instance_valid(shooter):
+		if shooter.is_in_group("team_alpha") or shooter.is_in_group("team_bravo"):
+			return shooter
+		shooter = shooter.get_parent()
+	return null
 
 
 func _get_shooter_team() -> int:
