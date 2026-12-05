@@ -84,6 +84,11 @@ func _run() -> void:
 	await process_frame
 	if not _check(menu.find_children("*", "Panel", true, false).size() > 0, "Reference-style left navigation rail did not initialize."):
 		return
+	if not _check(menu.find_children("*", "Button", true, false).any(func(button: Node) -> bool: return (button as Button).text == "SF"), "Clickable lobby avatar is missing."):
+		return
+	var backdrop := menu.get_child(0) as ColorRect
+	if not _check(backdrop.material is ShaderMaterial, "Atmospheric lobby backdrop shader did not initialize."):
+		return
 	if not _check(menu.find_child("MenuOperator", true, false) != null, "3D lobby operator scene did not initialize."):
 		return
 	if not _check(menu.find_child("ModePicker", true, false) == null, "Mode picker should remain closed until requested."):
