@@ -207,6 +207,10 @@ func _set_setting(setting_name: String, value: Variant) -> void:
 	settings.set(setting_name, value)
 	if not _slider_change_in_progress:
 		settings.call("save_settings")
+	else:
+		# Keep the resolution scale and FOV responsive while the user drags sliders.
+		if setting_name == "render_scale" or setting_name == "camera_fov":
+			settings.call("apply_graphics")
 
 func _show_settings() -> void:
 	_clear_page()
@@ -233,6 +237,7 @@ func _show_settings() -> void:
 	_add_setting_slider(control_column, "Dikey nişan hassasiyeti", 0.5, 2.5, 0.05, float(_setting_value("look_vertical_sensitivity", 1.0)), _on_look_vertical_sensitivity_changed)
 	_add_setting_slider(control_column, "Joystick boyutu", 0.75, 1.35, 0.05, float(_setting_value("joystick_scale", 1.0)), _on_joystick_scale_changed)
 	_add_setting_picker(control_column, "Joystick tipi", ["Sabit", "Dinamik"], str(_setting_value("joystick_mode", "Sabit")), _on_joystick_mode_changed)
+	_add_setting_picker(control_column, "Koşu düğmesi", ["Basılı tut", "Dokunarak aç/kapat"], str(_setting_value("sprint_mode", "Basılı tut")), _on_sprint_mode_changed)
 	_add_setting_slider(control_column, "Nişan alırken hassasiyet", 0.35, 1.0, 0.05, float(_setting_value("aim_sensitivity", 0.72)), _on_aim_sensitivity_changed)
 	_add_setting_slider(control_column, "Joystick ölü bölgesi", 0.05, 0.30, 0.01, float(_setting_value("joystick_deadzone", 0.12)), _on_joystick_deadzone_changed)
 	_add_setting_slider(control_column, "Aksiyon tuşu boyutu", 0.75, 1.35, 0.05, float(_setting_value("button_scale", 1.0)), _on_button_scale_changed)
@@ -333,6 +338,9 @@ func _on_aim_sensitivity_changed(value: float) -> void:
 func _on_joystick_mode_changed(value: String) -> void:
 	_set_setting("joystick_mode", value)
 
+func _on_sprint_mode_changed(value: String) -> void:
+	_set_setting("sprint_mode", value)
+
 func _on_camera_fov_changed(value: float) -> void:
 	_set_setting("camera_fov", value)
 
@@ -396,6 +404,7 @@ func _reset_settings() -> void:
 	_set_setting("joystick_scale", 1.0)
 	_set_setting("joystick_deadzone", 0.12)
 	_set_setting("joystick_mode", "Sabit")
+	_set_setting("sprint_mode", "Basılı tut")
 	_set_setting("control_handedness", "Sağ el")
 	_set_setting("button_scale", 1.0)
 	_set_setting("camera_fov", 85.0)
