@@ -352,3 +352,10 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Godot validation run 47489033578 completed successfully, including the expanded map regression suite and headless main-scene launch.
 - Important art-quality boundary: only Dust II currently has a verified imported production GLB. Inferno, Sandyard and Vertigo remain procedural blockouts and are not production-ready maps. Vertigo's elevated bridge still needs proper multilevel navigation links and device playtesting.
 - Android debug APK run 47489033579 is building the map-selection fix; verify its artifact before saying this map correction is in an APK.
+
+## Progress update — 2026-12-05 (single-site duel and 2v2 rules)
+- TacticalMap reads selected_game_mode and exposes only bombsite A for 1v1 and 2v2. The B-site marker is omitted and get_bombsite_positions() returns only A in these modes; 5v5 retains A and B.
+- BotController assigns all bots to A in 1v1/2v2. 5v5 continues alternating A/B by squad slot, with one attacking carrier across the team.
+- Match regression tests now assert 1v1 and 2v2 each expose one active site, hide the B marker, and ensure the duel bot uses site A. The full Godot validation run 47489212494 passed all checks.
+- This is an objective/site-selection restriction, not yet a physically trimmed map perimeter. The unused B area remains part of the underlying map geometry; a later map-layout pass can close or crop that area per mode.
+- Android debug APK run 47489212504 is building this source revision; verify artifact upload before claiming the single-site change is in an APK.
