@@ -98,13 +98,13 @@ func _run() -> void:
 	settings_node.set("render_scale", 0.76)
 	settings_node.set("graphics_quality", "Düşük")
 	settings_node.call("apply_graphics")
-	if not _check(absf(get_root().get_viewport().scaling_3d_scale - 0.76) < 0.001, "Render scale did not apply to the main viewport."):
+	if not _check(absf(root.scaling_3d_scale - 0.76) < 0.001, "Render scale did not apply to the main viewport."):
 		return
-	if not _check(get_root().get_viewport().msaa_3d == Viewport.MSAA_DISABLED, "Low graphics profile should disable MSAA."):
+	if not _check(root.msaa_3d == Viewport.MSAA_DISABLED, "Low graphics profile should disable MSAA."):
 		return
 	settings_node.set("graphics_quality", "Yüksek")
 	settings_node.call("apply_graphics")
-	if not _check(get_root().get_viewport().msaa_3d == Viewport.MSAA_4X, "High graphics profile should enable 4x MSAA."):
+	if not _check(root.msaa_3d == Viewport.MSAA_4X, "High graphics profile should enable 4x MSAA."):
 		return
 	settings_node.set("graphics_quality", "Orta")
 	settings_node.set("render_scale", 0.88)
