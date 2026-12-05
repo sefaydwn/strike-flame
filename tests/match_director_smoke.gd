@@ -80,6 +80,20 @@ func _run_match_tests() -> void:
 		if combatant is BotController:
 			alpha_bots.append(combatant as BotController)
 	_check(alpha_bots.size() == 4, "5v5 should spawn four Alpha bots alongside the local player.")
+	var expected_alpha_pistol := "glock_18" if test_director.get_attacking_team() == MatchDirector.Team.ALPHA else "usp_s"
+	var expected_bravo_pistol := "usp_s" if test_director.get_attacking_team() == MatchDirector.Team.ALPHA else "glock_18"
+	_check(alpha_bots[0].weapon_id == expected_alpha_pistol, "Alpha bots should receive the correct side-specific pistol-round weapon.")
+	_check(bravo_bots[0].weapon_id == expected_bravo_pistol, "Bravo bots should receive the correct side-specific pistol-round weapon.")
+	var pistol_profile := WeaponCatalog.get_weapon(expected_alpha_pistol)
+	_check(alpha_bots[0].damage_per_shot == int(pistol_profile.damage) and alpha_bots[0]._magazine_ammo == int(pistol_profile.mag), "Bot weapon profile should use the catalog's damage and magazine values.")
+	var bot_roster := root.get_node("Game/BotRoster")
+	test_director.round_number = 2
+	test_director.alpha_money = 5000
+	test_director.bravo_money = 5000
+	_check(str(bot_roster.call("_select_bot_weapon", MatchDirector.Team.ALPHA, 0)) == "awp", "A well-funded team should assign one AWP role.")
+	var expected_alpha_rifle := "ak47" if test_director.get_attacking_team() == MatchDirector.Team.ALPHA else "m4a4"
+	_check(str(bot_roster.call("_select_bot_weapon", MatchDirector.Team.ALPHA, 2)) == expected_alpha_rifle, "Bot rifle loadout should respect its attacking/defending side.")
+	test_director.round_number = 1
 	var carrier_count := 0
 	var first_carrier: BotController
 	for bot in alpha_bots:
