@@ -87,13 +87,36 @@ func _run_match_tests() -> void:
 			carrier_count += 1
 			first_carrier = bot
 	_check(carrier_count == 1, "The attacking squad must have exactly one bomb carrier across A and B lanes.")
+	var next_carrier: BotController
 	if is_instance_valid(first_carrier):
 		first_carrier.health = 0
 		carrier_count = 0
 		for bot in alpha_bots:
 			if bot.is_alive() and bot._is_site_carrier():
 				carrier_count += 1
+				next_carrier = bot
 		_check(carrier_count == 1, "The next living bot must take over bomb-carrier duty.")
+
+	# Exercise the bot's real plant and defuse interaction paths, not only the
+	# MatchDirector's standalone timer methods.
+	var bravo_bots: Array[BotController] = []
+	for combatant in get_nodes_in_group("team_bravo"):
+		if combatant is BotController:
+			bravo_bots.append(combatant as BotController)
+	_check(bravo_bots.size() == 5, "5v5 should spawn five Bravo bots.")
+	if is_instance_valid(next_carrier) and not bravo_bots.is_empty():
+		test_director.begin_live_round()
+		var sites := loaded_map.get_bombsite_positions()
+		next_carrier.global_position = sites.get("A", Vector3.ZERO)
+		next_carrier.set("_target", null)
+		next_carrier.call("_update_bomb_objective", 0.016)
+		_check(test_director.bomb_planted, "The assigned living carrier should plant the bomb at its site.")
+		var defender := bravo_bots[0]
+		defender.global_position = test_director.bomb_position
+		defender.set("_target", null)
+		defender.call("_update_bomb_objective", 0.016)
+		_check(bool(defender.get("_is_defusing_bomb")), "A defender reaching the planted bomb should begin defusing.")
+		test_director.cancel_defuse(MatchDirector.Team.BRAVO)
 
 	current_scene.queue_free()
 	current_scene = null
