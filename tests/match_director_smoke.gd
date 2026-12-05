@@ -260,6 +260,12 @@ func _run_match_tests() -> void:
 	_check(director.alpha_score == 16, "Assertion failed at test line 110")
 	_check(director.bravo_score == 12, "Assertion failed at test line 111")
 
+	var profile_data := root.get_node("ProfileData")
+	var career_wins_before := int(profile_data.get("wins"))
+	var career_test_player := Node.new()
+	career_test_player.name = "CareerTestPlayer"
+	career_test_player.add_to_group("local_player")
+	root.add_child(career_test_player)
 	var regulation := MatchDirector.new()
 	regulation.round_reset_seconds = 0.001
 	root.add_child(regulation)
@@ -272,6 +278,10 @@ func _run_match_tests() -> void:
 	_check(regulation.state == MatchDirector.MatchState.MATCH_END, "Assertion failed at test line 122")
 	_check(regulation.alpha_score == 13, "Assertion failed at test line 123")
 	_check(regulation.bravo_score == 0, "Assertion failed at test line 124")
+	_check(int(profile_data.get("wins")) == career_wins_before + 1, "A completed Alpha victory must increment local career wins.")
+	_check(int(profile_data.get("matches_played")) >= 1, "A completed match must increment local career match count.")
+	career_test_player.remove_from_group("local_player")
+	career_test_player.queue_free()
 
 	var bomb_match := MatchDirector.new()
 	bomb_match.round_reset_seconds = 0.001
