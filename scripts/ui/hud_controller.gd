@@ -174,8 +174,8 @@ func _create_scoreboard_ui() -> void:
 
 	_scoreboard_panel = PanelContainer.new()
 	_scoreboard_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_scoreboard_panel.position = Vector2(-210.0, -145.0)
-	_scoreboard_panel.size = Vector2(420.0, 290.0)
+	_scoreboard_panel.position = Vector2(-225.0, -165.0)
+	_scoreboard_panel.size = Vector2(450.0, 330.0)
 	_scoreboard_panel.visible = false
 	var panel_style := StyleBoxFlat.new()
 	panel_style.bg_color = Color("#101923", 0.97)
@@ -223,7 +223,7 @@ func _update_scoreboard() -> void:
 		return
 	var state_name := "SATIN ALMA" if _match_director.state == MatchDirector.MatchState.BUY_PHASE else ("CANLI" if _match_director.state == MatchDirector.MatchState.LIVE else "RAUND ARASI")
 	var overtime_text := "UZATMA %d" % _match_director.overtime_set if _match_director.overtime else "MR12"
-	_scoreboard_label.text = "%s  ·  %s\n\nALPHA     %d  |  %d CANLI  |  $%d\nBRAVO    %d  |  %d CANLI  |  $%d\n\nRAUND %d     %s\nDURUM: %s" % [overtime_text, _context_label.text, _match_director.alpha_score, _match_director.alpha_alive, _match_director.alpha_money, _match_director.bravo_score, _match_director.bravo_alive, _match_director.bravo_money, _match_director.round_number, overtime_text, state_name]
+	_scoreboard_label.text = "%s  ·  %s\n\nTAKIM       SKOR   CANLI   K/D     PARA\nALPHA       %d       %d      %d/%d   $%d\nBRAVO      %d       %d      %d/%d   $%d\n\nRAUND %d     %s\nDURUM: %s" % [overtime_text, _context_label.text, _match_director.alpha_score, _match_director.alpha_alive, _match_director.alpha_kills, _match_director.alpha_deaths, _match_director.alpha_money, _match_director.bravo_score, _match_director.bravo_alive, _match_director.bravo_kills, _match_director.bravo_deaths, _match_director.bravo_money, _match_director.round_number, overtime_text, state_name]
 
 
 func _layout_buy_panel() -> void:
