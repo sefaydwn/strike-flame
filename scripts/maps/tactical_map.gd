@@ -837,6 +837,22 @@ func _resolve_production_spawn_surface(desired: Vector3, reserved_positions: Arr
 			break
 		minimum_separation = 1.8
 
+	# If a future map asset has too few floor samples for the requested roster,
+	# choose the sample with the greatest clearance from already reserved slots.
+	# This last-resort path is deterministic and will not silently duplicate a bot.
+	if nearest_distance == INF and not reserved_positions.is_empty():
+		var best_clearance := -INF
+		for sample in _production_walkable_samples:
+			var minimum_clearance := INF
+			for reserved in reserved_positions:
+				var clearance := Vector2(sample.x - reserved.x, sample.z - reserved.z).length()
+				minimum_clearance = minf(minimum_clearance, clearance)
+			if minimum_clearance > best_clearance:
+				best_clearance = minimum_clearance
+				nearest_point = sample
+		if best_clearance < 1.8:
+			push_warning("Dust II has insufficient unique walkable samples for the full team roster; closest available slots may be crowded.")
+
 	# Snap to a sampled point on the real GLB floor. The catch floor is excluded
 	# from discovery, so it can no longer hide a bad authored spawn location.
 	var resolved := nearest_point + Vector3.UP * 0.05
