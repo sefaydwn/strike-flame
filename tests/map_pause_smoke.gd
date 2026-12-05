@@ -83,20 +83,25 @@ func _run() -> void:
 			roster_probe.set_script(roster_script)
 			roster_probe.set("_map", map)
 			roster_probe.set("_director", test_director)
-			var alpha_bot_slots: Array = roster_probe.call("_get_spawn_points", MatchDirector.Team.ALPHA, 4, [])
-			var bravo_bot_slots: Array = roster_probe.call("_get_spawn_points", MatchDirector.Team.BRAVO, 5, [])
+			var empty_fallback: Array[Vector3] = []
+			var alpha_bot_slots: Array = roster_probe.call("_get_spawn_points", MatchDirector.Team.ALPHA, 4, empty_fallback)
+			var bravo_bot_slots: Array = roster_probe.call("_get_spawn_points", MatchDirector.Team.BRAVO, 5, empty_fallback)
 			if not _check(alpha_bot_slots.size() == 4 and bravo_bot_slots.size() == 5, "BotRoster did not receive the correct number of team spawn slots."):
 				return
-			if not _check((alpha_bot_slots[0] as Vector3).distance_to(alpha_spawn_points[0]) >= 1.7, "The local player and first Alpha bot are assigned overlapping spawn slots."):
+			var alpha_bot_first: Vector3 = alpha_bot_slots[0]
+			var bravo_bot_first: Vector3 = bravo_bot_slots[0]
+			if not _check(alpha_bot_first.distance_to(alpha_spawn_points[0]) >= 1.7, "The local player and first Alpha bot are assigned overlapping spawn slots."):
 				return
-			if not _check((bravo_bot_slots[0] as Vector3).distance_to(bravo_spawn_points[0]) < 0.05, "Bravo bots did not spawn on the opposing side of the map."):
+			if not _check(bravo_bot_first.distance_to(bravo_spawn_points[0]) < 0.05, "Bravo bots did not spawn on the opposing side of the map."):
 				return
 			test_director.alpha_attacks = false
 			var alpha_defending_slots: Array = roster_probe.call("_get_spawn_points", MatchDirector.Team.ALPHA, 4, [])
 			var bravo_attacking_slots: Array = roster_probe.call("_get_spawn_points", MatchDirector.Team.BRAVO, 5, [])
-			if not _check((alpha_defending_slots[0] as Vector3).distance_to(bravo_spawn_points[1]) < 0.05, "Alpha bots did not switch to CT-side spawns after halftime."):
+			var alpha_defending_first: Vector3 = alpha_defending_slots[0]
+			var bravo_attacking_first: Vector3 = bravo_attacking_slots[0]
+			if not _check(alpha_defending_first.distance_to(bravo_spawn_points[1]) < 0.05, "Alpha bots did not switch to CT-side spawns after halftime."):
 				return
-			if not _check((bravo_attacking_slots[0] as Vector3).distance_to(alpha_spawn_points[0]) < 0.05, "Bravo bots did not switch to T-side spawns after halftime."):
+			if not _check(bravo_attacking_first.distance_to(alpha_spawn_points[0]) < 0.05, "Bravo bots did not switch to T-side spawns after halftime.):
 				return
 			roster_probe.free()
 			test_director.free()
