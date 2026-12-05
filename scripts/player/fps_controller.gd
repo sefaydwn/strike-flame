@@ -99,7 +99,8 @@ func _place_local_player_at_team_spawn() -> void:
 	var query := PhysicsRayQueryParameters3D.create(ray_start, ray_end, 1, [get_rid()])
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
-		spawn_position.y = (hit.position as Vector3).y + 0.035
+		var surface_position: Vector3 = hit["position"]
+		spawn_position.y = surface_position.y + 0.035
 	else:
 		# Dust II's wrapper includes a hidden catch floor; this fallback keeps
 		# the spawn above it until physics resolves the imported collision.
