@@ -25,10 +25,10 @@ func _ready() -> void:
 	add_child(fill)
 	var camera := Camera3D.new()
 	camera.position = Vector3(0.0, 1.55, 5.3)
-	camera.look_at(Vector3(0.0, 1.0, 0.0), Vector3.UP)
 	camera.fov = 34.0
 	camera.current = true
 	add_child(camera)
+	camera.look_at(Vector3(0.0, 1.0, 0.0), Vector3.UP)
 
 	var jacket := _mat(Color("#a95631"), 0.0, 0.78)
 	var jacket_dark := _mat(Color("#633d32"))
