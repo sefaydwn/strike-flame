@@ -415,3 +415,9 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Regression tests cover profile/friends/event pages, local store purchase, inventory equip, case cost, and Dust II safety-floor presence. Godot validation run `47491612910` passed all stages, but it ran before the final store/case and friend-row commits (`f202663` through `8794eb5`). A fresh validation is still required for the latest HEAD.
 - Latest Android export attempt `47491612992` was cancelled during SDK package installation by subsequent pushes; no APK is confirmed for these latest menu/profile/spawn changes. Do not distribute an older APK as if it contains them.
 - Reference research: YouTube video “Critical Ops - NEW MENU & UI UPDATE” (Kurai, 2018) and official Critical Ops patch notes were reviewed. They inform menu navigation, social/profile and match-history patterns; the screenshot's older hub composition remains the layout target.
+
+## Follow-up — 2026-12-05 (lobby click targets and spawn probe refinement)
+- Lobby player name is now the profile/stats click target (rather than adding an extra row that crowded the profile panel); level and XP progress appear below it. Profile panel height was increased slightly and the friends list shifted down to preserve spacing.
+- Each visible friend row is now a button opening that local friend detail. Promo cards use full-card buttons; their child layout fills the card.
+- The Dust II downward spawn ray now starts 3 m above the spawn point to reduce the chance of snapping onto overhead geometry.
+- Additional menu regression assertions cover chat and Commander Pass navigation. These latest commits are on `main`; the last confirmed green validation (`47491612910`) predates the final friend-row/profile layout and 3 m ray-origin refinements. The latest Android run (`47491612992`) was cancelled; no current APK artifact is verified.
