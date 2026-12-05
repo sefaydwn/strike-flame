@@ -80,6 +80,11 @@ func _run_match_tests() -> void:
 		if combatant is BotController:
 			alpha_bots.append(combatant as BotController)
 	_check(alpha_bots.size() == 4, "5v5 should spawn four Alpha bots alongside the local player.")
+	var bravo_bots: Array[BotController] = []
+	for combatant in get_nodes_in_group("team_bravo"):
+		if combatant is BotController:
+			bravo_bots.append(combatant as BotController)
+	_check(bravo_bots.size() == 5, "5v5 should spawn five Bravo bots.")
 	var expected_alpha_pistol := "glock_18" if test_director.get_attacking_team() == MatchDirector.Team.ALPHA else "usp_s"
 	var expected_bravo_pistol := "usp_s" if test_director.get_attacking_team() == MatchDirector.Team.ALPHA else "glock_18"
 	_check(alpha_bots[0].weapon_id == expected_alpha_pistol, "Alpha bots should receive the correct side-specific pistol-round weapon.")
@@ -113,11 +118,6 @@ func _run_match_tests() -> void:
 
 	# Exercise the bot's real plant and defuse interaction paths, not only the
 	# MatchDirector's standalone timer methods.
-	var bravo_bots: Array[BotController] = []
-	for combatant in get_nodes_in_group("team_bravo"):
-		if combatant is BotController:
-			bravo_bots.append(combatant as BotController)
-	_check(bravo_bots.size() == 5, "5v5 should spawn five Bravo bots.")
 	if is_instance_valid(next_carrier) and not bravo_bots.is_empty():
 		test_director.begin_live_round()
 		var sites := loaded_map.get_bombsite_positions()
