@@ -32,6 +32,20 @@ func _setting_value(setting_name: String, fallback: Variant) -> Variant:
 	var settings := _game_settings()
 	return settings.get(setting_name) if is_instance_valid(settings) else fallback
 
+func _is_left_handed() -> bool:
+	return str(_setting_value("control_handedness", "Sağ el")) == "Sol el"
+
+func _joystick_origin(viewport_size: Vector2) -> Vector2:
+	var x_position := 0.80 if _is_left_handed() else 0.20
+	return Vector2(viewport_size.x * x_position, viewport_size.y * 0.78)
+
+func _button_center(action: String, viewport_size: Vector2) -> Vector2:
+	var data: Dictionary = BUTTONS[action]
+	var center := Vector2(data.center)
+	if _is_left_handed():
+		center.x = 1.0 - center.x
+	return center * viewport_size
+
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -99,10 +113,11 @@ func _begin_touch(index: int, position: Vector2) -> void:
 			queue_redraw()
 			return
 
-	if normalized.x < 0.43 and normalized.y > 0.48 and _joystick_touch == -1:
+	var joystick_side := normalized.x > 0.57 if _is_left_handed() else normalized.x < 0.43
+	if joystick_side and normalized.y > 0.48 and _joystick_touch == -1:
 		_joystick_touch = index
 		_update_joystick(position)
-	elif normalized.x >= 0.43 and _look_touch == -1:
+	elif not joystick_side and _look_touch == -1:
 		_look_touch = index
 
 func _end_touch(index: int) -> void:
@@ -126,7 +141,7 @@ func _end_touch(index: int) -> void:
 
 func _update_joystick(position: Vector2) -> void:
 	var viewport_size := get_viewport_rect().size
-	var origin := Vector2(viewport_size.x * 0.20, viewport_size.y * 0.78)
+	var origin := _joystick_origin(viewport_size)
 	var radius := _joystick_radius(viewport_size)
 	var delta := position - origin
 	_stick_vector = delta.limit_length(radius) / radius
@@ -154,7 +169,7 @@ func _set_button_action(action: String, pressed: bool) -> void:
 func _draw() -> void:
 	var viewport_size := get_viewport_rect().size
 	var scale_factor := minf(viewport_size.x, viewport_size.y)
-	var joystick_origin := Vector2(viewport_size.x * 0.20, viewport_size.y * 0.78)
+	var joystick_origin := _joystick_origin(viewport_size)
 	var stick_radius := _joystick_radius(viewport_size)
 	draw_circle(joystick_origin, stick_radius, Color(0.04, 0.07, 0.10, 0.20))
 	draw_arc(joystick_origin, stick_radius, 0.0, TAU, 48, Color(0.78, 0.86, 0.91, 0.48), 2.0)
@@ -162,7 +177,7 @@ func _draw() -> void:
 
 	for action in BUTTONS:
 		var data: Dictionary = BUTTONS[action]
-		var center: Vector2 = Vector2(data.center) * viewport_size
+		var center := _button_center(action, viewport_size)
 		var radius := _button_radius(float(data.radius), scale_factor)
 		var active := _button_touches.values().has(action)
 		var fill := Color(0.82, 0.32, 0.12, 0.62) if active else Color(0.05, 0.08, 0.12, 0.30)
