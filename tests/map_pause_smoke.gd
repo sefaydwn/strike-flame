@@ -79,6 +79,35 @@ func _run() -> void:
 	await process_frame
 	print("Settings UI smoke test passed: graphics, touch and gyro controls initialized.")
 
+	var settings_node := root.get_node_or_null("GameSettings")
+	if not is_instance_valid(settings_node):
+		var settings_script := load("res://scripts/autoload/game_settings.gd") as Script
+		if not _check(settings_script != null, "Game settings script could not be loaded."):
+			return
+		settings_node = Node.new()
+		settings_node.name = "GameSettings"
+		settings_node.set_script(settings_script)
+		root.add_child(settings_node)
+		await process_frame
+
+	var controls_scene := load("res://scenes/ui/mobile_controls.tscn") as PackedScene
+	if not _check(controls_scene != null, "Mobile controls scene could not be loaded."):
+		return
+	var mobile_controls := controls_scene.instantiate()
+	root.add_child(mobile_controls)
+	settings_node.set("control_handedness", "Sağ el")
+	var right_fire: Vector2 = mobile_controls.call("_button_center", "fire", Vector2(1000.0, 500.0))
+	var right_stick: Vector2 = mobile_controls.call("_joystick_origin", Vector2(1000.0, 500.0))
+	settings_node.set("control_handedness", "Sol el")
+	var left_fire: Vector2 = mobile_controls.call("_button_center", "fire", Vector2(1000.0, 500.0))
+	var left_stick: Vector2 = mobile_controls.call("_joystick_origin", Vector2(1000.0, 500.0))
+	if not _check(right_fire.x > 800.0 and left_fire.x < 200.0, "Left-handed fire button did not mirror to the left side."):
+		return
+	if not _check(right_stick.x < 300.0 and left_stick.x > 700.0, "Movement joystick did not move to the opposite side."):
+		return
+	mobile_controls.queue_free()
+	print("Left/right HUD layout test passed: joystick and action targets mirror correctly.")
+
 	var pause_scene := load("res://scenes/ui/pause_menu.tscn") as PackedScene
 	if not _check(pause_scene != null, "Pause menu scene could not be loaded."):
 		return
