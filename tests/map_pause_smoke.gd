@@ -85,12 +85,18 @@ func _run() -> void:
 		return
 	if not _check(str(menu.get("selected_mode")) == "5v5 Rekabetçi", "Main menu should default to the requested 5v5 competitive mode."):
 		return
+	var preview := menu.find_child("MapPreview", true, false) as MapPreview
+	if not _check(preview != null and preview.map_name == "Dust II", "Main menu tactical map preview did not initialize for Dust II."):
+		return
 	var menu_map_buttons: Dictionary = menu.get("map_buttons")
 	for expected_map in ["Dust II", "Inferno", "Sandyard", "Vertigo"]:
 		if not _check(menu_map_buttons.has(expected_map), "Main menu is missing the %s map selector." % expected_map):
 			return
 	menu.call("_select_map", "Inferno")
-	if not _check(str(menu.get("selected_map")) == "Inferno", "Selecting Inferno did not update the active map choice."):
+	if not _check(str(menu.get("selected_map")) == "Inferno" and preview.map_name == "Inferno", "Selecting Inferno did not update the active map choice and preview."):
+		return
+	menu.call("_select_mode", "2v2 Yoldaş")
+	if not _check(preview.single_site_mode, "Map preview did not switch to a single-site layout for 2v2."):
 		return
 	menu.call("_open_page", "AYARLAR")
 	await process_frame
