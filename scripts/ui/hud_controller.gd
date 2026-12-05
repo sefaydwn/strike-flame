@@ -14,6 +14,9 @@ var _interaction_label: Label
 var _buy_button: Button
 var _buy_panel: PanelContainer
 var _buy_list: VBoxContainer
+var _scoreboard_button: Button
+var _scoreboard_panel: PanelContainer
+var _scoreboard_label: Label
 var _hit_marker_timer := 0.0
 var _hit_marker_visible := false
 var _headshot_timer := 0.0
@@ -85,6 +88,7 @@ func _ready() -> void:
 	_kill_feed_label.size = Vector2(300.0, 34.0)
 	_kill_feed_label.visible = false
 	_create_buy_ui()
+	_create_scoreboard_ui()
 	get_viewport().size_changed.connect(_layout_buy_panel)
 	_flash_overlay = ColorRect.new()
 	_flash_overlay.name = "FlashOverlay"
@@ -159,6 +163,69 @@ func _create_buy_ui() -> void:
 	_build_weapon_buttons()
 	_layout_buy_panel()
 
+func _create_scoreboard_ui() -> void:
+	_scoreboard_button = Button.new()
+	_scoreboard_button.text = "SKOR  [TAB]"
+	_scoreboard_button.custom_minimum_size = Vector2(126.0, 38.0)
+	_scoreboard_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_scoreboard_button.position = Vector2(-150.0, 70.0)
+	_scoreboard_button.pressed.connect(_toggle_scoreboard)
+	add_child(_scoreboard_button)
+
+	_scoreboard_panel = PanelContainer.new()
+	_scoreboard_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_scoreboard_panel.position = Vector2(-210.0, -145.0)
+	_scoreboard_panel.size = Vector2(420.0, 290.0)
+	_scoreboard_panel.visible = false
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color("#101923", 0.97)
+	panel_style.border_color = Color("#69d9e5")
+	panel_style.set_border_width_all(2)
+	panel_style.set_corner_radius_all(10)
+	panel_style.content_margin_left = 18
+	panel_style.content_margin_right = 18
+	panel_style.content_margin_top = 16
+	panel_style.content_margin_bottom = 16
+	_scoreboard_panel.add_theme_stylebox_override("panel", panel_style)
+	add_child(_scoreboard_panel)
+
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 12)
+	_scoreboard_panel.add_child(content)
+	var header := HBoxContainer.new()
+	content.add_child(header)
+	var title := Label.new()
+	title.text = "MAÇ SKOR TABLOSU"
+	title.add_theme_font_size_override("font_size", 21)
+	title.add_theme_color_override("font_color", Color("#69d9e5"))
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(title)
+	var close := Button.new()
+	close.text = "KAPAT  ✕"
+	close.pressed.connect(func(): _scoreboard_panel.visible = false)
+	header.add_child(close)
+	_scoreboard_label = Label.new()
+	_scoreboard_label.add_theme_font_size_override("font_size", 17)
+	_scoreboard_label.add_theme_color_override("font_color", Color("#edf3f7"))
+	_scoreboard_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	content.add_child(_scoreboard_label)
+
+
+func _toggle_scoreboard() -> void:
+	if is_instance_valid(_buy_panel) and _buy_panel.visible:
+		_buy_panel.visible = false
+	_scoreboard_panel.visible = not _scoreboard_panel.visible
+	_update_scoreboard()
+
+
+func _update_scoreboard() -> void:
+	if not is_instance_valid(_scoreboard_label) or not is_instance_valid(_match_director):
+		return
+	var state_name := "SATIN ALMA" if _match_director.state == MatchDirector.MatchState.BUY_PHASE else ("CANLI" if _match_director.state == MatchDirector.MatchState.LIVE else "RAUND ARASI")
+	var overtime_text := "UZATMA %d" % _match_director.overtime_set if _match_director.overtime else "MR12"
+	_scoreboard_label.text = "%s  ·  %s\n\nALPHA     %d  |  %d CANLI  |  $%d\nBRAVO    %d  |  %d CANLI  |  $%d\n\nRAUND %d     %s\nDURUM: %s" % [overtime_text, _context_label.text, _match_director.alpha_score, _match_director.alpha_alive, _match_director.alpha_money, _match_director.bravo_score, _match_director.bravo_alive, _match_director.bravo_money, _match_director.round_number, overtime_text, state_name]
+
+
 func _layout_buy_panel() -> void:
 	if not is_instance_valid(_buy_panel):
 		return
@@ -196,15 +263,22 @@ func _build_weapon_buttons() -> void:
 			grid.add_child(button)
 
 func handle_back_button() -> bool:
+	if is_instance_valid(_scoreboard_panel) and _scoreboard_panel.visible:
+		_scoreboard_panel.visible = false
+		return true
 	if is_instance_valid(_buy_panel) and _buy_panel.visible:
 		_buy_panel.visible = false
 		return true
 	return false
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
-		if handle_back_button():
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_TAB:
+			_toggle_scoreboard()
 			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_ESCAPE:
+			if handle_back_button():
+				get_viewport().set_input_as_handled()
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(_match_director):
@@ -227,6 +301,7 @@ func _process(delta: float) -> void:
 		if not in_buy_zone:
 			_buy_panel.visible = false
 	if is_instance_valid(_match_director):
+		_update_scoreboard()
 		var seconds := int(ceil(_match_director.time_left))
 		var timer_text := "%02d:%02d" % [seconds / 60, seconds % 60]
 		_money_label.text = "$%d" % _match_director.alpha_money
