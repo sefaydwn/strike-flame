@@ -99,10 +99,13 @@ func _build_layout() -> void:
 			_office_environment_pass()
 		"Inferno":
 			_inferno_layout()
+			_inferno_visual_pass()
 		"Sandyard":
 			_sandyard_layout()
+			_sandyard_visual_pass()
 		"Vertigo":
 			_vertigo_layout()
+			_vertigo_visual_pass()
 		_:
 			_dust_layout()
 			_dust_visual_pass()
@@ -411,9 +414,9 @@ func _office_environment_pass() -> void:
 		_add_detail_box("Office ceiling light", Vector3(0.0, 4.88, lamp_z), Vector3(2.6, 0.08, 0.55), _material(Color("#eee8d7")))
 
 func _inferno_layout() -> void:
-	_add_box("Apartments block", Vector3(-18.0, 3.0, -9.0), Vector3(13.0, 6.0, 18.0), _material(WALL_COLOR))
-	_add_box("Arch divider", Vector3(0.0, 2.0, 0.0), Vector3(2.0, 4.0, 22.0), _material(WALL_COLOR))
-	_add_box("Banana wall", Vector3(18.0, 2.0, 10.0), Vector3(14.0, 4.0, 2.0), _material(WALL_COLOR))
+	_add_box("Apartments block", Vector3(-18.0, 3.0, -9.0), Vector3(13.0, 6.0, 18.0), _material(_map_wall_tint()))
+	_add_box("Arch divider", Vector3(0.0, 2.0, 0.0), Vector3(2.0, 4.0, 22.0), _material(_map_wall_tint()))
+	_add_box("Banana wall", Vector3(18.0, 2.0, 10.0), Vector3(14.0, 4.0, 2.0), _material(_map_wall_tint()))
 	_add_cover(Vector3(-4.0, 0.0, -18.0), Vector3(5.0, 1.5, 3.0))
 	_add_cover(Vector3(9.0, 0.0, -8.0), Vector3(3.0, 1.7, 5.0))
 	_add_cover(Vector3(22.0, 0.0, 18.0), Vector3(4.0, 1.5, 3.0))
@@ -422,9 +425,9 @@ func _inferno_layout() -> void:
 	_add_route_marker("Banana", Vector3(22.0, 0.035, 18.0), SITE_B_COLOR)
 
 func _sandyard_layout() -> void:
-	_add_box("Market block", Vector3(-17.0, 2.5, 0.0), Vector3(9.0, 5.0, 22.0), _material(WALL_COLOR))
-	_add_box("Warehouse block", Vector3(17.0, 2.5, -1.0), Vector3(10.0, 5.0, 22.0), _material(WALL_COLOR))
-	_add_box("Courtyard divider", Vector3(0.0, 1.5, 13.0), Vector3(22.0, 3.0, 2.0), _material(WALL_COLOR))
+	_add_box("Market block", Vector3(-17.0, 2.5, 0.0), Vector3(9.0, 5.0, 22.0), _material(_map_wall_tint()))
+	_add_box("Warehouse block", Vector3(17.0, 2.5, -1.0), Vector3(10.0, 5.0, 22.0), _material(_map_wall_tint()))
+	_add_box("Courtyard divider", Vector3(0.0, 1.5, 13.0), Vector3(22.0, 3.0, 2.0), _material(_map_wall_tint()))
 	_add_cover(Vector3(-7.0, 0.0, -19.0), Vector3(4.0, 1.5, 4.0))
 	_add_cover(Vector3(8.0, 0.0, 18.0), Vector3(4.0, 1.5, 4.0))
 	_add_cover(Vector3(0.0, 0.0, -4.0), Vector3(3.0, 1.2, 3.0))
@@ -433,16 +436,103 @@ func _sandyard_layout() -> void:
 	_add_route_marker("Warehouse", Vector3(17.0, 0.035, -18.0), SITE_B_COLOR)
 
 func _vertigo_layout() -> void:
-	_add_box("West tower", Vector3(-20.0, 3.0, -8.0), Vector3(10.0, 6.0, 19.0), _material(WALL_COLOR))
-	_add_box("East tower", Vector3(20.0, 3.0, 9.0), Vector3(10.0, 6.0, 19.0), _material(WALL_COLOR))
+	_add_box("West tower", Vector3(-20.0, 3.0, -8.0), Vector3(10.0, 6.0, 19.0), _material(_map_wall_tint()))
+	_add_box("East tower", Vector3(20.0, 3.0, 9.0), Vector3(10.0, 6.0, 19.0), _material(_map_wall_tint()))
 	_add_box("Raised bridge", Vector3(0.0, 1.0, 0.0), Vector3(19.0, 2.0, 5.0), _material(Color("#8b8981")))
-	_add_box("Bridge rail north", Vector3(0.0, 2.0, -2.7), Vector3(19.0, 2.0, 0.5), _material(WALL_COLOR))
-	_add_box("Bridge rail south", Vector3(0.0, 2.0, 2.7), Vector3(19.0, 2.0, 0.5), _material(WALL_COLOR))
+	_add_box("Bridge rail north", Vector3(0.0, 2.0, -2.7), Vector3(19.0, 2.0, 0.5), _material(_map_wall_tint()))
+	_add_box("Bridge rail south", Vector3(0.0, 2.0, 2.7), Vector3(19.0, 2.0, 0.5), _material(_map_wall_tint()))
 	_add_cover(Vector3(-8.0, 0.0, 16.0), Vector3(4.0, 1.5, 3.0))
 	_add_cover(Vector3(9.0, 0.0, -16.0), Vector3(4.0, 1.5, 3.0))
 	_add_route_marker("West Tower", Vector3(-20.0, 0.035, 16.0), SITE_A_COLOR)
 	_add_route_marker("Bridge", Vector3(0.0, 0.035, 0.0), Color("#c6b58e"))
 	_add_route_marker("East Tower", Vector3(20.0, 0.035, -16.0), SITE_B_COLOR)
+
+func _inferno_visual_pass() -> void:
+	# Warm southern-European masonry, tiled awnings and readable arch details.
+	var terracotta := _material(Color("#a9543f"))
+	var pale_stone := _material(Color("#d8b995"))
+	var shadow_stone := _material(Color("#765447"))
+	var timber := _material(Color("#543b31"))
+	var iron := _material(Color("#343b3d"))
+	# Apartments facade bands and window recesses, kept outside the main lane.
+	for z in [-16.0, -9.0, -2.0]:
+		_add_detail_box("Inferno apartment window recess", Vector3(-11.36, 3.55, z), Vector3(0.08, 1.25, 2.2), shadow_stone)
+		_add_detail_box("Inferno window sill", Vector3(-11.25, 2.82, z), Vector3(0.28, 0.16, 2.55), pale_stone)
+		_add_detail_box("Inferno window lintel", Vector3(-11.25, 4.28, z), Vector3(0.28, 0.18, 2.55), pale_stone)
+	_add_detail_box("Apartments lower cornice", Vector3(-18.0, 0.42, -9.0), Vector3(13.2, 0.28, 18.2), shadow_stone)
+	_add_detail_box("Apartments roof coping", Vector3(-18.0, 6.12, -9.0), Vector3(13.5, 0.24, 18.5), pale_stone)
+	# Arch divider receives a contrasting stone frame without closing its route.
+	for z in [-10.6, 10.6]:
+		_add_detail_box("Arch stone pier", Vector3(0.0, 2.15, z), Vector3(2.45, 4.3, 0.48), pale_stone)
+	_add_detail_box("Arch crown", Vector3(0.0, 4.2, 0.0), Vector3(2.5, 0.28, 1.0), terracotta)
+	# Banana-side awning, wall lamps and site props add a distinct silhouette.
+	_add_detail_box("Banana awning", Vector3(18.0, 4.15, 8.55), Vector3(10.0, 0.18, 2.1), terracotta)
+	for x in [14.0, 18.0, 22.0]:
+		_add_detail_box("Banana awning support", Vector3(x, 3.15, 8.6), Vector3(0.12, 2.0, 0.12), timber)
+	for site_center in [Vector3(-22.0, 0.0, -19.0), Vector3(22.0, 0.0, 19.0)]:
+		_add_detail_box("Inferno site timber crate", site_center + Vector3(3.0, 0.55, 2.2), Vector3(1.8, 1.1, 1.6), timber)
+		_add_detail_box("Inferno site stone cover", site_center + Vector3(-2.8, 0.45, -2.2), Vector3(2.0, 0.9, 1.3), shadow_stone)
+	for lamp_z in [-18.0, 0.0, 18.0]:
+		_add_detail_box("Inferno wall lamp", Vector3(29.0, 3.2, lamp_z), Vector3(0.22, 0.55, 0.35), iron)
+
+func _sandyard_visual_pass() -> void:
+	# Sun-bleached market plaster, dark warehouse steel and painted wayfinding.
+	var plaster := _material(Color("#e0c18d"))
+	var plaster_shadow := _material(Color("#987b55"))
+	var canopy := _material(Color("#b84e3d"))
+	var steel := _material(Color("#515d63"))
+	var steel_light := _material(Color("#9aa4a3"))
+	var wood := _material(Color("#765337"))
+	# Market shopfront: layered sign, awning and shutter slats.
+	_add_detail_box("Market signboard", Vector3(-12.35, 4.05, -2.0), Vector3(0.18, 1.0, 8.0), wood)
+	_add_detail_box("Market awning", Vector3(-12.0, 3.45, 2.0), Vector3(2.6, 0.18, 8.0), canopy)
+	for z in [-1.0, 1.0, 3.0, 5.0]:
+		_add_detail_box("Market shutter slat", Vector3(-12.25, 1.7, z), Vector3(0.12, 0.12, 1.3), steel)
+	# Warehouse ribbing and roof girders create an industrial profile.
+	_add_detail_box("Warehouse roof fascia", Vector3(17.0, 5.12, -1.0), Vector3(10.4, 0.24, 22.4), steel)
+	for z in range(-10, 10, 2):
+		_add_detail_box("Warehouse vertical rib", Vector3(11.92, 2.5, float(z) - 1.0), Vector3(0.18, 4.8, 0.22), steel_light)
+	for z in [-8.0, -1.0, 6.0]:
+		_add_detail_box("Warehouse loading frame", Vector3(11.88, 2.35, z), Vector3(0.22, 3.2, 2.8), steel)
+	# Courtyard divider receives capped ends and warm coping stones.
+	for x in [-10.0, 0.0, 10.0]:
+		_add_detail_box("Courtyard divider cap", Vector3(x, 3.12, 13.0), Vector3(0.32, 0.22, 2.2), plaster)
+	_add_detail_box("Courtyard market paving", Vector3(0.0, 0.025, 16.0), Vector3(16.0, 0.05, 2.0), plaster_shadow)
+	# Stacked crates stay at the outer edges so combat lanes remain clear.
+	for crate_pos in [Vector3(-8.0, 0.55, -22.0), Vector3(9.0, 0.55, 22.0), Vector3(25.0, 0.55, -20.0)]:
+		_add_detail_box("Sandyard timber crate", crate_pos, Vector3(1.6, 1.1, 1.6), wood)
+	_add_detail_box("Sandyard A sign backing", Vector3(-28.8, 2.4, -18.0), Vector3(0.16, 1.0, 2.0), steel)
+	_add_detail_box("Sandyard B sign backing", Vector3(28.8, 2.4, 18.0), Vector3(2.0, 1.0, 0.16), steel)
+	_add_site_label("A", Vector3(-28.68, 2.4, -18.0), Color("#f1c16d"))
+	_add_site_label("B", Vector3(28.8, 2.4, 18.0), Color("#6dd0d3"))
+
+func _vertigo_visual_pass() -> void:
+	# High-rise construction site: concrete, steel reinforcement and safety paint.
+	var concrete := _material(Color("#9ba3a4"))
+	var concrete_dark := _material(Color("#515b61"))
+	var safety_yellow := _material(Color("#e0b83f"))
+	var safety_black := _material(Color("#252c30"))
+	var glass := _material(Color("#668895"))
+	var steel := _material(Color("#424c52"))
+	# Tower floor bands and window bays; no collision is added by dressing.
+	for x in [-25.1, 25.1]:
+		for z in [-14.0, -6.0, 2.0, 10.0]:
+			_add_detail_box("Vertigo tower window", Vector3(x, 3.2, z), Vector3(0.08, 1.65, 3.8), glass)
+		_add_detail_box("Vertigo tower floor band", Vector3(x, 5.75, -8.0), Vector3(0.24, 0.28, 19.2), concrete_dark)
+	# Bridge edge markings and structural cross members.
+	for x in range(-8, 10, 3):
+		_add_detail_box("Bridge safety stripe", Vector3(float(x), 2.035, -2.42), Vector3(1.2, 0.045, 0.12), safety_yellow)
+		_add_detail_box("Bridge underside girder", Vector3(float(x), -0.18, 0.0), Vector3(0.22, 0.34, 5.0), steel)
+	_add_detail_box("Bridge north cap", Vector3(0.0, 3.05, -2.7), Vector3(19.2, 0.16, 0.62), safety_yellow)
+	_add_detail_box("Bridge south cap", Vector3(0.0, 3.05, 2.7), Vector3(19.2, 0.16, 0.62), safety_yellow)
+	# Tower rooftop HVAC and construction materials kept against perimeter walls.
+	for unit_pos in [Vector3(-20.0, 6.55, -14.0), Vector3(20.0, 6.55, 14.0)]:
+		_add_detail_box("Vertigo HVAC unit", unit_pos, Vector3(2.2, 1.1, 2.4), concrete_dark)
+		_add_detail_box("Vertigo HVAC grille", unit_pos + Vector3(0.0, 0.0, 1.22), Vector3(1.4, 0.55, 0.08), steel)
+	_add_detail_box("Vertigo A sign backing", Vector3(-28.8, 2.4, -18.0), Vector3(0.16, 1.0, 2.0), concrete_dark)
+	_add_detail_box("Vertigo B sign backing", Vector3(28.8, 2.4, 18.0), Vector3(2.0, 1.0, 0.16), concrete_dark)
+	_add_site_label("A", Vector3(-28.68, 2.4, -18.0), Color("#f1c16d"))
+	_add_site_label("B", Vector3(28.8, 2.4, 18.0), Color("#6dd0d3"))
 
 func get_route_landmarks() -> Dictionary:
 	match selected_map:
@@ -516,7 +606,24 @@ func get_bombsite_positions() -> Dictionary:
 func _variant_index() -> int:
 	return 0
 
+func _map_wall_tint() -> Color:
+	match selected_map:
+		"Inferno":
+			return Color("#b77c62")
+		"Sandyard":
+			return Color("#c7a36f")
+		"Vertigo":
+			return Color("#899295")
+	return WALL_COLOR
+
 func _floor_tint() -> Color:
+	match selected_map:
+		"Inferno":
+			return Color("#82776d")
+		"Sandyard":
+			return Color("#c5a574")
+		"Vertigo":
+			return Color("#737a7d")
 	return FLOOR_COLOR
 
 func _material(color: Color) -> StandardMaterial3D:
