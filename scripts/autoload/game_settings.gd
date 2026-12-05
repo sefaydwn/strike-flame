@@ -5,6 +5,7 @@ const SETTINGS_PATH := "user://strike_flame_settings.cfg"
 
 var graphics_quality := "Orta"
 var render_scale := 0.88
+var anisotropic_filtering_level := 2
 var target_fps := 60
 var look_sensitivity := 1.0
 var look_vertical_sensitivity := 1.0
@@ -34,6 +35,7 @@ func _load_settings() -> void:
 		return
 	graphics_quality = str(config.get_value("graphics", "quality", graphics_quality))
 	render_scale = float(config.get_value("graphics", "render_scale", render_scale))
+	anisotropic_filtering_level = int(config.get_value("graphics", "anisotropic_filtering_level", anisotropic_filtering_level))
 	target_fps = int(config.get_value("graphics", "fps", target_fps))
 	look_sensitivity = float(config.get_value("controls", "look_sensitivity", look_sensitivity))
 	look_vertical_sensitivity = float(config.get_value("controls", "look_vertical_sensitivity", look_vertical_sensitivity))
@@ -57,6 +59,7 @@ func save_settings() -> void:
 	var config := ConfigFile.new()
 	config.set_value("graphics", "quality", graphics_quality)
 	config.set_value("graphics", "render_scale", render_scale)
+	config.set_value("graphics", "anisotropic_filtering_level", anisotropic_filtering_level)
 	config.set_value("graphics", "fps", target_fps)
 	config.set_value("controls", "look_sensitivity", look_sensitivity)
 	config.set_value("controls", "look_vertical_sensitivity", look_vertical_sensitivity)
@@ -86,6 +89,7 @@ func apply_graphics() -> void:
 	if not is_instance_valid(viewport):
 		return
 	viewport.scaling_3d_scale = clampf(render_scale, 0.65, 1.0)
+	viewport.anisotropic_filtering_level = clampi(anisotropic_filtering_level, 1, 4)
 	match graphics_quality:
 		"Düşük":
 			viewport.msaa_3d = Viewport.MSAA_DISABLED
