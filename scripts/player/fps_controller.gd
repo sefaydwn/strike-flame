@@ -91,7 +91,20 @@ func _place_local_player_at_team_spawn() -> void:
 	var points := map.get_team_spawn_points(spawn_side, 1)
 	if points.is_empty():
 		return
-	global_position = points[0]
+	var spawn_position: Vector3 = points[0]
+	# Imported maps can have a floor height that differs slightly from the
+	# authored spawn plane. Snap the capsule to the actual collision surface.
+	var ray_start := spawn_position + Vector3.UP * 12.0
+	var ray_end := spawn_position - Vector3.UP * 40.0
+	var query := PhysicsRayQueryParameters3D.create(ray_start, ray_end, 1, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		spawn_position.y = (hit.position as Vector3).y + 0.035
+	else:
+		# Dust II's wrapper includes a hidden catch floor; this fallback keeps
+		# the spawn above it until physics resolves the imported collision.
+		spawn_position.y = maxf(spawn_position.y, 0.0)
+	global_position = spawn_position
 	velocity = Vector3.ZERO
 	rotation.y = 0.0 if spawn_side == 0 else PI
 
