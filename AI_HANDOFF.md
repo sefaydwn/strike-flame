@@ -469,3 +469,10 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Repositioned and reduced touch targets to separate action clusters, translated labels to Turkish, and applied distinct action colors (red fire, blue jump, cyan aim, amber reload, violet crouch, green weapon switch/use, orange grenade). Added layered dark backing, accent rings, inner highlight and text shadow for contrast on bright Dust II textures.
 - Scaled both imported bot character assets and procedural fallback characters to 84% without changing collision capsules, navigation, or the map. This brings visible body height closer to the map's authored proportions while preserving gameplay collision.
 - Pending: Godot CI parse/regression and Android device visual check. No claim of final visual approval until the S23 Ultra screenshot is reviewed.
+
+## Map-specific visual dressing pass — 2026-12-05
+- Added separate non-colliding architectural visual passes for Inferno, Sandyard and Vertigo. Inferno receives warm plaster/terracotta palette, apartment window recesses/sills, arch stone framing, Banana awning/supports, lamps and site props. Sandyard receives sun-bleached market storefront/awning/shutters, warehouse steel roof fascia/ribs/loading frames, courtyard coping, crates and A/B signage. Vertigo receives concrete/steel/glass palette, tower window bays/floor bands, bridge safety markings/caps, underside girders and rooftop HVAC props.
+- Added distinct fallback floor and wall tints per map. Gameplay collision and navigation obstacle source lists were intentionally not changed by the visual dressing; decoration meshes have no collision.
+- Expanded map smoke test to require a representative visual-dressing node for Inferno, Sandyard, Vertigo and Office.
+- These are a themed greybox art pass, not finished production maps. No matching licensed production map asset for Inferno/Sandyard/Vertigo currently exists in the repository; their route topology, collision, navigation and Android performance still need full quality gates and device review.
+- Pending CI validation and Android export for this branch.

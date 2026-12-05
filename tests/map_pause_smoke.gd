@@ -154,6 +154,14 @@ func _run() -> void:
 			}
 			if not _check(map.has_node(str(expected_geometry[map_name])), "%s did not build its own layout geometry." % map_name):
 				return
+			var expected_visual := {
+				"Inferno": "Apartments roof coping",
+				"Sandyard": "Warehouse roof fascia",
+				"Vertigo": "Bridge north cap",
+				"Office": "Office skirting"
+			}
+			if not _check(map.find_child(str(expected_visual[map_name]), true, false) != null, "%s themed visual dressing is missing." % map_name):
+				return
 			var expected_landmark := {
 				"Inferno": "Banana",
 				"Sandyard": "Market",

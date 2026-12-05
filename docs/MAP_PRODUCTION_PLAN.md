@@ -70,3 +70,7 @@ A map is not complete until all gates pass:
 - This is not yet a complete Dust II recreation: Short/Catwalk elevation, proper Mid-to-site connectors, stairs, door assets, spawn/plant volumes and production art remain incomplete.
 - Regression checks now assert the named routes, both bombsite metadata entries and a minimum obstacle count. The new workflow run must pass before this change is considered validated.
 - Do not claim Dust II quality or map completion until the quality gates above are verified.
+
+## Themed fallback visual pass — 2026-12-05
+
+Inferno, Sandyard and Vertigo now have distinct decorative environment passes and map-specific wall/floor palettes. The additions are visual-only meshes without collision, so they do not alter gameplay obstacle geometry. Regression tests require representative dressing nodes on each map. This is a first art-direction pass over the existing procedural blockouts, not production-map completion: no licensed production map package for these three maps is currently present in the repository. They still need route, navigation, collision, performance and physical Android validation.
