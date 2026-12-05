@@ -29,11 +29,6 @@ func _run() -> void:
 		root.add_child(map)
 		await process_frame
 
-		if not _check(map.get_meta("fallback_layout_built", false), "%s is missing its fallback ground." % map_name):
-			return
-		if not _check(map.has_node("Bomb Site A") and map.has_node("Bomb Site B"), "%s is missing bomb-site markers." % map_name):
-			return
-
 		if map_name == "Dust II":
 			var production := map.get_node_or_null("Dust_II_Production")
 			if not _check(production != null, "Dust II production wrapper was not instantiated."):
@@ -42,8 +37,16 @@ func _run() -> void:
 				return
 			if not _check(int(production.get_meta("visible_mesh_count", 0)) > 0, "Dust II production model has no visible meshes."):
 				return
-			print("Dust II map smoke test passed: %d visible meshes." % int(production.get_meta("visible_mesh_count", 0)))
+			if not _check(map.get_meta("using_production_map", false), "Dust II did not select the production map path."):
+				return
+			if not _check(not map.has_node("Ground") and not map.has_node("A Long west facade"), "Dust II greybox is still covering the production map."):
+				return
+			print("Dust II authentic-map test passed: %d textured source meshes, no greybox overlay." % int(production.get_meta("visible_mesh_count", 0)))
 		else:
+			if not _check(map.get_meta("fallback_layout_built", false), "Office is missing its procedural fallback ground."):
+				return
+			if not _check(map.has_node("Bomb Site A") and map.has_node("Bomb Site B"), "Office is missing bomb-site markers."):
+				return
 			print("Office map smoke test passed: procedural fallback ground and sites are present.")
 
 		map.queue_free()
