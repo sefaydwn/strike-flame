@@ -401,3 +401,7 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - The match regression asserts pistol-round team-side selection, catalog damage/magazine application, and economy-tier AWP/rifle selection.
 - Godot validation run 47490707746 completed successfully, including all match, map/menu and headless launch tests.
 - Android debug APK run 47490707749 is building this loadout change; verify artifact upload before claiming it is packaged.
+
+## Progress update — 2026-12-05 (verified bot loadout APK)
+- Godot validation `47490707746` passed all stages, including the side-aware pistol, catalog-profile and economy-tier weapon-selection assertions.
+- Android debug APK run `47490707749` completed successfully and uploaded artifact `StrikeFlame-Android-debug` ID `15920118063`, size 29,033,928 bytes (~27.7 MiB), SHA-256 `be2ffeb51d4de0053cab8c363ee0828b6f55121fa5d81d004849742ae409a9a8`, expires 2026-12-19. This is the latest verified export and includes side-aware bot loadouts.
