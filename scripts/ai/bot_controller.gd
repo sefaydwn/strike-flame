@@ -260,8 +260,7 @@ func apply_damage(amount: int, attacker_team: int = -1) -> void:
 	if health == 0:
 		var director := get_tree().get_first_node_in_group("match_director") as MatchDirector
 		if is_instance_valid(director):
-			if attacker_team >= 0:
-				director.award_kill(attacker_team)
+			director.record_elimination(attacker_team, _match_team())
 			director.register_player_eliminated(_match_team())
 		queue_free()
 
