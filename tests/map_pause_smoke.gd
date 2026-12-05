@@ -140,7 +140,7 @@ func _run() -> void:
 	mobile_controls.call("_set_button_action", "sprint", true)
 	if not _check(not Input.is_action_pressed("sprint"), "Second sprint tap did not turn sprint off."):
 		return
-	var viewport_size := mobile_controls.get_viewport_rect().size
+	var viewport_size: Vector2 = mobile_controls.get_viewport_rect().size
 	var dynamic_touch := Vector2(viewport_size.x * 0.25, viewport_size.y * 0.72)
 	mobile_controls.call("_begin_touch", 77, dynamic_touch)
 	var dynamic_origin: Vector2 = mobile_controls.call("_effective_joystick_origin", viewport_size)
