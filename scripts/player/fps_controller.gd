@@ -84,6 +84,7 @@ func _place_local_player_at_team_spawn() -> void:
 	var director := get_tree().get_first_node_in_group("match_director") as MatchDirector
 	if not is_instance_valid(map) or not is_instance_valid(director):
 		return
+	director.register_combatant(self, MatchDirector.Team.ALPHA)
 	# The local player is always Alpha. After the half-time side swap Alpha
 	# must move from T spawn to CT spawn rather than remaining at the old end.
 	var spawn_side := 0 if director.alpha_attacks else 1
