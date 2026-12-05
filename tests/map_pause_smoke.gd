@@ -111,6 +111,14 @@ func _run() -> void:
 	await process_frame
 	if not _check(menu.find_children("*", "Label", true, false).size() >= 2, "Event page did not open from navigation."):
 		return
+	menu.call("_open_page", "SOHBET")
+	await process_frame
+	if not _check(menu.find_children("*", "Label", true, false).size() >= 2, "Chat page did not open from navigation."):
+		return
+	menu.call("_open_page", "KOMUTAN")
+	await process_frame
+	if not _check(menu.find_children("*", "Label", true, false).size() >= 2, "Commander pass page did not open from the promo button."):
+		return
 	profile_data.set("credits", 1000)
 	menu.call("_open_page", "MAĞAZA")
 	await process_frame
