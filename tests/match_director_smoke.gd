@@ -27,6 +27,7 @@ func _run_match_tests() -> void:
 	root.add_child(menu)
 	current_scene = menu
 	await process_frame
+	menu.call("_select_mode", "5v5 Rekabetçi")
 	menu.call("_start_match")
 	await process_frame
 	await process_frame
