@@ -113,7 +113,7 @@ func _build_menu() -> void:
 	friend_column.add_child(friend_header)
 	for friend in ["[LqaTM] apich 〝alph", "[PKH] Aura East", "[POTUS] CuckKooo", "[sxema] CuckKooo xd", "[axel] D4RKS1DE", "Deshuz", "[GHOUL] ExeKostya", "[NCORE] ExeKostya"]:
 		var friend_row := Button.new()
-		friend_row.text = "◉  " + friend + "\\n     Offline recently"
+		friend_row.text = "◉  " + friend + "\n     Offline recently"
 		friend_row.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		friend_row.custom_minimum_size.y = 48
 		friend_row.add_theme_font_size_override("font_size", 12)
