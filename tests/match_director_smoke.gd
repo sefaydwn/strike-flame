@@ -118,6 +118,22 @@ func _run_match_tests() -> void:
 		_check(bool(defender.get("_is_defusing_bomb")), "A defender reaching the planted bomb should begin defusing.")
 		test_director.cancel_defuse(MatchDirector.Team.BRAVO)
 
+		# Verify the bot can throw an HE, the projectile credits its owner,
+		# and the blast damages opponents without hurting the throwing team.
+		var grenade_target := bravo_bots[1]
+		var impact_point := Vector3(30.0, 0.0, 30.0)
+		grenade_target.global_position = impact_point
+		var friendly_health_before := next_carrier.health
+		var grenade_thrown: bool = next_carrier.call("_throw_he_grenade_toward", impact_point, 8.0)
+		_check(grenade_thrown, "Bot should spend its per-round HE grenade when a safe target point is available.")
+		var grenade := current_scene.find_child("Thrown_he_grenade", true, false) as GrenadeProjectile
+		_check(grenade != null and grenade.throwing_actor == next_carrier, "Bot HE grenade must preserve attacker attribution.")
+		if is_instance_valid(grenade):
+			grenade.global_position = impact_point
+			grenade.call("_detonate")
+		_check(grenade_target.health < 100, "Bot HE grenade should damage an opponent inside its blast radius.")
+		_check(next_carrier.health == friendly_health_before, "Bot HE grenade must not damage its throwing teammate.")
+
 	current_scene.queue_free()
 	current_scene = null
 	await process_frame
