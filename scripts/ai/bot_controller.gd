@@ -2,6 +2,7 @@ extends CharacterBody3D
 class_name BotController
 
 const GRENADE_PROJECTILE_SCRIPT := preload("res://scripts/weapons/grenade_projectile.gd")
+const CHARACTER_VISUAL_SCALE := 0.84
 
 @export_enum("ALPHA", "BRAVO") var team := 1
 @export var max_health := 100
@@ -476,6 +477,7 @@ func _build_character_visual() -> void:
 		var character_model := asset_pipeline.call("instantiate_character", team_asset) as Node3D
 		if character_model != null:
 			character_model.name = "CharacterModel"
+			character_model.scale = Vector3.ONE * CHARACTER_VISUAL_SCALE
 			add_child(character_model)
 			var animation_nodes := character_model.find_children("*", "AnimationPlayer", true, false)
 			if not animation_nodes.is_empty():
@@ -485,6 +487,7 @@ func _build_character_visual() -> void:
 
 	_fallback_character_root = Node3D.new()
 	_fallback_character_root.name = "FallbackTacticalCharacter"
+	_fallback_character_root.scale = Vector3.ONE * CHARACTER_VISUAL_SCALE
 	add_child(_fallback_character_root)
 
 	var armor := StandardMaterial3D.new()

@@ -463,3 +463,9 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 ## Android spawn trace follow-up — 2026-12-05
 - Added a debug-only BotRoster log showing actual spawned bot team, T/CT role, squad slot and global position. This is intended to compare Android logcat output with the floor-resolved coordinates from TacticalMap during the S23 Ultra playtest.
 - The preceding PR validation `47495359769` passed all map/spawn/navigation/menu tests. This PR contains the actual BotRoster source change and should trigger Android debug APK export after merge.
+
+## Mobile HUD visual pass — 2026-12-05
+- Reduced the on-screen action set from 10 circles to 8: fire, jump, aim, reload, crouch, weapon switch, contextual use, and grenade throw. Removed the separate RUN control; pushing the movement stick beyond 88% now activates sprint. Removed the separate grenade-cycle control to reduce clutter; grenade cycling remains available through the existing keyboard binding for desktop testing.
+- Repositioned and reduced touch targets to separate action clusters, translated labels to Turkish, and applied distinct action colors (red fire, blue jump, cyan aim, amber reload, violet crouch, green weapon switch/use, orange grenade). Added layered dark backing, accent rings, inner highlight and text shadow for contrast on bright Dust II textures.
+- Scaled both imported bot character assets and procedural fallback characters to 84% without changing collision capsules, navigation, or the map. This brings visible body height closer to the map's authored proportions while preserving gameplay collision.
+- Pending: Godot CI parse/regression and Android device visual check. No claim of final visual approval until the S23 Ultra screenshot is reviewed.

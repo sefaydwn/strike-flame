@@ -15,18 +15,17 @@ var _stick_vector := Vector2.ZERO
 var _player: Node = null
 var _dynamic_joystick_origin := Vector2.ZERO
 var _sprint_toggled := false
+var _joystick_sprint_active := false
 
 const BUTTONS := {
-	"fire": {"center": Vector2(0.87, 0.73), "radius": 0.075, "label": "FIRE"},
-	"jump": {"center": Vector2(0.87, 0.49), "radius": 0.055, "label": "JUMP"},
-	"aim": {"center": Vector2(0.72, 0.27), "radius": 0.052, "label": "AIM"},
-	"sprint": {"center": Vector2(0.42, 0.90), "radius": 0.046, "label": "RUN"},
-	"reload": {"center": Vector2(0.72, 0.88), "radius": 0.05, "label": "R"},
-	"crouch": {"center": Vector2(0.69, 0.68), "radius": 0.05, "label": "C"},
-	"weapon_switch": {"center": Vector2(0.70, 0.49), "radius": 0.047, "label": "SW"},
-	"use": {"center": Vector2(0.54, 0.82), "radius": 0.052, "label": "USE"},
-	"grenade_throw": {"center": Vector2(0.54, 0.66), "radius": 0.048, "label": "GR"},
-	"grenade_cycle": {"center": Vector2(0.54, 0.53), "radius": 0.042, "label": "G+"}
+	"fire": {"center": Vector2(0.88, 0.73), "radius": 0.068, "label": "ATEŞ"},
+	"jump": {"center": Vector2(0.88, 0.51), "radius": 0.050, "label": "ZIPLA"},
+	"aim": {"center": Vector2(0.73, 0.25), "radius": 0.047, "label": "NİŞAN"},
+	"reload": {"center": Vector2(0.73, 0.88), "radius": 0.045, "label": "DOLDUR"},
+	"crouch": {"center": Vector2(0.69, 0.67), "radius": 0.045, "label": "EĞİL"},
+	"weapon_switch": {"center": Vector2(0.70, 0.48), "radius": 0.044, "label": "SİLAH"},
+	"use": {"center": Vector2(0.53, 0.83), "radius": 0.047, "label": "KULLAN"},
+	"grenade_throw": {"center": Vector2(0.53, 0.64), "radius": 0.045, "label": "BOMBA"}
 }
 
 func _game_settings() -> Node:
@@ -167,6 +166,14 @@ func _set_movement_actions(value: Vector2) -> void:
 	_set_action_strength("move_right", maxf(value.x, 0.0))
 	_set_action_strength("move_forward", maxf(-value.y, 0.0))
 	_set_action_strength("move_back", maxf(value.y, 0.0))
+	# Sprint is pressure-based on the movement stick, so it needs no extra button.
+	var should_sprint := value.length() >= 0.88
+	if should_sprint != _joystick_sprint_active:
+		_joystick_sprint_active = should_sprint
+		if should_sprint:
+			Input.action_press("sprint")
+		else:
+			Input.action_release("sprint")
 
 func _set_action_strength(action: String, strength: float) -> void:
 	if strength > float(_setting_value("joystick_deadzone", 0.12)):
@@ -193,23 +200,50 @@ func _draw() -> void:
 	var scale_factor := minf(viewport_size.x, viewport_size.y)
 	var joystick_origin := _effective_joystick_origin(viewport_size)
 	var stick_radius := _joystick_radius(viewport_size)
-	draw_circle(joystick_origin, stick_radius, Color(0.04, 0.07, 0.10, 0.20))
-	draw_arc(joystick_origin, stick_radius, 0.0, TAU, 48, Color(0.78, 0.86, 0.91, 0.48), 2.0)
-	draw_circle(joystick_origin + _stick_vector * stick_radius, stick_radius * 0.34, Color(0.72, 0.83, 0.89, 0.48))
-
+	var joystick_color := Color("#48b8e8")
+	draw_circle(joystick_origin, stick_radius + 5.0, Color(0.015, 0.035, 0.06, 0.24))
+	draw_circle(joystick_origin, stick_radius, Color(0.025, 0.075, 0.12, 0.42))
+	draw_arc(joystick_origin, stick_radius, 0.0, TAU, 56, Color(joystick_color, 0.88), 2.6)
+	draw_circle(joystick_origin + _stick_vector * stick_radius, stick_radius * 0.34, Color(joystick_color, 0.72))
+	draw_arc(joystick_origin + _stick_vector * stick_radius, stick_radius * 0.34, 0.0, TAU, 36, Color("#d8f5ff", 0.9), 1.8)
 	for action in BUTTONS:
 		var data: Dictionary = BUTTONS[action]
 		var center := _button_center(action, viewport_size)
 		var radius := _button_radius(float(data.radius), scale_factor)
 		var active := _button_touches.values().has(action)
-		var fill := Color(0.82, 0.32, 0.12, 0.62) if active else Color(0.05, 0.08, 0.12, 0.30)
-		draw_circle(center, radius, fill)
-		draw_arc(center, radius, 0.0, TAU, 36, Color(0.88, 0.92, 0.95, 0.78), 2.0)
+		var accent := _button_accent(action)
+		var fill_alpha := 0.82 if active else 0.48
+		draw_circle(center, radius + 4.0, Color(0.01, 0.025, 0.045, 0.25))
+		draw_circle(center, radius, Color(accent, fill_alpha * 0.42))
+		draw_arc(center, radius, 0.0, TAU, 48, Color(accent, 0.98 if active else 0.86), 2.8 if active else 2.2)
+		draw_arc(center, radius - 5.0, -PI * 0.82, PI * 0.82, 36, Color("#ffffff", 0.22), 1.0)
 		var font := ThemeDB.fallback_font
-		var font_size := maxi(14, int(scale_factor * 0.022))
+		var font_size := maxi(11, int(scale_factor * 0.018))
 		var label: String = data.label
 		var text_size := font.get_string_size(label, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size)
-		draw_string(font, center - Vector2(text_size.x * 0.5, -font_size * 0.35), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color.WHITE)
+		var text_position := center - Vector2(text_size.x * 0.5, -font_size * 0.34)
+		draw_string(font, text_position + Vector2(0.0, 1.5), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0.0, 0.0, 0.0, 0.72))
+		draw_string(font, text_position, label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color("#f5fbff"))
+
+func _button_accent(action: String) -> Color:
+	match action:
+		"fire":
+			return Color("#ff5a55")
+		"jump":
+			return Color("#55c7ff")
+		"aim":
+			return Color("#7ce6dd")
+		"reload":
+			return Color("#f3c56b")
+		"crouch":
+			return Color("#b89cff")
+		"weapon_switch":
+			return Color("#65d5a6")
+		"use":
+			return Color("#9ad66f")
+		"grenade_throw":
+			return Color("#ff9b55")
+	return Color("#9fb3c4")
 
 func _joystick_radius(viewport_size: Vector2) -> float:
 	var scale := float(_setting_value("joystick_scale", 1.0))
@@ -232,6 +266,7 @@ func _release_all_controls() -> void:
 	_button_action_counts.clear()
 	_button_touches.clear()
 	Input.action_release("sprint")
+	_joystick_sprint_active = false
 	_sprint_toggled = false
 	_joystick_touch = -1
 	_look_touch = -1
