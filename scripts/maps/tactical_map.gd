@@ -20,7 +20,7 @@ func _ready() -> void:
 	var floor_found := has_node("Ground")
 	set_meta("fallback_layout_built", floor_found)
 	set_meta("active_map_name", selected_map)
-	if not floor_found:
+	if not floor_found and not bool(get_meta("using_production_map", false)):
 		push_error("TacticalMap: Ground mesh was not created; rebuilding emergency floor.")
 		_add_box("Ground_Emergency", Vector3(0.0, -0.55, 0.0), Vector3(68.0, 1.0, 68.0), _material(Color("#77756c")))
 	print("TacticalMap ready: %s | fallback floor: %s" % [selected_map, str(floor_found)])
