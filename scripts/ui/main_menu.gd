@@ -34,6 +34,11 @@ func _build_menu() -> void:
 	is_portrait = viewport.x < viewport.y
 	var backdrop := ColorRect.new()
 	backdrop.color = Color("#222b3a")
+	var backdrop_shader := load("res://assets/ui/lobby_backdrop.gdshader") as Shader
+	if backdrop_shader != null:
+		var backdrop_material := ShaderMaterial.new()
+		backdrop_material.shader = backdrop_shader
+		backdrop.material = backdrop_material
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(backdrop)
@@ -71,14 +76,14 @@ func _build_menu() -> void:
 	var profile_row := HBoxContainer.new()
 	profile_row.add_theme_constant_override("separation", 10)
 	profile.add_child(profile_row)
-	var avatar := Label.new()
+	var avatar := Button.new()
 	avatar.text = "SF"
 	avatar.custom_minimum_size = Vector2(48, 48)
-	avatar.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	avatar.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	avatar.add_theme_font_size_override("font_size", 23)
 	avatar.add_theme_color_override("font_color", Color("#f3c6ed"))
 	avatar.add_theme_stylebox_override("normal", _panel_style(Color("#66527b"), Color("#a58ac1")))
+	avatar.add_theme_stylebox_override("hover", _panel_style(Color("#80699a"), Color("#e2b8f2")))
+	avatar.pressed.connect(_open_page.bind("PROFIL"))
 	profile_row.add_child(avatar)
 	var profile_info := VBoxContainer.new()
 	profile_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
