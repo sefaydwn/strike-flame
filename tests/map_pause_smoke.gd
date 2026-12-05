@@ -60,9 +60,9 @@ func _run() -> void:
 	await process_frame
 	menu.call("_open_page", "AYARLAR")
 	await process_frame
-	if not _check(menu.find_children("*", "HSlider", true, false).size() >= 8, "Advanced settings sliders were not created.")
+	if not _check(menu.find_children("*", "HSlider", true, false).size() >= 8, "Advanced settings sliders were not created."):
 		return
-	if not _check(menu.find_children("*", "CheckButton", true, false).size() >= 3, "Touch and gyroscope toggles were not created.")
+	if not _check(menu.find_children("*", "CheckButton", true, false).size() >= 3, "Touch and gyroscope toggles were not created."):
 		return
 	menu.queue_free()
 	await process_frame
