@@ -93,12 +93,20 @@ func _repair_surface_materials(mesh_instance: MeshInstance3D, fallback: Standard
 		# Imported GLB PBR textures can fail on some Android Compatibility drivers.
 		# Use one deterministic fallback material on mobile so the actual map geometry
 		# remains visible instead of rendering as black silhouettes.
+		var preserve_source_texture := false
+		var compatible_material: Material = fallback
 		if material is StandardMaterial3D:
 			var standard := material as StandardMaterial3D
 			# A near-black tint multiplies imported textures into black
-			# silhouettes/icons. Repair this signature for Android too.
+			# silhouettes/icons. Copy the source PBR material and correct only
+			# that multiplier so stone, sand and prop textures remain intact.
 			var black_tint := standard.albedo_color.r < 0.035 and standard.albedo_color.g < 0.035 and standard.albedo_color.b < 0.035
-			if black_tint:
+			if black_tint and standard.albedo_texture != null:
+				var repaired_standard := standard.duplicate() as StandardMaterial3D
+				repaired_standard.albedo_color = Color.WHITE
+				repaired_standard.cull_mode = BaseMaterial3D.CULL_DISABLED
+				compatible_material = repaired_standard
+				preserve_source_texture = true
 				needs_repair = true
 			if standard.albedo_texture == null and standard.albedo_color.a < 0.05:
 				needs_repair = true
@@ -107,7 +115,7 @@ func _repair_surface_materials(mesh_instance: MeshInstance3D, fallback: Standard
 			# to the Android Compatibility renderer.
 			needs_repair = true
 		if needs_repair:
-			mesh_instance.set_surface_override_material(surface_index, fallback)
+			mesh_instance.set_surface_override_material(surface_index, compatible_material if preserve_source_texture else fallback)
 			repaired += 1
 	return repaired
 
