@@ -167,6 +167,21 @@ func _run_match_tests() -> void:
 	_check(duo.players_per_team == 2, "Assertion failed at test line 63")
 	_check(duo.alpha_alive == 2, "Assertion failed at test line 64")
 	_check(duo.bravo_alive == 2, "Assertion failed at test line 65")
+	var bot_scene := load("res://scenes/ai/bot.tscn") as PackedScene
+	var duo_bot_a := bot_scene.instantiate() as BotController
+	duo_bot_a.team = int(MatchDirector.Team.BRAVO)
+	duo_bot_a.squad_slot = 0
+	duo_bot_a.squad_size = 2
+	root.add_child(duo_bot_a)
+	var duo_bot_b := bot_scene.instantiate() as BotController
+	duo_bot_b.team = int(MatchDirector.Team.BRAVO)
+	duo_bot_b.squad_slot = 1
+	duo_bot_b.squad_size = 2
+	root.add_child(duo_bot_b)
+	await process_frame
+	_check(duo_bot_a._assigned_site == "A" and duo_bot_b._assigned_site == "A", "Both 2v2 bots must coordinate around the single active A site.")
+	duo_bot_a.queue_free()
+	duo_bot_b.queue_free()
 	duo.queue_free()
 	await process_frame
 	set_meta("selected_game_mode", "5v5 Rekabetçi")
