@@ -481,3 +481,8 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Added distinct procedural sky top/horizon, ground horizon, ambient color and sun-energy profiles for Inferno, Sandyard and Vertigo. Dust II and Office retain their neutral desert profile.
 - Map smoke tests inspect each instantiated WorldEnvironment and assert the expected sky profile.
 - Final sun angle, exposure, shadow quality and Android frame pacing still require on-device review.
+
+## Bot defuse decision refinement — 2026-12-05
+- Lead defender (squad slot 0) now uses the configured defuse-kit duration; other defenders use the standard defuse duration.
+- Bots only start a defuse when the remaining bomb fuse exceeds the required channel time by a small safety margin. This prevents a bot from spending the final seconds in a defuse animation/state that cannot finish in time.
+- The change uses MatchDirector's existing authoritative begin_defuse validation and timer; it does not bypass team/round checks. Pending CI and Android export.
