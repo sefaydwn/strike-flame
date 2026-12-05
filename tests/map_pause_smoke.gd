@@ -81,7 +81,7 @@ func _run() -> void:
 	root.add_child(menu)
 	await process_frame
 	var left_rail := menu.find_child("*", "Panel", true, false)
-	if not _check(left_rail != null, "Reference-style left navigation rail did not initialize."):
+	if not _check(menu.find_children("*", "Panel", true, false).size() > 0, "Reference-style left navigation rail did not initialize."):
 		return
 	if not _check(menu.find_child("MenuOperator", true, false) != null, "3D lobby operator scene did not initialize."):
 		return
@@ -89,7 +89,7 @@ func _run() -> void:
 		return
 	if not _check(str(menu.get("selected_mode")) == "5v5 Rekabetçi", "Hub should default to 5v5 competitive mode."):
 		return
-	if not _check(menu.find_child("*", "SubViewportContainer", true, false) != null, "Central operator viewport is missing."):
+	if not _check(menu.find_children("*", "SubViewportContainer", true, false).size() > 0, "Central operator viewport is missing."):
 		return
 	if not _check(menu.get("mode_display_button") != null and (menu.get("mode_display_button") as Button).text.contains("SELECT GAME MODE"), "Right-side game-mode selector is missing."):
 		return
