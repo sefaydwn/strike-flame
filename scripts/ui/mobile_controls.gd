@@ -33,9 +33,17 @@ func _ready() -> void:
 	_player = get_tree().get_first_node_in_group("local_player")
 	queue_redraw()
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group("local_player")
+	if not GameSettings.gyro_enabled or not is_instance_valid(_player):
+		return
+	if GameSettings.gyro_mode == "Sağ alanda dokunurken" and _look_touch == -1:
+		return
+	if OS.has_feature("mobile"):
+		var angular_velocity := Input.get_gyroscope()
+		if angular_velocity.length_squared() > 0.000001:
+			_player.apply_gyro_look(angular_velocity, delta, GameSettings.gyro_sensitivity)
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
@@ -47,7 +55,7 @@ func _input(event: InputEvent) -> void:
 		if event.index == _joystick_touch:
 			_update_joystick(event.position)
 		elif event.index == _look_touch and is_instance_valid(_player):
-			_player.apply_touch_look(event.relative * look_sensitivity_multiplier)
+			_player.apply_touch_look(event.relative * look_sensitivity_multiplier * GameSettings.look_sensitivity)
 
 func _begin_touch(index: int, position: Vector2) -> void:
 	var viewport_size := get_viewport_rect().size
@@ -143,13 +151,13 @@ func _draw() -> void:
 		draw_string(font, center - Vector2(text_size.x * 0.5, -font_size * 0.35), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color.WHITE)
 
 func _joystick_radius(viewport_size: Vector2) -> float:
-	return clampf(minf(viewport_size.x, viewport_size.y) * 0.105, 72.0, joystick_radius)
+	return clampf(minf(viewport_size.x, viewport_size.y) * 0.105 * GameSettings.joystick_scale, 72.0, joystick_radius * GameSettings.joystick_scale)
 
 func _button_radius(normalized_radius: float, scale_factor: float) -> float:
 	# A fixed 48 px minimum caused adjacent actions to overlap on common
 	# phone landscape viewports. Keep hit targets comfortably tappable while
 	# allowing the normalized layout to control spacing on compact screens.
-	return maxf(22.0, normalized_radius * scale_factor)
+	return maxf(22.0, normalized_radius * scale_factor * GameSettings.button_scale)
 
 func _exit_tree() -> void:
 	_release_all_controls()
