@@ -45,7 +45,18 @@ func _run() -> void:
 				return
 			if not _check(not map.has_node("Ground") and not map.has_node("A Long west facade"), "Dust II greybox is still covering the production map."):
 				return
-			print("Dust II authentic-map test passed: %d visible meshes, %d textured surfaces, no greybox overlay." % [int(production.get_meta("visible_mesh_count", 0)), int(production.get_meta("textured_surface_count", 0))])
+			await physics_frame
+			await physics_frame
+			var alpha_spawn_points := map.get_team_spawn_points(0, 5)
+			var bravo_spawn_points := map.get_team_spawn_points(1, 5)
+			if not _check(alpha_spawn_points.size() == 5 and bravo_spawn_points.size() == 5, "Dust II should provide complete spawn formations for both teams."):
+				return
+			if not _check(int(map.get_meta("production_spawn_surface_hits", 0)) >= 2, "Dust II team spawns did not resolve onto actual GLB walkable surfaces; only the catch floor may be available."):
+				return
+			for spawn_point in alpha_spawn_points + bravo_spawn_points:
+				if not _check(spawn_point.y >= -0.04 and spawn_point.y <= 1.05, "Dust II spawn resolved outside the normalized playable floor height."):
+					return
+			print("Dust II authentic-map test passed: %d visible meshes, %d textured surfaces, %d spawn points snapped to the production floor." % [int(production.get_meta("visible_mesh_count", 0)), int(production.get_meta("textured_surface_count", 0)), int(map.get_meta("production_spawn_surface_hits", 0))])
 		else:
 			if not _check(map.selected_map == map_name, "%s selection resolved to %s instead of the requested map." % [map_name, map.selected_map]):
 				return
@@ -169,9 +180,12 @@ func _run() -> void:
 	if not _check((menu.get("mode_display_button") as Button).text.contains("INFERNO"), "Lobby selector did not display the newly selected map."):
 		return
 	menu.call("_select_map", "Dust II")
+	await process_frame
 	menu.call("_open_mode_picker")
 	await process_frame
 	mode_popup = menu.find_child("ModePicker", true, false)
+	if not _check(mode_popup != null, "Mode picker did not reopen after closing the first selection."):
+		return
 	var duel_choice_found := false
 	for choice in mode_popup.find_children("*", "Button", true, false):
 		if (choice as Button).text.contains("1v1 Düello"):
