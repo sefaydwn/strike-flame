@@ -421,3 +421,12 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Each visible friend row is now a button opening that local friend detail. Promo cards use full-card buttons; their child layout fills the card.
 - The Dust II downward spawn ray now starts 3 m above the spawn point to reduce the chance of snapping onto overhead geometry.
 - Additional menu regression assertions cover chat and Commander Pass navigation. These latest commits are on `main`; the last confirmed green validation (`47491612910`) predates the final friend-row/profile layout and 3 m ray-origin refinements. The latest Android run (`47491612992`) was cancelled; no current APK artifact is verified.
+
+## Lobby development — 2026-12-05 (reference-hub refinement)
+- Expanded the existing right-side game-mode popup to include functional map choices for Dust II, Inferno, Sandyard and Vertigo. Selecting either mode or map updates the lobby selection text and the tactical preview; default remains 5v5 on Dust II. The popup has a close action.
+- Corrected active navigation highlighting so the OYNA rail item maps to ANA SAYFA correctly. Friend header now accurately shows 0/8 online in the offline build.
+- Lobby profile avatar and nickname are clickable profile entry points. Saving a nickname refreshes the visible lobby name. Friend status uses a real line break.
+- Added an atmospheric blue-grey shader backdrop with central light falloff/vignette and subtle texture, preserving the reference composition and green PLAY button. The central operator remains the existing original 3D display scene.
+- Added regression coverage for map/mode picker selections, profile nickname persistence/header refresh, clickable avatar and shader initialization.
+- Last green Godot validation `47491780866` passed before these most recent lobby refinements. The latest commits did not return a new workflow run via the GitHub run lookup; therefore these new changes are committed but not yet verified by a fresh CI run or Android APK. Do not mark the homepage 1:1 complete until fresh validation, a visual device/screenshot review, and the remaining real-service limitations are addressed.
+- The reference layout is implemented as an approximation, not a pixel-identical clone: no real online friends/chat, live event feed, monetized store, or Commander Pass service exists in this offline build. Local profile, local credits, local cosmetic purchase/equip and local case rewards are functional.
