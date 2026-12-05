@@ -76,7 +76,8 @@ func _ready() -> void:
 	call_deferred("_place_at_alpha_spawn")
 
 func _place_at_alpha_spawn() -> void:
-	await get_tree().process_frame
+	# Imported GLB trimesh colliders become queryable after a physics tick.
+	await get_tree().physics_frame
 	_place_local_player_at_team_spawn()
 
 func _place_local_player_at_team_spawn() -> void:
