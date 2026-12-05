@@ -13,10 +13,13 @@ var _button_touches: Dictionary = {}
 var _button_action_counts: Dictionary = {}
 var _stick_vector := Vector2.ZERO
 var _player: Node = null
+var _dynamic_joystick_origin := Vector2.ZERO
 
 const BUTTONS := {
 	"fire": {"center": Vector2(0.87, 0.73), "radius": 0.075, "label": "FIRE"},
 	"jump": {"center": Vector2(0.87, 0.49), "radius": 0.055, "label": "JUMP"},
+	"aim": {"center": Vector2(0.72, 0.27), "radius": 0.052, "label": "AIM"},
+	"sprint": {"center": Vector2(0.42, 0.90), "radius": 0.046, "label": "RUN"},
 	"reload": {"center": Vector2(0.72, 0.88), "radius": 0.05, "label": "R"},
 	"crouch": {"center": Vector2(0.69, 0.68), "radius": 0.05, "label": "C"},
 	"weapon_switch": {"center": Vector2(0.70, 0.49), "radius": 0.047, "label": "SW"},
@@ -46,6 +49,11 @@ func _button_center(action: String, viewport_size: Vector2) -> Vector2:
 		center.x = 1.0 - center.x
 	return center * viewport_size
 
+func _effective_joystick_origin(viewport_size: Vector2) -> Vector2:
+	if str(_setting_value("joystick_mode", "Sabit")) == "Dinamik" and _joystick_touch != -1:
+		return _dynamic_joystick_origin
+	return _joystick_origin(viewport_size)
+
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -64,6 +72,7 @@ func _process(delta: float) -> void:
 	if OS.has_feature("mobile"):
 		var angular_velocity := Input.get_gyroscope()
 		var gyro_deadzone := float(_setting_value("gyro_deadzone", 0.02))
+		var gyro_aim_multiplier := float(_setting_value("aim_sensitivity", 0.72)) if Input.is_action_pressed("aim") else 1.0
 		if absf(angular_velocity.x) < gyro_deadzone:
 			angular_velocity.x = 0.0
 		if absf(angular_velocity.y) < gyro_deadzone:
@@ -72,8 +81,8 @@ func _process(delta: float) -> void:
 			_player.apply_gyro_look(
 				angular_velocity,
 				delta,
-				float(_setting_value("gyro_sensitivity", 1.6)),
-				float(_setting_value("gyro_vertical_sensitivity", 1.6)),
+				float(_setting_value("gyro_sensitivity", 1.6)) * gyro_aim_multiplier,
+				float(_setting_value("gyro_vertical_sensitivity", 1.6)) * gyro_aim_multiplier,
 				bool(_setting_value("gyro_invert_y", false))
 			)
 
@@ -93,7 +102,8 @@ func _input(event: InputEvent) -> void:
 			)
 			if bool(_setting_value("invert_look_y", false)):
 				touch_delta.y *= -1.0
-			_player.apply_touch_look(touch_delta * look_sensitivity_multiplier)
+			var aim_multiplier := float(_setting_value("aim_sensitivity", 0.72)) if Input.is_action_pressed("aim") else 1.0
+			_player.apply_touch_look(touch_delta * look_sensitivity_multiplier * aim_multiplier)
 
 func _begin_touch(index: int, position: Vector2) -> void:
 	var viewport_size := get_viewport_rect().size
@@ -116,6 +126,8 @@ func _begin_touch(index: int, position: Vector2) -> void:
 	var joystick_side := normalized.x > 0.57 if _is_left_handed() else normalized.x < 0.43
 	if joystick_side and normalized.y > 0.48 and _joystick_touch == -1:
 		_joystick_touch = index
+		if str(_setting_value("joystick_mode", "Sabit")) == "Dinamik":
+			_dynamic_joystick_origin = position
 		_update_joystick(position)
 	elif not joystick_side and _look_touch == -1:
 		_look_touch = index
@@ -123,6 +135,7 @@ func _begin_touch(index: int, position: Vector2) -> void:
 func _end_touch(index: int) -> void:
 	if index == _joystick_touch:
 		_joystick_touch = -1
+		_dynamic_joystick_origin = Vector2.ZERO
 		_stick_vector = Vector2.ZERO
 		_set_movement_actions(Vector2.ZERO)
 		queue_redraw()
@@ -141,7 +154,7 @@ func _end_touch(index: int) -> void:
 
 func _update_joystick(position: Vector2) -> void:
 	var viewport_size := get_viewport_rect().size
-	var origin := _joystick_origin(viewport_size)
+	var origin := _effective_joystick_origin(viewport_size)
 	var radius := _joystick_radius(viewport_size)
 	var delta := position - origin
 	_stick_vector = delta.limit_length(radius) / radius
@@ -169,7 +182,7 @@ func _set_button_action(action: String, pressed: bool) -> void:
 func _draw() -> void:
 	var viewport_size := get_viewport_rect().size
 	var scale_factor := minf(viewport_size.x, viewport_size.y)
-	var joystick_origin := _joystick_origin(viewport_size)
+	var joystick_origin := _effective_joystick_origin(viewport_size)
 	var stick_radius := _joystick_radius(viewport_size)
 	draw_circle(joystick_origin, stick_radius, Color(0.04, 0.07, 0.10, 0.20))
 	draw_arc(joystick_origin, stick_radius, 0.0, TAU, 48, Color(0.78, 0.86, 0.91, 0.48), 2.0)
