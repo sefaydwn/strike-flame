@@ -12,6 +12,8 @@ var selected_map := "Office"
 var single_site_mode := false
 var _material_cache: Dictionary = {}
 var _resolved_production_spawns: Dictionary = {}
+var _production_walkable_samples: Array[Vector3] = []
+var _production_floor_scan_complete := false
 
 func _ready() -> void:
 	add_to_group("tactical_map")
@@ -710,20 +712,14 @@ func get_team_spawn_points(team: int, count: int) -> Array[Vector3]:
 	return result
 
 
-func _resolve_production_spawn_surface(desired: Vector3) -> Vector3:
-	# The imported Dust II GLB is not authored against the greybox spawn grid.
-	# Probe the actual walkable collision mesh around each authored lane point.
-	# Crucially, exclude the hidden catch floor: it is only a last-resort fall
-	# guard and must never be mistaken for the playable map surface.
-	set_meta("last_spawn_surface_resolved", false)
-	var cache_key := str(desired.x) + ":" + str(desired.z)
-	if _resolved_production_spawns.has(cache_key):
-		set_meta("last_spawn_surface_resolved", true)
-		set_meta("production_spawn_surface_hits", int(get_meta("production_spawn_surface_hits", 0)) + 1)
-		return _resolved_production_spawns[cache_key] as Vector3
+func _ensure_production_floor_samples() -> void:
+	if _production_floor_scan_complete:
+		return
+	_production_floor_scan_complete = true
 	var world := get_world_3d()
 	if world == null:
-		return desired
+		return
+
 	var excluded_rids: Array[RID] = []
 	var production := get_node_or_null("Dust_II_Production")
 	if is_instance_valid(production):
@@ -731,41 +727,80 @@ func _resolve_production_spawn_surface(desired: Vector3) -> Vector3:
 		if is_instance_valid(safety_floor):
 			excluded_rids.append(safety_floor.get_rid())
 
-	var space := world.direct_space_state
+	# The imported GLB's walkable plane is not aligned with the greybox's
+	# hand-authored spawn coordinates. Discover the dominant horizontal floor
+	# band across the normalized model bounds once, instead of assuming that
+	# (-10, 0, 25) is a valid point or trusting the invisible catch floor.
+	var height_bands: Dictionary = {}
 	var probe_count := 0
-	for ring in range(0, 7):
-		var offsets: Array[Vector2] = []
-		if ring == 0:
-			offsets.append(Vector2.ZERO)
-		else:
-			for x_step in range(-ring, ring + 1):
-				for z_step in range(-ring, ring + 1):
-					if abs(x_step) == ring or abs(z_step) == ring:
-						offsets.append(Vector2(float(x_step) * 2.0, float(z_step) * 2.0))
-		for offset in offsets:
+	for x in range(-32, 33, 2):
+		for z in range(-32, 33, 2):
 			probe_count += 1
-			var candidate := desired + Vector3(offset.x, 0.0, offset.y)
-			var ray_start := to_global(candidate + Vector3.UP * 2.5)
-			var ray_end := to_global(candidate - Vector3.UP * 2.0)
+			var ray_start := to_global(Vector3(float(x), 40.0, float(z)))
+			var ray_end := to_global(Vector3(float(x), -12.0, float(z)))
 			var query := PhysicsRayQueryParameters3D.create(ray_start, ray_end, 1, excluded_rids)
-			var hit := space.intersect_ray(query)
+			var hit := world.direct_space_state.intersect_ray(query)
 			if hit.is_empty():
 				continue
 			var hit_normal: Vector3 = hit.get("normal", Vector3.ZERO)
+			if hit_normal.dot(Vector3.UP) < 0.72:
+				continue
 			var hit_position: Vector3 = to_local(hit["position"])
-			var collider: Object = hit.get("collider")
-			if collider is CharacterBody3D:
+			if hit_position.y < -0.2 or hit_position.y > 12.0:
 				continue
-			# Reject wall sides, roof tops and crate tops. GLB normalization puts
-			# the lowest map extent near Y=0; walkable ground belongs close to it.
-			if hit_normal.dot(Vector3.UP) < 0.72 or hit_position.y < -0.08 or hit_position.y > 1.0:
-				continue
-			var resolved := Vector3(candidate.x, hit_position.y + 0.045, candidate.z)
-			_resolved_production_spawns[cache_key] = resolved
-			set_meta("production_spawn_probe_count", int(get_meta("production_spawn_probe_count", 0)) + probe_count)
-			set_meta("production_spawn_surface_hits", int(get_meta("production_spawn_surface_hits", 0)) + 1)
-			set_meta("last_spawn_surface_resolved", true)
-			return resolved
-	push_warning("Dust II: no walkable GLB floor found near spawn %s after %d probes; catch floor remains fallback." % [str(desired), probe_count])
-	set_meta("production_spawn_probe_count", int(get_meta("production_spawn_probe_count", 0)) + probe_count)
-	return desired
+			var band := roundi(hit_position.y * 2.0)
+			var band_samples: Array = height_bands.get(band, [])
+			band_samples.append(hit_position)
+			height_bands[band] = band_samples
+
+	var best_band := 0
+	var best_count := 0
+	for band_value in height_bands.keys():
+		var candidate_band := int(band_value)
+		var candidate_samples: Array = height_bands[candidate_band]
+		if candidate_samples.size() > best_count or (candidate_samples.size() == best_count and candidate_band < best_band):
+			best_band = candidate_band
+			best_count = candidate_samples.size()
+
+	if best_count > 0:
+		var dominant_samples: Array = height_bands[best_band]
+		for sample in dominant_samples:
+			var floor_point: Vector3 = sample
+			_production_walkable_samples.append(floor_point)
+	set_meta("production_floor_probe_count", probe_count)
+	set_meta("production_floor_sample_count", _production_walkable_samples.size())
+	if not _production_walkable_samples.is_empty():
+		set_meta("production_floor_height", float(best_band) * 0.5)
+		print("Dust II walkable surface scan: %d probes, %d floor samples, dominant height %.2f" % [probe_count, _production_walkable_samples.size(), float(best_band) * 0.5])
+	else:
+		push_warning("Dust II: no upward-facing production floor collisions found in the normalized model bounds.")
+
+
+func _resolve_production_spawn_surface(desired: Vector3) -> Vector3:
+	set_meta("last_spawn_surface_resolved", false)
+	var cache_key := str(desired.x) + ":" + str(desired.z)
+	if _resolved_production_spawns.has(cache_key):
+		set_meta("last_spawn_surface_resolved", true)
+		set_meta("production_spawn_surface_hits", int(get_meta("production_spawn_surface_hits", 0)) + 1)
+		return _resolved_production_spawns[cache_key] as Vector3
+
+	_ensure_production_floor_samples()
+	if _production_walkable_samples.is_empty():
+		return desired
+
+	var nearest_point := _production_walkable_samples[0]
+	var nearest_distance := INF
+	for sample in _production_walkable_samples:
+		var delta := Vector2(sample.x - desired.x, sample.z - desired.z)
+		var distance_squared := delta.length_squared()
+		if distance_squared < nearest_distance:
+			nearest_distance = distance_squared
+			nearest_point = sample
+
+	# Snap to a sampled point on the real GLB floor. The catch floor is excluded
+	# from discovery, so it can no longer hide a bad authored spawn location.
+	var resolved := nearest_point + Vector3.UP * 0.05
+	_resolved_production_spawns[cache_key] = resolved
+	set_meta("production_spawn_surface_hits", int(get_meta("production_spawn_surface_hits", 0)) + 1)
+	set_meta("last_spawn_surface_resolved", true)
+	return resolved
