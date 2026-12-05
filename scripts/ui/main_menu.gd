@@ -217,6 +217,7 @@ func _show_settings() -> void:
 	graphics_panel.add_child(graphics_column)
 	_add_setting_picker(graphics_column, "Grafik profili", ["Düşük", "Orta", "Yüksek"], str(_setting_value("graphics_quality", "Orta")), _on_graphics_quality_changed)
 	_add_setting_picker(graphics_column, "FPS sınırı", ["30", "60", "90", "120"], str(int(_setting_value("target_fps", 60))), _on_target_fps_changed)
+	_add_setting_slider(graphics_column, "Görüş açısı (FOV)", 70.0, 110.0, 1.0, float(_setting_value("camera_fov", 85.0)), _on_camera_fov_changed)
 	graphics_column.add_child(_label("Düşük: daha yüksek performans  •  Yüksek: daha net görüntü ve gölgeler", 13, MUTED))
 
 	page_host.add_child(_label("NİŞAN VE KONTROLLER", 18, ACCENT))
