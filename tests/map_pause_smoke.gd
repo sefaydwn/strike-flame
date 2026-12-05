@@ -66,7 +66,7 @@ func _run() -> void:
 		return
 	if not _check(menu.find_children("*", "CheckButton", true, false).size() >= 3, "Touch and gyroscope toggles were not created."):
 		return
-	if not _check(menu.find_children("*", "OptionButton", true, false).size() >= 5, "Handedness, joystick, graphics and gyro mode pickers were not created."):
+	if not _check(menu.find_children("*", "OptionButton", true, false).size() >= 6, "Handedness, joystick, sprint, graphics and gyro mode pickers were not created."):
 		return
 	var layout_option_found := false
 	for candidate in menu.find_children("*", "Label", true, false):
@@ -112,6 +112,16 @@ func _run() -> void:
 		return
 	settings_node.set("control_handedness", "Sağ el")
 	settings_node.set("joystick_mode", "Dinamik")
+	settings_node.set("sprint_mode", "Dokunarak aç/kapat")
+	mobile_controls.call("_set_button_action", "sprint", true)
+	if not _check(Input.is_action_pressed("sprint"), "Sprint toggle did not enable sprinting."):
+		return
+	mobile_controls.call("_set_button_action", "sprint", false)
+	if not _check(Input.is_action_pressed("sprint"), "Sprint toggle was released when the finger lifted."):
+		return
+	mobile_controls.call("_set_button_action", "sprint", true)
+	if not _check(not Input.is_action_pressed("sprint"), "Second sprint tap did not turn sprint off."):
+		return
 	var viewport_size := mobile_controls.get_viewport_rect().size
 	var dynamic_touch := Vector2(viewport_size.x * 0.25, viewport_size.y * 0.72)
 	mobile_controls.call("_begin_touch", 77, dynamic_touch)
