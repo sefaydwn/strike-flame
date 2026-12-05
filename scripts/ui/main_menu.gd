@@ -85,11 +85,18 @@ func _build_header(parent: VBoxContainer) -> void:
 	top.custom_minimum_size.y = 48
 	top.add_theme_constant_override("separation", 10)
 	parent.add_child(top)
-	var logo := Label.new()
-	logo.text = "SF"
-	logo.add_theme_font_size_override("font_size", 34 if is_portrait else 38)
-	logo.add_theme_color_override("font_color", ACCENT)
-	top.add_child(logo)
+	var logo_mark := TextureRect.new()
+	logo_mark.name = "StrikeFlameMark"
+	logo_mark.custom_minimum_size = Vector2(44.0, 44.0)
+	logo_mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo_mark.texture = load("res://assets/ui/strike_flame_mark.svg") as Texture2D
+	top.add_child(logo_mark)
+	if logo_mark.texture == null:
+		var fallback_logo := Label.new()
+		fallback_logo.text = "SF"
+		fallback_logo.add_theme_font_size_override("font_size", 34 if is_portrait else 38)
+		fallback_logo.add_theme_color_override("font_color", ACCENT)
+		top.add_child(fallback_logo)
 	var brand := Label.new()
 	brand.text = "STRIKE FLAME"
 	brand.add_theme_font_size_override("font_size", 24 if is_portrait else 28)
