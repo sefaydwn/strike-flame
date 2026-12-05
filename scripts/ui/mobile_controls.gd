@@ -14,6 +14,7 @@ var _button_action_counts: Dictionary = {}
 var _stick_vector := Vector2.ZERO
 var _player: Node = null
 var _dynamic_joystick_origin := Vector2.ZERO
+var _sprint_toggled := false
 
 const BUTTONS := {
 	"fire": {"center": Vector2(0.87, 0.73), "radius": 0.075, "label": "FIRE"},
@@ -174,6 +175,14 @@ func _set_action_strength(action: String, strength: float) -> void:
 		Input.action_release(action)
 
 func _set_button_action(action: String, pressed: bool) -> void:
+	if action == "sprint" and str(_setting_value("sprint_mode", "Basılı tut")) == "Dokunarak aç/kapat":
+		if pressed:
+			_sprint_toggled = not _sprint_toggled
+			if _sprint_toggled:
+				Input.action_press(action)
+			else:
+				Input.action_release(action)
+		return
 	if pressed:
 		Input.action_press(action)
 	else:
@@ -222,6 +231,8 @@ func _release_all_controls() -> void:
 		_set_button_action(String(action), false)
 	_button_action_counts.clear()
 	_button_touches.clear()
+	Input.action_release("sprint")
+	_sprint_toggled = false
 	_joystick_touch = -1
 	_look_touch = -1
 	_stick_vector = Vector2.ZERO
