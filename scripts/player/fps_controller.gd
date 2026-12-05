@@ -452,7 +452,7 @@ func _on_player_died() -> void:
 	if is_instance_valid(director):
 		director.register_player_eliminated(MatchDirector.Team.ALPHA)
 
-func apply_damage(amount: int, attacker_team: int = -1) -> void:
+func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null) -> void:
 	if amount <= 0 or health <= 0:
 		return
 	var incoming_damage := amount
@@ -465,7 +465,7 @@ func apply_damage(amount: int, attacker_team: int = -1) -> void:
 	if health == 0:
 		var director := get_tree().get_first_node_in_group("match_director") as MatchDirector
 		if is_instance_valid(director):
-			director.record_elimination(attacker_team, MatchDirector.Team.ALPHA)
+			director.record_elimination(attacker_team, MatchDirector.Team.ALPHA, attacker, self)
 		_is_spectating = true
 		_spectator_target = _find_spectator_target()
 		camera.top_level = true
