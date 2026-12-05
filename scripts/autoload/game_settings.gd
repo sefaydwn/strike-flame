@@ -19,6 +19,7 @@ var gyro_mode := "Sürekli"
 var joystick_scale := 1.0
 var joystick_deadzone := 0.12
 var joystick_mode := "Sabit"
+var sprint_mode := "Basılı tut"
 var control_handedness := "Sağ el"
 var button_scale := 1.0
 var camera_fov := 85.0
@@ -47,6 +48,7 @@ func _load_settings() -> void:
 	joystick_scale = float(config.get_value("controls", "joystick_scale", joystick_scale))
 	joystick_deadzone = float(config.get_value("controls", "joystick_deadzone", joystick_deadzone))
 	joystick_mode = str(config.get_value("controls", "joystick_mode", joystick_mode))
+	sprint_mode = str(config.get_value("controls", "sprint_mode", sprint_mode))
 	control_handedness = str(config.get_value("controls", "control_handedness", control_handedness))
 	button_scale = float(config.get_value("controls", "button_scale", button_scale))
 	camera_fov = float(config.get_value("graphics", "camera_fov", camera_fov))
@@ -69,6 +71,7 @@ func save_settings() -> void:
 	config.set_value("controls", "joystick_scale", joystick_scale)
 	config.set_value("controls", "joystick_deadzone", joystick_deadzone)
 	config.set_value("controls", "joystick_mode", joystick_mode)
+	config.set_value("controls", "sprint_mode", sprint_mode)
 	config.set_value("controls", "control_handedness", control_handedness)
 	config.set_value("controls", "button_scale", button_scale)
 	config.set_value("graphics", "camera_fov", camera_fov)
