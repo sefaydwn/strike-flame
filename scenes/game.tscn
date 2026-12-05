@@ -8,6 +8,7 @@
 [ext_resource type="Script" path="res://scripts/ai/bot_roster.gd" id="6_roster"]
 [ext_resource type="PackedScene" path="res://scenes/ai/bot.tscn" id="7_bot"]
 [ext_resource type="PackedScene" path="res://scenes/maps/tactical_map.tscn" id="8_map"]
+[ext_resource type="PackedScene" path="res://scenes/ui/pause_menu.tscn" id="9_pause"]
 
 [node name="Game" type="Node3D"]
 
@@ -30,3 +31,5 @@ bot_scene = ExtResource("7_bot")
 
 [node name="MobileControlsLayer" type="CanvasLayer" parent="."]
 [node name="MobileControls" parent="MobileControlsLayer" instance=ExtResource("3_mobile_controls")]
+
+[node name="PauseMenu" parent="." instance=ExtResource("9_pause")]
