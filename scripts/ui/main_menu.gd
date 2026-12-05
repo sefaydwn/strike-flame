@@ -394,11 +394,11 @@ func _open_page(page: String) -> void:
 		"ANA SAYFA":
 			_show_home()
 		"ENVANTER":
-			_show_info_page("ENVANTER", "SİLAH KOLEKSİYONU", "Sahip olduğun ekipmanlar burada listelenecek. Şu an temel envanter altyapısı hazırlanıyor.", "AKTİF EKİPMAN\nAK-47  •  STANDART\nTABANCA  •  STANDART")
+			_show_inventory_page()
 		"MAĞAZA":
-			_show_info_page("MAĞAZA", "SİLAH MAĞAZASI", "Mağaza arayüzü hazırlandığında silah ve kozmetik içerikleri burada görüntülenecek.", "MAĞAZA DURUMU\nÇEVRİMDIŞI MOD\nSATIN ALMA KAPALI")
+			_show_store_page()
 		"KASALAR":
-			_show_info_page("KASALAR", "KASA MERKEZİ", "Kasa ve kozmetik açma sistemi henüz aktif değil.", "KASA MERKEZİ\nİÇERİKLER DAHA SONRA EKLENECEK")
+			_show_cases_page()
 		"AYARLAR":
 			_show_settings()
 		"PROFIL":
@@ -415,6 +415,107 @@ func _open_page(page: String) -> void:
 func _profile_value(key: String, fallback: Variant) -> Variant:
 	var profile := get_node_or_null("/root/ProfileData")
 	return profile.get(key) if is_instance_valid(profile) else fallback
+
+func _item_display_name(item_id: String) -> String:
+	var names := {
+		"ak47_standard":"AK-47 • Standard",
+		"glock_standard":"Glock-18 • Standard",
+		"desert_camo":"Desert Camo",
+		"carbon_mesh":"Carbon Mesh",
+		"ember_stripe":"Ember Stripe",
+		"urban_digital":"Urban Digital"
+	}
+	return str(names.get(item_id, item_id.replace("_", " ").capitalize()))
+
+
+func _show_inventory_page() -> void:
+	_clear_page()
+	page_host.add_child(_label("ENVANTER", 32, WHITE))
+	var profile := get_node_or_null("/root/ProfileData")
+	if not is_instance_valid(profile):
+		_add_back_button()
+		return
+	page_host.add_child(_label("SAHİP OLUNAN ÖĞELER  •  %d" % profile.owned_items.size(), 15, ACCENT))
+	for item_id in profile.owned_items:
+		var row := HBoxContainer.new()
+		row.add_child(_label(_item_display_name(item_id), 17, WHITE))
+		var spacer := Control.new()
+		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(spacer)
+		var equip := Button.new()
+		equip.text = "KUŞANILDI" if profile.equipped_item == item_id else "KUŞAN"
+		equip.disabled = profile.equipped_item == item_id
+		equip.pressed.connect(_equip_item.bind(item_id))
+		row.add_child(equip)
+		page_host.add_child(row)
+	_add_back_button()
+
+
+func _equip_item(item_id: String) -> void:
+	var profile := get_node_or_null("/root/ProfileData")
+	if is_instance_valid(profile) and profile.call("equip_item", item_id):
+		_show_inventory_page()
+
+
+func _show_store_page() -> void:
+	_clear_page()
+	page_host.add_child(_label("MAĞAZA", 32, WHITE))
+	page_host.add_child(_label("YEREL ÇEVRİMDIŞI KOZMETİK KOLEKSİYONU", 14, ACCENT))
+	var profile := get_node_or_null("/root/ProfileData")
+	if not is_instance_valid(profile):
+		_add_back_button()
+		return
+	for offer in [["desert_camo", 250], ["carbon_mesh", 400], ["ember_stripe", 550], ["urban_digital", 700]]:
+		var item_id: String = offer[0]
+		var price: int = offer[1]
+		var row := HBoxContainer.new()
+		row.add_child(_label(_item_display_name(item_id), 17, WHITE))
+		var spacer := Control.new()
+		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(spacer)
+		var buy := Button.new()
+		buy.text = "SAHİP" if profile.call("owns_item", item_id) else "AL  •  %d C" % price
+		buy.disabled = profile.call("owns_item", item_id)
+		buy.pressed.connect(_purchase_item.bind(item_id, price))
+		row.add_child(buy)
+		page_host.add_child(row)
+	page_host.add_child(_label("Bakiye: %d C  •  Bu mağaza yalnızca yerel oyun kredisi kullanır." % int(profile.get("credits")), 14, MUTED))
+	_add_back_button()
+
+
+func _purchase_item(item_id: String, price: int) -> void:
+	var profile := get_node_or_null("/root/ProfileData")
+	if not is_instance_valid(profile):
+		return
+	if not profile.call("purchase_item", item_id, price):
+		_show_info_page("MAĞAZA", "YETERSİZ KREDİ", "Bu öğeyi almak için yeterli yerel kredin yok veya öğe zaten envanterinde.", "BAKİYE: %d C" % int(profile.get("credits")))
+		return
+	_show_store_page()
+
+
+func _show_cases_page() -> void:
+	_clear_page()
+	page_host.add_child(_label("KASA MERKEZİ", 32, WHITE))
+	page_host.add_child(_label("Sürpriz kozmetik ödülü için 250 yerel kredi kullan.", 16, MUTED))
+	var open_case_button := Button.new()
+	open_case_button.text = "KASA AÇ  •  250 C"
+	open_case_button.custom_minimum_size.y = 58
+	open_case_button.pressed.connect(_open_local_case)
+	page_host.add_child(open_case_button)
+	page_host.add_child(_label("Kasa ödülleri çevrimdışı envanterine kaydedilir.", 13, MUTED))
+	_add_back_button()
+
+
+func _open_local_case() -> void:
+	var profile := get_node_or_null("/root/ProfileData")
+	if not is_instance_valid(profile):
+		return
+	var reward := str(profile.call("open_case", 250))
+	if reward.is_empty():
+		_show_info_page("KASA", "KASA AÇILAMADI", "Yetersiz kredi veya koleksiyondaki tüm ödüller zaten açılmış.", "BAKİYE: %d C" % int(profile.get("credits")))
+	else:
+		_show_info_page("KASA ÖDÜLÜ", "YENİ ÖĞE KAZANDIN", _item_display_name(reward), "ÖĞE ENVANTERİNE EKLENDİ")
+
 
 func _show_profile_page() -> void:
 	_clear_page()
