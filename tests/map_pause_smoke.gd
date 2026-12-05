@@ -37,11 +37,13 @@ func _run() -> void:
 				return
 			if not _check(int(production.get_meta("visible_mesh_count", 0)) > 0, "Dust II production model has no visible meshes."):
 				return
+			if not _check(int(production.get_meta("textured_surface_count", 0)) > 0, "Dust II source materials contain no albedo textures."):
+				return
 			if not _check(map.get_meta("using_production_map", false), "Dust II did not select the production map path."):
 				return
 			if not _check(not map.has_node("Ground") and not map.has_node("A Long west facade"), "Dust II greybox is still covering the production map."):
 				return
-			print("Dust II authentic-map test passed: %d textured source meshes, no greybox overlay." % int(production.get_meta("visible_mesh_count", 0)))
+			print("Dust II authentic-map test passed: %d visible meshes, %d textured surfaces, no greybox overlay." % [int(production.get_meta("visible_mesh_count", 0)), int(production.get_meta("textured_surface_count", 0))])
 		else:
 			if not _check(map.get_meta("fallback_layout_built", false), "Office is missing its procedural fallback ground."):
 				return
