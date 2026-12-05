@@ -21,7 +21,7 @@ func _run() -> void:
 	if not _check(map_scene != null, "Tactical map scene could not be loaded."):
 		return
 
-	for map_name in ["Dust II", "Office"]:
+	for map_name in ["Dust II", "Inferno", "Sandyard", "Vertigo", "Office"]:
 		set_meta("selected_map", map_name)
 		var map := map_scene.instantiate() as TacticalMap
 		if not _check(map != null, "%s map could not be instantiated." % map_name):
@@ -45,11 +45,31 @@ func _run() -> void:
 				return
 			print("Dust II authentic-map test passed: %d visible meshes, %d textured surfaces, no greybox overlay." % [int(production.get_meta("visible_mesh_count", 0)), int(production.get_meta("textured_surface_count", 0))])
 		else:
-			if not _check(map.get_meta("fallback_layout_built", false), "Office is missing its procedural fallback ground."):
+			if not _check(map.selected_map == map_name, "%s selection resolved to %s instead of the requested map." % [map_name, map.selected_map]):
 				return
-			if not _check(map.has_node("Bomb Site A") and map.has_node("Bomb Site B"), "Office is missing bomb-site markers."):
+			if not _check(map.get_meta("fallback_layout_built", false), "%s is missing its procedural fallback ground." % map_name):
 				return
-			print("Office map smoke test passed: procedural fallback ground and sites are present.")
+			if not _check(not map.get_meta("using_production_map", false), "%s incorrectly reused another map's production model." % map_name):
+				return
+			if not _check(map.has_node("Bomb Site A") and map.has_node("Bomb Site B"), "%s is missing bomb-site markers." % map_name):
+				return
+			var expected_geometry := {
+				"Inferno": "Apartments block",
+				"Sandyard": "Market block",
+				"Vertigo": "West tower",
+				"Office": "Main hall west north"
+			}
+			if not _check(map.has_node(str(expected_geometry[map_name])), "%s did not build its own layout geometry." % map_name):
+				return
+			var expected_landmark := {
+				"Inferno": "Banana",
+				"Sandyard": "Market",
+				"Vertigo": "Bridge",
+				"Office": "Lobby"
+			}
+			if not _check(map.get_route_landmarks().has(str(expected_landmark[map_name])), "%s route landmark metadata is missing." % map_name):
+				return
+			print("%s map smoke test passed: distinct fallback layout, sites and route landmarks." % map_name)
 
 		map.queue_free()
 		await process_frame
