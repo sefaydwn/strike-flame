@@ -192,6 +192,20 @@ func _show_info_page(title_text: String, heading: String, description: String, d
 	column.add_child(details)
 	_add_back_button()
 
+func _game_settings() -> Node:
+	return get_node_or_null("/root/GameSettings")
+
+func _setting_value(setting_name: String, fallback: Variant) -> Variant:
+	var settings := _game_settings()
+	return settings.get(setting_name) if is_instance_valid(settings) else fallback
+
+func _set_setting(setting_name: String, value: Variant) -> void:
+	var settings := _game_settings()
+	if not is_instance_valid(settings):
+		return
+	settings.set(setting_name, value)
+	settings.call("save_settings")
+
 func _show_settings() -> void:
 	_clear_page()
 	page_host.add_child(_label("AYARLAR", 30 if is_portrait else 34, WHITE))
@@ -278,49 +292,39 @@ func _add_setting_slider(parent: VBoxContainer, caption: String, minimum: float,
 	parent.add_child(slider)
 
 func _on_graphics_quality_changed(value: String) -> void:
-	GameSettings.graphics_quality = value
-	GameSettings.save_settings()
+	_set_setting("graphics_quality", value)
 
 func _on_target_fps_changed(value: String) -> void:
-	GameSettings.target_fps = int(value)
-	GameSettings.save_settings()
+	_set_setting("target_fps", int(value))
 
 func _on_look_sensitivity_changed(value: float) -> void:
-	GameSettings.look_sensitivity = value
-	GameSettings.save_settings()
+	_set_setting("look_sensitivity", value)
 
 func _on_joystick_scale_changed(value: float) -> void:
-	GameSettings.joystick_scale = value
-	GameSettings.save_settings()
+	_set_setting("joystick_scale", value)
 
 func _on_button_scale_changed(value: float) -> void:
-	GameSettings.button_scale = value
-	GameSettings.save_settings()
+	_set_setting("button_scale", value)
 
 func _on_gyro_toggled(enabled: bool) -> void:
-	GameSettings.gyro_enabled = enabled
-	GameSettings.save_settings()
+	_set_setting("gyro_enabled", enabled)
 
 func _on_gyro_sensitivity_changed(value: float) -> void:
-	GameSettings.gyro_sensitivity = value
-	GameSettings.save_settings()
+	_set_setting("gyro_sensitivity", value)
 
 func _on_gyro_mode_changed(value: String) -> void:
-	GameSettings.gyro_mode = value
-	GameSettings.save_settings()
+	_set_setting("gyro_mode", value)
 
 func _reset_settings() -> void:
-	GameSettings.graphics_quality = "Orta"
-	GameSettings.target_fps = 60
-	GameSettings.look_sensitivity = 1.0
-	GameSettings.gyro_enabled = false
-	GameSettings.gyro_sensitivity = 1.6
-	GameSettings.gyro_mode = "Sürekli"
-	GameSettings.joystick_scale = 1.0
-	GameSettings.button_scale = 1.0
-	GameSettings.save_settings()
+	_set_setting("graphics_quality", "Orta")
+	_set_setting("target_fps", 60)
+	_set_setting("look_sensitivity", 1.0)
+	_set_setting("gyro_enabled", false)
+	_set_setting("gyro_sensitivity", 1.6)
+	_set_setting("gyro_mode", "Sürekli")
+	_set_setting("joystick_scale", 1.0)
+	_set_setting("button_scale", 1.0)
 	_show_settings()
-
 func _add_back_button() -> void:
 	var back := Button.new()
 	back.text = "‹  ANA SAYFAYA DÖN"
