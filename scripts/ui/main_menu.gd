@@ -284,10 +284,9 @@ func _open_mode_picker() -> void:
 		option.text = ("✓  " if selected_mode == mode else "") + mode
 		option.custom_minimum_size.y = 42
 		option.pressed.connect(func() -> void:
-			selected_mode = mode
-			if is_instance_valid(map_preview):
-				map_preview.call("set_mode", selected_mode)
+			_select_mode(mode)
 			_update_lobby_selection_text()
+			popup.hide()
 			popup.queue_free()
 		)
 		column.add_child(option)
@@ -297,17 +296,19 @@ func _open_mode_picker() -> void:
 		map_option.text = ("✓  " if selected_map == map_name else "") + map_name
 		map_option.custom_minimum_size.y = 38
 		map_option.pressed.connect(func() -> void:
-			selected_map = map_name
-			if is_instance_valid(map_preview):
-				map_preview.call("set_map", selected_map)
+			_select_map(map_name)
 			_update_lobby_selection_text()
+			popup.hide()
 			popup.queue_free()
 		)
 		column.add_child(map_option)
 	var close_button := Button.new()
 	close_button.text = "CLOSE"
 	close_button.custom_minimum_size.y = 38
-	close_button.pressed.connect(popup.queue_free)
+	close_button.pressed.connect(func() -> void:
+		popup.hide()
+		popup.queue_free()
+	)
 	column.add_child(close_button)
 	add_child(popup)
 	popup.popup(Rect2i(Vector2i(int(size.x * 0.68), int(size.y * 0.36)), Vector2i(320, 480)))
