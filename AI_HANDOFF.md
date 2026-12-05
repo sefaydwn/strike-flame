@@ -304,3 +304,11 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Changes committed in `fb31ef57` (match event) and `e4f695f5` (HUD integration).
 - GitHub Actions runs triggered for the HUD commit: Godot validation run 47483543696 and Android debug APK run 47483543704. Both were pending/in progress at the last check; verify results before claiming validation or APK availability.
 - No local Godot runtime or Android device playtest was performed in this session. Headshot hitbox height heuristic still requires in-game calibration.
+
+
+## Progress update — 2026-12-05 (team match statistics)
+- Added match-lifetime team kill/death counters to MatchDirector (alpha_kills, bravo_kills, alpha_deaths, bravo_deaths).
+- Added record_elimination(killer_team, victim_team): counts each eliminated player/bot, awards kill money only for valid opposing-team kills, and emits the existing kill reward event. Player and bot death paths now use this single accounting method instead of awarding a kill separately.
+- Expanded the scoreboard to show team score, alive count, K/D totals and money. Statistics persist across rounds for the current match.
+- Commits: e9764fd6 (match stats), 8b9785fc (local player elimination), da0b2657 (bot elimination), b25e6130 (scoreboard).
+- Source files were fetched again after commits and confirmed to contain the new stats path. No Godot validation result for this latest set of commits has been confirmed yet; Android export/device playtest also remains unverified.
