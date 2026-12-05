@@ -50,7 +50,13 @@ func _process(delta: float) -> void:
 	if OS.has_feature("mobile"):
 		var angular_velocity := Input.get_gyroscope()
 		if angular_velocity.length_squared() > 0.000001:
-			_player.apply_gyro_look(angular_velocity, delta, float(_setting_value("gyro_sensitivity", 1.6)))
+			_player.apply_gyro_look(
+				angular_velocity,
+				delta,
+				float(_setting_value("gyro_sensitivity", 1.6)),
+				float(_setting_value("gyro_vertical_sensitivity", 1.6)),
+				bool(_setting_value("gyro_invert_y", false))
+			)
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
@@ -62,7 +68,13 @@ func _input(event: InputEvent) -> void:
 		if event.index == _joystick_touch:
 			_update_joystick(event.position)
 		elif event.index == _look_touch and is_instance_valid(_player):
-			_player.apply_touch_look(event.relative * look_sensitivity_multiplier * float(_setting_value("look_sensitivity", 1.0)))
+			var touch_delta := Vector2(
+				event.relative.x * float(_setting_value("look_sensitivity", 1.0)),
+				event.relative.y * float(_setting_value("look_vertical_sensitivity", 1.0))
+			)
+			if bool(_setting_value("invert_look_y", false)):
+				touch_delta.y *= -1.0
+			_player.apply_touch_look(touch_delta * look_sensitivity_multiplier)
 
 func _begin_touch(index: int, position: Vector2) -> void:
 	var viewport_size := get_viewport_rect().size
@@ -123,7 +135,7 @@ func _set_movement_actions(value: Vector2) -> void:
 	_set_action_strength("move_back", maxf(value.y, 0.0))
 
 func _set_action_strength(action: String, strength: float) -> void:
-	if strength > 0.12:
+	if strength > float(_setting_value("joystick_deadzone", 0.12)):
 		Input.action_press(action, strength)
 	else:
 		Input.action_release(action)
