@@ -80,6 +80,13 @@ func _run() -> void:
 	var menu := menu_scene.instantiate()
 	root.add_child(menu)
 	await process_frame
+	var menu_map_buttons: Dictionary = menu.get("map_buttons")
+	for expected_map in ["Dust II", "Inferno", "Sandyard", "Vertigo"]:
+		if not _check(menu_map_buttons.has(expected_map), "Main menu is missing the %s map selector." % expected_map):
+			return
+	menu.call("_select_map", "Inferno")
+	if not _check(str(menu.get("selected_map")) == "Inferno", "Selecting Inferno did not update the active map choice."):
+		return
 	menu.call("_open_page", "AYARLAR")
 	await process_frame
 	if not _check(menu.find_children("*", "HSlider", true, false).size() >= 10, "Advanced settings sliders were not created."):
