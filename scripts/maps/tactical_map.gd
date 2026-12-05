@@ -9,10 +9,13 @@ const SITE_A_COLOR := Color("#d59b48")
 const SITE_B_COLOR := Color("#4bbbc4")
 
 var selected_map := "Office"
+var single_site_mode := false
 var _material_cache: Dictionary = {}
 
 func _ready() -> void:
 	add_to_group("tactical_map")
+	var selected_mode := str(get_tree().get_meta("selected_game_mode", "5v5 Rekabetçi")).strip_edges()
+	single_site_mode = selected_mode.begins_with("1v1") or selected_mode.begins_with("2v2")
 	var requested_map := str(get_tree().get_meta("selected_map", "Dust II")).strip_edges().to_lower()
 	match requested_map:
 		"office":
@@ -101,7 +104,8 @@ func _build_layout() -> void:
 			_dust_environment_pass()
 
 	_add_site_marker("A", Vector3(-22.0, 0.015, -19.0), SITE_A_COLOR)
-	_add_site_marker("B", Vector3(22.0, 0.015, 19.0), SITE_B_COLOR)
+	if not single_site_mode:
+		_add_site_marker("B", Vector3(22.0, 0.015, 19.0), SITE_B_COLOR)
 	_add_landmark("Central lane", Vector3(0.0, 0.02, 0.0))
 
 
@@ -497,10 +501,12 @@ func get_route_landmarks() -> Dictionary:
 	}
 
 func get_bombsite_positions() -> Dictionary:
-	return {
-		"A": Vector3(-22.0, 0.0, -19.0),
-		"B": Vector3(22.0, 0.0, 19.0)
+	var sites := {
+		"A": Vector3(-22.0, 0.0, -19.0)
 	}
+	if not single_site_mode:
+		sites["B"] = Vector3(22.0, 0.0, 19.0)
+	return sites
 
 func _variant_index() -> int:
 	return 0
