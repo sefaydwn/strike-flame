@@ -459,3 +459,7 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Added a debug-only per-bot spawn log (team, T/CT role, squad slot and actual global position) to help diagnose device-only placement issues from Android logcat.
 - The most recent Android attempt (`47494740161`) was cancelled during the export step and yielded no APK artifact. The spawn-grid, unique formation, halftime and bot log changes have not yet been exported. A fresh Android workflow is expected after merging the source log update.
 - The in-device S23 Ultra playtest is still outstanding; treat the code correction as CI-validated, not yet device-confirmed.
+
+## Android spawn trace follow-up — 2026-12-05
+- Added a debug-only BotRoster log showing actual spawned bot team, T/CT role, squad slot and global position. This is intended to compare Android logcat output with the floor-resolved coordinates from TacticalMap during the S23 Ultra playtest.
+- The preceding PR validation `47495359769` passed all map/spawn/navigation/menu tests. This PR contains the actual BotRoster source change and should trigger Android debug APK export after merge.
