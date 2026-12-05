@@ -224,7 +224,9 @@ func _show_settings() -> void:
 	_add_setting_picker(graphics_column, "Grafik profili", ["Düşük", "Orta", "Yüksek"], str(_setting_value("graphics_quality", "Orta")), _on_graphics_quality_changed)
 	_add_setting_picker(graphics_column, "FPS sınırı", ["30", "60", "90", "120"], str(int(_setting_value("target_fps", 60))), _on_target_fps_changed)
 	_add_setting_slider(graphics_column, "3D çözünürlük ölçeği", 0.65, 1.0, 0.05, float(_setting_value("render_scale", 0.88)), _on_render_scale_changed)
-	_add_setting_picker(graphics_column, "Anizotropik doku filtresi", ["2x", "4x", "8x", "16x"], str(int(_setting_value("anisotropic_filtering_level", 2)) * 2) + "x", _on_anisotropic_filter_changed)
+	var filter_options := ["2x", "4x", "8x", "16x"]
+	var filter_index := clampi(int(_setting_value("anisotropic_filtering_level", 2)) - 1, 0, 3)
+	_add_setting_picker(graphics_column, "Anizotropik doku filtresi", filter_options, filter_options[filter_index], _on_anisotropic_filter_changed)
 	_add_setting_slider(graphics_column, "Görüş açısı (FOV)", 70.0, 110.0, 1.0, float(_setting_value("camera_fov", 85.0)), _on_camera_fov_changed)
 	graphics_column.add_child(_label("Düşük: daha yüksek performans  •  Yüksek: daha net görüntü ve gölgeler", 13, MUTED))
 
@@ -334,7 +336,13 @@ func _on_render_scale_changed(value: float) -> void:
 	_set_setting("render_scale", value)
 
 func _on_anisotropic_filter_changed(value: String) -> void:
-	_set_setting("anisotropic_filtering_level", int(value.trim_suffix("x")) / 2)
+	var level := 2
+	match value:
+		"2x": level = 1
+		"4x": level = 2
+		"8x": level = 3
+		"16x": level = 4
+	_set_setting("anisotropic_filtering_level", level)
 
 func _on_aim_sensitivity_changed(value: float) -> void:
 	_set_setting("aim_sensitivity", value)
