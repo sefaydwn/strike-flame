@@ -49,6 +49,11 @@ func _process(delta: float) -> void:
 		return
 	if OS.has_feature("mobile"):
 		var angular_velocity := Input.get_gyroscope()
+		var gyro_deadzone := float(_setting_value("gyro_deadzone", 0.02))
+		if absf(angular_velocity.x) < gyro_deadzone:
+			angular_velocity.x = 0.0
+		if absf(angular_velocity.y) < gyro_deadzone:
+			angular_velocity.y = 0.0
 		if angular_velocity.length_squared() > 0.000001:
 			_player.apply_gyro_look(
 				angular_velocity,
