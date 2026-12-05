@@ -566,7 +566,7 @@ func _show_profile_page() -> void:
 		if clean_name.length() >= 3 and clean_name.length() <= 16:
 			profile.set("player_name", clean_name)
 			profile.call("save_profile")
-			var lobby_name := get_node_or_null("LobbyPlayerName")
+			var lobby_name := find_child("LobbyPlayerName", true, false)
 			if is_instance_valid(lobby_name):
 				lobby_name.text = clean_name + "  ●"
 			_open_page("PROFIL")
