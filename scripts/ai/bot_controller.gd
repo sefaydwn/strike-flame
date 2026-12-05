@@ -48,7 +48,9 @@ func _ready() -> void:
 	_team_group = "team_alpha" if team == 0 else "team_bravo"
 	_match_director = get_tree().get_first_node_in_group("match_director") as MatchDirector
 	_tactical_map = get_tree().get_first_node_in_group("tactical_map") as TacticalMap
-	_assigned_site = "A" if squad_slot % 2 == 0 else "B"
+	var selected_mode := str(get_tree().get_meta("selected_game_mode", "5v5 Rekabetçi"))
+	var single_site_mode := selected_mode.begins_with("1v1") or selected_mode.begins_with("2v2")
+	_assigned_site = "A" if single_site_mode or squad_slot % 2 == 0 else "B"
 	# Give each bot a stable lane around its current target. This prevents
 	# the squad from collapsing into a shoulder-to-shoulder firing line.
 	var formation_angle := TAU * float(squad_slot) / float(maxi(squad_size, 1))
