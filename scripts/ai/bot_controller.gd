@@ -1,6 +1,8 @@
 extends CharacterBody3D
 class_name BotController
 
+const GRENADE_PROJECTILE_SCRIPT := preload("res://scripts/weapons/grenade_projectile.gd")
+
 @export_enum("ALPHA", "BRAVO") var team := 1
 @export var max_health := 100
 @export var move_speed := 3.7
@@ -41,6 +43,7 @@ var _match_director: MatchDirector
 var _tactical_map: TacticalMap
 var _assigned_site := "A"
 var _is_defusing_bomb := false
+var _he_grenades_remaining := 1
 
 func _ready() -> void:
 	health = max_health
@@ -135,6 +138,7 @@ func _physics_process(delta: float) -> void:
 		velocity.z = move_toward(velocity.z, direction.z * move_speed, 12.0 * delta)
 	else:
 		_combat_strafe(delta)
+		_try_throw_he_grenade(distance)
 		_try_fire_at_target(distance)
 
 	if Vector2(target_position.x - global_position.x, target_position.z - global_position.z).length() > 0.1:
@@ -332,6 +336,37 @@ func _segment_blocked_by_smoke(origin: Vector3, destination: Vector3) -> bool:
 		if center.distance_to(closest) <= radius:
 			return true
 	return false
+
+func _try_throw_he_grenade(distance: float) -> void:
+	if _he_grenades_remaining <= 0 or distance < 5.5 or distance > 11.5:
+		return
+	if not is_instance_valid(_target) or not _has_line_of_sight_to_target():
+		return
+	var predicted_impact := _target.global_position
+	if _target is CharacterBody3D:
+		predicted_impact += (_target as CharacterBody3D).velocity * 0.18
+	# Never throw an explosive into a friendly who is already fighting near the target.
+	for ally in get_tree().get_nodes_in_group(_team_group):
+		if ally == self or not ally is Node3D:
+			continue
+		if (ally as Node3D).global_position.distance_to(predicted_impact) < 7.0:
+			return
+	var grenade := RigidBody3D.new()
+	grenade.set_script(GRENADE_PROJECTILE_SCRIPT)
+	grenade.set("grenade_kind", "he_grenade")
+	grenade.set("throwing_team", team)
+	grenade.set("throwing_actor", self)
+	get_tree().current_scene.add_child(grenade)
+	grenade.global_position = global_position + Vector3.UP * 1.25
+	var launch_direction := predicted_impact - grenade.global_position
+	launch_direction.y = 0.0
+	if launch_direction.length_squared() < 0.01:
+		grenade.queue_free()
+		return
+	var launch_speed := clampf(distance * 0.62, 5.5, 8.5)
+	grenade.linear_velocity = launch_direction.normalized() * launch_speed + Vector3.UP * 4.0
+	_he_grenades_remaining -= 1
+
 
 func _try_fire_at_target(distance: float) -> void:
 	if distance > weapon_range or not is_instance_valid(_target):
