@@ -65,6 +65,22 @@ func _ready() -> void:
 		push_error("Dust II GLB imported but contains no visible MeshInstance3D surfaces.")
 		source.queue_free()
 		return
+
+	# A hidden catch floor prevents a bad spawn coordinate or a tiny collision
+	# seam in the imported GLB from dropping the player into the void. It sits
+	# just below the normalized map floor and has no visible mesh.
+	var safety_floor := StaticBody3D.new()
+	safety_floor.name = "DustIISafetyFloor"
+	safety_floor.collision_layer = 1
+	safety_floor.collision_mask = 1
+	var safety_shape := CollisionShape3D.new()
+	var floor_box := BoxShape3D.new()
+	floor_box.size = Vector3(TARGET_SPAN + 12.0, 1.0, TARGET_SPAN + 12.0)
+	safety_shape.shape = floor_box
+	safety_shape.position = Vector3(0.0, -0.62, 0.0)
+	safety_floor.add_child(safety_shape)
+	add_child(safety_floor)
+	set_meta("safety_floor_ready", true)
 	set_meta("model_loaded", true)
 	set_meta("model_scale", uniform_scale)
 	set_meta("collision_mesh_count", collision_count)
