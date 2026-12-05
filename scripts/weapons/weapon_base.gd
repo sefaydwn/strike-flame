@@ -177,12 +177,35 @@ func _trace_shot() -> void:
 		return
 	var collider: Object = hit.get("collider")
 	var damage_target: Node = collider as Node
+	var shooter_team := _get_shooter_team()
 	while is_instance_valid(damage_target):
 		if damage_target.has_method("apply_damage"):
-			damage_target.apply_damage(damage, int(MatchDirector.Team.ALPHA))
+			var target_team := _get_node_team(damage_target)
+			# Competitive matches do not allow hitscan friendly fire.
+			if shooter_team >= 0 and target_team == shooter_team:
+				return
+			damage_target.apply_damage(damage, shooter_team)
 			hit_confirmed.emit(damage_target)
 			return
 		damage_target = damage_target.get_parent()
+
+
+func _get_shooter_team() -> int:
+	var shooter := get_parent() as Node
+	while is_instance_valid(shooter):
+		var team := _get_node_team(shooter)
+		if team >= 0:
+			return team
+		shooter = shooter.get_parent()
+	return -1
+
+
+func _get_node_team(node: Node) -> int:
+	if node.is_in_group("team_alpha"):
+		return int(MatchDirector.Team.ALPHA)
+	if node.is_in_group("team_bravo"):
+		return int(MatchDirector.Team.BRAVO)
+	return -1
 
 func _play_fire_feedback() -> void:
 	if _fire_tween and _fire_tween.is_running():
