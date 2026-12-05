@@ -4,6 +4,7 @@ class_name WeaponBase
 signal ammo_changed(current: int, reserve: int)
 signal shot_fired
 signal hit_confirmed(target: Node)
+signal headshot_confirmed(target: Node, dealt_damage: int)
 
 @export var weapon_name := "RIFLE"
 @export var weapon_asset_key := ""
@@ -184,10 +185,24 @@ func _trace_shot() -> void:
 			# Competitive matches do not allow hitscan friendly fire.
 			if shooter_team >= 0 and target_team == shooter_team:
 				return
-			damage_target.apply_damage(damage, shooter_team)
+			var dealt_damage := damage
+			var is_headshot := _is_headshot(damage_target, hit.get("position", origin))
+			if is_headshot:
+				dealt_damage = roundi(float(damage) * 4.0)
+			damage_target.apply_damage(dealt_damage, shooter_team)
 			hit_confirmed.emit(damage_target)
+			if is_headshot:
+				headshot_confirmed.emit(damage_target, dealt_damage)
 			return
 		damage_target = damage_target.get_parent()
+
+
+func _is_headshot(target: Node, world_hit_position: Vector3) -> bool:
+	if not target is Node3D:
+		return false
+	# Player and bot origins are at floor level; their modeled head sits above 1.45m.
+	var local_hit := (target as Node3D).to_local(world_hit_position)
+	return local_hit.y >= 1.45
 
 
 func _get_shooter_team() -> int:
