@@ -72,8 +72,8 @@ func _run_match_tests() -> void:
 
 	# Verify that the attacking squad assigns exactly one bomb carrier and
 	# promotes the next living bot when the carrier is eliminated.
-	await physics_frame
-	await physics_frame
+	for _spawn_frame in range(5):
+		await physics_frame
 	var alpha_bots: Array[BotController] = []
 	for combatant in get_nodes_in_group("team_alpha"):
 		if combatant is BotController:
@@ -86,12 +86,13 @@ func _run_match_tests() -> void:
 			carrier_count += 1
 			first_carrier = bot
 	_check(carrier_count == 1, "The attacking squad must have exactly one bomb carrier across A and B lanes.")
-	first_carrier.health = 0
-	carrier_count = 0
-	for bot in alpha_bots:
-		if bot.is_alive() and bot._is_site_carrier():
-			carrier_count += 1
-	_check(carrier_count == 1, "The next living bot must take over bomb-carrier duty.")
+	if is_instance_valid(first_carrier):
+		first_carrier.health = 0
+		carrier_count = 0
+		for bot in alpha_bots:
+			if bot.is_alive() and bot._is_site_carrier():
+				carrier_count += 1
+		_check(carrier_count == 1, "The next living bot must take over bomb-carrier duty.")
 
 	current_scene.queue_free()
 	current_scene = null
