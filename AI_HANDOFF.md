@@ -358,4 +358,4 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - BotController assigns all bots to A in 1v1/2v2. 5v5 continues alternating A/B by squad slot, with one attacking carrier across the team.
 - Match regression tests now assert 1v1 and 2v2 each expose one active site, hide the B marker, and ensure the duel bot uses site A. The full Godot validation run 47489212494 passed all checks.
 - This is an objective/site-selection restriction, not yet a physically trimmed map perimeter. The unused B area remains part of the underlying map geometry; a later map-layout pass can close or crop that area per mode.
-- Android debug APK run 47489212504 is building this source revision; verify artifact upload before claiming the single-site change is in an APK.
+- Android debug APK run 47489212504 completed successfully and uploaded `StrikeFlame-Android-debug`, artifact ID `15919966892`, size 29,014,893 bytes (~27.7 MiB), SHA-256 `aac48dda352dc8cc82b4c8be13165af67d3075f8e477ed80239ab26169912faf`, expires 2026-12-19. This APK contains the distinct map-selection and single-site duel/2v2 changes. Physical Android install/playtest is still unverified.
