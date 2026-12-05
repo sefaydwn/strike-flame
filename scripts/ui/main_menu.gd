@@ -125,9 +125,11 @@ func _show_home() -> void:
 	var modes := _choice_row(["1v1 Düello", "2v2 Yoldaş", "5v5 Rekabetçi"], mode_buttons, true)
 	page_host.add_child(modes)
 	page_host.add_child(_label("HARİTA", 18, WHITE))
-	var maps := _choice_row(["Dust II", "Office"], map_buttons, false)
+	var maps := _choice_row(["Dust II", "Inferno", "Sandyard", "Vertigo"], map_buttons, false)
 	page_host.add_child(maps)
-	page_host.add_child(_label("Dust II: A Long • Mid • Catwalk • B Tunnels     |     Office: Lobby • Main Hall • Office Rooms", 13, MUTED))
+	var map_details := _label("DUST II  •  INFERNO  •  SANDYARD  •  VERTIGO", 13, MUTED)
+	map_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	page_host.add_child(map_details)
 
 	var play := Button.new()
 	play.text = "MAÇA GİR     ▶"
