@@ -17,6 +17,7 @@ var nav_buttons: Dictionary = {}
 var status_label: Label
 var page_host: VBoxContainer
 var map_preview: Control
+var mode_display_button: Button
 var current_page := "ANA SAYFA"
 var is_portrait := false
 var _slider_change_in_progress := false
@@ -181,7 +182,8 @@ func _build_menu() -> void:
 	mode_panel.add_theme_stylebox_override("panel", _panel_style(Color("#151b24"), Color("#151b24")))
 	add_child(mode_panel)
 	var mode_button := Button.new()
-	mode_button.text = "SELECT GAME MODE"
+	mode_button.text = "SELECT GAME MODE  •  " + selected_mode.to_upper()
+	mode_display_button = mode_button
 	mode_button.custom_minimum_size.y = 46
 	mode_button.add_theme_font_size_override("font_size", 16)
 	mode_button.add_theme_color_override("font_color", Color("#77c69a"))
@@ -201,6 +203,11 @@ func _build_menu() -> void:
 	play.pressed.connect(_start_match)
 	add_child(play)
 	page_host = VBoxContainer.new()
+	page_host.anchor_left = 0.27
+	page_host.anchor_top = 0.13
+	page_host.anchor_right = 0.76
+	page_host.anchor_bottom = 0.88
+	page_host.add_theme_constant_override("separation", 12)
 	page_host.visible = false
 	add_child(page_host)
 	_show_home()
@@ -237,20 +244,26 @@ func _promo_card(title_text: String, subtitle: String, fill: Color, accent: Colo
 	return card
 
 func _open_mode_picker() -> void:
-	var popup := AcceptDialog.new()
-	popup.title = "SELECT GAME MODE"
-	popup.dialog_text = "Choose your match format"
-	add_child(popup)
-	popup.popup_centered(Vector2i(420, 260))
+	var popup := PopupPanel.new()
+	popup.name = "ModePicker"
+	var column := VBoxContainer.new()
+	column.custom_minimum_size = Vector2(260, 0)
+	column.add_theme_constant_override("separation", 7)
+	popup.add_child(column)
+	column.add_child(_label("SELECT GAME MODE", 17, WHITE))
 	for mode in ["5v5 Rekabetçi", "2v2 Yoldaş", "1v1 Düello"]:
 		var option := Button.new()
 		option.text = mode
-		option.custom_minimum_size.y = 42
+		option.custom_minimum_size.y = 44
 		option.pressed.connect(func() -> void:
 			selected_mode = mode
+			if is_instance_valid(mode_display_button):
+				mode_display_button.text = "SELECT GAME MODE  •  " + selected_mode.to_upper()
 			popup.queue_free()
 		)
-		popup.add_child(option)
+		column.add_child(option)
+	add_child(popup)
+	popup.popup(Rect2i(Vector2i(int(size.x * 0.70), int(size.y * 0.56)), Vector2i(300, 220)))
 
 func _build_header(parent: VBoxContainer) -> void:
 	var top := HBoxContainer.new()
@@ -286,6 +299,7 @@ func _build_header(parent: VBoxContainer) -> void:
 	top.add_child(credits)
 
 func _show_home() -> void:
+	page_host.visible = false
 	_clear_page()
 	page_host.add_child(_label("MULTIPLAYER  /  OFFLINE", 13, ACCENT))
 	page_host.add_child(_label("OYNA", 34 if is_portrait else 38, WHITE))
@@ -349,6 +363,7 @@ func _choice_row(items: Array, target: Dictionary, is_mode: bool) -> HBoxContain
 
 func _open_page(page: String) -> void:
 	current_page = page
+	page_host.visible = page != "ANA SAYFA"
 	for key in nav_buttons:
 		var button: Button = nav_buttons[key]
 		button.add_theme_stylebox_override("normal", _panel_style(Color("#253444") if key == current_page else PANEL, ACCENT if key == current_page else Color("#304050")))
