@@ -225,9 +225,16 @@ func _show_settings() -> void:
 	var control_column := VBoxContainer.new()
 	control_column.add_theme_constant_override("separation", 9)
 	control_panel.add_child(control_column)
-	_add_setting_slider(control_column, "Dokunmatik kamera hassasiyeti", 0.5, 2.5, 0.05, float(_setting_value("look_sensitivity", 1.0)), _on_look_sensitivity_changed)
+	_add_setting_slider(control_column, "Yatay nişan hassasiyeti", 0.5, 2.5, 0.05, float(_setting_value("look_sensitivity", 1.0)), _on_look_sensitivity_changed)
+	_add_setting_slider(control_column, "Dikey nişan hassasiyeti", 0.5, 2.5, 0.05, float(_setting_value("look_vertical_sensitivity", 1.0)), _on_look_vertical_sensitivity_changed)
 	_add_setting_slider(control_column, "Joystick boyutu", 0.75, 1.35, 0.05, float(_setting_value("joystick_scale", 1.0)), _on_joystick_scale_changed)
+	_add_setting_slider(control_column, "Joystick ölü bölgesi", 0.05, 0.30, 0.01, float(_setting_value("joystick_deadzone", 0.12)), _on_joystick_deadzone_changed)
 	_add_setting_slider(control_column, "Aksiyon tuşu boyutu", 0.75, 1.35, 0.05, float(_setting_value("button_scale", 1.0)), _on_button_scale_changed)
+	var invert_touch := CheckButton.new()
+	invert_touch.text = "Dokunmatik dikey ekseni ters çevir"
+	invert_touch.button_pressed = bool(_setting_value("invert_look_y", false))
+	invert_touch.toggled.connect(_on_invert_look_toggled)
+	control_column.add_child(invert_touch)
 
 	page_host.add_child(_label("JİROSKOP", 18, ACCENT))
 	var gyro_panel := _settings_panel()
@@ -241,7 +248,13 @@ func _show_settings() -> void:
 	gyro_toggle.add_theme_font_size_override("font_size", 17)
 	gyro_toggle.toggled.connect(_on_gyro_toggled)
 	gyro_column.add_child(gyro_toggle)
-	_add_setting_slider(gyro_column, "Jiroskop hassasiyeti", 0.5, 4.0, 0.1, float(_setting_value("gyro_sensitivity", 1.6)), _on_gyro_sensitivity_changed)
+	_add_setting_slider(gyro_column, "Yatay jiroskop hassasiyeti", 0.5, 4.0, 0.1, float(_setting_value("gyro_sensitivity", 1.6)), _on_gyro_sensitivity_changed)
+	_add_setting_slider(gyro_column, "Dikey jiroskop hassasiyeti", 0.5, 4.0, 0.1, float(_setting_value("gyro_vertical_sensitivity", 1.6)), _on_gyro_vertical_sensitivity_changed)
+	var invert_gyro := CheckButton.new()
+	invert_gyro.text = "Jiroskop dikey eksenini ters çevir"
+	invert_gyro.button_pressed = bool(_setting_value("gyro_invert_y", false))
+	invert_gyro.toggled.connect(_on_gyro_invert_toggled)
+	gyro_column.add_child(invert_gyro)
 	_add_setting_picker(gyro_column, "Jiroskop çalışma şekli", ["Sürekli", "Sağ alanda dokunurken"], str(_setting_value("gyro_mode", "Sürekli")), _on_gyro_mode_changed)
 	gyro_column.add_child(_label("Not: Jiroskop seçeneği sensörü destekleyen telefonlarda çalışır.", 13, MUTED))
 
@@ -294,11 +307,23 @@ func _add_setting_slider(parent: VBoxContainer, caption: String, minimum: float,
 func _on_graphics_quality_changed(value: String) -> void:
 	_set_setting("graphics_quality", value)
 
+func _on_camera_fov_changed(value: float) -> void:
+	_set_setting("camera_fov", value)
+
 func _on_target_fps_changed(value: String) -> void:
 	_set_setting("target_fps", int(value))
 
 func _on_look_sensitivity_changed(value: float) -> void:
 	_set_setting("look_sensitivity", value)
+
+func _on_look_vertical_sensitivity_changed(value: float) -> void:
+	_set_setting("look_vertical_sensitivity", value)
+
+func _on_invert_look_toggled(enabled: bool) -> void:
+	_set_setting("invert_look_y", enabled)
+
+func _on_joystick_deadzone_changed(value: float) -> void:
+	_set_setting("joystick_deadzone", value)
 
 func _on_joystick_scale_changed(value: float) -> void:
 	_set_setting("joystick_scale", value)
@@ -312,6 +337,12 @@ func _on_gyro_toggled(enabled: bool) -> void:
 func _on_gyro_sensitivity_changed(value: float) -> void:
 	_set_setting("gyro_sensitivity", value)
 
+func _on_gyro_vertical_sensitivity_changed(value: float) -> void:
+	_set_setting("gyro_vertical_sensitivity", value)
+
+func _on_gyro_invert_toggled(enabled: bool) -> void:
+	_set_setting("gyro_invert_y", enabled)
+
 func _on_gyro_mode_changed(value: String) -> void:
 	_set_setting("gyro_mode", value)
 
@@ -319,11 +350,17 @@ func _reset_settings() -> void:
 	_set_setting("graphics_quality", "Orta")
 	_set_setting("target_fps", 60)
 	_set_setting("look_sensitivity", 1.0)
+	_set_setting("look_vertical_sensitivity", 1.0)
+	_set_setting("invert_look_y", false)
 	_set_setting("gyro_enabled", false)
 	_set_setting("gyro_sensitivity", 1.6)
+	_set_setting("gyro_vertical_sensitivity", 1.6)
+	_set_setting("gyro_invert_y", false)
 	_set_setting("gyro_mode", "Sürekli")
 	_set_setting("joystick_scale", 1.0)
+	_set_setting("joystick_deadzone", 0.12)
 	_set_setting("button_scale", 1.0)
+	_set_setting("camera_fov", 85.0)
 	_show_settings()
 func _add_back_button() -> void:
 	var back := Button.new()
