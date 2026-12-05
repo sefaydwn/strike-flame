@@ -26,6 +26,10 @@ var button_scale := 1.0
 var camera_fov := 85.0
 
 func _ready() -> void:
+	# Android devices have many aspect ratios; fill the physical display instead
+	# of letterboxing the 16:9 reference viewport with black side bars.
+	if OS.has_feature("android"):
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	_load_settings()
 	call_deferred("apply_graphics")
 
