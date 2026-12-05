@@ -85,7 +85,7 @@ func _build_menu() -> void:
 	profile_row.add_child(profile_info)
 	var player_name := _label(str(_profile_value("player_name", "FRAG")) + "  ●", 16, WHITE)
 	profile_info.add_child(player_name)
-	profile_info.add_child(_label("◉  01     ━━━━━━━━━", 12, Color("#d5b34d")))
+	profile_info.add_child(_label("◉  %02d     XP %d / 1000" % [int(_profile_value("level", 1)), int(_profile_value("experience", 0)) % 1000], 12, Color("#d5b34d")))
 	var profile_open := Button.new()
 	profile_open.text = "PROFILE  /  STATS"
 	profile_open.custom_minimum_size.y = 28
@@ -111,17 +111,15 @@ func _build_menu() -> void:
 	friend_header.add_child(friend_count)
 	friend_column.add_child(friend_header)
 	for friend in ["[LqaTM] apich 〝alph", "[PKH] Aura East", "[POTUS] CuckKooo", "[sxema] CuckKooo xd", "[axel] D4RKS1DE", "Deshuz", "[GHOUL] ExeKostya", "[NCORE] ExeKostya"]:
-		var friend_row := HBoxContainer.new()
-		var portrait := Label.new()
-		portrait.text = "◉"
-		portrait.custom_minimum_size.x = 26
-		portrait.add_theme_color_override("font_color", Color("#9fb4c7"))
-		friend_row.add_child(portrait)
-		var friend_info := VBoxContainer.new()
-		friend_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		friend_info.add_child(_label(friend, 12, Color("#e0e5eb")))
-		friend_info.add_child(_label("Offline recently", 10, Color("#98a2ae")))
-		friend_row.add_child(friend_info)
+		var friend_row := Button.new()
+		friend_row.text = "◉  " + friend + "\\n     Offline recently"
+		friend_row.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		friend_row.custom_minimum_size.y = 48
+		friend_row.add_theme_font_size_override("font_size", 12)
+		friend_row.add_theme_color_override("font_color", Color("#e0e5eb"))
+		friend_row.add_theme_stylebox_override("normal", _panel_style(Color("#252d3a"), Color("#252d3a")))
+		friend_row.add_theme_stylebox_override("hover", _panel_style(Color("#344354"), Color("#60778d")))
+		friend_row.pressed.connect(_show_friend_detail.bind(friend))
 		friend_column.add_child(friend_row)
 	var find_friends := Button.new()
 	find_friends.text = "＋  Find friends"
