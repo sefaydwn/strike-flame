@@ -312,3 +312,10 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Expanded the scoreboard to show team score, alive count, K/D totals and money. Statistics persist across rounds for the current match.
 - Commits: e9764fd6 (match stats), 8b9785fc (local player elimination), da0b2657 (bot elimination), b25e6130 (scoreboard).
 - Source files were fetched again after commits and confirmed to contain the new stats path. No Godot validation result for this latest set of commits has been confirmed yet; Android export/device playtest also remains unverified.
+
+
+## Progress update — 2026-12-05 (individual scoreboard)
+- Weapon hitscan now passes the attacking character node into damage callbacks; player and bot death handlers pass both killer and victim to MatchDirector.
+- MatchDirector stores per-combatant name/team/kills/deaths and returns rows sorted by kills, then deaths. BotRoster registers each spawned bot; the local Alpha player registers at spawn. The scoreboard now lists individual combatants and their K/D alongside team scores, alive counts and economy.
+- Relevant commits: `2a69dd2e` (individual scoreboard rows), `d6ae9d03` (register roster), `1a97dcf6` (register bots), `cd5fa77d` (register local player), `a5266c59` (formatting compatibility).
+- The last observed Godot validation run imported/parsed the project successfully, but its regression-test phase was cancelled by a newer push. A fresh validation for the final commit is required. The latest Android export run was cancelled before artifact creation; no APK is verified.
