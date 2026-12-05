@@ -199,13 +199,14 @@ func _update_bomb_objective(delta: float) -> bool:
 
 
 func _is_site_carrier() -> bool:
-	# One carrier per assigned lane; if that bot is eliminated, the next
-	# living squad member on the same lane automatically takes over.
+	# Exactly one living attacker carries the objective for the whole team.
+	# The lowest living squad slot takes over automatically after elimination;
+	# the remaining bots still keep their A/B lane assignments as escorts.
 	for ally in get_tree().get_nodes_in_group(_team_group):
 		if ally == self or not ally is BotController:
 			continue
 		var ally_bot := ally as BotController
-		if ally_bot.is_alive() and ally_bot._assigned_site == _assigned_site and ally_bot.squad_slot < squad_slot:
+		if ally_bot.is_alive() and ally_bot.squad_slot < squad_slot:
 			return false
 	return true
 
