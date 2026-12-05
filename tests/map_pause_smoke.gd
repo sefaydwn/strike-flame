@@ -41,6 +41,8 @@ func _run() -> void:
 				return
 			if not _check(map.get_meta("using_production_map", false), "Dust II did not select the production map path."):
 				return
+			if not _check(production.get_meta("safety_floor_ready", false) and production.has_node("DustIISafetyFloor"), "Dust II hidden safety collision floor is missing."):
+				return
 			if not _check(not map.has_node("Ground") and not map.has_node("A Long west facade"), "Dust II greybox is still covering the production map."):
 				return
 			print("Dust II authentic-map test passed: %d visible meshes, %d textured surfaces, no greybox overlay." % [int(production.get_meta("visible_mesh_count", 0)), int(production.get_meta("textured_surface_count", 0))])
@@ -91,6 +93,23 @@ func _run() -> void:
 	if not _check(menu.find_children("*", "SubViewportContainer", true, false).size() > 0, "Central operator viewport is missing."):
 		return
 	if not _check(menu.get("mode_display_button") != null and (menu.get("mode_display_button") as Button).text.contains("SELECT GAME MODE"), "Right-side game-mode selector is missing."):
+		return
+	menu.call("_open_page", "PROFIL")
+	await process_frame
+	if not _check(menu.find_children("*", "LineEdit", true, false).size() == 1, "Editable player nickname field is missing from profile."):
+		return
+	var profile_data := root.get_node_or_null("ProfileData")
+	if not _check(is_instance_valid(profile_data), "Persistent ProfileData autoload is missing."):
+		return
+	if not _check(menu.find_children("*", "GridContainer", true, false).size() >= 1, "Career statistics grid is missing from profile page."):
+		return
+	menu.call("_open_page", "ARKADAŞLAR")
+	await process_frame
+	if not _check(menu.find_children("*", "Button", true, false).size() >= 8, "Friend list actions did not initialize."):
+		return
+	menu.call("_open_page", "ETKİNLİK")
+	await process_frame
+	if not _check(menu.find_children("*", "Label", true, false).size() >= 2, "Event page did not open from navigation.") :
 		return
 	menu.call("_open_mode_picker")
 	await process_frame
