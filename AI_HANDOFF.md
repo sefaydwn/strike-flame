@@ -394,3 +394,10 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 ## Progress update — 2026-12-05 (verified bot HE APK)
 - The bot HE regression run is green: Godot validation `47490408153` passed project import, match rules (plant/defuse, carrier handoff, HE ownership/damage/friendly-fire), map/menu/settings tests and headless launch.
 - Android debug APK run `47490408165` completed successfully. Artifact `StrikeFlame-Android-debug` ID `15919924048`, size 29,031,865 bytes (~27.7 MiB), SHA-256 `31e39e0627b995518a6a757c362b419110488e407cfb0eb19925ffa6b5b91516`, expires 2026-12-19. It includes the one-HE-per-round bot utility.
+
+## Progress update — 2026-12-05 (side-aware bot weapon loadouts)
+- BotController now applies combat stats from WeaponCatalog instead of every bot using one fixed rifle profile.
+- BotRoster chooses side-aware weapons at each round spawn: attackers/defenders receive the matching pistol on pistol rounds; later rounds select an AWP role for the lead bot when the team economy allows, scoped/rifle roles for the rest, or lower-cost rifles/SMGs/pistols according to team funds.
+- The match regression asserts pistol-round team-side selection, catalog damage/magazine application, and economy-tier AWP/rifle selection.
+- Godot validation run 47490707746 completed successfully, including all match, map/menu and headless launch tests.
+- Android debug APK run 47490707749 is building this loadout change; verify artifact upload before claiming it is packaged.
