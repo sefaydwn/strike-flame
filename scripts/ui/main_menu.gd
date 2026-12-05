@@ -251,6 +251,7 @@ func _show_settings() -> void:
 	gyro_column.add_child(gyro_toggle)
 	_add_setting_slider(gyro_column, "Yatay jiroskop hassasiyeti", 0.5, 4.0, 0.1, float(_setting_value("gyro_sensitivity", 1.6)), _on_gyro_sensitivity_changed)
 	_add_setting_slider(gyro_column, "Dikey jiroskop hassasiyeti", 0.5, 4.0, 0.1, float(_setting_value("gyro_vertical_sensitivity", 1.6)), _on_gyro_vertical_sensitivity_changed)
+	_add_setting_slider(gyro_column, "Jiroskop hareket eşiği", 0.0, 0.10, 0.005, float(_setting_value("gyro_deadzone", 0.02)), _on_gyro_deadzone_changed)
 	var invert_gyro := CheckButton.new()
 	invert_gyro.text = "Jiroskop dikey eksenini ters çevir"
 	invert_gyro.button_pressed = bool(_setting_value("gyro_invert_y", false))
@@ -344,6 +345,9 @@ func _on_gyro_vertical_sensitivity_changed(value: float) -> void:
 func _on_gyro_invert_toggled(enabled: bool) -> void:
 	_set_setting("gyro_invert_y", enabled)
 
+func _on_gyro_deadzone_changed(value: float) -> void:
+	_set_setting("gyro_deadzone", value)
+
 func _on_gyro_mode_changed(value: String) -> void:
 	_set_setting("gyro_mode", value)
 
@@ -357,6 +361,7 @@ func _reset_settings() -> void:
 	_set_setting("gyro_sensitivity", 1.6)
 	_set_setting("gyro_vertical_sensitivity", 1.6)
 	_set_setting("gyro_invert_y", false)
+	_set_setting("gyro_deadzone", 0.02)
 	_set_setting("gyro_mode", "Sürekli")
 	_set_setting("joystick_scale", 1.0)
 	_set_setting("joystick_deadzone", 0.12)
