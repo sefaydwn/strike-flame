@@ -6,6 +6,7 @@ config/description="Offline-first 3D tactical FPS for Android"
 
 [autoload]
 AssetPipeline="*res://scripts/assets/asset_pipeline.gd"
+GameSettings="*res://scripts/autoload/game_settings.gd"
 
 [display]
 window/size/viewport_width=1920
