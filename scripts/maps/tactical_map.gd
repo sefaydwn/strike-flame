@@ -13,8 +13,18 @@ var _material_cache: Dictionary = {}
 
 func _ready() -> void:
 	add_to_group("tactical_map")
-	var requested_map := str(get_tree().get_meta("selected_map", "Dust II"))
-	selected_map = "Office" if requested_map.to_lower() == "office" else "Dust II"
+	var requested_map := str(get_tree().get_meta("selected_map", "Dust II")).strip_edges().to_lower()
+	match requested_map:
+		"office":
+			selected_map = "Office"
+		"inferno":
+			selected_map = "Inferno"
+		"sandyard":
+			selected_map = "Sandyard"
+		"vertigo":
+			selected_map = "Vertigo"
+		_:
+			selected_map = "Dust II"
 	_build_environment()
 	_build_layout()
 	var floor_found := has_node("Ground")
@@ -74,14 +84,21 @@ func _build_layout() -> void:
 	_add_box("West perimeter", Vector3(-33.0, 2.5, 0.0), Vector3(1.0, 6.0, 68.0), _material(WALL_COLOR))
 	_add_box("East perimeter", Vector3(33.0, 2.5, 0.0), Vector3(1.0, 6.0, 68.0), _material(WALL_COLOR))
 
-	if selected_map == "Office":
-		_office_layout()
-		_office_visual_pass()
-		_office_environment_pass()
-	else:
-		_dust_layout()
-		_dust_visual_pass()
-		_dust_environment_pass()
+	match selected_map:
+		"Office":
+			_office_layout()
+			_office_visual_pass()
+			_office_environment_pass()
+		"Inferno":
+			_inferno_layout()
+		"Sandyard":
+			_sandyard_layout()
+		"Vertigo":
+			_vertigo_layout()
+		_:
+			_dust_layout()
+			_dust_visual_pass()
+			_dust_environment_pass()
 
 	_add_site_marker("A", Vector3(-22.0, 0.015, -19.0), SITE_A_COLOR)
 	_add_site_marker("B", Vector3(22.0, 0.015, 19.0), SITE_B_COLOR)
@@ -89,6 +106,10 @@ func _build_layout() -> void:
 
 
 func _try_load_production_map() -> bool:
+	# Only maps with a verified packaged production scene may use the GLB path.
+	# Other selections must build their own named fallback, never silently show Dust II.
+	if selected_map != "Dust II" and selected_map != "Office":
+		return false
 	var map_key := "office" if selected_map == "Office" else "dust_ii"
 	var production_scene: Node3D
 	var asset_pipeline := get_node_or_null("/root/AssetPipeline")
@@ -387,6 +408,9 @@ func _inferno_layout() -> void:
 	_add_cover(Vector3(-4.0, 0.0, -18.0), Vector3(5.0, 1.5, 3.0))
 	_add_cover(Vector3(9.0, 0.0, -8.0), Vector3(3.0, 1.7, 5.0))
 	_add_cover(Vector3(22.0, 0.0, 18.0), Vector3(4.0, 1.5, 3.0))
+	_add_route_marker("Apartments", Vector3(-18.0, 0.035, -22.0), SITE_A_COLOR)
+	_add_route_marker("Arch", Vector3(0.0, 0.035, 0.0), Color("#c6b58e"))
+	_add_route_marker("Banana", Vector3(22.0, 0.035, 18.0), SITE_B_COLOR)
 
 func _sandyard_layout() -> void:
 	_add_box("Market block", Vector3(-17.0, 2.5, 0.0), Vector3(9.0, 5.0, 22.0), _material(WALL_COLOR))
@@ -395,6 +419,9 @@ func _sandyard_layout() -> void:
 	_add_cover(Vector3(-7.0, 0.0, -19.0), Vector3(4.0, 1.5, 4.0))
 	_add_cover(Vector3(8.0, 0.0, 18.0), Vector3(4.0, 1.5, 4.0))
 	_add_cover(Vector3(0.0, 0.0, -4.0), Vector3(3.0, 1.2, 3.0))
+	_add_route_marker("Market", Vector3(-17.0, 0.035, 16.0), SITE_A_COLOR)
+	_add_route_marker("Courtyard", Vector3(0.0, 0.035, 16.0), Color("#c6b58e"))
+	_add_route_marker("Warehouse", Vector3(17.0, 0.035, -18.0), SITE_B_COLOR)
 
 func _vertigo_layout() -> void:
 	_add_box("West tower", Vector3(-20.0, 3.0, -8.0), Vector3(10.0, 6.0, 19.0), _material(WALL_COLOR))
@@ -404,8 +431,42 @@ func _vertigo_layout() -> void:
 	_add_box("Bridge rail south", Vector3(0.0, 2.0, 2.7), Vector3(19.0, 2.0, 0.5), _material(WALL_COLOR))
 	_add_cover(Vector3(-8.0, 0.0, 16.0), Vector3(4.0, 1.5, 3.0))
 	_add_cover(Vector3(9.0, 0.0, -16.0), Vector3(4.0, 1.5, 3.0))
+	_add_route_marker("West Tower", Vector3(-20.0, 0.035, 16.0), SITE_A_COLOR)
+	_add_route_marker("Bridge", Vector3(0.0, 0.035, 0.0), Color("#c6b58e"))
+	_add_route_marker("East Tower", Vector3(20.0, 0.035, -16.0), SITE_B_COLOR)
 
 func get_route_landmarks() -> Dictionary:
+	match selected_map:
+		"Inferno":
+			return {
+				"T Spawn": Vector3(0.0, 0.0, 26.0),
+				"Apartments": Vector3(-18.0, 0.0, -22.0),
+				"Arch": Vector3(0.0, 0.0, 0.0),
+				"Banana": Vector3(22.0, 0.0, 18.0),
+				"A Site": Vector3(-22.0, 0.0, -19.0),
+				"B Site": Vector3(22.0, 0.0, 19.0),
+				"CT Spawn": Vector3(0.0, 0.0, -26.0)
+			}
+		"Sandyard":
+			return {
+				"T Spawn": Vector3(0.0, 0.0, 26.0),
+				"Market": Vector3(-17.0, 0.0, 16.0),
+				"Courtyard": Vector3(0.0, 0.0, 16.0),
+				"Warehouse": Vector3(17.0, 0.0, -18.0),
+				"A Site": Vector3(-22.0, 0.0, -19.0),
+				"B Site": Vector3(22.0, 0.0, 19.0),
+				"CT Spawn": Vector3(0.0, 0.0, -26.0)
+			}
+		"Vertigo":
+			return {
+				"T Spawn": Vector3(0.0, 0.0, 26.0),
+				"West Tower": Vector3(-20.0, 0.0, 16.0),
+				"Bridge": Vector3(0.0, 0.0, 0.0),
+				"East Tower": Vector3(20.0, 0.0, -16.0),
+				"A Site": Vector3(-22.0, 0.0, -19.0),
+				"B Site": Vector3(22.0, 0.0, 19.0),
+				"CT Spawn": Vector3(0.0, 0.0, -26.0)
+			}
 	if selected_map == "Office":
 		return {
 			"T Spawn": Vector3(0.0, 0.0, 26.0),
