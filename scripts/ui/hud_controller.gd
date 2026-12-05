@@ -16,6 +16,10 @@ var _buy_panel: PanelContainer
 var _buy_list: VBoxContainer
 var _hit_marker_timer := 0.0
 var _hit_marker_visible := false
+var _headshot_timer := 0.0
+var _kill_feed_timer := 0.0
+var _headshot_label: Label
+var _kill_feed_label: Label
 var _match_director: MatchDirector
 var _player: FPSController
 var _flash_overlay: ColorRect
@@ -67,6 +71,19 @@ func _ready() -> void:
 	_interaction_label.size = Vector2(420.0, 30.0)
 	_interaction_label.visible = false
 	_interaction_label.add_theme_color_override("font_color", Color("#f4c76b"))
+
+	_headshot_label = _make_label(20, HORIZONTAL_ALIGNMENT_CENTER)
+	_headshot_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_headshot_label.position = Vector2(-170.0, 108.0)
+	_headshot_label.size = Vector2(340.0, 34.0)
+	_headshot_label.text = "KAFA VURUŞU"
+	_headshot_label.add_theme_color_override("font_color", Color("#ffd166"))
+	_headshot_label.visible = false
+	_kill_feed_label = _make_label(17, HORIZONTAL_ALIGNMENT_RIGHT)
+	_kill_feed_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_kill_feed_label.position = Vector2(-330.0, 24.0)
+	_kill_feed_label.size = Vector2(300.0, 34.0)
+	_kill_feed_label.visible = false
 	_create_buy_ui()
 	get_viewport().size_changed.connect(_layout_buy_panel)
 	_flash_overlay = ColorRect.new()
@@ -197,6 +214,7 @@ func _process(delta: float) -> void:
 			_match_director.buy_phase_started.connect(_on_buy_phase_started)
 			_match_director.live_phase_started.connect(_on_live_phase_started)
 			_match_director.match_ended.connect(_on_match_ended)
+			_match_director.kill_awarded.connect(_on_kill_awarded)
 			_on_score_changed(_match_director.alpha_score, _match_director.bravo_score)
 	if not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group("local_player") as FPSController
@@ -223,6 +241,12 @@ func _process(delta: float) -> void:
 		if _hit_marker_timer <= 0.0:
 			_hit_marker_visible = false
 			queue_redraw()
+	if _headshot_timer > 0.0:
+		_headshot_timer = maxf(_headshot_timer - delta, 0.0)
+		_headshot_label.visible = _headshot_timer > 0.0
+	if _kill_feed_timer > 0.0:
+		_kill_feed_timer = maxf(_kill_feed_timer - delta, 0.0)
+		_kill_feed_label.visible = _kill_feed_timer > 0.0
 
 func _toggle_buy_menu() -> void:
 	if not is_instance_valid(_player) or not _player.can_buy_at_spawn():
@@ -288,6 +312,21 @@ func show_hit_marker() -> void:
 	_hit_marker_visible = true
 	_hit_marker_timer = 0.12
 	queue_redraw()
+
+func show_headshot_marker(dealt_damage: int) -> void:
+	show_hit_marker()
+	_headshot_label.text = "KAFA VURUŞU  ·  %d HASAR" % dealt_damage
+	_headshot_label.visible = true
+	_headshot_timer = 0.85
+
+
+func _on_kill_awarded(team: int, reward: int) -> void:
+	var team_name := "ALPHA" if team == MatchDirector.Team.ALPHA else "BRAVO"
+	_kill_feed_label.text = "%s  ·  ELİMİNASYON  +$%d" % [team_name, reward]
+	_kill_feed_label.add_theme_color_override("font_color", Color("#69d9e5") if team == MatchDirector.Team.ALPHA else Color("#ff8a80"))
+	_kill_feed_label.visible = true
+	_kill_feed_timer = 2.4
+
 
 func _on_score_changed(alpha: int, bravo: int) -> void:
 	_score_label.text = "ALPHA   %d : %d   BRAVO" % [alpha, bravo]
