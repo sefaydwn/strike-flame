@@ -25,62 +25,232 @@ func _ready() -> void:
 	_build_menu()
 
 func _build_menu() -> void:
+	# Landscape hub layout follows the supplied reference composition:
+	# narrow left rail, profile/friends column, central operator, right promos,
+	# currency in the top-right and a large green Play action at bottom-right.
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var viewport := get_viewport_rect().size
-	is_portrait = viewport.x < viewport.y or viewport.x < 900.0
-	var background := ColorRect.new()
-	background.color = BG
-	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(background)
+	is_portrait = viewport.x < viewport.y
+	var backdrop := ColorRect.new()
+	backdrop.color = Color("#222b3a")
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(backdrop)
 
-	var safe_root := MarginContainer.new()
-	safe_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	safe_root.add_theme_constant_override("margin_left", 14 if is_portrait else 28)
-	safe_root.add_theme_constant_override("margin_right", 14 if is_portrait else 28)
-	safe_root.add_theme_constant_override("margin_top", 10 if is_portrait else 18)
-	safe_root.add_theme_constant_override("margin_bottom", 10 if is_portrait else 18)
-	add_child(safe_root)
-
-	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 10)
-	safe_root.add_child(root)
-	_build_header(root)
-
-	var navigation := HBoxContainer.new()
-	navigation.add_theme_constant_override("separation", 6)
-	root.add_child(navigation)
-	for item in ["ANA SAYFA", "ENVANTER", "MAĞAZA", "KASALAR", "AYARLAR"]:
+	var left_rail := Panel.new()
+	left_rail.anchor_right = 0.068
+	left_rail.anchor_bottom = 1.0
+	left_rail.add_theme_stylebox_override("panel", _panel_style(Color("#11151d"), Color("#11151d")))
+	add_child(left_rail)
+	var rail_column := VBoxContainer.new()
+	rail_column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rail_column.add_theme_constant_override("separation", 4)
+	left_rail.add_child(rail_column)
+	for item in ["OYNA", "ENVANTER", "MAĞAZA", "KASALAR", "ETKİNLİK", "AYARLAR", "SOHBET"]:
 		var nav := Button.new()
-		nav.text = _nav_caption(item)
-		nav.custom_minimum_size = Vector2(0, 56 if is_portrait else 60)
+		nav.text = _nav_icon(item)
+		nav.tooltip_text = item
+		nav.custom_minimum_size = Vector2(0, 62)
 		nav.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		nav.add_theme_font_size_override("font_size", 14 if is_portrait else 18)
-		nav.add_theme_color_override("font_color", WHITE)
-		nav.add_theme_stylebox_override("normal", _panel_style(Color("#253444") if item == current_page else PANEL, ACCENT if item == current_page else Color("#304050")))
-		nav.add_theme_stylebox_override("hover", _panel_style(PANEL_HOVER, ACCENT))
-		nav.pressed.connect(_open_page.bind(item))
-		navigation.add_child(nav)
+		nav.add_theme_font_size_override("font_size", 25)
+		nav.add_theme_color_override("font_color", Color("#e4e7eb"))
+		nav.add_theme_stylebox_override("normal", _panel_style(Color("#171c25"), Color("#171c25")))
+		nav.add_theme_stylebox_override("hover", _panel_style(Color("#303b4c"), Color("#6c7e91")))
+		nav.pressed.connect(_open_page.bind(_nav_page(item)))
+		rail_column.add_child(nav)
 		nav_buttons[item] = nav
 
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	root.add_child(scroll)
+	var profile := PanelContainer.new()
+	profile.anchor_left = 0.078
+	profile.anchor_top = 0.012
+	profile.anchor_right = 0.245
+	profile.anchor_bottom = 0.115
+	profile.add_theme_stylebox_override("panel", _panel_style(Color("#202a39"), Color("#202a39")))
+	add_child(profile)
+	var profile_row := HBoxContainer.new()
+	profile_row.add_theme_constant_override("separation", 10)
+	profile.add_child(profile_row)
+	var avatar := Label.new()
+	avatar.text = "SF"
+	avatar.custom_minimum_size = Vector2(48, 48)
+	avatar.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	avatar.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	avatar.add_theme_font_size_override("font_size", 23)
+	avatar.add_theme_color_override("font_color", Color("#f3c6ed"))
+	avatar.add_theme_stylebox_override("normal", _panel_style(Color("#66527b"), Color("#a58ac1")))
+	profile_row.add_child(avatar)
+	var profile_info := VBoxContainer.new()
+	profile_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	profile_row.add_child(profile_info)
+	var player_name := _label("FRAG  ●", 16, WHITE)
+	profile_info.add_child(player_name)
+	profile_info.add_child(_label("◉  01     ━━━━━━━━━", 12, Color("#d5b34d")))
+
+	var friends := PanelContainer.new()
+	friends.anchor_left = 0.078
+	friends.anchor_top = 0.135
+	friends.anchor_right = 0.245
+	friends.anchor_bottom = 0.84
+	friends.add_theme_stylebox_override("panel", _panel_style(Color("#252d3a"), Color("#3a4658")))
+	add_child(friends)
+	var friend_column := VBoxContainer.new()
+	friend_column.add_theme_constant_override("separation", 3)
+	friends.add_child(friend_column)
+	var friend_header := HBoxContainer.new()
+	friend_header.add_child(_label("♟  Friends", 15, WHITE))
+	var friend_count := _label("• 4", 13, Color("#69c99a"))
+	friend_count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	friend_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	friend_header.add_child(friend_count)
+	friend_column.add_child(friend_header)
+	for friend in ["[LqaTM] apich 〝alph", "[PKH] Aura East", "[POTUS] CuckKooo", "[sxema] CuckKooo xd", "[axel] D4RKS1DE", "Deshuz", "[GHOUL] ExeKostya", "[NCORE] ExeKostya"]:
+		var friend_row := HBoxContainer.new()
+		var portrait := Label.new()
+		portrait.text = "◉"
+		portrait.custom_minimum_size.x = 26
+		portrait.add_theme_color_override("font_color", Color("#9fb4c7"))
+		friend_row.add_child(portrait)
+		var friend_info := VBoxContainer.new()
+		friend_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		friend_info.add_child(_label(friend, 12, Color("#e0e5eb")))
+		friend_info.add_child(_label("Offline recently", 10, Color("#98a2ae")))
+		friend_row.add_child(friend_info)
+		friend_column.add_child(friend_row)
+	var find_friends := Button.new()
+	find_friends.text = "＋  Find friends"
+	find_friends.custom_minimum_size.y = 34
+	find_friends.add_theme_color_override("font_color", WHITE)
+	find_friends.add_theme_stylebox_override("normal", _panel_style(Color("#3a4657"), Color("#56677b")))
+	friend_column.add_child(find_friends)
+
+	var currency := HBoxContainer.new()
+	currency.anchor_left = 0.79
+	currency.anchor_top = 0.012
+	currency.anchor_right = 0.985
+	currency.anchor_bottom = 0.065
+	currency.alignment = BoxContainer.ALIGNMENT_END
+	add_child(currency)
+	currency.add_child(_label("C 102  ＋     G 121.88  ＋", 18, Color("#e4e6e9")))
+
+	# Character presentation remains a 3D scene behind the UI, not a flat image.
+	var operator_view := SubViewportContainer.new()
+	operator_view.anchor_left = 0.30
+	operator_view.anchor_top = 0.055
+	operator_view.anchor_right = 0.78
+	operator_view.anchor_bottom = 1.0
+	operator_view.stretch = true
+	operator_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(operator_view)
+	var sub_viewport := SubViewport.new()
+	sub_viewport.size = Vector2i(900, 900)
+	sub_viewport.transparent_bg = true
+	sub_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	operator_view.add_child(sub_viewport)
+	var operator_scene := load("res://scenes/ui/menu_operator.tscn") as PackedScene
+	if operator_scene != null:
+		sub_viewport.add_child(operator_scene.instantiate())
+
+	var promo_column := VBoxContainer.new()
+	promo_column.anchor_left = 0.795
+	promo_column.anchor_top = 0.145
+	promo_column.anchor_right = 0.99
+	promo_column.anchor_bottom = 0.55
+	promo_column.add_theme_constant_override("separation", 10)
+	add_child(promo_column)
+	var event_card := _promo_card("BREAKOUT", "FREE PASS   ✦", Color("#254d78"), Color("#dbe7f4"))
+	promo_column.add_child(event_card)
+	var events_row := HBoxContainer.new()
+	var events_button := Button.new()
+	events_button.text = "🎁\nEVENTS"
+	events_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	events_button.custom_minimum_size.y = 70
+	events_row.add_child(events_button)
+	var pass_button := Button.new()
+	pass_button.text = "◈\nCOMMANDER PASS"
+	pass_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pass_button.custom_minimum_size.y = 70
+	events_row.add_child(pass_button)
+	promo_column.add_child(events_row)
+	promo_column.add_child(_promo_card("VISIT SHOP", "✦  FEATURED OFFER", Color("#7d365d"), Color("#f4d7e7")))
+
+	var mode_panel := PanelContainer.new()
+	mode_panel.anchor_left = 0.795
+	mode_panel.anchor_top = 0.80
+	mode_panel.anchor_right = 0.99
+	mode_panel.anchor_bottom = 0.885
+	mode_panel.add_theme_stylebox_override("panel", _panel_style(Color("#151b24"), Color("#151b24")))
+	add_child(mode_panel)
+	var mode_button := Button.new()
+	mode_button.text = "SELECT GAME MODE"
+	mode_button.custom_minimum_size.y = 46
+	mode_button.add_theme_font_size_override("font_size", 16)
+	mode_button.add_theme_color_override("font_color", Color("#77c69a"))
+	mode_button.add_theme_stylebox_override("normal", _panel_style(Color("#151b24"), Color("#151b24")))
+	mode_button.pressed.connect(_open_mode_picker)
+	mode_panel.add_child(mode_button)
+	var play := Button.new()
+	play.text = "PLAY"
+	play.anchor_left = 0.795
+	play.anchor_top = 0.895
+	play.anchor_right = 0.99
+	play.anchor_bottom = 0.985
+	play.add_theme_font_size_override("font_size", 30)
+	play.add_theme_color_override("font_color", Color("#f3fff5"))
+	play.add_theme_stylebox_override("normal", _panel_style(Color("#159b42"), Color("#2dc35e")))
+	play.add_theme_stylebox_override("hover", _panel_style(Color("#20b950"), Color("#58e47d")))
+	play.pressed.connect(_start_match)
+	add_child(play)
 	page_host = VBoxContainer.new()
-	page_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	page_host.add_theme_constant_override("separation", 12)
-	scroll.add_child(page_host)
+	page_host.visible = false
+	add_child(page_host)
 	_show_home()
 
-	var footer := HBoxContainer.new()
-	footer.custom_minimum_size.y = 22
-	root.add_child(footer)
-	footer.add_child(_label("STRIKE FLAME  ©  2026", 12, MUTED))
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	footer.add_child(spacer)
-	footer.add_child(_label("ANDROID  •  BUILD 0.1", 12, MUTED))
+func _nav_icon(item: String) -> String:
+	match item:
+		"OYNA": return "▶"
+		"ENVANTER": return "⚑"
+		"MAĞAZA": return "▤"
+		"KASALAR": return "🛒"
+		"ETKİNLİK": return "◉"
+		"AYARLAR": return "⚙"
+		"SOHBET": return "▣"
+	return "•"
+
+func _nav_page(item: String) -> String:
+	match item:
+		"OYNA": return "ANA SAYFA"
+		"ENVANTER": return "ENVANTER"
+		"MAĞAZA": return "MAĞAZA"
+		"KASALAR": return "KASALAR"
+		"AYARLAR": return "AYARLAR"
+	return "ANA SAYFA"
+
+func _promo_card(title_text: String, subtitle: String, fill: Color, accent: Color) -> Control:
+	var card := PanelContainer.new()
+	card.custom_minimum_size.y = 92
+	card.add_theme_stylebox_override("panel", _panel_style(fill, fill.lightened(0.18)))
+	var column := VBoxContainer.new()
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_child(_label(title_text, 20, accent))
+	column.add_child(_label(subtitle, 11, Color("#ffffff")))
+	card.add_child(column)
+	return card
+
+func _open_mode_picker() -> void:
+	var popup := AcceptDialog.new()
+	popup.title = "SELECT GAME MODE"
+	popup.dialog_text = "Choose your match format"
+	add_child(popup)
+	popup.popup_centered(Vector2i(420, 260))
+	for mode in ["5v5 Rekabetçi", "2v2 Yoldaş", "1v1 Düello"]:
+		var option := Button.new()
+		option.text = mode
+		option.custom_minimum_size.y = 42
+		option.pressed.connect(func() -> void:
+			selected_mode = mode
+			popup.queue_free()
+		)
+		popup.add_child(option)
 
 func _build_header(parent: VBoxContainer) -> void:
 	var top := HBoxContainer.new()
