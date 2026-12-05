@@ -110,6 +110,16 @@ func apply_touch_look(relative_motion: Vector2) -> void:
 	else:
 		_apply_look(relative_motion)
 
+func apply_gyro_look(angular_velocity: Vector3, delta: float, sensitivity: float) -> void:
+	if _is_spectating or delta <= 0.0:
+		return
+	# Android reports angular velocity in radians/second. Y drives yaw and X
+	# drives pitch in landscape mode; the sensitivity setting scales both.
+	var yaw_delta := angular_velocity.y * delta * sensitivity
+	var pitch_delta := angular_velocity.x * delta * sensitivity
+	rotate_y(-yaw_delta)
+	head.rotation.x = clampf(head.rotation.x - pitch_delta, deg_to_rad(-85), deg_to_rad(85))
+
 func _apply_spectator_look(delta: Vector2) -> void:
 	camera.rotate_y(-delta.x * look_sensitivity)
 	camera.rotation.x = clampf(camera.rotation.x - delta.y * look_sensitivity, deg_to_rad(-75), deg_to_rad(75))
