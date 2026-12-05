@@ -297,6 +297,15 @@ func spend(team: Team, amount: int) -> bool:
 	economy_changed.emit(alpha_money, bravo_money)
 	return true
 
+func register_combatant(player: Node, player_team: int) -> void:
+	if not is_instance_valid(player):
+		return
+	var key := str(player.get_instance_id())
+	if player_stats.has(key):
+		return
+	player_stats[key] = {"name": str(player.name), "team": player_team, "kills": 0, "deaths": 0}
+
+
 func record_elimination(killer_team: int, victim_team: Team, killer: Node = null, victim: Node = null) -> void:
 	if state != MatchState.LIVE:
 		return
