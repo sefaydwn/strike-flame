@@ -13,6 +13,7 @@ var single_site_mode := false
 var _material_cache: Dictionary = {}
 var _resolved_production_spawns: Dictionary = {}
 var _production_walkable_samples: Array[Vector3] = []
+var _production_floor_grid: Dictionary = {}
 var _production_floor_scan_complete := false
 
 func _ready() -> void:
@@ -733,7 +734,9 @@ func _ensure_production_floor_samples() -> void:
 	# (-10, 0, 25) is a valid point or trusting the invisible catch floor.
 	var height_bands: Dictionary = {}
 	var probe_count := 0
+	var x_index := 0
 	for x in range(-32, 33, 2):
+		var z_index := 0
 		for z in range(-32, 33, 2):
 			probe_count += 1
 			var ray_start := to_global(Vector3(float(x), 40.0, float(z)))
@@ -750,8 +753,13 @@ func _ensure_production_floor_samples() -> void:
 				continue
 			var band := roundi(hit_position.y * 2.0)
 			var band_samples: Array = height_bands.get(band, [])
-			band_samples.append(hit_position)
+			band_samples.append({
+				"cell": Vector2i(x_index, z_index),
+				"point": hit_position
+			})
 			height_bands[band] = band_samples
+			z_index += 1
+		x_index += 1
 
 	var best_band := 0
 	var best_count := 0
@@ -765,8 +773,11 @@ func _ensure_production_floor_samples() -> void:
 	if best_count > 0:
 		var dominant_samples: Array = height_bands[best_band]
 		for sample in dominant_samples:
-			var floor_point: Vector3 = sample
+			var sample_entry: Dictionary = sample
+			var floor_point: Vector3 = sample_entry["point"]
+			var grid_cell: Vector2i = sample_entry["cell"]
 			_production_walkable_samples.append(floor_point)
+			_production_floor_grid[grid_cell] = floor_point
 	set_meta("production_floor_probe_count", probe_count)
 	set_meta("production_floor_sample_count", _production_walkable_samples.size())
 	if not _production_walkable_samples.is_empty():
@@ -774,6 +785,11 @@ func _ensure_production_floor_samples() -> void:
 		print("Dust II walkable surface scan: %d probes, %d floor samples, dominant height %.2f" % [probe_count, _production_walkable_samples.size(), float(best_band) * 0.5])
 	else:
 		push_warning("Dust II: no upward-facing production floor collisions found in the normalized model bounds.")
+
+
+func get_production_floor_grid() -> Dictionary:
+	_ensure_production_floor_samples()
+	return _production_floor_grid.duplicate()
 
 
 func _resolve_production_spawn_surface(desired: Vector3) -> Vector3:
