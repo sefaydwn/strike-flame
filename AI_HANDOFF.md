@@ -383,3 +383,10 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Regression tests verify preview initialization, Inferno selection refresh and the 2v2 single-site preview state.
 - Godot validation run 47490021040 passed all checks.
 - Android debug APK run 47490020998 completed successfully. Artifact `StrikeFlame-Android-debug` ID `15920520568`, size 29,030,047 bytes (~27.7 MiB), SHA-256 `4842eb6ca46094f3ee576668dc448797781dcc390aed060864550ce0d6108c57`, expires 2026-12-19. This is the latest verified Android export and includes the tactical map preview.
+
+## Progress update — 2026-12-05 (bot HE utility)
+- BotController now carries one HE grenade per spawned round. It considers throwing only against a visible opponent at medium range and skips the throw if a friendly is within 7 m of the predicted impact point.
+- The bot uses the existing GrenadeProjectile implementation, passes `throwing_actor` and `throwing_team` for kill attribution, and the projectile's existing team filter prevents friendly-fire damage.
+- Match regression now exercises the bot throw helper, verifies projectile ownership, verifies opponent damage and confirms the throwing teammate is not damaged.
+- Godot validation run 47490408153 completed successfully: import/parse, match rules including HE utility, map/settings/touch/pause regression and headless main-scene launch all passed.
+- Android debug APK run 47490408165 is building this bot-utility source; verify the uploaded artifact before calling it included in a package.
