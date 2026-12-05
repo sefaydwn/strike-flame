@@ -63,10 +63,26 @@ func _run() -> void:
 				return
 			if not _check(int(map.get_meta("production_spawn_surface_hits", 0)) >= 2, "Dust II team formations did not resolve onto actual GLB walkable surfaces; only the catch floor may be available."):
 				return
+			var expected_floor_height := float(map.get_meta("production_floor_height", -1.0))
+			if not _check(expected_floor_height > 0.5 and expected_floor_height < 8.0, "Dust II dominant production floor height was not discovered from GLB collision."):
+				return
 			for spawn_point in alpha_spawn_points + bravo_spawn_points:
-				if not _check(spawn_point.y >= -0.04 and spawn_point.y <= 1.05, "Dust II spawn resolved outside the normalized playable floor height."):
+				if not _check(absf(spawn_point.y - (expected_floor_height + 0.05)) <= 0.35, "Dust II spawn did not align with the discovered production floor height."):
 					return
-			print("Dust II authentic-map test passed: %d visible meshes, %d textured surfaces, %d spawn points snapped to the production floor." % [int(production.get_meta("visible_mesh_count", 0)), int(production.get_meta("textured_surface_count", 0)), int(map.get_meta("production_spawn_surface_hits", 0))])
+			var navigation_scene := load("res://scenes/ai/navigation_region.tscn") as PackedScene
+			if not _check(navigation_scene != null, "Navigation region scene could not be loaded for Dust II floor alignment."):
+				return
+			var navigation_region := navigation_scene.instantiate() as NavigationRegion3D
+			root.add_child(navigation_region)
+			await physics_frame
+			await process_frame
+			if not _check(absf(float(navigation_region.get_meta("production_floor_height", -100.0)) - expected_floor_height) < 0.01, "Bot navigation did not use the discovered Dust II production floor height."):
+				return
+			if not _check(int(navigation_region.get_meta("walkable_polygon_count", 0)) > 0, "Dust II production navigation mesh contains no walkable polygons."):
+				return
+			navigation_region.queue_free()
+			await process_frame
+			print("Dust II authentic-map test passed: %d visible meshes, %d textured surfaces, floor %.2f, %d spawn points and aligned bot navigation." % [int(production.get_meta("visible_mesh_count", 0)), int(production.get_meta("textured_surface_count", 0)), expected_floor_height, int(map.get_meta("production_spawn_surface_hits", 0))])
 		else:
 			if not _check(map.selected_map == map_name, "%s selection resolved to %s instead of the requested map." % [map_name, map.selected_map]):
 				return
