@@ -211,7 +211,9 @@ func can_buy_at_spawn() -> bool:
 	var map := get_tree().get_first_node_in_group("tactical_map") as TacticalMap
 	if not is_instance_valid(map):
 		return false
-	var spawns := map.get_team_spawn_points(0, 5)
+	# Alpha changes from the T side to the CT side at half-time.
+	var spawn_side := 0 if director.alpha_attacks else 1
+	var spawns := map.get_team_spawn_points(spawn_side, 5)
 	for spawn in spawns:
 		if global_position.distance_to(spawn) <= 12.0:
 			return true
