@@ -12,7 +12,7 @@ func _ready() -> void:
 	nav_mesh.agent_max_climb = 0.4
 	nav_mesh.agent_max_slope = 45.0
 	nav_mesh.cell_size = 0.25
-	nav_mesh.cell_height = 0.1
+	nav_mesh.cell_height = 0.25
 	var map := get_tree().get_first_node_in_group("tactical_map") as TacticalMap
 	var obstacles: Array[Rect2] = []
 	if is_instance_valid(map):
