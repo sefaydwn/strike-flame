@@ -451,3 +451,11 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - BotRoster reserves Alpha spawn slot 0 for the local player; Alpha bots request slots 1–4. Bravo starts at slot 0. Team side selection reverses correctly at halftime, and the emergency fallback bot arrays still return all requested bots when no map is available.
 - Tests now assert five distinct spawn slots per team, at least 1.7 m between each team's spawn points, non-overlap between the local Alpha player and the first Alpha bot, and the BotRoster's T/CT side reversal after halftime. Every floor grid sample is also checked against its expected world X/Z coordinate.
 - Latest source changes after the previous green run `47495128719` require a new CI run. The Android export `47494740161` was cancelled during export and contains neither the later spacing fix nor the grid/halftime assertions; no current APK has been verified yet.
+
+## Latest spawn validation — 2026-12-05
+- Godot validation run `47495359769` passed import/parse, match rules, Dust II map/spawn/navigation tests, main-menu tests and headless main-scene launch.
+- The 1,089-ray scan still finds 167 production floor samples at `Y=2.50`. The corrected 33×33 cell-index grid matches the real probe coordinates. Spawn allocation logs show five distinct points on each side; the Alpha human uses slot 0 and the four Alpha bots start at slots 1–4. Tests assert team spacing >=1.7 m, Alpha human/bot separation, correct Bravo side and halftime T/CT swaps.
+- BotRoster fallback remains complete if the map lookup is unavailable. When the map exists, bots use the halftime-aware physical spawn side and the human-reserved Alpha slot.
+- Added a debug-only per-bot spawn log (team, T/CT role, squad slot and actual global position) to help diagnose device-only placement issues from Android logcat.
+- The most recent Android attempt (`47494740161`) was cancelled during the export step and yielded no APK artifact. The spawn-grid, unique formation, halftime and bot log changes have not yet been exported. A fresh Android workflow is expected after merging the source log update.
+- The in-device S23 Ultra playtest is still outstanding; treat the code correction as CI-validated, not yet device-confirmed.
