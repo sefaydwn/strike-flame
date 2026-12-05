@@ -6,11 +6,17 @@ const SETTINGS_PATH := "user://strike_flame_settings.cfg"
 var graphics_quality := "Orta"
 var target_fps := 60
 var look_sensitivity := 1.0
+var look_vertical_sensitivity := 1.0
+var invert_look_y := false
 var gyro_enabled := false
 var gyro_sensitivity := 1.6
+var gyro_vertical_sensitivity := 1.6
+var gyro_invert_y := false
 var gyro_mode := "Sürekli"
 var joystick_scale := 1.0
+var joystick_deadzone := 0.12
 var button_scale := 1.0
+var camera_fov := 85.0
 
 func _ready() -> void:
 	_load_settings()
@@ -23,22 +29,34 @@ func _load_settings() -> void:
 	graphics_quality = str(config.get_value("graphics", "quality", graphics_quality))
 	target_fps = int(config.get_value("graphics", "fps", target_fps))
 	look_sensitivity = float(config.get_value("controls", "look_sensitivity", look_sensitivity))
+	look_vertical_sensitivity = float(config.get_value("controls", "look_vertical_sensitivity", look_vertical_sensitivity))
+	invert_look_y = bool(config.get_value("controls", "invert_look_y", invert_look_y))
 	gyro_enabled = bool(config.get_value("controls", "gyro_enabled", gyro_enabled))
 	gyro_sensitivity = float(config.get_value("controls", "gyro_sensitivity", gyro_sensitivity))
+	gyro_vertical_sensitivity = float(config.get_value("controls", "gyro_vertical_sensitivity", gyro_vertical_sensitivity))
+	gyro_invert_y = bool(config.get_value("controls", "gyro_invert_y", gyro_invert_y))
 	gyro_mode = str(config.get_value("controls", "gyro_mode", gyro_mode))
 	joystick_scale = float(config.get_value("controls", "joystick_scale", joystick_scale))
+	joystick_deadzone = float(config.get_value("controls", "joystick_deadzone", joystick_deadzone))
 	button_scale = float(config.get_value("controls", "button_scale", button_scale))
+	camera_fov = float(config.get_value("graphics", "camera_fov", camera_fov))
 
 func save_settings() -> void:
 	var config := ConfigFile.new()
 	config.set_value("graphics", "quality", graphics_quality)
 	config.set_value("graphics", "fps", target_fps)
 	config.set_value("controls", "look_sensitivity", look_sensitivity)
+	config.set_value("controls", "look_vertical_sensitivity", look_vertical_sensitivity)
+	config.set_value("controls", "invert_look_y", invert_look_y)
 	config.set_value("controls", "gyro_enabled", gyro_enabled)
 	config.set_value("controls", "gyro_sensitivity", gyro_sensitivity)
+	config.set_value("controls", "gyro_vertical_sensitivity", gyro_vertical_sensitivity)
+	config.set_value("controls", "gyro_invert_y", gyro_invert_y)
 	config.set_value("controls", "gyro_mode", gyro_mode)
 	config.set_value("controls", "joystick_scale", joystick_scale)
+	config.set_value("controls", "joystick_deadzone", joystick_deadzone)
 	config.set_value("controls", "button_scale", button_scale)
+	config.set_value("graphics", "camera_fov", camera_fov)
 	var error := config.save(SETTINGS_PATH)
 	if error != OK:
 		push_warning("Could not save game settings: " + error_string(error))
@@ -62,6 +80,15 @@ func apply_graphics() -> void:
 			viewport.scaling_3d_scale = 0.88
 			viewport.msaa_3d = Viewport.MSAA_DISABLED
 			_set_scene_shadows(false)
+	_apply_camera_fov()
+
+func _apply_camera_fov() -> void:
+	var player := get_tree().get_first_node_in_group("local_player")
+	if not is_instance_valid(player):
+		return
+	var camera := player.get_node_or_null("Head/Camera3D")
+	if is_instance_valid(camera):
+		camera.set("fov", clampf(camera_fov, 70.0, 110.0))
 
 func _set_scene_shadows(enabled: bool) -> void:
 	for candidate in get_tree().root.find_children("*", "DirectionalLight3D", true, false):
