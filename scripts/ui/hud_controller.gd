@@ -178,10 +178,15 @@ func _build_weapon_buttons() -> void:
 			button.pressed.connect(_purchase_weapon.bind(str(weapon_id)))
 			grid.add_child(button)
 
+func handle_back_button() -> bool:
+	if is_instance_valid(_buy_panel) and _buy_panel.visible:
+		_buy_panel.visible = false
+		return true
+	return false
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
-		if is_instance_valid(_buy_panel) and _buy_panel.visible:
-			_buy_panel.visible = false
+		if handle_back_button():
 			get_viewport().set_input_as_handled()
 
 func _process(delta: float) -> void:
