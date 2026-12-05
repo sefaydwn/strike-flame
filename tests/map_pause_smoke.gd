@@ -332,7 +332,10 @@ func _run() -> void:
 	settings_node.set("joystick_mode", "Sabit")
 	if not _check(mobile_controls.call("_button_center", "aim", Vector2(1000.0, 500.0)) != Vector2.ZERO, "Aim button target is missing."):
 		return
-	if not _check(mobile_controls.call("_button_center", "sprint", Vector2(1000.0, 500.0)) != Vector2.ZERO, "Sprint button target is missing."):
+	var touch_actions: Dictionary = mobile_controls.get("BUTTONS")
+	if not _check(touch_actions.size() == 8, "Mobile HUD should expose exactly eight essential touch actions."):
+		return
+	if not _check(not touch_actions.has("sprint") and not touch_actions.has("grenade_cycle"), "Separate sprint/grenade-cycle buttons should not clutter the HUD."):
 		return
 	var right_fire: Vector2 = mobile_controls.call("_button_center", "fire", Vector2(1000.0, 500.0))
 	var right_stick: Vector2 = mobile_controls.call("_joystick_origin", Vector2(1000.0, 500.0))
@@ -345,15 +348,11 @@ func _run() -> void:
 		return
 	settings_node.set("control_handedness", "Sağ el")
 	settings_node.set("joystick_mode", "Dinamik")
-	settings_node.set("sprint_mode", "Dokunarak aç/kapat")
-	mobile_controls.call("_set_button_action", "sprint", true)
-	if not _check(Input.is_action_pressed("sprint"), "Sprint toggle did not enable sprinting."):
+	mobile_controls.call("_set_movement_actions", Vector2(0.0, -0.95))
+	if not _check(Input.is_action_pressed("sprint"), "Pushing the movement joystick to its outer edge did not activate sprint."):
 		return
-	mobile_controls.call("_set_button_action", "sprint", false)
-	if not _check(Input.is_action_pressed("sprint"), "Sprint toggle was released when the finger lifted."):
-		return
-	mobile_controls.call("_set_button_action", "sprint", true)
-	if not _check(not Input.is_action_pressed("sprint"), "Second sprint tap did not turn sprint off."):
+	mobile_controls.call("_set_movement_actions", Vector2(0.0, -0.5))
+	if not _check(not Input.is_action_pressed("sprint"), "Sprint did not release when the movement joystick returned below the sprint threshold."):
 		return
 	var viewport_size: Vector2 = mobile_controls.get_viewport_rect().size
 	var dynamic_touch := Vector2(viewport_size.x * 0.25, viewport_size.y * 0.72)
