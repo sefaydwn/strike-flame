@@ -325,3 +325,12 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Scoreboard rows now include every spawned bot and the local player, including 0/0 records before their first elimination. Individual K/D is sorted by kills then deaths.
 - Hitscan and player-thrown HE/molotov damage carry the attacker node through `apply_damage`, so grenade eliminations can be credited to the correct player. Friendly-fire filtering remains in place for hitscan and explosive radius damage.
 - Final source files re-fetched and checked for registration, attacker attribution, and individual scoreboard rendering. No fresh successful validation run exists: the previous validation was cancelled by later pushes. The Android workflow was cancelled and produced no artifact. Do not claim an APK is available.
+
+
+## Progress update — 2026-12-05 (map-aware bot tactics)
+- BotController now reads the selected TacticalMap bombsite positions and MatchDirector attack/defend state. Squad slots alternate between A and B so bots do not all choose the same site.
+- Attackers route toward their assigned bombsite; defenders hold the corresponding approach. Once the bomb is planted, defenders route toward the bomb position while attackers take offset positions around it.
+- Target scoring now adds a site-distance bias and retains the existing teammate-focus penalty. When an opponent is far away, bots advance toward their assigned objective rather than dragging the entire team across the map.
+- This is a first tactical movement layer only. Bots still do not make/plant the bomb, execute a coordinated retake protocol, call utility, or use map-specific route graphs. Current maps remain blockouts.
+- Commit: `f3e5e4c3`.
+- Godot validation run `47484023652` completed successfully: project import/parse, match-rules regression tests, map/pause regression tests and headless main-scene launch all passed. Android debug APK run `47484023733` was in progress at last inspection during Android SDK package installation; no artifact confirmed yet.
