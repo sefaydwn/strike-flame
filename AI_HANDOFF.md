@@ -359,3 +359,8 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Match regression tests now assert 1v1 and 2v2 each expose one active site, hide the B marker, and ensure the duel bot uses site A. The full Godot validation run 47489212494 passed all checks.
 - This is an objective/site-selection restriction, not yet a physically trimmed map perimeter. The unused B area remains part of the underlying map geometry; a later map-layout pass can close or crop that area per mode.
 - Android debug APK run 47489212504 completed successfully and uploaded `StrikeFlame-Android-debug`, artifact ID `15919966892`, size 29,014,893 bytes (~27.7 MiB), SHA-256 `aac48dda352dc8cc82b4c8be13165af67d3075f8e477ed80239ab26169912faf`, expires 2026-12-19. This APK contains the distinct map-selection and single-site duel/2v2 changes. Physical Android install/playtest is still unverified.
+
+## Progress update — 2026-12-05 (2v2 bot single-site coordination test)
+- Extended the match regression suite to instantiate two BRAVO BotController instances under 2v2 metadata and assert that both receive the active A-site role.
+- Godot validation run 47489386403 passed import/parse, match rules (including autonomous plant/defuse, carrier handoff and 2v2 bot site assignment), map/pause regression and headless main-scene launch.
+- Android debug APK run 47489386426 completed successfully. Artifact `StrikeFlame-Android-debug` ID `15919624040`, size 29,015,452 bytes (~27.7 MiB), SHA-256 `86a4277fe7c036eea0b7bafdf151358ff6cf5b43a2d23a41a4d058c6d7fd3635`, expires 2026-12-19. This APK contains the same gameplay source as run 47489212504 plus the latest 2v2 bot regression coverage.
