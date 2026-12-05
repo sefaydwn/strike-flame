@@ -109,7 +109,25 @@ func _run() -> void:
 		return
 	menu.call("_open_page", "ETKİNLİK")
 	await process_frame
-	if not _check(menu.find_children("*", "Label", true, false).size() >= 2, "Event page did not open from navigation.") :
+	if not _check(menu.find_children("*", "Label", true, false).size() >= 2, "Event page did not open from navigation."):
+		return
+	profile_data.set("credits", 1000)
+	menu.call("_open_page", "MAĞAZA")
+	await process_frame
+	if not _check(menu.find_children("*", "Button", true, false).size() >= 5, "Offline cosmetic store purchase controls are missing."):
+		return
+	menu.call("_purchase_item", "desert_camo", 250)
+	if not _check(profile_data.call("owns_item", "desert_camo") and int(profile_data.get("credits")) == 750, "Local store purchase did not add the item and deduct credits."):
+		return
+	menu.call("_open_page", "ENVANTER")
+	await process_frame
+	menu.call("_equip_item", "desert_camo")
+	if not _check(str(profile_data.get("equipped_item")) == "desert_camo", "Inventory equip action did not persist the selected cosmetic."):
+		return
+	menu.call("_open_page", "KASALAR")
+	await process_frame
+	menu.call("_open_local_case")
+	if not _check(int(profile_data.get("credits")) == 500, "Case opening did not deduct its local credit cost."):
 		return
 	menu.call("_open_mode_picker")
 	await process_frame
