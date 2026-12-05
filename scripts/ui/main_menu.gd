@@ -1,6 +1,7 @@
 extends Control
 
 const GAME_SCENE := "res://scenes/game.tscn"
+const MAP_PREVIEW_SCRIPT := preload("res://scripts/ui/map_preview.gd")
 const BG := Color("#0b1017")
 const PANEL := Color("#151e29")
 const PANEL_HOVER := Color("#202d3a")
@@ -15,6 +16,7 @@ var map_buttons: Dictionary = {}
 var nav_buttons: Dictionary = {}
 var status_label: Label
 var page_host: VBoxContainer
+var map_preview: Control
 var current_page := "ANA SAYFA"
 var is_portrait := false
 var _slider_change_in_progress := false
@@ -134,6 +136,14 @@ func _show_home() -> void:
 	page_host.add_child(_label("HARİTA", 18, WHITE))
 	var maps := _choice_row(["Dust II", "Inferno", "Sandyard", "Vertigo"], map_buttons, false)
 	page_host.add_child(maps)
+	var preview_panel := PanelContainer.new()
+	preview_panel.add_theme_stylebox_override("panel", _panel_style(Color("#101923"), Color("#40525e")))
+	page_host.add_child(preview_panel)
+	map_preview = MAP_PREVIEW_SCRIPT.new() as Control
+	map_preview.name = "MapPreview"
+	map_preview.call("set_map", selected_map)
+	map_preview.call("set_mode", selected_mode)
+	preview_panel.add_child(map_preview)
 	var map_details := _label("DUST II  •  INFERNO  •  SANDYARD  •  VERTIGO", 13, MUTED)
 	map_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	page_host.add_child(map_details)
@@ -446,6 +456,7 @@ func _add_back_button() -> void:
 func _clear_page() -> void:
 	for child in page_host.get_children():
 		child.queue_free()
+	map_preview = null
 	mode_buttons.clear()
 	map_buttons.clear()
 
@@ -489,6 +500,8 @@ func _panel_style(fill: Color, outline: Color) -> StyleBoxFlat:
 
 func _select_mode(value: String) -> void:
 	selected_mode = value
+	if is_instance_valid(map_preview):
+		map_preview.call("set_mode", selected_mode)
 	for key in mode_buttons:
 		var button: Button = mode_buttons[key]
 		button.add_theme_stylebox_override("normal", _panel_style(Color("#253444") if key == selected_mode else PANEL, ACCENT if key == selected_mode else Color("#304050")))
@@ -496,6 +509,8 @@ func _select_mode(value: String) -> void:
 
 func _select_map(value: String) -> void:
 	selected_map = value
+	if is_instance_valid(map_preview):
+		map_preview.call("set_map", selected_map)
 	for key in map_buttons:
 		var button: Button = map_buttons[key]
 		button.add_theme_stylebox_override("normal", _panel_style(Color("#253444") if key == selected_map else PANEL, ACCENT if key == selected_map else Color("#304050")))
