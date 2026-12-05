@@ -73,6 +73,9 @@ func _spawn_bot(bot_team: MatchDirector.Team, spawn_position: Vector3, squad_slo
 	get_parent().add_child(bot)
 	_director.register_combatant(bot, int(bot_team))
 	_active_bots.append(bot)
+	if OS.is_debug_build():
+		var side_label := "T" if bot_team == _director.get_attacking_team() else "CT"
+		print("Bot spawn assigned: team=%d side=%s squad_slot=%d position=%s" % [int(bot_team), side_label, squad_slot, str(bot.global_position)])
 
 func _select_bot_weapon(bot_team: MatchDirector.Team, squad_slot: int) -> String:
 	if _director.is_pistol_round():
