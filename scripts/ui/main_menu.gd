@@ -105,7 +105,7 @@ func _build_menu() -> void:
 	friends.add_child(friend_column)
 	var friend_header := HBoxContainer.new()
 	friend_header.add_child(_label("♟  Friends", 15, WHITE))
-	var friend_count := _label("• 4", 13, Color("#69c99a"))
+	var friend_count := _label("• 0 / 8", 13, Color("#9aa9b8"))
 	friend_count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	friend_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	friend_header.add_child(friend_count)
@@ -275,17 +275,44 @@ func _open_mode_picker() -> void:
 	column.add_child(_label("SELECT GAME MODE", 17, WHITE))
 	for mode in ["5v5 Rekabetçi", "2v2 Yoldaş", "1v1 Düello"]:
 		var option := Button.new()
-		option.text = mode
-		option.custom_minimum_size.y = 44
+		option.text = ("✓  " if selected_mode == mode else "") + mode
+		option.custom_minimum_size.y = 42
 		option.pressed.connect(func() -> void:
 			selected_mode = mode
-			if is_instance_valid(mode_display_button):
-				mode_display_button.text = "SELECT GAME MODE  •  " + selected_mode.to_upper()
+			if is_instance_valid(map_preview):
+				map_preview.call("set_mode", selected_mode)
+			_update_lobby_selection_text()
 			popup.queue_free()
 		)
 		column.add_child(option)
+	column.add_child(_label("SELECT MAP", 17, WHITE))
+	for map_name in ["Dust II", "Inferno", "Sandyard", "Vertigo"]:
+		var map_option := Button.new()
+		map_option.text = ("✓  " if selected_map == map_name else "") + map_name
+		map_option.custom_minimum_size.y = 38
+		map_option.pressed.connect(func() -> void:
+			selected_map = map_name
+			if is_instance_valid(map_preview):
+				map_preview.call("set_map", selected_map)
+			_update_lobby_selection_text()
+			popup.queue_free()
+		)
+		column.add_child(map_option)
+	var close_button := Button.new()
+	close_button.text = "CLOSE"
+	close_button.custom_minimum_size.y = 38
+	close_button.pressed.connect(popup.queue_free)
+	column.add_child(close_button)
 	add_child(popup)
-	popup.popup(Rect2i(Vector2i(int(size.x * 0.70), int(size.y * 0.56)), Vector2i(300, 220)))
+	popup.popup(Rect2i(Vector2i(int(size.x * 0.68), int(size.y * 0.36)), Vector2i(320, 480)))
+
+func _update_lobby_selection_text() -> void:
+	if is_instance_valid(mode_display_button):
+		mode_display_button.text = "SELECT GAME MODE  •  " + selected_mode.to_upper() + "  /  " + selected_map.to_upper()
+	if is_instance_valid(map_preview):
+		map_preview.call("set_mode", selected_mode)
+		map_preview.call("set_map", selected_map)
+
 
 func _build_header(parent: VBoxContainer) -> void:
 	var top := HBoxContainer.new()
@@ -388,7 +415,8 @@ func _open_page(page: String) -> void:
 	page_host.visible = page != "ANA SAYFA"
 	for key in nav_buttons:
 		var button: Button = nav_buttons[key]
-		button.add_theme_stylebox_override("normal", _panel_style(Color("#253444") if key == current_page else PANEL, ACCENT if key == current_page else Color("#304050")))
+		var is_active := _nav_page(key) == current_page
+		button.add_theme_stylebox_override("normal", _panel_style(Color("#253444") if is_active else PANEL, ACCENT if is_active else Color("#304050")))
 	match page:
 		"ANA SAYFA":
 			_show_home()
