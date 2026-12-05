@@ -74,6 +74,32 @@ func _run() -> void:
 						var separation := Vector2(first_point.x - second_point.x, first_point.z - second_point.z).length()
 						if not _check(separation >= 1.7, "Dust II team formation contains overlapping or excessively close spawn points."):
 							return
+			var roster_script := load("res://scripts/ai/bot_roster.gd") as Script
+			if not _check(roster_script != null, "BotRoster script could not be loaded for spawn-side regression."):
+				return
+			var test_director := MatchDirector.new()
+			test_director.alpha_attacks = true
+			var roster_probe := Node.new()
+			roster_probe.set_script(roster_script)
+			roster_probe.set("_map", map)
+			roster_probe.set("_director", test_director)
+			var alpha_bot_slots: Array = roster_probe.call("_get_spawn_points", MatchDirector.Team.ALPHA, 4, [])
+			var bravo_bot_slots: Array = roster_probe.call("_get_spawn_points", MatchDirector.Team.BRAVO, 5, [])
+			if not _check(alpha_bot_slots.size() == 4 and bravo_bot_slots.size() == 5, "BotRoster did not receive the correct number of team spawn slots."):
+				return
+			if not _check((alpha_bot_slots[0] as Vector3).distance_to(alpha_spawn_points[0]) >= 1.7, "The local player and first Alpha bot are assigned overlapping spawn slots."):
+				return
+			if not _check((bravo_bot_slots[0] as Vector3).distance_to(bravo_spawn_points[0]) < 0.05, "Bravo bots did not spawn on the opposing side of the map."):
+				return
+			test_director.alpha_attacks = false
+			var alpha_defending_slots: Array = roster_probe.call("_get_spawn_points", MatchDirector.Team.ALPHA, 4, [])
+			var bravo_attacking_slots: Array = roster_probe.call("_get_spawn_points", MatchDirector.Team.BRAVO, 5, [])
+			if not _check((alpha_defending_slots[0] as Vector3).distance_to(bravo_spawn_points[1]) < 0.05, "Alpha bots did not switch to CT-side spawns after halftime."):
+				return
+			if not _check((bravo_attacking_slots[0] as Vector3).distance_to(alpha_spawn_points[0]) < 0.05, "Bravo bots did not switch to T-side spawns after halftime."):
+				return
+			roster_probe.free()
+			test_director.free()
 			if not _check(int(map.get_meta("production_spawn_surface_hits", 0)) >= 2, "Dust II team formations did not resolve onto actual GLB walkable surfaces; only the catch floor may be available."):
 				return
 			var expected_floor_height := float(map.get_meta("production_floor_height", -1.0))
