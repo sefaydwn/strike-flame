@@ -8,7 +8,7 @@ const ACCENT := Color("#e8a43b")
 const MUTED := Color("#9aa9b8")
 const WHITE := Color("#edf2f6")
 
-var selected_mode := "1v1 Düello"
+var selected_mode := "5v5 Rekabetçi"
 var selected_map := "Dust II"
 var mode_buttons: Dictionary = {}
 var map_buttons: Dictionary = {}
