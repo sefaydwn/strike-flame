@@ -62,6 +62,10 @@ func _ready() -> void:
 		InputMap.add_action("grenade_throw")
 	if not InputMap.has_action("grenade_cycle"):
 		InputMap.add_action("grenade_cycle")
+	if not InputMap.has_action("aim"):
+		InputMap.add_action("aim")
+	if not InputMap.has_action("sprint"):
+		InputMap.add_action("sprint")
 	call_deferred("_update_utility_hud")
 	player_died.connect(_on_player_died)
 	call_deferred("_connect_round_reset")
@@ -132,10 +136,11 @@ func _apply_look(delta: Vector2) -> void:
 	rotate_y(-delta.x * look_sensitivity)
 	head.rotation.x = clampf(head.rotation.x - delta.y * look_sensitivity, deg_to_rad(-85), deg_to_rad(85))
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if _is_spectating:
 		_update_spectator_camera()
 		return
+	_update_aim_zoom(delta)
 	if Input.is_action_pressed("fire"):
 		_active_weapon.try_fire()
 	if Input.is_action_just_pressed("reload"):
@@ -156,6 +161,14 @@ func _process(_delta: float) -> void:
 			director.cancel_defuse(MatchDirector.Team.ALPHA)
 		_is_defusing = false
 
+func _update_aim_zoom(delta: float) -> void:
+	var settings := get_node_or_null("/root/GameSettings")
+	var base_fov := 85.0
+	if is_instance_valid(settings):
+		base_fov = clampf(float(settings.get("camera_fov")), 70.0, 110.0)
+	var target_fov := maxf(52.0, base_fov * 0.72) if Input.is_action_pressed("aim") else base_fov
+	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-14.0 * delta))
+
 func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= gravity * delta
@@ -163,7 +176,9 @@ func _physics_process(delta: float) -> void:
 		velocity.y = jump_velocity
 	var input_2d := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := (global_transform.basis * Vector3(input_2d.x, 0, input_2d.y)).normalized()
-	var speed := walk_speed * (crouch_speed_multiplier if _is_crouching else 1.0)
+	var sprinting := Input.is_action_pressed("sprint") and input_2d.length() > 0.15 and not _is_crouching
+	var speed_multiplier := 1.42 if sprinting else 1.0
+	var speed := walk_speed * speed_multiplier * (crouch_speed_multiplier if _is_crouching else 1.0)
 	var control := 1.0 if is_on_floor() else air_control
 	var target := direction * speed
 	velocity.x = move_toward(velocity.x, target.x, acceleration * control * delta)
