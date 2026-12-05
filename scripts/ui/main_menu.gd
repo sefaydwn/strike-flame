@@ -17,6 +17,7 @@ var status_label: Label
 var page_host: VBoxContainer
 var current_page := "ANA SAYFA"
 var is_portrait := false
+var _slider_change_in_progress := false
 
 func _ready() -> void:
 	_build_menu()
@@ -204,7 +205,8 @@ func _set_setting(setting_name: String, value: Variant) -> void:
 	if not is_instance_valid(settings):
 		return
 	settings.set(setting_name, value)
-	settings.call("save_settings")
+	if not _slider_change_in_progress:
+		settings.call("save_settings")
 
 func _show_settings() -> void:
 	_clear_page()
@@ -231,6 +233,8 @@ func _show_settings() -> void:
 	_add_setting_slider(control_column, "Joystick boyutu", 0.75, 1.35, 0.05, float(_setting_value("joystick_scale", 1.0)), _on_joystick_scale_changed)
 	_add_setting_slider(control_column, "Joystick ölü bölgesi", 0.05, 0.30, 0.01, float(_setting_value("joystick_deadzone", 0.12)), _on_joystick_deadzone_changed)
 	_add_setting_slider(control_column, "Aksiyon tuşu boyutu", 0.75, 1.35, 0.05, float(_setting_value("button_scale", 1.0)), _on_button_scale_changed)
+	_add_setting_picker(control_column, "Kontrol yerleşimi", ["Sağ el", "Sol el"], str(_setting_value("control_handedness", "Sağ el")), _on_control_handedness_changed)
+	control_column.add_child(_label("Sol el düzeni hareket joystick'ini sağa, ateş ve aksiyon tuşlarını sola taşır.", 13, MUTED))
 	var invert_touch := CheckButton.new()
 	invert_touch.text = "Dokunmatik dikey ekseni ters çevir"
 	invert_touch.button_pressed = bool(_setting_value("invert_look_y", false))
@@ -302,7 +306,15 @@ func _add_setting_slider(parent: VBoxContainer, caption: String, minimum: float,
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slider.value_changed.connect(func(value: float) -> void:
 		value_label.text = "%.2f" % value
+		_slider_change_in_progress = true
 		callback.call(value)
+		_slider_change_in_progress = false
+	)
+	slider.drag_ended.connect(func(value_changed: bool) -> void:
+		if value_changed:
+			var settings := _game_settings()
+			if is_instance_valid(settings):
+				settings.call("save_settings")
 	)
 	parent.add_child(slider)
 
@@ -332,6 +344,9 @@ func _on_joystick_scale_changed(value: float) -> void:
 
 func _on_button_scale_changed(value: float) -> void:
 	_set_setting("button_scale", value)
+
+func _on_control_handedness_changed(value: String) -> void:
+	_set_setting("control_handedness", value)
 
 func _on_gyro_toggled(enabled: bool) -> void:
 	_set_setting("gyro_enabled", enabled)
@@ -365,6 +380,7 @@ func _reset_settings() -> void:
 	_set_setting("gyro_mode", "Sürekli")
 	_set_setting("joystick_scale", 1.0)
 	_set_setting("joystick_deadzone", 0.12)
+	_set_setting("control_handedness", "Sağ el")
 	_set_setting("button_scale", 1.0)
 	_set_setting("camera_fov", 85.0)
 	_show_settings()
