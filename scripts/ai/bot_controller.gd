@@ -188,7 +188,13 @@ func _update_bomb_objective(delta: float) -> bool:
 			return true
 
 		if bomb_distance <= 2.6:
-			_is_defusing_bomb = _match_director.begin_defuse(own_team, false)
+			# The lead defender carries a defuse kit. Do not begin an impossible
+			# defuse when the remaining fuse is shorter than the required channel.
+			var has_kit := squad_slot == 0
+			var required_defuse_time := _match_director.defuse_kit_seconds if has_kit else _match_director.defuse_seconds
+			if _match_director.bomb_time_left <= required_defuse_time + 0.35:
+				return false
+			_is_defusing_bomb = _match_director.begin_defuse(own_team, has_kit)
 			if _is_defusing_bomb:
 				_brake(delta)
 				return true
