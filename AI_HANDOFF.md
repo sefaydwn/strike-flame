@@ -343,3 +343,12 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Godot validation run 47488812578 completed successfully: project import/parse, match rules + bot carrier/plant/defuse regression, map/pause regression, and headless main-scene launch all passed.
 - Android workflow run 47488812597 is currently exporting the same gameplay source revision; check its final result and artifact list. The previously verified APK artifact from run 47484023733 predates these bot-role fixes. Do not hand that older APK out as containing this latest code. A fresh APK should be deliberately built after the current development checkpoint.
 - Physical Android playtest remains unverified. Bots still need real-device navigation/combat tuning, per-map navigation and site validation, and full tactical coordination/utility use.
+
+## Progress update — 2026-12-05 (distinct map selection restored)
+- Fixed TacticalMap selection normalization so Dust II, Inferno, Sandyard and Vertigo remain distinct instead of every non-Office selection collapsing to Dust II.
+- Production GLB loading is now restricted to maps with a verified packaged scene (currently Dust II). Inferno, Sandyard and Vertigo correctly build their own map-specific fallback layouts rather than accidentally reusing the Dust II production model.
+- Wired the existing Inferno/Sandyard/Vertigo layout functions into scene construction and added map-specific route markers/landmark metadata. Their collision/navigation obstacle data already had map-specific entries and now matches the selected layout family more closely.
+- Expanded tests/map_pause_smoke.gd to instantiate Dust II, Inferno, Sandyard, Vertigo and Office, assert the selected map name, verify distinct layout geometry and route metadata, and ensure unsupported maps do not claim the Dust II production asset.
+- Godot validation run 47489033578 completed successfully, including the expanded map regression suite and headless main-scene launch.
+- Important art-quality boundary: only Dust II currently has a verified imported production GLB. Inferno, Sandyard and Vertigo remain procedural blockouts and are not production-ready maps. Vertigo's elevated bridge still needs proper multilevel navigation links and device playtesting.
+- Android debug APK run 47489033579 is building the map-selection fix; verify its artifact before saying this map correction is in an APK.
