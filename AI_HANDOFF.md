@@ -371,3 +371,8 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Extended map/pause smoke tests to assert that the emblem texture loads, all four map choices exist, and selecting Inferno updates the menu's selected map.
 - Godot validation run 47489667230 passed import/parse, match rules, map/settings/touch/pause tests, and headless main-scene launch.
 - Android debug APK run 47489667194 is building this UI change; verify the artifact after upload. The previous verified APK remains run 47489386426 / artifact 15919624040 and does not include the new vector emblem or four-map UI picker.
+
+## Progress update — 2026-12-05 (5v5 default mode)
+- Changed the main menu default from 1v1 Duel to `5v5 Rekabetçi` to match the current primary game target. 1v1 remains available as an additional mode; 2v2 and 5v5 remain selectable.
+- Added a regression assertion that the menu starts in 5v5 by default. Godot validation run 47489801915 passed all stages, including map/menu tests and headless main-scene launch.
+- Android debug APK run 47489801921 is building the default-mode update; verify the uploaded artifact before marking this build checkpoint complete.
