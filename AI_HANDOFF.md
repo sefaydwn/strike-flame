@@ -496,3 +496,11 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Set the project window mode to fullscreen and stretch aspect to `expand`, retaining `canvas_items` scaling. This avoids fixed 16:9 letterboxing on wider Android screens while preserving UI proportions and revealing additional horizontal viewport space rather than distorting the scene.
 - GameSettings explicitly requests fullscreen on Android at startup as a second safeguard.
 - Needs fresh Android APK export and device verification on a 19.5:9-class phone; check HUD/touch-control edge placement and system bars on device.
+
+
+## Bomb carrier lane election fix — 2026-12-06
+- Found a tactical regression in the current BotController: _is_site_carrier() elected the lowest living squad slot across the entire team. Since A/B assignments alternate by slot, only the A-lane lead could ever plant; the B-lane bots all returned false even after reaching B.
+- Carrier election now considers only living teammates assigned to the same site. In 5v5 this allows one carrier for A and one for B; in 2v2/1v1 all bots remain assigned to A, preserving single-site behavior. If a lane's carrier dies, the next living bot on that lane takes over.
+- Commit: 6863d4c263792eec616db9d25d88b04b68861ccc.
+- Prior commit 2c210a1a has a successful Godot validation run 47488319671 and Android APK run 47488319670; artifact StrikeFlame-Android-debug (29,010,998 bytes, SHA-256 9faa75e5759cec1fabea9f32f36ac8348fe4d53037a6178123ca01ecc3c8c106) is available until 2026-12-19. It predates this carrier fix.
+- The carrier-election fix requires a fresh Godot validation. Android export remains manual by project policy and should not be started unless an owner-requested test build is needed.
