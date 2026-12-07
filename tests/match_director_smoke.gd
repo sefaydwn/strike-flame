@@ -99,22 +99,24 @@ func _run_match_tests() -> void:
 	var expected_alpha_rifle := "ak47" if test_director.get_attacking_team() == MatchDirector.Team.ALPHA else "m4a4"
 	_check(str(bot_roster.call("_select_bot_weapon", MatchDirector.Team.ALPHA, 2)) == expected_alpha_rifle, "Bot rifle loadout should respect its attacking/defending side.")
 	test_director.round_number = 1
-	var carrier_count := 0
+	var carriers_by_site := {"A": 0, "B": 0}
 	var first_carrier: BotController
 	for bot in alpha_bots:
 		if bot._is_site_carrier():
-			carrier_count += 1
-			first_carrier = bot
-	_check(carrier_count == 1, "The attacking squad must have exactly one bomb carrier across A and B lanes.")
+			carriers_by_site[bot._assigned_site] += 1
+			if first_carrier == null:
+				first_carrier = bot
+	_check(carriers_by_site["A"] == 1 and carriers_by_site["B"] == 1, "The attacking squad must assign one bomb carrier to each active site lane.")
 	var next_carrier: BotController
 	if is_instance_valid(first_carrier):
+		var eliminated_site: String = first_carrier._assigned_site
 		first_carrier.health = 0
-		carrier_count = 0
+		var replacement_count := 0
 		for bot in alpha_bots:
-			if bot.is_alive() and bot._is_site_carrier():
-				carrier_count += 1
+			if bot.is_alive() and bot._assigned_site == eliminated_site and bot._is_site_carrier():
+				replacement_count += 1
 				next_carrier = bot
-		_check(carrier_count == 1, "The next living bot must take over bomb-carrier duty.")
+		_check(replacement_count == 1, "The next living bot in the eliminated carrier's lane must take over bomb duty.")
 
 	# Exercise the bot's real plant and defuse interaction paths, not only the
 	# MatchDirector's standalone timer methods.
