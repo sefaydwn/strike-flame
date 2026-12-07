@@ -504,3 +504,12 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Commit: 6863d4c263792eec616db9d25d88b04b68861ccc.
 - Prior commit 2c210a1a has a successful Godot validation run 47488319671 and Android APK run 47488319670; artifact StrikeFlame-Android-debug (29,010,998 bytes, SHA-256 9faa75e5759cec1fabea9f32f36ac8348fe4d53037a6178123ca01ecc3c8c106) is available until 2026-12-19. It predates this carrier fix.
 - The carrier-election fix requires a fresh Godot validation. Android export remains manual by project policy and should not be started unless an owner-requested test build is needed.
+
+
+## Progress update — 2026-12-07 (A/B bomb carrier regression)
+- Inspected the live repository and latest Godot validation logs before editing.
+- The previous validation failure was a stale regression assertion: implementation had intentionally assigned one living carrier per active site lane, but the test still expected only one carrier across both A and B.
+- Updated tests/match_director_smoke.gd to require exactly one carrier per active site and to verify replacement only within the eliminated carrier's lane.
+- Clarified the matching BotController comment; no gameplay behavior was changed in this correction.
+- Commits: 53dfc2a1 (regression test), 7ee7e765 (AI comment).
+- Validation run 47759187621 is queued for commit 7ee7e765. Android APK was not rebuilt; this change is a regression-test alignment, not an APK deliverable.
