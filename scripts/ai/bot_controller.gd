@@ -246,13 +246,31 @@ func _get_tactical_objective() -> Vector3:
 		return assigned_position
 	if _match_director.bomb_planted:
 		if team == int(_match_director.get_defending_team()):
-			return _match_director.bomb_position
+			return _match_director.bomb_position + _formation_offset.normalized() * 2.2
 		return _match_director.bomb_position + _formation_offset.normalized() * 5.0
 	var is_attacker := team == int(_match_director.get_attacking_team())
-	# Attackers split across A/B; defenders hold the corresponding approach.
 	if is_attacker:
+		# The carrier advances to the site while its lane mates form a moving
+		# escort ring. This keeps pressure on the objective without stacking
+		# every attacker on the same exact waypoint.
+		var carrier := _get_site_carrier()
+		if is_instance_valid(carrier) and carrier != self:
+			return carrier.global_position + _formation_offset
 		return assigned_position
 	return assigned_position + _formation_offset.normalized() * 3.0
+
+
+func _get_site_carrier() -> BotController:
+	var carrier: BotController
+	for ally in get_tree().get_nodes_in_group(_team_group):
+		if not ally is BotController:
+			continue
+		var ally_bot := ally as BotController
+		if not ally_bot.is_alive() or ally_bot._assigned_site != _assigned_site:
+			continue
+		if carrier == null or ally_bot.squad_slot < carrier.squad_slot:
+			carrier = ally_bot
+	return carrier
 
 
 func _move_toward_tactical_objective(delta: float) -> void:
