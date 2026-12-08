@@ -513,3 +513,12 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Clarified the matching BotController comment; no gameplay behavior was changed in this correction.
 - Commits: 53dfc2a1 (regression test), 7ee7e765 (AI comment).
 - Validation run 47759187621 is queued for commit 7ee7e765. Android APK was not rebuilt; this change is a regression-test alignment, not an APK deliverable.
+
+
+## Coordinated attacker escort formations — 2026-12-08
+- Attackers now elect the living carrier within each active A/B lane and move non-carrier lane mates toward distinct formation offsets around that carrier instead of sending every bot to the exact bombsite waypoint.
+- This creates a moving escort group while preserving independent A/B lanes, carrier succession after elimination, and single-site behavior in 1v1/2v2.
+- Defenders now approach the planted bomb using smaller formation offsets, reducing the tendency to converge on the exact same point during retakes.
+- Added a regression assertion that a non-carrier attacker receives an escort objective offset from its lane carrier.
+- Commits: `de1f07a` (AI behavior), `5f747bd` (regression test).
+- Godot validation is pending for the latest commits. No Android APK rebuild was requested or started; the S23 Ultra device playtest remains outstanding.
