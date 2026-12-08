@@ -107,6 +107,16 @@ func _run_match_tests() -> void:
 			if first_carrier == null:
 				first_carrier = bot
 	_check(carriers_by_site["A"] == 1 and carriers_by_site["B"] == 1, "The attacking squad must assign one bomb carrier to each active site lane.")
+	if test_director.get_attacking_team() == MatchDirector.Team.ALPHA:
+		var escort: BotController
+		for bot in alpha_bots:
+			if bot != null and bot.is_alive() and bot._assigned_site == "A" and not bot._is_site_carrier():
+				escort = bot
+				break
+		if is_instance_valid(escort):
+			var carrier := alpha_bots.filter(func(candidate): return candidate.is_alive() and candidate._assigned_site == "A" and candidate._is_site_carrier())[0] as BotController
+			var escort_goal := escort._get_tactical_objective()
+			_check(escort_goal.distance_to(carrier.global_position) > 0.5, "Non-carrier attackers should take escort positions around their lane carrier.")
 	var next_carrier: BotController
 	if is_instance_valid(first_carrier):
 		var eliminated_site: String = first_carrier._assigned_site
