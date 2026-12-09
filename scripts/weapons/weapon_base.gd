@@ -23,6 +23,7 @@ var _camera: Camera3D
 var _base_position := Vector3.ZERO
 var _base_rotation := Vector3.ZERO
 var _fire_tween: Tween
+var _reload_tween: Tween
 var _muzzle_flash: MeshInstance3D
 var _authored_model_instance: Node3D
 var _fallback_model_instance: Node3D
@@ -108,6 +109,7 @@ func _build_weapon_fallback() -> void:
 			_add_model_box(model, "AmmoBox", Vector3(0, -0.20, -0.08), Vector3(0.18, 0.22, 0.22), accent)
 	else:
 		_add_model_box(model, "Slide", Vector3(0, 0.09, -0.16), Vector3(0.13, 0.09, receiver_length + 0.12), metal)
+		_add_model_box(model, "Magazine", Vector3(0, -0.285, 0.045), Vector3(0.075, 0.15, 0.09), dark)
 		if weapon_asset_key == "r8_revolver":
 			_add_model_cylinder(model, "RevolverCylinder", Vector3(0, -0.01, -0.04), 0.075, 0.15, accent)
 		if weapon_asset_key == "desert_eagle":
@@ -270,19 +272,92 @@ func _hide_muzzle_flash() -> void:
 	if is_instance_valid(_muzzle_flash):
 		_muzzle_flash.visible = false
 
+func _find_reload_magazine() -> Node3D:
+	# Authored viewmodels should name their detachable magazine "Magazine".
+	# The same convention is used by the generated fallback models.
+	var model_roots: Array[Node] = []
+	if is_instance_valid(_authored_model_instance):
+		model_roots.append(_authored_model_instance)
+	if is_instance_valid(_fallback_model_instance):
+		model_roots.append(_fallback_model_instance)
+	for model_root in model_roots:
+		var candidate := model_root.find_child("Magazine", true, false)
+		if candidate is Node3D:
+			return candidate as Node3D
+	return null
+
+
+func _hide_reload_magazine(magazine: Node3D) -> void:
+	if is_instance_valid(magazine):
+		magazine.visible = false
+
+
+func _prepare_reload_magazine(magazine: Node3D, start_position: Vector3, start_rotation: Vector3, start_scale: Vector3, was_visible: bool) -> void:
+	if not is_instance_valid(magazine):
+		return
+	magazine.position = start_position + Vector3(0.0, -0.24, 0.08)
+	magazine.rotation = start_rotation
+	magazine.scale = start_scale
+	magazine.visible = was_visible
+
+
+func _restore_reload_magazine(magazine: Node3D, start_position: Vector3, start_rotation: Vector3, start_scale: Vector3, was_visible: bool) -> void:
+	if not is_instance_valid(magazine):
+		return
+	magazine.position = start_position
+	magazine.rotation = start_rotation
+	magazine.scale = start_scale
+	magazine.visible = was_visible
+
+
 func reload_weapon() -> void:
 	if reloading or magazine_ammo == magazine_size or reserve_ammo <= 0:
 		return
+
 	reloading = true
-	var reload_tween := create_tween()
-	reload_tween.tween_property(self, "rotation:x", rotation.x - deg_to_rad(12.0), reload_seconds * 0.35)
-	reload_tween.tween_property(self, "rotation:x", _base_rotation.x, reload_seconds * 0.65)
-	await get_tree().create_timer(reload_seconds).timeout
+	var duration := maxf(reload_seconds, 0.25)
+	# Do not let a shot's recoil tween fight the reload pose.
+	if _fire_tween and _fire_tween.is_running():
+		_fire_tween.kill()
+	position = _base_position
+	rotation = _base_rotation
+
+	var magazine := _find_reload_magazine()
+	var magazine_position := magazine.position if is_instance_valid(magazine) else Vector3.ZERO
+	var magazine_rotation := magazine.rotation if is_instance_valid(magazine) else Vector3.ZERO
+	var magazine_scale := magazine.scale if is_instance_valid(magazine) else Vector3.ONE
+	var magazine_was_visible := magazine.visible if is_instance_valid(magazine) else false
+
+	_reload_tween = create_tween()
+	_reload_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	# Lower and cant the weapon while the magazine is pulled free.
+	_reload_tween.tween_property(self, "position", _base_position + Vector3(0.0, -0.065, 0.035), duration * 0.18)
+	_reload_tween.parallel().tween_property(self, "rotation", _base_rotation + Vector3(-deg_to_rad(10.0), 0.0, deg_to_rad(2.0)), duration * 0.18)
+	if is_instance_valid(magazine):
+		_reload_tween.parallel().tween_property(magazine, "position", magazine_position + Vector3(0.0, -0.32, 0.10), duration * 0.18)
+	_reload_tween.tween_callback(_hide_reload_magazine.bind(magazine))
+	_reload_tween.tween_interval(duration * 0.08)
+	_reload_tween.tween_callback(_prepare_reload_magazine.bind(magazine, magazine_position, magazine_rotation, magazine_scale, magazine_was_visible))
+	if is_instance_valid(magazine):
+		_reload_tween.tween_property(magazine, "position", magazine_position, duration * 0.20)
+	# Keep the weapon lowered briefly for the hand/chambering beat, then settle.
+	_reload_tween.tween_interval(duration * 0.32)
+	_reload_tween.tween_property(self, "position", _base_position, duration * 0.22)
+	_reload_tween.parallel().tween_property(self, "rotation", _base_rotation, duration * 0.22)
+
+	await get_tree().create_timer(duration).timeout
 	if not is_inside_tree():
 		return
+	if _reload_tween and _reload_tween.is_running():
+		_reload_tween.kill()
+	position = _base_position
+	rotation = _base_rotation
+	_restore_reload_magazine(magazine, magazine_position, magazine_rotation, magazine_scale, magazine_was_visible)
+
 	var needed := magazine_size - magazine_ammo
 	var loaded: int = mini(needed, reserve_ammo)
 	magazine_ammo += loaded
 	reserve_ammo -= loaded
 	reloading = false
+	_reload_tween = null
 	ammo_changed.emit(magazine_ammo, reserve_ammo)

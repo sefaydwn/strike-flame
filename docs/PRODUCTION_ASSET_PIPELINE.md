@@ -51,7 +51,8 @@ Godot's `.pck` is a resource pack, not Unreal Engine's `.pak`. It packages impor
 - Distinct authored model per catalog weapon, not a shared box-based rifle.
 - Correct scale, origin, grip alignment and muzzle direction.
 - Separate first-person viewmodel and third-person world model when needed.
-- Moving magazine/bolt/slide components and reload/fire animation hooks.
+- Standardize detachable magazine mesh nodes as `Magazine`; the runtime reload sequence animates this node out and back into its authored transform.
+- Models without a detachable magazine use the generic weapon-handling reload motion; bolt/slide-specific authored animation hooks remain asset-specific follow-up work.
 - Muzzle socket, shell-ejection socket and optional optic attachment points.
 - Texture atlases/material reuse and mobile-friendly polygon budgets.
 

@@ -43,6 +43,22 @@ func _run_match_tests() -> void:
 	var starting_weapon := local_player.get("_active_weapon") as WeaponBase
 	_check(starting_weapon != null and starting_weapon.weapon_name == "Glock-18", "Glock-18 should be the default sidearm.")
 	_check(starting_weapon.magazine_size == 20, "Default Glock-18 magazine should contain 20 rounds.")
+	# The reload path must visibly remove/reinsert a detachable magazine and
+	# prevent firing until ammunition has been transferred from reserve.
+	starting_weapon.magazine_ammo = 5
+	starting_weapon.reserve_ammo = 40
+	var reload_magazine := starting_weapon.find_child("Magazine", true, false) as Node3D
+	_check(reload_magazine != null and reload_magazine.visible, "Fallback Glock-18 must expose a visible detachable magazine.")
+	var reload_magazine_start := reload_magazine.position
+	starting_weapon.reload_weapon()
+	_check(starting_weapon.reloading, "Reload state should engage immediately.")
+	_check(not starting_weapon.try_fire(), "Weapon must not fire while its reload is in progress.")
+	await create_timer(starting_weapon.reload_seconds * 0.34).timeout
+	_check(not reload_magazine.visible, "Reload animation should visibly remove the magazine before inserting the replacement.")
+	await create_timer(starting_weapon.reload_seconds * 0.68).timeout
+	_check(not starting_weapon.reloading, "Reload state should clear when the animation finishes.")
+	_check(starting_weapon.magazine_ammo == 20 and starting_weapon.reserve_ammo == 25, "Reload should fill only the missing 15 rounds from reserve.")
+	_check(reload_magazine.visible and reload_magazine.position.distance_to(reload_magazine_start) < 0.001, "Reload animation must restore the magazine to its authored transform.")
 	local_player.call("_switch_weapon")
 	var rifle_weapon := local_player.get("_active_weapon") as WeaponBase
 	# Weapon switching is intentionally animated; let the transition unlock
