@@ -310,6 +310,7 @@ func _run() -> void:
 	menu.call("_refresh_navigation_layout", Vector2(720.0, 405.0))
 	if not _check(settings_nav.custom_minimum_size.y <= 54.0, "Compact landscape navigation buttons must fit the visible screen height."):
 		return
+	print("DEBUG compact settings anchors: ", settings_scroll.anchor_left, " / ", settings_scroll.anchor_right, " size=", settings_scroll.size)
 	if not _check(settings_scroll.anchor_left <= 0.10 and settings_scroll.anchor_right >= 0.95, "Compact-screen settings must expand to a readable, touch-friendly width."):
 		return
 	var rail_scroll := menu.get("_rail_scroll") as ScrollContainer
