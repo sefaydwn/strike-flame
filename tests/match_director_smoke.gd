@@ -45,6 +45,10 @@ func _run_match_tests() -> void:
 	_check(starting_weapon.magazine_size == 20, "Default Glock-18 magazine should contain 20 rounds.")
 	local_player.call("_switch_weapon")
 	var rifle_weapon := local_player.get("_active_weapon") as WeaponBase
+	# Weapon switching is intentionally animated; let the transition unlock
+	# before the test issues the next equip action.
+	await create_timer(0.30).timeout
+	await process_frame
 	_check(rifle_weapon != null and rifle_weapon.weapon_name == "AK-47", "Weapon switch did not select the primary weapon.")
 	_check(WeaponCatalog.WEAPONS.size() >= 34, "Full CS2-inspired weapon catalog is missing entries.")
 	_check(local_player.can_buy_at_spawn(), "Player should be able to buy from the spawn area during buy phase.")
