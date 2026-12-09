@@ -174,6 +174,11 @@ func _update_bomb_objective(delta: float) -> bool:
 				_is_defusing_bomb = false
 			return false
 
+		# Only the lowest living defender slot commits to the defuse.
+		# Teammates hold a wider perimeter and inherit the role if the lead dies.
+		if not _is_primary_defender():
+			return false
+
 		var bomb_distance := global_position.distance_to(_match_director.bomb_position)
 		if _is_defusing_bomb:
 			if bomb_distance > 3.0:
@@ -246,7 +251,9 @@ func _get_tactical_objective() -> Vector3:
 		return assigned_position
 	if _match_director.bomb_planted:
 		if team == int(_match_director.get_defending_team()):
-			return _match_director.bomb_position + _formation_offset.normalized() * 2.2
+			if _is_primary_defender():
+				return _match_director.bomb_position
+			return _match_director.bomb_position + _formation_offset.normalized() * 5.2
 		return _match_director.bomb_position + _formation_offset.normalized() * 5.0
 	var is_attacker := team == int(_match_director.get_attacking_team())
 	if is_attacker:
@@ -258,6 +265,18 @@ func _get_tactical_objective() -> Vector3:
 			return carrier.global_position + _formation_offset
 		return assigned_position
 	return assigned_position + _formation_offset.normalized() * 3.0
+
+
+func _is_primary_defender() -> bool:
+	# A single bot owns the defuse channel. If it is eliminated, the next
+	# living defender takes over without requiring a new round or assignment.
+	for ally in get_tree().get_nodes_in_group(_team_group):
+		if ally == self or not ally is BotController:
+			continue
+		var ally_bot := ally as BotController
+		if ally_bot.is_alive() and ally_bot.squad_slot < squad_slot:
+			return false
+	return true
 
 
 func _get_site_carrier() -> BotController:
