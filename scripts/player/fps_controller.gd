@@ -324,6 +324,8 @@ func _switch_weapon() -> void:
 	var next_weapon: WeaponBase = _pistol if previous_weapon == weapon else weapon
 	if not is_instance_valid(previous_weapon) or not is_instance_valid(next_weapon):
 		return
+	if previous_weapon.reloading:
+		previous_weapon.cancel_reload()
 	_is_switching_weapon = true
 	_active_weapon = next_weapon
 	var previous_position := previous_weapon.position
@@ -518,6 +520,10 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null) -
 	health = maxi(health - incoming_damage, 0)
 	health_changed.emit(health, max_health)
 	if health == 0:
+		if is_instance_valid(weapon):
+			weapon.cancel_reload()
+		if is_instance_valid(_pistol):
+			_pistol.cancel_reload()
 		var director := get_tree().get_first_node_in_group("match_director") as MatchDirector
 		if is_instance_valid(director):
 			director.record_elimination(attacker_team, MatchDirector.Team.ALPHA, attacker, self)
@@ -559,6 +565,10 @@ func _update_spectator_camera() -> void:
 		camera.look_at(_spectator_target.global_position + Vector3.UP * 1.15, Vector3.UP)
 
 func _on_round_started(_round_number: int) -> void:
+	if is_instance_valid(weapon):
+		weapon.cancel_reload()
+	if is_instance_valid(_pistol):
+		_pistol.cancel_reload()
 	_is_spectating = false
 	_spectator_target = null
 	health = max_health

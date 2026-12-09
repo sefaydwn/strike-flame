@@ -67,6 +67,24 @@ func _run_match_tests() -> void:
 	await create_timer(0.30).timeout
 	await process_frame
 	_check(rifle_weapon != null and rifle_weapon.weapon_name == "AK-47", "Weapon switch did not select the primary weapon.")
+	# Switching away from a reloading weapon cancels the reload; its delayed
+	# completion coroutine must not refill the magazine in the background.
+	rifle_weapon.magazine_ammo = 4
+	rifle_weapon.reserve_ammo = 40
+	var rifle_magazine := rifle_weapon.find_child("Magazine", true, false) as Node3D
+	_check(rifle_magazine != null, "Fallback AK-47 must expose a detachable magazine.")
+	var rifle_magazine_start := rifle_magazine.position
+	var rifle_magazine_scale := rifle_magazine.scale
+	rifle_weapon.reload_weapon()
+	_check(rifle_weapon.reloading, "Rifle reload should start before the switch-cancel test.")
+	local_player.call("_switch_weapon")
+	_check(not rifle_weapon.reloading, "Switching away must cancel the active reload.")
+	_check(rifle_magazine.visible and rifle_magazine.position.distance_to(rifle_magazine_start) < 0.001 and rifle_magazine.scale.distance_to(rifle_magazine_scale) < 0.001, "Cancelling reload must restore the magazine's authored transform.")
+	await create_timer(rifle_weapon.reload_seconds + 0.12).timeout
+	_check(rifle_weapon.magazine_ammo == 4 and rifle_weapon.reserve_ammo == 40, "A cancelled reload must not transfer reserve ammunition after its timer expires.")
+	local_player.call("_switch_weapon")
+	await create_timer(0.30).timeout
+	_check(local_player.get("_active_weapon") == rifle_weapon, "Player should be able to re-equip the rifle after cancelling its reload.")
 	_check(WeaponCatalog.WEAPONS.size() >= 34, "Full CS2-inspired weapon catalog is missing entries.")
 	_check(local_player.can_buy_at_spawn(), "Player should be able to buy from the spawn area during buy phase.")
 	_check(not local_player.purchase_weapon("ak47"), "Primary weapons must be blocked during pistol rounds.")
