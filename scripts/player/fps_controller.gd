@@ -331,6 +331,7 @@ func _switch_weapon() -> void:
 	previous_weapon.visible = true
 	next_weapon.visible = true
 	next_weapon.position = next_position + Vector3(0.0, -0.24, 0.08)
+	next_weapon.rotation = next_weapon._base_rotation + Vector3(deg_to_rad(8.0), 0.0, 0.0)
 	if _weapon_switch_tween and _weapon_switch_tween.is_running():
 		_weapon_switch_tween.kill()
 	_weapon_switch_tween = create_tween()
@@ -338,7 +339,7 @@ func _switch_weapon() -> void:
 	_weapon_switch_tween.tween_property(previous_weapon, "position", previous_position + Vector3(0.0, -0.28, 0.10), 0.11)
 	_weapon_switch_tween.parallel().tween_property(previous_weapon, "rotation:x", previous_weapon.rotation.x - deg_to_rad(9.0), 0.11)
 	_weapon_switch_tween.tween_property(next_weapon, "position", next_position, 0.16)
-	_weapon_switch_tween.parallel().tween_property(next_weapon, "rotation", next_weapon.rotation, 0.16)
+	_weapon_switch_tween.parallel().tween_property(next_weapon, "rotation", next_weapon._base_rotation, 0.16)
 	_weapon_switch_tween.tween_callback(_finish_weapon_switch.bind(previous_weapon, previous_position))
 	_on_ammo_changed(_active_weapon.magazine_ammo, _active_weapon.reserve_ammo)
 
