@@ -138,10 +138,23 @@ func _run_match_tests() -> void:
 		next_carrier.call("_update_bomb_objective", 0.016)
 		_check(test_director.bomb_planted, "The assigned living carrier should plant the bomb at its site.")
 		var defender := bravo_bots[0]
+		var support_defender := bravo_bots[1]
+		support_defender.global_position = test_director.bomb_position
+		support_defender.set("_target", null)
+		_check(not bool(support_defender.call("_update_bomb_objective", 0.016)), "A support defender must not compete for the active defuse channel.")
+		var support_goal: Vector3 = support_defender._get_tactical_objective()
+		_check(support_goal.distance_to(test_director.bomb_position) > 4.5, "Support defenders should hold a perimeter instead of stacking on the bomb.")
 		defender.global_position = test_director.bomb_position
 		defender.set("_target", null)
 		defender.call("_update_bomb_objective", 0.016)
-		_check(bool(defender.get("_is_defusing_bomb")), "A defender reaching the planted bomb should begin defusing.")
+		_check(bool(defender.get("_is_defusing_bomb")), "The lead defender reaching the planted bomb should begin defusing.")
+		test_director.cancel_defuse(MatchDirector.Team.BRAVO)
+		defender.health = 0
+		defender.queue_free()
+		await process_frame
+		support_defender.global_position = test_director.bomb_position
+		support_defender.call("_update_bomb_objective", 0.016)
+		_check(bool(support_defender.get("_is_defusing_bomb")), "The next living defender must inherit the defuse role when the lead is eliminated.")
 		test_director.cancel_defuse(MatchDirector.Team.BRAVO)
 
 		# Verify the bot can throw an HE, the projectile credits its owner,
