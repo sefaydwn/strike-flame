@@ -522,3 +522,12 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Added a regression assertion that a non-carrier attacker receives an escort objective offset from its lane carrier.
 - Commits: `de1f07a` (AI behavior), `5f747bd` (regression test).
 - Godot validation is pending for the latest commits. No Android APK rebuild was requested or started; the S23 Ultra device playtest remains outstanding.
+
+
+## Coordinated bomb retake roles — 2026-12-09
+- Fixed defender retake behavior after a bomb plant: previously every defender approached the same 2.2 m ring and could repeatedly contend for the single MatchDirector defuse channel.
+- The lowest living defender squad slot now takes the direct bomb position and owns the defuse attempt. Other defenders hold their individual 5.2 m perimeter offsets, preserving cover around the objective rather than stacking on the bomb.
+- If the designated defuser is eliminated, the next lowest living defender automatically becomes the defuser and advances to the bomb. The existing MatchDirector remains authoritative for fuse/defuse timing and team validation.
+- Added regression coverage for perimeter positioning, preventing a support bot from starting a competing defuse, and automatic role succession after the lead defender is removed.
+- Commits: `b1644dc` (AI retake roles), `dff8f1c` (regression test).
+- Godot validation has been triggered by the source/test commits; inspect the latest run before claiming success. No Android APK build was started because this logic change does not require a new device package. S23 Ultra playtest remains outstanding.
