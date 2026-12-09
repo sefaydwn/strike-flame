@@ -16,6 +16,7 @@ var map_buttons: Dictionary = {}
 var nav_buttons: Dictionary = {}
 var status_label: Label
 var page_host: VBoxContainer
+var page_scroll: ScrollContainer
 var map_preview: Control
 var mode_display_button: Button
 var current_page := "ANA SAYFA"
@@ -54,11 +55,11 @@ func _build_menu() -> void:
 	left_rail.add_child(rail_column)
 	for item in ["OYNA", "ENVANTER", "MAĞAZA", "KASALAR", "ETKİNLİK", "AYARLAR", "SOHBET"]:
 		var nav := Button.new()
-		nav.text = _nav_icon(item)
+		nav.text = _nav_icon(item) + "\n" + item
 		nav.tooltip_text = item
-		nav.custom_minimum_size = Vector2(0, 62)
+		nav.custom_minimum_size = Vector2(0, 76)
 		nav.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		nav.add_theme_font_size_override("font_size", 25)
+		nav.add_theme_font_size_override("font_size", 16)
 		nav.add_theme_color_override("font_color", Color("#e4e7eb"))
 		nav.add_theme_stylebox_override("normal", _panel_style(Color("#171c25"), Color("#171c25")))
 		nav.add_theme_stylebox_override("hover", _panel_style(Color("#303b4c"), Color("#6c7e91")))
@@ -225,14 +226,19 @@ func _build_menu() -> void:
 	play.add_theme_stylebox_override("hover", _panel_style(Color("#20b950"), Color("#58e47d")))
 	play.pressed.connect(_start_match)
 	add_child(play)
+	page_scroll = ScrollContainer.new()
+	page_scroll.anchor_left = 0.27
+	page_scroll.anchor_top = 0.13
+	page_scroll.anchor_right = 0.76
+	page_scroll.anchor_bottom = 0.88
+	page_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	page_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	page_scroll.visible = false
+	add_child(page_scroll)
 	page_host = VBoxContainer.new()
-	page_host.anchor_left = 0.27
-	page_host.anchor_top = 0.13
-	page_host.anchor_right = 0.76
-	page_host.anchor_bottom = 0.88
+	page_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	page_host.add_theme_constant_override("separation", 12)
-	page_host.visible = false
-	add_child(page_host)
+	page_scroll.add_child(page_host)
 	_show_home()
 
 func _nav_icon(item: String) -> String:
@@ -355,7 +361,7 @@ func _build_header(parent: VBoxContainer) -> void:
 	top.add_child(credits)
 
 func _show_home() -> void:
-	page_host.visible = false
+	page_scroll.visible = false
 	_clear_page()
 	page_host.add_child(_label("MULTIPLAYER  /  OFFLINE", 13, ACCENT))
 	page_host.add_child(_label("OYNA", 34 if is_portrait else 38, WHITE))
@@ -419,7 +425,7 @@ func _choice_row(items: Array, target: Dictionary, is_mode: bool) -> HBoxContain
 
 func _open_page(page: String) -> void:
 	current_page = page
-	page_host.visible = page != "ANA SAYFA"
+	page_scroll.visible = page != "ANA SAYFA"
 	for key in nav_buttons:
 		var button: Button = nav_buttons[key]
 		var is_active := _nav_page(key) == current_page
