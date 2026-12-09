@@ -1,17 +1,7 @@
 name: Android debug APK
 
-# Build fresh test APKs automatically for gameplay/scene changes, with manual reruns available.
+# APK export is intentionally manual to avoid wasting runner time on every gameplay commit.
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/android-apk.yml"
-      - "project.godot"
-      - "export_presets.cfg"
-      - "scenes/**"
-      - "scripts/**"
-      - "assets/**"
-      - "tests/**"
   workflow_dispatch:
 
 permissions:
