@@ -23,6 +23,8 @@ var health := 100
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _is_crouching := false
 var _camera_tween: Tween
+var _weapon_switch_tween: Tween
+var _is_switching_weapon := false
 var _is_spectating := false
 var _spectator_target: Node3D
 var _pistol: WeaponBase
@@ -146,7 +148,7 @@ func _process(delta: float) -> void:
 		_update_spectator_camera()
 		return
 	_update_aim_zoom(delta)
-	if Input.is_action_pressed("fire"):
+	if Input.is_action_pressed("fire") and not _is_switching_weapon:
 		_active_weapon.try_fire()
 	if Input.is_action_just_pressed("reload"):
 		_active_weapon.reload_weapon()
@@ -316,12 +318,37 @@ func _apply_purchased_gear(gear_id: String) -> void:
 	_update_utility_hud()
 
 func _switch_weapon() -> void:
-	if not is_instance_valid(_pistol) or _is_spectating:
+	if not is_instance_valid(_pistol) or _is_spectating or _is_switching_weapon:
 		return
-	_active_weapon = _pistol if _active_weapon == weapon else weapon
-	weapon.visible = _active_weapon == weapon
-	_pistol.visible = _active_weapon == _pistol
+	var previous_weapon := _active_weapon
+	var next_weapon: WeaponBase = _pistol if previous_weapon == weapon else weapon
+	if not is_instance_valid(previous_weapon) or not is_instance_valid(next_weapon):
+		return
+	_is_switching_weapon = true
+	_active_weapon = next_weapon
+	var previous_position := previous_weapon.position
+	var next_position := next_weapon.position
+	previous_weapon.visible = true
+	next_weapon.visible = true
+	next_weapon.position = next_position + Vector3(0.0, -0.24, 0.08)
+	if _weapon_switch_tween and _weapon_switch_tween.is_running():
+		_weapon_switch_tween.kill()
+	_weapon_switch_tween = create_tween()
+	_weapon_switch_tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_weapon_switch_tween.tween_property(previous_weapon, "position", previous_position + Vector3(0.0, -0.28, 0.10), 0.11)
+	_weapon_switch_tween.parallel().tween_property(previous_weapon, "rotation:x", previous_weapon.rotation.x - deg_to_rad(9.0), 0.11)
+	_weapon_switch_tween.tween_property(next_weapon, "position", next_position, 0.16)
+	_weapon_switch_tween.parallel().tween_property(next_weapon, "rotation", next_weapon.rotation, 0.16)
+	_weapon_switch_tween.tween_callback(_finish_weapon_switch.bind(previous_weapon, previous_position))
 	_on_ammo_changed(_active_weapon.magazine_ammo, _active_weapon.reserve_ammo)
+
+
+func _finish_weapon_switch(previous_weapon: WeaponBase, previous_position: Vector3) -> void:
+	if is_instance_valid(previous_weapon):
+		previous_weapon.position = previous_position
+		previous_weapon.rotation = previous_weapon._base_rotation
+		previous_weapon.visible = false
+	_is_switching_weapon = false
 
 
 func get_utility_status() -> Dictionary:
