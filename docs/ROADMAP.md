@@ -17,7 +17,7 @@
 - [x] MR12 regulation, half-time side swap and overtime rules (automated regression coverage).
 - [x] Buy phase only between rounds; $800 starting pistol round economy.
 - [x] Bomb plant/defuse, round-end conditions and full-match results (automated regression coverage).
-- [ ] Death spectator state; respawn only at the next round.
+- [x] Death spectator state; respawn only at the next round (automated camera and round-reset regression coverage).
 - [x] Teammate and opponent bot navigation, tactics and team formations (automated spawn/lane checks).
 - [x] 5v5 and 2v2 presets (1v1 is also covered by smoke tests).
 
@@ -41,4 +41,6 @@ A milestone is not complete merely because scripts exist. It must pass automated
 - GitHub Actions Godot validation passed on commit `24af980`: project import, match-rule regression tests, map/pause regression tests and headless main-scene startup.
 - Detachable-magazine reload motion now animates the magazine out and back into its authored transform. Reload blocks firing, transfers only available reserve rounds, and can be cancelled by switching weapons, death or round reset.
 - Bot ammunition now uses the weapon catalog's finite reserve count; partial reloads consume only available reserve ammunition.
+- Compact mobile-landscape navigation now scrolls safely, scales button height to the screen, and expands settings content; inventory/settings tap paths are regression-tested.
+- Local-player elimination now has regression coverage for spectator follow camera, hidden weapon, and restoration only when the next round starts.
 - Android device acceptance, touch safe-area review, full map navigation/playability review and reproducible APK export remain open. A successful headless CI run does not replace on-device verification.
