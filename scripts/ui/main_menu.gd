@@ -22,9 +22,13 @@ var mode_display_button: Button
 var current_page := "ANA SAYFA"
 var is_portrait := false
 var _slider_change_in_progress := false
+var _rail_scroll: ScrollContainer
+var _rail_column: VBoxContainer
 
 func _ready() -> void:
+	resized.connect(_refresh_navigation_layout)
 	_build_menu()
+	call_deferred("_refresh_navigation_layout")
 
 func _build_menu() -> void:
 	# Landscape hub layout follows the supplied reference composition:
@@ -49,22 +53,27 @@ func _build_menu() -> void:
 	left_rail.anchor_bottom = 1.0
 	left_rail.add_theme_stylebox_override("panel", _panel_style(Color("#11151d"), Color("#11151d")))
 	add_child(left_rail)
-	var rail_column := VBoxContainer.new()
-	rail_column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	rail_column.add_theme_constant_override("separation", 4)
-	left_rail.add_child(rail_column)
+	_rail_scroll = ScrollContainer.new()
+	_rail_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_rail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_rail_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	left_rail.add_child(_rail_scroll)
+	_rail_column = VBoxContainer.new()
+	_rail_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_rail_column.add_theme_constant_override("separation", 4)
+	_rail_scroll.add_child(_rail_column)
 	for item in ["OYNA", "ENVANTER", "MAĞAZA", "KASALAR", "ETKİNLİK", "AYARLAR", "SOHBET"]:
 		var nav := Button.new()
-		nav.text = _nav_icon(item) + "\n" + item
+		nav.text = _nav_icon(item) + "\n" + _nav_short_label(item)
 		nav.tooltip_text = item
-		nav.custom_minimum_size = Vector2(0, 76)
+		nav.custom_minimum_size = Vector2(0, 56)
 		nav.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		nav.add_theme_font_size_override("font_size", 16)
+		nav.add_theme_font_size_override("font_size", 13)
 		nav.add_theme_color_override("font_color", Color("#e4e7eb"))
 		nav.add_theme_stylebox_override("normal", _panel_style(Color("#171c25"), Color("#171c25")))
 		nav.add_theme_stylebox_override("hover", _panel_style(Color("#303b4c"), Color("#6c7e91")))
 		nav.pressed.connect(_open_page.bind(_nav_page(item)))
-		rail_column.add_child(nav)
+		_rail_column.add_child(nav)
 		nav_buttons[item] = nav
 
 	var profile := PanelContainer.new()
@@ -240,6 +249,36 @@ func _build_menu() -> void:
 	page_host.add_theme_constant_override("separation", 12)
 	page_scroll.add_child(page_host)
 	_show_home()
+
+func _refresh_navigation_layout(viewport_override: Vector2 = Vector2.ZERO) -> void:
+	if nav_buttons.is_empty():
+		return
+	var viewport_size := viewport_override
+	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
+		viewport_size = size
+	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
+		viewport_size = get_viewport_rect().size
+	var available_height := maxf(viewport_size.y - 8.0, 0.0)
+	var button_height := clampf((available_height - 6.0 * 4.0) / 7.0, 44.0, 76.0)
+	var compact := viewport_size.x < 1100.0
+	for item in nav_buttons:
+		var nav := nav_buttons[item] as Button
+		if not is_instance_valid(nav):
+			continue
+		nav.custom_minimum_size.y = button_height
+		nav.text = _nav_icon(str(item)) if compact else _nav_icon(str(item)) + "\n" + _nav_short_label(str(item))
+		nav.add_theme_font_size_override("font_size", 22 if compact else 13)
+
+func _nav_short_label(item: String) -> String:
+	match item:
+		"OYNA": return "OYNA"
+		"ENVANTER": return "ENV."
+		"MAĞAZA": return "MAĞ."
+		"KASALAR": return "KASA"
+		"ETKİNLİK": return "ETK."
+		"AYARLAR": return "AYAR"
+		"SOHBET": return "CHAT"
+	return item
 
 func _nav_icon(item: String) -> String:
 	match item:

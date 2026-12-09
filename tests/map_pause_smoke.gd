@@ -298,7 +298,26 @@ func _run() -> void:
 	if not _check(duel_choice_found and str(menu.get("selected_mode")) == "1v1 Düello", "Lobby mode selection did not update to 1v1."):
 		return
 	menu.call("_select_mode", "5v5 Rekabetçi")
-	menu.call("_open_page", "AYARLAR")
+	var nav_buttons: Dictionary = menu.get("nav_buttons")
+	var settings_nav := nav_buttons.get("AYARLAR") as Button
+	var inventory_nav := nav_buttons.get("ENVANTER") as Button
+	if not _check(is_instance_valid(settings_nav) and is_instance_valid(inventory_nav), "Inventory/settings navigation buttons are missing or not wired."):
+		return
+	menu.call("_refresh_navigation_layout", Vector2(720.0, 405.0))
+	if not _check(settings_nav.custom_minimum_size.y <= 53.0, "Compact landscape navigation buttons must fit the visible screen height."):
+		return
+	var rail_scroll := menu.get("_rail_scroll") as ScrollContainer
+	if not _check(is_instance_valid(rail_scroll) and rail_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_AUTO, "Navigation rail must remain scrollable on very short displays."):
+		return
+	settings_nav.pressed.emit()
+	await process_frame
+	if not _check(str(menu.get("current_page")) == "AYARLAR" and bool((menu.get("page_scroll") as ScrollContainer).visible), "Tapping the settings rail action did not open the settings page."):
+		return
+	inventory_nav.pressed.emit()
+	await process_frame
+	if not _check(str(menu.get("current_page")) == "ENVANTER", "Tapping the inventory rail action did not open the inventory page."):
+		return
+	settings_nav.pressed.emit()
 	await process_frame
 	if not _check(menu.find_children("*", "HSlider", true, false).size() >= 10, "Advanced settings sliders were not created."):
 		return
