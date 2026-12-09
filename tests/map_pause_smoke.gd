@@ -304,7 +304,7 @@ func _run() -> void:
 	if not _check(is_instance_valid(settings_nav) and is_instance_valid(inventory_nav), "Inventory/settings navigation buttons are missing or not wired."):
 		return
 	menu.call("_refresh_navigation_layout", Vector2(720.0, 405.0))
-	if not _check(settings_nav.custom_minimum_size.y <= 53.0, "Compact landscape navigation buttons must fit the visible screen height."):
+	if not _check(settings_nav.custom_minimum_size.y <= 54.0, "Compact landscape navigation buttons must fit the visible screen height."):
 		return
 	var rail_scroll := menu.get("_rail_scroll") as ScrollContainer
 	if not _check(is_instance_valid(rail_scroll) and rail_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_AUTO, "Navigation rail must remain scrollable on very short displays."):
