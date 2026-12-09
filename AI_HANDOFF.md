@@ -51,7 +51,7 @@ Status: early foundation with integrated mobile input and procedural weapon prot
 - Added AI_HANDOFF.md as persistent project memory.
 - Added scripts/ui/mobile_controls.gd and scenes/ui/mobile_controls.tscn; integrated into scenes/main.tscn.
 - Mobile HUD implements left virtual joystick, right-side camera look, and FIRE/JUMP/RELOAD/CROUCH touch buttons. Buttons feed Input actions; player exposes apply_touch_look().
-- Crouch currently has an InputMap action/button only; crouch movement is not implemented.
+- Crouch is implemented with a shorter capsule, lowered camera, and reduced movement speed. Standing back up now performs a standing-capsule overlap query and refuses to expand when a ceiling/obstacle blocks headroom.
 - Added a procedural first-person rifle prototype at scenes/weapons/rifle_viewmodel.tscn and attached it under the player camera.
 - WeaponBase now has magazine/reserve ammo, fire cooldown, reload, hitscan ray query and apply_damage() hit callback. This is prototype geometry/code, not a production-quality imported weapon model or complete weapon feedback system.
 - The Android export workflow originally failed because setup-android@v3 requested obsolete sdkmanager package tools. It was changed to use the runner's preinstalled SDK and explicit packages.
@@ -537,3 +537,11 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Repository inspection found the live `.github/workflows/android-apk.yml` had regressed to automatic `push` builds, despite the documented manual-only APK policy.
 - Removed the push/path trigger and restored `workflow_dispatch` only. Gameplay commits no longer trigger expensive Android SDK/template/APK jobs; intentional builds must be started from Actions.
 - Commit: `e7c28a9`.
+
+
+## 2026-12-09 development update
+- Repository re-inspected at `main`; latest Godot validation run `48239751788` completed successfully for commit `de137a5786cb85341b4d016656131e303eea2993`.
+- Android debug APK workflow run `48239671860` completed successfully for commit `dff8f1c7c19a0d129fa27c90fe8a2c8f41b8f6e4`. This confirms that earlier revision's export job succeeded; it does not prove the latest main revision has a newly generated APK.
+- Crouch collision safety: `FPSController._toggle_crouch()` now checks a duplicated standing-height capsule against the physics world before standing. If overhead geometry blocks the expanded capsule, the player remains crouched; collision and camera height are not changed.
+- Implementation commit: `feb69e83ff88442e46bd29977188bc22b4ca1901`.
+- Pending: confirm the Godot validation workflow for the crouch-clearance commit. No APK rebuild was requested or triggered.
