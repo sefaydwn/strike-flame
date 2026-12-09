@@ -287,20 +287,6 @@ func _find_reload_magazine() -> Node3D:
 	return null
 
 
-func _hide_reload_magazine(magazine: Node3D) -> void:
-	if is_instance_valid(magazine):
-		magazine.visible = false
-
-
-func _prepare_reload_magazine(magazine: Node3D, start_position: Vector3, start_rotation: Vector3, start_scale: Vector3, was_visible: bool) -> void:
-	if not is_instance_valid(magazine):
-		return
-	magazine.position = start_position + Vector3(0.0, -0.24, 0.08)
-	magazine.rotation = start_rotation
-	magazine.scale = start_scale
-	magazine.visible = was_visible
-
-
 func _restore_reload_magazine(magazine: Node3D, start_position: Vector3, start_rotation: Vector3, start_scale: Vector3, was_visible: bool) -> void:
 	if not is_instance_valid(magazine):
 		return
@@ -335,11 +321,13 @@ func reload_weapon() -> void:
 	_reload_tween.parallel().tween_property(self, "rotation", _base_rotation + Vector3(-deg_to_rad(10.0), 0.0, deg_to_rad(2.0)), duration * 0.18)
 	if is_instance_valid(magazine):
 		_reload_tween.parallel().tween_property(magazine, "position", magazine_position + Vector3(0.0, -0.32, 0.10), duration * 0.18)
-	_reload_tween.tween_callback(_hide_reload_magazine.bind(magazine))
+		# Shrinking the detached magazine below the sightline keeps the ejection
+		# deterministic across imported models without relying on visibility callbacks.
+		_reload_tween.parallel().tween_property(magazine, "scale", magazine_scale * 0.02, duration * 0.18)
 	_reload_tween.tween_interval(duration * 0.08)
-	_reload_tween.tween_callback(_prepare_reload_magazine.bind(magazine, magazine_position, magazine_rotation, magazine_scale, magazine_was_visible))
 	if is_instance_valid(magazine):
 		_reload_tween.tween_property(magazine, "position", magazine_position, duration * 0.20)
+		_reload_tween.parallel().tween_property(magazine, "scale", magazine_scale, duration * 0.20)
 	# Keep the weapon lowered briefly for the hand/chambering beat, then settle.
 	_reload_tween.tween_interval(duration * 0.32)
 	_reload_tween.tween_property(self, "position", _base_position, duration * 0.22)
