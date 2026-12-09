@@ -261,6 +261,11 @@ func _refresh_navigation_layout(viewport_override: Vector2 = Vector2.ZERO) -> vo
 	var available_height := maxf(viewport_size.y - 8.0, 0.0)
 	var button_height := clampf((available_height - 6.0 * 4.0) / 7.0, 44.0, 76.0)
 	var compact := viewport_size.x < 1100.0
+	if is_instance_valid(page_scroll):
+		page_scroll.anchor_left = 0.10 if compact else 0.27
+		page_scroll.anchor_top = 0.08 if compact else 0.13
+		page_scroll.anchor_right = 0.96 if compact else 0.76
+		page_scroll.anchor_bottom = 0.94 if compact else 0.88
 	for item in nav_buttons:
 		var nav := nav_buttons[item] as Button
 		if not is_instance_valid(nav):
