@@ -133,6 +133,17 @@ func _run_match_tests() -> void:
 	_check(bravo_bots[0].weapon_id == expected_bravo_pistol, "Bravo bots should receive the correct side-specific pistol-round weapon.")
 	var pistol_profile := WeaponCatalog.get_weapon(expected_alpha_pistol)
 	_check(alpha_bots[0].damage_per_shot == int(pistol_profile.damage) and alpha_bots[0]._magazine_ammo == int(pistol_profile.mag), "Bot weapon profile should use the catalog's damage and magazine values.")
+	var bot_ammo_status: Dictionary = alpha_bots[0].get_ammo_status()
+	_check(int(bot_ammo_status.get("reserve", -1)) == int(pistol_profile.reserve), "Bot reserve ammunition should come from the weapon catalog.")
+	alpha_bots[0]._magazine_ammo = 4
+	alpha_bots[0]._reserve_ammo = 5
+	alpha_bots[0].call("_start_reload")
+	_check(bool(alpha_bots[0].get_ammo_status().get("reloading", false)), "Bot should enter reload state when its empty magazine has reserve ammunition.")
+	alpha_bots[0].call("_finish_reload")
+	bot_ammo_status = alpha_bots[0].get_ammo_status()
+	_check(int(bot_ammo_status.get("magazine", -1)) == 9 and int(bot_ammo_status.get("reserve", -1)) == 0, "Bot partial reload must transfer only the five available reserve rounds.")
+	alpha_bots[0].call("_start_reload")
+	_check(not bool(alpha_bots[0].get_ammo_status().get("reloading", false)), "Bot must not start an infinite-ammo reload after its reserve is exhausted.")
 	var bot_roster := root.get_node("Game/BotRoster")
 	test_director.round_number = 2
 	test_director.alpha_money = 5000

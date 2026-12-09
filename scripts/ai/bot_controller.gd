@@ -30,6 +30,7 @@ var _formation_offset := Vector3.ZERO
 var _strafe_timer := 0.0
 var _strafe_sign := 1.0
 var _magazine_ammo := 30
+var _reserve_ammo := 90
 var _reload_timer := 0.0
 var _burst_remaining := 0
 var _burst_pause_timer := 0.0
@@ -78,6 +79,7 @@ func _apply_weapon_profile() -> void:
 	damage_per_shot = int(data.get("damage", damage_per_shot))
 	fire_interval = float(data.get("rate", fire_interval))
 	magazine_capacity = int(data.get("mag", magazine_capacity))
+	_reserve_ammo = int(data.get("reserve", _reserve_ammo))
 	reload_duration = float(data.get("reload", reload_duration))
 	weapon_range = minf(float(data.get("range", weapon_range)), 240.0)
 
@@ -109,8 +111,7 @@ func _physics_process(delta: float) -> void:
 	if _reload_timer > 0.0:
 		_reload_timer = maxf(_reload_timer - delta, 0.0)
 		if _reload_timer == 0.0:
-			_magazine_ammo = magazine_capacity
-			_burst_remaining = 0
+			_finish_reload()
 	_retarget_timer -= delta
 	if _retarget_timer <= 0.0 or not is_instance_valid(_target):
 		_target = _find_target()
@@ -438,8 +439,7 @@ func _try_fire_at_target(distance: float) -> void:
 	if _reload_timer > 0.0 or _burst_pause_timer > 0.0 or _shot_timer > 0.0:
 		return
 	if _magazine_ammo <= 0:
-		_reload_timer = reload_duration
-		_burst_remaining = 0
+		_start_reload()
 		return
 	if not _has_line_of_sight_to_target():
 		return
@@ -473,8 +473,34 @@ func _try_fire_at_target(distance: float) -> void:
 	if _burst_remaining <= 0:
 		_burst_pause_timer = randf_range(0.28, 0.58)
 	if _magazine_ammo <= 0:
-		_reload_timer = reload_duration
-		_burst_remaining = 0
+		_start_reload()
+
+
+func _start_reload() -> void:
+	if _reload_timer > 0.0 or _magazine_ammo >= magazine_capacity or _reserve_ammo <= 0:
+		return
+	_reload_timer = maxf(reload_duration, 0.1)
+	_burst_remaining = 0
+	_burst_pause_timer = 0.0
+
+
+func _finish_reload() -> void:
+	var needed := maxi(magazine_capacity - _magazine_ammo, 0)
+	var loaded: int = mini(needed, _reserve_ammo)
+	_magazine_ammo += loaded
+	_reserve_ammo -= loaded
+	_reload_timer = 0.0
+	_burst_remaining = 0
+
+
+func get_ammo_status() -> Dictionary:
+	return {
+		"magazine": _magazine_ammo,
+		"capacity": magazine_capacity,
+		"reserve": _reserve_ammo,
+		"reloading": _reload_timer > 0.0
+	}
+
 
 func _brake(delta: float) -> void:
 	velocity.x = move_toward(velocity.x, 0.0, 14.0 * delta)
