@@ -3,23 +3,23 @@
 ## Milestone 0 — Foundation
 - [x] Create clean Godot 4 project in a dedicated repository.
 - [x] Establish modular player, weapon and match-system boundaries.
-- [ ] Validate project import and scene startup in CI.
+- [x] Validate project import and scene startup in CI.
 - [ ] Verify reproducible Android debug APK export.
 
 ## Milestone 1 — Playable FPS vertical slice
-- [ ] Touch joystick and independent look region.
+- [x] Touch joystick and independent look region (automated layout and touch-action checks).
 - [ ] Fire, reload, jump and crouch controls with safe-area layout.
-- [x] Rifle/pistol switching with independent ammo and mobile touch action.
-- [ ] First-person weapon model, recoil, hit confirmation and damage feedback.
+- [x] Rifle/pistol switching with independent ammo, mobile touch action and first-person switch animation.
+- [x] First-person weapon model, recoil, hit confirmation and damage feedback.
 - [ ] One small, fully navigable test arena with collision and clear sightlines.
 
 ## Milestone 2 — Complete offline match
-- [ ] MR12 regulation, half-time side swap and overtime rules.
-- [ ] Buy phase only between rounds; $800 starting pistol round economy.
-- [ ] Bomb plant/defuse, round-end conditions and full-match results.
+- [x] MR12 regulation, half-time side swap and overtime rules (automated regression coverage).
+- [x] Buy phase only between rounds; $800 starting pistol round economy.
+- [x] Bomb plant/defuse, round-end conditions and full-match results (automated regression coverage).
 - [ ] Death spectator state; respawn only at the next round.
-- [ ] Teammate and opponent bot navigation, tactics and team formations.
-- [ ] 5v5 and 2v2 presets.
+- [x] Teammate and opponent bot navigation, tactics and team formations (automated spawn/lane checks).
+- [x] 5v5 and 2v2 presets (1v1 is also covered by smoke tests).
 
 ## Milestone 3 — Maps and presentation
 - [ ] Dust II-inspired original tactical layout.
@@ -27,11 +27,18 @@
 - [ ] Sandyard and Vertigo original layouts.
 - [ ] Distinct material sets, lighting, props, landmarks and map callouts.
 - [x] Dust II first-pass facade trim, architectural panels and A/B site signage (visual greybox dressing only).
-- [ ] Operator showcase, concise main menu, mode/map selection and settings.
+- [x] Operator showcase, concise main menu, mode/map selection and settings (UI smoke-tested).
 
 ## Milestone 4 — Progression and polish
-- [ ] Weapon inventory, skins, cases and local progression data.
+- [x] Weapon inventory, skins, cases and local progression data (local/offline flows smoke-tested).
 - [ ] Audio, animation, VFX, performance profiles and accessibility.
 - [ ] Device testing on mid-range and flagship Android hardware.
 
 A milestone is not complete merely because scripts exist. It must pass automated validation and the relevant in-game acceptance checks.
+
+
+## Latest validated checkpoint — 2026-12-09
+- GitHub Actions Godot validation passed on commit `24af980`: project import, match-rule regression tests, map/pause regression tests and headless main-scene startup.
+- Detachable-magazine reload motion now animates the magazine out and back into its authored transform. Reload blocks firing, transfers only available reserve rounds, and can be cancelled by switching weapons, death or round reset.
+- Bot ammunition now uses the weapon catalog's finite reserve count; partial reloads consume only available reserve ammunition.
+- Android device acceptance, touch safe-area review, full map navigation/playability review and reproducible APK export remain open. A successful headless CI run does not replace on-device verification.
