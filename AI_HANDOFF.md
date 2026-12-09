@@ -545,3 +545,11 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Crouch collision safety: `FPSController._toggle_crouch()` now checks a duplicated standing-height capsule against the physics world before standing. If overhead geometry blocks the expanded capsule, the player remains crouched; collision and camera height are not changed.
 - Implementation commits: `feb69e83ff88442e46bd29977188bc22b4ca1901` (standing-capsule clearance) and `37dd8c1ef9aedbc57002181e7c69ad23d433203a` (run the overlap query from `_physics_process`, where physics-space queries are valid).
 - Pending: confirm the latest Godot validation workflow for the crouch-clearance commits. No APK rebuild was requested or triggered.
+
+
+## Mobile lobby usability pass — 2026-12-09
+- Expanded the left navigation rail touch targets from 62 px to 76 px and changed icon-only entries to show their section names, so Inventory and Settings are discoverable and easier to tap on a landscape phone.
+- Wrapped the lobby page content in a vertical ScrollContainer with horizontal scrolling disabled. Long Settings sections can now be reached by scrolling instead of being clipped below the visible page area.
+- Preserved the existing navigation callbacks and offline page implementations; this is a usability/layout change, not a claim that online services are implemented.
+- Commit: 829eb71880ceb0dd6624adf473f7ac12d82a433d.
+- Godot validation run 48254146965 was in progress at the time of this note. Confirm its final result before treating this change as validated. Android APK was intentionally not rebuilt; the project policy keeps APK exports manual-only, and a physical S23 Ultra UI check is still required.
