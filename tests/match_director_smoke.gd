@@ -227,6 +227,21 @@ func _run_match_tests() -> void:
 		_check(grenade_target.health < target_health_before, "Bot HE grenade should damage an opponent inside its blast radius.")
 		_check(next_carrier.health == friendly_health_before, "Bot HE grenade must not damage its throwing teammate.")
 
+	# A killed local player must stay in spectator mode until the next round.
+	# The next round signal restores health, camera parenting and movement.
+	var spectator_camera := local_player.get_node("Head/Camera3D") as Camera3D
+	local_player.apply_damage(1000, MatchDirector.Team.BRAVO)
+	_check(not local_player.is_alive() and bool(local_player.get("_is_spectating")), "A lethal hit must switch the local player into spectator mode.")
+	_check(spectator_camera.top_level and spectator_camera.current, "Spectator mode must detach and activate the follow camera.")
+	_check(is_instance_valid(local_player.get("_spectator_target")), "Spectator mode must select a living teammate to follow.")
+	_check(not rifle_weapon.visible, "The first-person rifle must be hidden while spectating.")
+	test_director.start_next_round()
+	await process_frame
+	await physics_frame
+	_check(local_player.is_alive() and not bool(local_player.get("_is_spectating")), "The local player must respawn when the next round starts.")
+	_check(not spectator_camera.top_level and spectator_camera.current, "Round reset must restore the player's first-person camera.")
+	_check(local_player.is_physics_processing(), "Round reset must re-enable player movement physics.")
+
 	current_scene.queue_free()
 	current_scene = null
 	await process_frame
