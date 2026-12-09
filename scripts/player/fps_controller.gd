@@ -407,6 +407,10 @@ func _show_interaction_hint(message: String) -> void:
 		hud.set_interaction_hint(message)
 
 func _toggle_crouch() -> void:
+	# Never expand the capsule into a ceiling or low doorway. This is checked
+	# against the standing-sized capsule before changing either collision or view.
+	if _is_crouching and not _has_standing_clearance():
+		return
 	_is_crouching = not _is_crouching
 	var shape := collision_shape.shape as CapsuleShape3D
 	if shape:
@@ -417,6 +421,23 @@ func _toggle_crouch() -> void:
 		_camera_tween.kill()
 	_camera_tween = create_tween()
 	_camera_tween.tween_property(head, "position:y", target_head_y, 0.12)
+
+func _has_standing_clearance() -> bool:
+	var current_shape := collision_shape.shape as CapsuleShape3D
+	if current_shape == null:
+		return true
+	var standing_shape := current_shape.duplicate() as CapsuleShape3D
+	standing_shape.height = maxf(standing_height, standing_shape.radius * 2.0)
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = standing_shape
+	query.transform = collision_shape.global_transform.translated(
+		Vector3.UP * ((standing_shape.height - current_shape.height) * 0.5)
+	)
+	query.collision_mask = collision_mask
+	query.exclude = [get_rid()]
+	query.collide_with_areas = false
+	query.margin = 0.02
+	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
 func _on_weapon_shot_fired() -> void:
 	# Camera kick follows the equipped weapon's recoil stat instead of using
