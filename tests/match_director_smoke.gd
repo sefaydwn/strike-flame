@@ -79,7 +79,9 @@ func _run_match_tests() -> void:
 	_check(rifle_weapon.reloading, "Rifle reload should start before the switch-cancel test.")
 	local_player.call("_switch_weapon")
 	_check(not rifle_weapon.reloading, "Switching away must cancel the active reload.")
-	_check(rifle_magazine.visible and rifle_magazine.position.distance_to(rifle_magazine_start) < 0.001 and rifle_magazine.scale.distance_to(rifle_magazine_scale) < 0.001, "Cancelling reload must restore the magazine's authored transform.")
+	_check(rifle_magazine.visible, "Cancelling reload must restore magazine visibility.")
+	_check(rifle_magazine.position.distance_to(rifle_magazine_start) < 0.001, "Cancelling reload must restore magazine position: actual %s expected %s." % [str(rifle_magazine.position), str(rifle_magazine_start)])
+	_check(rifle_magazine.scale.distance_to(rifle_magazine_scale) < 0.001, "Cancelling reload must restore magazine scale: actual %s expected %s." % [str(rifle_magazine.scale), str(rifle_magazine_scale)])
 	await create_timer(rifle_weapon.reload_seconds + 0.12).timeout
 	_check(rifle_weapon.magazine_ammo == 4 and rifle_weapon.reserve_ammo == 40, "A cancelled reload must not transfer reserve ammunition after its timer expires.")
 	local_player.call("_switch_weapon")
