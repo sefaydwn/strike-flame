@@ -531,3 +531,9 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Added regression coverage for perimeter positioning, preventing a support bot from starting a competing defuse, and automatic role succession after the lead defender is removed.
 - Commits: `b1644dc` (AI retake roles), `dff8f1c` (regression test).
 - Godot validation has been triggered by the source/test commits; inspect the latest run before claiming success. No Android APK build was started because this logic change does not require a new device package. S23 Ultra playtest remains outstanding.
+
+
+## CI cost guardrail correction — 2026-12-09
+- Repository inspection found the live `.github/workflows/android-apk.yml` had regressed to automatic `push` builds, despite the documented manual-only APK policy.
+- Removed the push/path trigger and restored `workflow_dispatch` only. Gameplay commits no longer trigger expensive Android SDK/template/APK jobs; intentional builds must be started from Actions.
+- Commit: `e7c28a9`.
