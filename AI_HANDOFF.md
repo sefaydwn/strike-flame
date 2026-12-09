@@ -543,5 +543,5 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Repository re-inspected at `main`; latest Godot validation run `48239751788` completed successfully for commit `de137a5786cb85341b4d016656131e303eea2993`.
 - Android debug APK workflow run `48239671860` completed successfully for commit `dff8f1c7c19a0d129fa27c90fe8a2c8f41b8f6e4`. This confirms that earlier revision's export job succeeded; it does not prove the latest main revision has a newly generated APK.
 - Crouch collision safety: `FPSController._toggle_crouch()` now checks a duplicated standing-height capsule against the physics world before standing. If overhead geometry blocks the expanded capsule, the player remains crouched; collision and camera height are not changed.
-- Implementation commit: `feb69e83ff88442e46bd29977188bc22b4ca1901`.
-- Pending: confirm the Godot validation workflow for the crouch-clearance commit. No APK rebuild was requested or triggered.
+- Implementation commits: `feb69e83ff88442e46bd29977188bc22b4ca1901` (standing-capsule clearance) and `37dd8c1ef9aedbc57002181e7c69ad23d433203a` (run the overlap query from `_physics_process`, where physics-space queries are valid).
+- Pending: confirm the latest Godot validation workflow for the crouch-clearance commits. No APK rebuild was requested or triggered.
