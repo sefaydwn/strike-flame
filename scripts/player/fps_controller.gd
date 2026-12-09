@@ -152,8 +152,6 @@ func _process(delta: float) -> void:
 		_active_weapon.reload_weapon()
 	if Input.is_action_just_pressed("weapon_switch"):
 		_switch_weapon()
-	if Input.is_action_just_pressed("crouch"):
-		_toggle_crouch()
 	if Input.is_action_just_pressed("use"):
 		_try_bomb_interaction()
 	if Input.is_action_just_pressed("grenade_throw"):
@@ -175,6 +173,9 @@ func _update_aim_zoom(delta: float) -> void:
 	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-14.0 * delta))
 
 func _physics_process(delta: float) -> void:
+	# Shape overlap queries must run during the physics tick.
+	if Input.is_action_just_pressed("crouch"):
+		_toggle_crouch()
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 	elif Input.is_action_just_pressed("jump") and not _is_crouching:
