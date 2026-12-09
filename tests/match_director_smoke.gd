@@ -75,11 +75,12 @@ func _run_match_tests() -> void:
 	_check(rifle_magazine != null, "Fallback AK-47 must expose a detachable magazine.")
 	var rifle_magazine_start := rifle_magazine.position
 	var rifle_magazine_scale := rifle_magazine.scale
+	var rifle_magazine_was_visible := rifle_magazine.visible
 	rifle_weapon.reload_weapon()
 	_check(rifle_weapon.reloading, "Rifle reload should start before the switch-cancel test.")
 	local_player.call("_switch_weapon")
 	_check(not rifle_weapon.reloading, "Switching away must cancel the active reload.")
-	_check(rifle_magazine.visible, "Cancelling reload must restore magazine visibility.")
+	_check(rifle_magazine.visible == rifle_magazine_was_visible, "Cancelling reload must restore the magazine's prior visibility state.")
 	_check(rifle_magazine.position.distance_to(rifle_magazine_start) < 0.001, "Cancelling reload must restore magazine position: actual %s expected %s." % [str(rifle_magazine.position), str(rifle_magazine_start)])
 	_check(rifle_magazine.scale.distance_to(rifle_magazine_scale) < 0.001, "Cancelling reload must restore magazine scale: actual %s expected %s." % [str(rifle_magazine.scale), str(rifle_magazine_scale)])
 	await create_timer(rifle_weapon.reload_seconds + 0.12).timeout
