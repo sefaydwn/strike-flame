@@ -25,6 +25,9 @@ var _headshot_label: Label
 var _kill_feed_label: Label
 var _match_director: MatchDirector
 var _player: FPSController
+var _player_signals_connected := false
+var _spectator_label: Label
+var _spectator_button: Button
 var _flash_overlay: ColorRect
 var _flash_tween: Tween
 
@@ -89,6 +92,7 @@ func _ready() -> void:
 	_kill_feed_label.visible = false
 	_create_buy_ui()
 	_create_scoreboard_ui()
+	_create_spectator_ui()
 	get_viewport().size_changed.connect(_layout_buy_panel)
 	_flash_overlay = ColorRect.new()
 	_flash_overlay.name = "FlashOverlay"
@@ -98,6 +102,30 @@ func _ready() -> void:
 	_flash_overlay.z_index = 100
 	add_child(_flash_overlay)
 	queue_redraw()
+
+func _create_spectator_ui() -> void:
+	_spectator_label = _make_label(21, HORIZONTAL_ALIGNMENT_CENTER)
+	_spectator_label.text = "ELENDİN  •  TAKIMINI İZLİYORSUN"
+	_spectator_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_spectator_label.position = Vector2(-280.0, 112.0)
+	_spectator_label.size = Vector2(560.0, 42.0)
+	_spectator_label.add_theme_color_override("font_color", Color("#ffd166"))
+	_spectator_label.visible = false
+	_spectator_label.z_index = 30
+
+	_spectator_button = Button.new()
+	_spectator_button.name = "SpectatorNextButton"
+	_spectator_button.text = "SONRAKİ OYUNCU"
+	_spectator_button.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_spectator_button.position = Vector2(-160.0, -142.0)
+	_spectator_button.size = Vector2(320.0, 56.0)
+	_spectator_button.custom_minimum_size = Vector2(280.0, 54.0)
+	_spectator_button.add_theme_font_size_override("font_size", 17)
+	_spectator_button.add_theme_color_override("font_color", Color("#f4f7fa"))
+	_spectator_button.pressed.connect(_cycle_spectator_target)
+	_spectator_button.visible = false
+	_spectator_button.z_index = 31
+	add_child(_spectator_button)
 
 func _make_label(font_size: int, alignment: int) -> Label:
 	var label := Label.new()
@@ -296,10 +324,18 @@ func _process(delta: float) -> void:
 			_match_director.live_phase_started.connect(_on_live_phase_started)
 			_match_director.match_ended.connect(_on_match_ended)
 			_match_director.kill_awarded.connect(_on_kill_awarded)
+			if not _match_director.round_started.is_connected(_on_round_started):
+				_match_director.round_started.connect(_on_round_started)
 			_on_score_changed(_match_director.alpha_score, _match_director.bravo_score)
 	if not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group("local_player") as FPSController
+		_player_signals_connected = false
 	if is_instance_valid(_player):
+		if not _player_signals_connected:
+			if not _player.player_died.is_connected(_on_local_player_died):
+				_player.player_died.connect(_on_local_player_died)
+			_player_signals_connected = true
+		_refresh_spectator_ui()
 		_health_label.text = "%03d HP" % _player.health
 		var utility_status: Dictionary = _player.get_utility_status()
 		set_utility_info(str(utility_status.get("selected", "")), utility_status.get("inventory", {}))
@@ -329,6 +365,30 @@ func _process(delta: float) -> void:
 	if _kill_feed_timer > 0.0:
 		_kill_feed_timer = maxf(_kill_feed_timer - delta, 0.0)
 		_kill_feed_label.visible = _kill_feed_timer > 0.0
+
+func _on_local_player_died() -> void:
+	_buy_button.visible = false
+	_buy_panel.visible = false
+	_refresh_spectator_ui()
+
+func _on_round_started(_round_number: int) -> void:
+	_refresh_spectator_ui()
+
+func _refresh_spectator_ui() -> void:
+	if not is_instance_valid(_player) or not _player.is_spectating():
+		_spectator_label.visible = false
+		_spectator_button.visible = false
+		return
+	_spectator_label.visible = true
+	_spectator_label.text = "ELENDİN  •  İZLENİYOR: " + _player.get_spectator_target_name()
+	_spectator_button.visible = _player.can_cycle_spectator_target()
+	_spectator_button.text = "SONRAKİ OYUNCU  ›"
+
+func _cycle_spectator_target() -> void:
+	if not is_instance_valid(_player):
+		return
+	_player.cycle_spectator_target()
+	_refresh_spectator_ui()
 
 func _toggle_buy_menu() -> void:
 	if not is_instance_valid(_player) or not _player.can_buy_at_spawn():
