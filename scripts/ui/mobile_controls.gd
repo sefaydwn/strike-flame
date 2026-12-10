@@ -193,6 +193,13 @@ func _set_action_strength(action: String, strength: float) -> void:
 		Input.action_release(action)
 
 func _set_button_action(action: String, pressed: bool) -> void:
+	if action == "jump":
+		if pressed:
+			if not is_instance_valid(_player):
+				_player = get_tree().get_first_node_in_group("local_player")
+			if is_instance_valid(_player) and _player.has_method("request_jump"):
+				_player.request_jump()
+		return
 	if action == "sprint" and str(_setting_value("sprint_mode", "Basılı tut")) == "Dokunarak aç/kapat":
 		if pressed:
 			_sprint_toggled = not _sprint_toggled

@@ -4,15 +4,15 @@ class_name FPSController
 signal health_changed(current: int, maximum: int)
 signal player_died
 
-@export var walk_speed := 5.2
+@export var walk_speed := 3.8
 @export var acceleration := 18.0
 @export var air_control := 0.35
-@export var jump_velocity := 4.8
+@export var jump_velocity := 4.6
 @export var look_sensitivity := 0.0022
 @export var max_health := 100
 @export var crouch_speed_multiplier := 0.58
-@export var crouch_height := 1.15
-@export var standing_height := 1.8
+@export var crouch_height := 1.10
+@export var standing_height := 1.72
 
 @onready var head: Node3D = $Head
 @onready var camera: Camera3D = $Head/Camera3D
@@ -22,6 +22,8 @@ signal player_died
 var health := 100
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _is_crouching := false
+var _jump_buffer_remaining := 0.0
+const JUMP_BUFFER_SECONDS := 0.16
 var _camera_tween: Tween
 var _weapon_switch_tween: Tween
 var _is_switching_weapon := false
@@ -118,6 +120,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not OS.has_feature("mobile"):
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
+func request_jump() -> void:
+	if _is_spectating or _is_crouching or health <= 0:
+		return
+	# Buffer the touch request briefly so a tap just before landing is not lost.
+	_jump_buffer_remaining = JUMP_BUFFER_SECONDS
+
 func apply_touch_look(relative_motion: Vector2) -> void:
 	if _is_spectating:
 		_apply_spectator_look(relative_motion)
@@ -178,14 +186,19 @@ func _physics_process(delta: float) -> void:
 	# Shape overlap queries must run during the physics tick.
 	if Input.is_action_just_pressed("crouch"):
 		_toggle_crouch()
+	if Input.is_action_just_pressed("jump"):
+		_jump_buffer_remaining = JUMP_BUFFER_SECONDS
 	if not is_on_floor():
 		velocity.y -= gravity * delta
-	elif Input.is_action_just_pressed("jump") and not _is_crouching:
+	elif _jump_buffer_remaining > 0.0 and not _is_crouching:
 		velocity.y = jump_velocity
+		_jump_buffer_remaining = 0.0
+	else:
+		_jump_buffer_remaining = maxf(0.0, _jump_buffer_remaining - delta)
 	var input_2d := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := (global_transform.basis * Vector3(input_2d.x, 0, input_2d.y)).normalized()
 	var sprinting := Input.is_action_pressed("sprint") and input_2d.length() > 0.15 and not _is_crouching
-	var speed_multiplier := 1.42 if sprinting else 1.0
+	var speed_multiplier := 1.32 if sprinting else 1.0
 	var speed := walk_speed * speed_multiplier * (crouch_speed_multiplier if _is_crouching else 1.0)
 	var control := 1.0 if is_on_floor() else air_control
 	var target := direction * speed

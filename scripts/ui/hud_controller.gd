@@ -196,6 +196,7 @@ func _create_buy_ui() -> void:
 	_buy_panel = PanelContainer.new()
 	_buy_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_buy_panel.visible = false
+	_buy_panel.z_index = 40
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color("#101923", 0.97)
 	style.border_color = Color("#69d9e5")
@@ -225,7 +226,7 @@ func _create_buy_ui() -> void:
 	header.add_child(close)
 	var info := Label.new()
 	info.text = "Yalnızca doğma alanında ve satın alma süresince kullanılabilir."
-	info.add_theme_font_size_override("font_size", 13)
+	info.add_theme_font_size_override("font_size", 16)
 	info.add_theme_color_override("font_color", Color("#aab8c4"))
 	layout.add_child(info)
 	var scroll := ScrollContainer.new()
@@ -321,11 +322,12 @@ func _layout_buy_panel(safe_area_override: Rect2 = Rect2()) -> void:
 		safe_rect = SAFE_AREA_LAYOUT.get_viewport_rect(get_viewport_rect().size)
 	if safe_rect.size.x <= 0.0 or safe_rect.size.y <= 0.0:
 		return
-	var panel_width := maxf(minf(safe_rect.size.x - 24.0, 620.0), 1.0)
-	var panel_height := maxf(minf(safe_rect.size.y - 24.0, 730.0), 1.0)
+	# The buy market should occupy most of the usable landscape screen and stay centered.
+	var panel_width := maxf(minf(safe_rect.size.x * 0.90, 1100.0), 1.0)
+	var panel_height := maxf(minf(safe_rect.size.y * 0.88, 820.0), 1.0)
 	var panel_size := Vector2(panel_width, panel_height)
+	_buy_panel.custom_minimum_size = panel_size
 	_set_control_rect(_buy_panel, Rect2(safe_rect.position + (safe_rect.size - panel_size) * 0.5, panel_size))
-	_buy_panel.custom_minimum_size = Vector2(minf(panel_width, 320.0), minf(panel_height, 280.0))
 
 func _build_weapon_buttons() -> void:
 	for child in _buy_list.get_children():
@@ -333,7 +335,7 @@ func _build_weapon_buttons() -> void:
 	for category in WeaponCatalog.get_categories():
 		var heading := Label.new()
 		heading.text = "— " + category + " —"
-		heading.add_theme_font_size_override("font_size", 16)
+		heading.add_theme_font_size_override("font_size", 19)
 		heading.add_theme_color_override("font_color", Color("#69d9e5"))
 		_buy_list.add_child(heading)
 		var grid := GridContainer.new()
@@ -347,9 +349,9 @@ func _build_weapon_buttons() -> void:
 				continue
 			var button := Button.new()
 			button.text = "%s   $%d" % [data.name, int(data.price)]
-			button.custom_minimum_size = Vector2(0, 42)
+			button.custom_minimum_size = Vector2(0, 54)
 			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			button.add_theme_font_size_override("font_size", 14)
+			button.add_theme_font_size_override("font_size", 17)
 			button.pressed.connect(_purchase_weapon.bind(str(weapon_id)))
 			grid.add_child(button)
 
