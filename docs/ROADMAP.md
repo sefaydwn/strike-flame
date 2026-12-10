@@ -8,6 +8,7 @@
 
 ## Milestone 1 — Playable FPS vertical slice
 - [x] Touch joystick and independent look region (automated layout and touch-action checks).
+- [x] Dedicated mobile sprint action with hold/toggle modes and left/right-handed mirroring (automated regression coverage).
 - [ ] Fire, reload, jump and crouch controls with safe-area layout.
 - [x] Rifle/pistol switching with independent ammo, mobile touch action and first-person switch animation.
 - [x] First-person weapon model, recoil, hit confirmation and damage feedback.
@@ -43,4 +44,6 @@ A milestone is not complete merely because scripts exist. It must pass automated
 - Bot ammunition now uses the weapon catalog's finite reserve count; partial reloads consume only available reserve ammunition.
 - Compact mobile-landscape navigation now scrolls safely, scales button height to the screen, and expands settings content; inventory/settings tap paths are regression-tested.
 - Local-player elimination now has regression coverage for spectator follow camera, hidden weapon, and restoration only when the next round starts.
+- Spectator mode now prefers living teammates, supports manual target cycling from the HUD, displays the followed player's name, and falls back to living opponents when no teammate remains.
+- The dedicated mobile sprint action supports hold and tap-to-toggle modes and mirrors with the selected handedness. The updated touch and spectator regressions passed GitHub Actions on commit `280531d`.
 - Android device acceptance, touch safe-area review, full map navigation/playability review and reproducible APK export remain open. A successful headless CI run does not replace on-device verification.
