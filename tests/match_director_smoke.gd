@@ -247,6 +247,8 @@ func _run_match_tests() -> void:
 	_check(is_instance_valid(game_hud), "Match HUD must be present while spectating.")
 	var spectator_label := game_hud.get("_spectator_label") as Label
 	var spectator_button := game_hud.get("_spectator_button") as Button
+	var scoreboard_text := game_hud.get("_scoreboard_label") as RichTextLabel
+	_check(is_instance_valid(scoreboard_text) and not scoreboard_text.fit_content and scoreboard_text.scroll_active, "Scoreboard text must scroll inside a bounded responsive panel.")
 	var synthetic_safe_area := Rect2(Vector2(36.0, 24.0), Vector2(1848.0, 1032.0))
 	game_hud.call("_layout_hud", synthetic_safe_area)
 	for hud_control in [
@@ -269,7 +271,6 @@ func _run_match_tests() -> void:
 	]:
 		var placed_control := hud_control as Control
 		_check(is_instance_valid(placed_control), "A HUD control expected for safe-area layout is missing.")
-		print("HUD_SAFE_DEBUG ", placed_control.name, " position=", placed_control.position, " size=", placed_control.size, " safe=", synthetic_safe_area)
 		_check(synthetic_safe_area.encloses(Rect2(placed_control.position, placed_control.size)), "HUD control %s extends beyond the synthetic safe-area bounds." % placed_control.name)
 	_check(is_instance_valid(spectator_label) and spectator_label.visible, "HUD must display the spectator status after local elimination.")
 	_check(is_instance_valid(spectator_button) and spectator_button.visible, "HUD must expose a next-player touch button when multiple targets survive.")

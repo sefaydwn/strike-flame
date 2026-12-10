@@ -18,7 +18,7 @@ var _buy_panel: PanelContainer
 var _buy_list: VBoxContainer
 var _scoreboard_button: Button
 var _scoreboard_panel: PanelContainer
-var _scoreboard_label: Label
+var _scoreboard_label: RichTextLabel
 var _hit_marker_timer := 0.0
 var _hit_marker_visible := false
 var _headshot_timer := 0.0
@@ -279,9 +279,14 @@ func _create_scoreboard_ui() -> void:
 	close.text = "KAPAT  ✕"
 	close.pressed.connect(func(): _scoreboard_panel.visible = false)
 	header.add_child(close)
-	_scoreboard_label = Label.new()
-	_scoreboard_label.add_theme_font_size_override("font_size", 14)
-	_scoreboard_label.add_theme_color_override("font_color", Color("#edf3f7"))
+	_scoreboard_label = RichTextLabel.new()
+	_scoreboard_label.fit_content = false
+	_scoreboard_label.scroll_active = true
+	_scoreboard_label.custom_minimum_size = Vector2(0.0, 120.0)
+	_scoreboard_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scoreboard_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scoreboard_label.add_theme_font_size_override("normal_font_size", 14)
+	_scoreboard_label.add_theme_color_override("default_color", Color("#edf3f7"))
 	_scoreboard_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	content.add_child(_scoreboard_label)
 
