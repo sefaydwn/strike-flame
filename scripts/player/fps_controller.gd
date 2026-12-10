@@ -539,22 +539,54 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null) -
 		_update_spectator_camera()
 		player_died.emit()
 
+func _get_spectator_candidates() -> Array[Node3D]:
+	# Follow living teammates first. Only fall back to opponents when the
+	# local team has no survivors, which also supports 1v1 duels.
+	var candidates: Array[Node3D] = []
+	for group_name in ["team_alpha", "team_bravo"]:
+		candidates.clear()
+		for candidate in get_tree().get_nodes_in_group(group_name):
+			if candidate == self or not candidate is Node3D:
+				continue
+			if not candidate.has_method("is_alive") or not candidate.is_alive():
+				continue
+			candidates.append(candidate as Node3D)
+		if not candidates.is_empty():
+			break
+	candidates.sort_custom(func(a: Node3D, b: Node3D) -> bool:
+		return global_position.distance_squared_to(a.global_position) < global_position.distance_squared_to(b.global_position)
+	)
+	return candidates
+
 func _find_spectator_target() -> Node3D:
-	var candidates: Array[Node] = get_tree().get_nodes_in_group("team_alpha")
-	candidates.append_array(get_tree().get_nodes_in_group("team_bravo"))
-	var nearest: Node3D
-	var nearest_distance := INF
-	for candidate in candidates:
-		if candidate == self or not candidate is Node3D:
-			continue
-		if candidate.has_method("is_alive") and not candidate.is_alive():
-			continue
-		var target := candidate as Node3D
-		var distance := global_position.distance_squared_to(target.global_position)
-		if distance < nearest_distance:
-			nearest_distance = distance
-			nearest = target
-	return nearest
+	var candidates := _get_spectator_candidates()
+	return candidates[0] if not candidates.is_empty() else null
+
+func is_spectating() -> bool:
+	return _is_spectating
+
+func has_spectator_targets() -> bool:
+	return not _get_spectator_candidates().is_empty()
+
+func can_cycle_spectator_target() -> bool:
+	return _get_spectator_candidates().size() > 1
+
+func get_spectator_target_name() -> String:
+	return str(_spectator_target.name) if is_instance_valid(_spectator_target) else "OYUNCU YOK"
+
+func cycle_spectator_target() -> bool:
+	if not _is_spectating:
+		return false
+	var candidates := _get_spectator_candidates()
+	if candidates.size() <= 1:
+		_spectator_target = candidates[0] if not candidates.is_empty() else null
+		_update_spectator_camera()
+		return false
+	var current_index := candidates.find(_spectator_target)
+	var next_index := 0 if current_index < 0 else (current_index + 1) % candidates.size()
+	_spectator_target = candidates[next_index]
+	_update_spectator_camera()
+	return true
 
 func _update_spectator_camera() -> void:
 	if not is_instance_valid(_spectator_target):
