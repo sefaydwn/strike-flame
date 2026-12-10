@@ -269,6 +269,7 @@ func _run_match_tests() -> void:
 	]:
 		var placed_control := hud_control as Control
 		_check(is_instance_valid(placed_control), "A HUD control expected for safe-area layout is missing.")
+		print("HUD_SAFE_DEBUG ", placed_control.name, " position=", placed_control.position, " size=", placed_control.size, " safe=", synthetic_safe_area)
 		_check(synthetic_safe_area.encloses(Rect2(placed_control.position, placed_control.size)), "HUD control %s extends beyond the synthetic safe-area bounds." % placed_control.name)
 	_check(is_instance_valid(spectator_label) and spectator_label.visible, "HUD must display the spectator status after local elimination.")
 	_check(is_instance_valid(spectator_button) and spectator_button.visible, "HUD must expose a next-player touch button when multiple targets survive.")
