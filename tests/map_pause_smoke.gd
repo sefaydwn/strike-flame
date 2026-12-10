@@ -1,5 +1,7 @@
 extends SceneTree
 
+const SAFE_AREA_LAYOUT := preload("res://scripts/ui/safe_area_layout.gd")
+
 func _initialize() -> void:
 	var watchdog := create_timer(90.0)
 	watchdog.timeout.connect(_on_timeout)
@@ -17,6 +19,19 @@ func _check(condition: bool, message: String) -> bool:
 	return false
 
 func _run() -> void:
+	var mapped_safe := SAFE_AREA_LAYOUT.map_display_safe_area(
+		Vector2(960.0, 540.0),
+		Vector2i(1920, 1080),
+		Rect2i(80, 40, 1760, 1000)
+	)
+	if not _check(mapped_safe.position.distance_to(Vector2(40.0, 20.0)) < 0.1, "Physical display insets were not scaled into viewport coordinates."):
+		return
+	if not _check(mapped_safe.size.distance_to(Vector2(880.0, 500.0)) < 0.1, "Safe-area size did not preserve the visible display rectangle."):
+		return
+	var invalid_safe := SAFE_AREA_LAYOUT.map_display_safe_area(Vector2(960.0, 540.0), Vector2i.ZERO, Rect2i())
+	if not _check(invalid_safe == Rect2(Vector2.ZERO, Vector2(960.0, 540.0)), "Invalid display-safe-area data must fall back to the full viewport."):
+		return
+
 	var map_scene := load("res://scenes/maps/tactical_map.tscn") as PackedScene
 	if not _check(map_scene != null, "Tactical map scene could not be loaded."):
 		return

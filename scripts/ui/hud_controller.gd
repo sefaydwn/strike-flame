@@ -3,6 +3,8 @@ class_name HUDController
 
 @export var show_crosshair := true
 
+const SAFE_AREA_LAYOUT := preload("res://scripts/ui/safe_area_layout.gd")
+
 var _ammo_label: Label
 var _health_label: Label
 var _score_label: Label
@@ -93,7 +95,7 @@ func _ready() -> void:
 	_create_buy_ui()
 	_create_scoreboard_ui()
 	_create_spectator_ui()
-	get_viewport().size_changed.connect(_layout_buy_panel)
+	get_viewport().size_changed.connect(_on_viewport_size_changed)
 	_flash_overlay = ColorRect.new()
 	_flash_overlay.name = "FlashOverlay"
 	_flash_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -101,7 +103,52 @@ func _ready() -> void:
 	_flash_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_flash_overlay.z_index = 100
 	add_child(_flash_overlay)
+	_layout_hud()
 	queue_redraw()
+
+func _on_viewport_size_changed() -> void:
+	_layout_hud()
+
+func _set_control_rect(control: Control, rect: Rect2) -> void:
+	if not is_instance_valid(control):
+		return
+	control.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	control.position = rect.position
+	control.size = rect.size
+
+func _layout_hud(safe_area_override: Rect2 = Rect2()) -> void:
+	var viewport_size := get_viewport_rect().size
+	var safe_rect := safe_area_override
+	if safe_rect.size.x <= 0.0 or safe_rect.size.y <= 0.0:
+		safe_rect = SAFE_AREA_LAYOUT.get_viewport_rect(viewport_size)
+	if safe_rect.size.x <= 0.0 or safe_rect.size.y <= 0.0:
+		return
+
+	var scale := clampf(minf(safe_rect.size.x / 1280.0, safe_rect.size.y / 720.0), 0.65, 1.2)
+	var left := safe_rect.position.x + 18.0 * scale
+	var top := safe_rect.position.y + 12.0 * scale
+	var right := safe_rect.position.x + safe_rect.size.x - 18.0 * scale
+	var bottom := safe_rect.position.y + safe_rect.size.y
+
+	_set_control_rect(_score_label, Rect2(Vector2(safe_rect.position.x + (safe_rect.size.x - 420.0 * scale) * 0.5, top), Vector2(420.0, 38.0) * scale))
+	_set_control_rect(_phase_label, Rect2(Vector2(safe_rect.position.x + (safe_rect.size.x - 340.0 * scale) * 0.5, top + 40.0 * scale), Vector2(340.0, 27.0) * scale))
+	_set_control_rect(_context_label, Rect2(Vector2(left, top), Vector2(minf(340.0 * scale, safe_rect.size.x * 0.34), 28.0 * scale)))
+	_set_control_rect(_money_label, Rect2(Vector2(left, top + 31.0 * scale), Vector2(180.0 * scale, 30.0 * scale)))
+	_set_control_rect(_utility_label, Rect2(Vector2(left, top + 62.0 * scale), Vector2(minf(520.0 * scale, safe_rect.size.x * 0.46), 24.0 * scale)))
+	_set_control_rect(_health_label, Rect2(Vector2(left, bottom - 60.0 * scale), Vector2(150.0 * scale, 42.0 * scale)))
+	_set_control_rect(_ammo_label, Rect2(Vector2(right - 300.0 * scale, bottom - 60.0 * scale), Vector2(282.0 * scale, 42.0 * scale)))
+	_set_control_rect(_interaction_label, Rect2(Vector2(safe_rect.position.x + (safe_rect.size.x - 420.0 * scale) * 0.5, bottom - 190.0 * scale), Vector2(420.0, 28.0) * scale))
+	_set_control_rect(_headshot_label, Rect2(Vector2(safe_rect.position.x + (safe_rect.size.x - 360.0 * scale) * 0.5, top + 94.0 * scale), Vector2(360.0, 32.0) * scale))
+	_set_control_rect(_kill_feed_label, Rect2(Vector2(right - 310.0 * scale, top + 16.0 * scale), Vector2(292.0, 32.0) * scale))
+	_set_control_rect(_buy_button, Rect2(Vector2(safe_rect.position.x + (safe_rect.size.x - 194.0 * scale) * 0.5, bottom - 126.0 * scale), Vector2(194.0, 54.0) * scale))
+	_set_control_rect(_scoreboard_button, Rect2(Vector2(right - 146.0 * scale, top + 58.0 * scale), Vector2(128.0, 38.0) * scale))
+	_set_control_rect(_spectator_label, Rect2(Vector2(safe_rect.position.x + (safe_rect.size.x - 560.0 * scale) * 0.5, top + 104.0 * scale), Vector2(560.0, 38.0) * scale))
+	_set_control_rect(_spectator_button, Rect2(Vector2(safe_rect.position.x + (safe_rect.size.x - 300.0 * scale) * 0.5, bottom - 112.0 * scale), Vector2(300.0, 52.0) * scale))
+
+	if is_instance_valid(_scoreboard_panel):
+		var scoreboard_size := Vector2(minf(470.0 * scale, safe_rect.size.x - 24.0 * scale), minf(410.0 * scale, safe_rect.size.y - 24.0 * scale))
+		_set_control_rect(_scoreboard_panel, Rect2(safe_rect.position + (safe_rect.size - scoreboard_size) * 0.5, scoreboard_size))
+	_layout_buy_panel(safe_rect)
 
 func _create_spectator_ui() -> void:
 	_spectator_label = _make_label(21, HORIZONTAL_ALIGNMENT_CENTER)
@@ -261,14 +308,18 @@ func _update_scoreboard() -> void:
 	_scoreboard_label.text = scoreboard_text
 
 
-func _layout_buy_panel() -> void:
+func _layout_buy_panel(safe_area_override: Rect2 = Rect2()) -> void:
 	if not is_instance_valid(_buy_panel):
 		return
-	var viewport_size := get_viewport_rect().size
-	var panel_width := clampf(viewport_size.x - 28.0, 320.0, 620.0)
-	var panel_height := clampf(viewport_size.y - 88.0, 280.0, 730.0)
-	_buy_panel.size = Vector2(panel_width, panel_height)
-	_buy_panel.position = Vector2(-panel_width * 0.5, -panel_height * 0.5)
+	var safe_rect := safe_area_override
+	if safe_rect.size.x <= 0.0 or safe_rect.size.y <= 0.0:
+		safe_rect = SAFE_AREA_LAYOUT.get_viewport_rect(get_viewport_rect().size)
+	if safe_rect.size.x <= 0.0 or safe_rect.size.y <= 0.0:
+		return
+	var panel_width := maxf(minf(safe_rect.size.x - 24.0, 620.0), 1.0)
+	var panel_height := maxf(minf(safe_rect.size.y - 24.0, 730.0), 1.0)
+	var panel_size := Vector2(panel_width, panel_height)
+	_set_control_rect(_buy_panel, Rect2(safe_rect.position + (safe_rect.size - panel_size) * 0.5, panel_size))
 	_buy_panel.custom_minimum_size = Vector2(minf(panel_width, 320.0), minf(panel_height, 280.0))
 
 func _build_weapon_buttons() -> void:

@@ -9,7 +9,8 @@
 ## Milestone 1 — Playable FPS vertical slice
 - [x] Touch joystick and independent look region (automated layout and touch-action checks).
 - [x] Dedicated mobile sprint action with hold/toggle modes and left/right-handed mirroring (automated regression coverage).
-- [ ] Fire, reload, jump and crouch controls with safe-area layout.
+- [ ] Fire, reload, jump and crouch action acceptance on Android hardware.
+- [x] Safe-area-aware HUD and touch-control placement for display cutouts and system bars (synthetic inset regression coverage).
 - [x] Rifle/pistol switching with independent ammo, mobile touch action and first-person switch animation.
 - [x] First-person weapon model, recoil, hit confirmation and damage feedback.
 - [ ] One small, fully navigable test arena with collision and clear sightlines.
@@ -38,7 +39,7 @@
 A milestone is not complete merely because scripts exist. It must pass automated validation and the relevant in-game acceptance checks.
 
 
-## Latest validated checkpoint — 2026-12-09
+## Latest validated checkpoint — 2026-12-10
 - GitHub Actions Godot validation passed on commit `24af980`: project import, match-rule regression tests, map/pause regression tests and headless main-scene startup.
 - Detachable-magazine reload motion now animates the magazine out and back into its authored transform. Reload blocks firing, transfers only available reserve rounds, and can be cancelled by switching weapons, death or round reset.
 - Bot ammunition now uses the weapon catalog's finite reserve count; partial reloads consume only available reserve ammunition.
@@ -46,4 +47,5 @@ A milestone is not complete merely because scripts exist. It must pass automated
 - Local-player elimination now has regression coverage for spectator follow camera, hidden weapon, and restoration only when the next round starts.
 - Spectator mode now prefers living teammates, supports manual target cycling from the HUD, displays the followed player's name, and falls back to living opponents when no teammate remains.
 - The dedicated mobile sprint action supports hold and tap-to-toggle modes and mirrors with the selected handedness. The updated touch and spectator regressions passed GitHub Actions on commit `280531d`.
+- HUD labels, buy/scoreboard panels, spectator controls, joystick and touch actions now map to the display safe area, protecting camera cutouts and system bars. Synthetic safe-area mapping and gameplay HUD-boundary regressions are included.
 - Android device acceptance, touch safe-area review, full map navigation/playability review and reproducible APK export remain open. A successful headless CI run does not replace on-device verification.

@@ -17,6 +17,8 @@ var _dynamic_joystick_origin := Vector2.ZERO
 var _sprint_toggled := false
 var _joystick_sprint_active := false
 
+const SAFE_AREA_LAYOUT := preload("res://scripts/ui/safe_area_layout.gd")
+
 const BUTTONS := {
 	"fire": {"center": Vector2(0.88, 0.73), "radius": 0.068, "label": "ATEŞ"},
 	"jump": {"center": Vector2(0.88, 0.51), "radius": 0.050, "label": "ZIPLA"},
@@ -36,19 +38,24 @@ func _setting_value(setting_name: String, fallback: Variant) -> Variant:
 	var settings := _game_settings()
 	return settings.get(setting_name) if is_instance_valid(settings) else fallback
 
+func _safe_area_rect(viewport_size: Vector2) -> Rect2:
+	return SAFE_AREA_LAYOUT.get_viewport_rect(viewport_size)
+
 func _is_left_handed() -> bool:
 	return str(_setting_value("control_handedness", "Sağ el")) == "Sol el"
 
 func _joystick_origin(viewport_size: Vector2) -> Vector2:
+	var safe_rect := _safe_area_rect(viewport_size)
 	var x_position := 0.80 if _is_left_handed() else 0.20
-	return Vector2(viewport_size.x * x_position, viewport_size.y * 0.78)
+	return safe_rect.position + Vector2(safe_rect.size.x * x_position, safe_rect.size.y * 0.78)
 
 func _button_center(action: String, viewport_size: Vector2) -> Vector2:
 	var data: Dictionary = BUTTONS[action]
 	var center := Vector2(data.center)
 	if _is_left_handed():
 		center.x = 1.0 - center.x
-	return center * viewport_size
+	var safe_rect := _safe_area_rect(viewport_size)
+	return safe_rect.position + center * safe_rect.size
 
 func _effective_joystick_origin(viewport_size: Vector2) -> Vector2:
 	if str(_setting_value("joystick_mode", "Sabit")) == "Dinamik" and _joystick_touch != -1:
@@ -110,11 +117,14 @@ func _begin_touch(index: int, position: Vector2) -> void:
 	var viewport_size := get_viewport_rect().size
 	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
 		return
-	var normalized := position / viewport_size
+	var safe_rect := _safe_area_rect(viewport_size)
+	if not safe_rect.has_point(position):
+		return
+	var normalized := (position - safe_rect.position) / safe_rect.size
 
 	for action in BUTTONS:
 		var data: Dictionary = BUTTONS[action]
-		var button_radius := _button_radius(float(data.radius), minf(viewport_size.x, viewport_size.y))
+		var button_radius := _button_radius(float(data.radius), minf(safe_rect.size.x, safe_rect.size.y))
 		if position.distance_to(_button_center(action, viewport_size)) <= button_radius:
 			_button_touches[index] = action
 			var active_count := int(_button_action_counts.get(action, 0)) + 1
@@ -198,7 +208,7 @@ func _set_button_action(action: String, pressed: bool) -> void:
 
 func _draw() -> void:
 	var viewport_size := get_viewport_rect().size
-	var scale_factor := minf(viewport_size.x, viewport_size.y)
+	var scale_factor := minf(_safe_area_rect(viewport_size).size.x, _safe_area_rect(viewport_size).size.y)
 	var joystick_origin := _effective_joystick_origin(viewport_size)
 	var stick_radius := _joystick_radius(viewport_size)
 	var joystick_color := Color("#48b8e8")
@@ -251,7 +261,8 @@ func _button_accent(action: String) -> Color:
 func _joystick_radius(viewport_size: Vector2) -> float:
 	var scale := float(_setting_value("joystick_scale", 1.0))
 	var maximum_radius := maxf(72.0, joystick_radius * scale)
-	return clampf(minf(viewport_size.x, viewport_size.y) * 0.105 * scale, 72.0, maximum_radius)
+	var safe_size := _safe_area_rect(viewport_size).size
+	return clampf(minf(safe_size.x, safe_size.y) * 0.105 * scale, 72.0, maximum_radius)
 
 func _button_radius(normalized_radius: float, scale_factor: float) -> float:
 	# A fixed 48 px minimum caused adjacent actions to overlap on common

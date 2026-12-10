@@ -247,6 +247,29 @@ func _run_match_tests() -> void:
 	_check(is_instance_valid(game_hud), "Match HUD must be present while spectating.")
 	var spectator_label := game_hud.get("_spectator_label") as Label
 	var spectator_button := game_hud.get("_spectator_button") as Button
+	var synthetic_safe_area := Rect2(Vector2(36.0, 24.0), Vector2(1848.0, 1032.0))
+	game_hud.call("_layout_hud", synthetic_safe_area)
+	for hud_control in [
+		game_hud.get("_score_label"),
+		game_hud.get("_phase_label"),
+		game_hud.get("_context_label"),
+		game_hud.get("_money_label"),
+		game_hud.get("_utility_label"),
+		game_hud.get("_health_label"),
+		game_hud.get("_ammo_label"),
+		game_hud.get("_interaction_label"),
+		game_hud.get("_headshot_label"),
+		game_hud.get("_kill_feed_label"),
+		game_hud.get("_buy_button"),
+		game_hud.get("_scoreboard_button"),
+		game_hud.get("_spectator_label"),
+		game_hud.get("_spectator_button"),
+		game_hud.get("_buy_panel"),
+		game_hud.get("_scoreboard_panel")
+	]:
+		var placed_control := hud_control as Control
+		_check(is_instance_valid(placed_control), "A HUD control expected for safe-area layout is missing.")
+		_check(synthetic_safe_area.encloses(Rect2(placed_control.position, placed_control.size)), "HUD control %s extends beyond the synthetic safe-area bounds." % placed_control.name)
 	_check(is_instance_valid(spectator_label) and spectator_label.visible, "HUD must display the spectator status after local elimination.")
 	_check(is_instance_valid(spectator_button) and spectator_button.visible, "HUD must expose a next-player touch button when multiple targets survive.")
 	var before_ui_cycle := local_player.get("_spectator_target") as Node3D
