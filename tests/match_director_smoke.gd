@@ -39,9 +39,15 @@ func _run_match_tests() -> void:
 	_check(not loaded_map.get_team_spawn_points(1, 1).is_empty(), "Assertion failed at test line 27")
 	var local_player := get_first_node_in_group("local_player") as FPSController
 	_check(local_player != null, "Local player was not created in the match scene.")
-	_check(local_player.walk_speed <= 4.0, "Mobile movement baseline should not feel excessively fast.")
+	_check(local_player.walk_speed <= 3.0, "Mobile movement speed should stay controlled for tactical map scale.")
 	local_player.request_jump()
 	_check(float(local_player.get("_jump_buffer_remaining")) > 0.0, "A direct mobile jump tap must be queued for the next grounded physics tick.")
+	_check(float(local_player.get("_coyote_time_remaining")) >= 0.0, "Jump grace timer must be initialized.")
+	var mobile_controls := get_tree().get_first_node_in_group("mobile_controls")
+	if is_instance_valid(mobile_controls):
+		mobile_controls.call("_set_button_action", "jump", true)
+		_check(float(local_player.get("_jump_buffer_remaining")) > 0.0, "The actual mobile jump-button action must queue a jump request.")
+		mobile_controls.call("_set_button_action", "jump", false)
 	local_player.set("_jump_buffer_remaining", 0.0)
 	_check(InputMap.has_action("weapon_switch"), "Weapon switch input action is missing.")
 	var starting_weapon := local_player.get("_active_weapon") as WeaponBase

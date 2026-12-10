@@ -4,18 +4,18 @@
 [ext_resource type="PackedScene" path="res://scenes/weapons/rifle_viewmodel.tscn" id="2_weapon"]
 
 [sub_resource type="CapsuleShape3D" id="Capsule_player"]
-radius = 0.36
-height = 1.8
+radius = 0.31
+height = 1.62
 
 [node name="Player" type="CharacterBody3D"]
 script = ExtResource("1_controller")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
-position = Vector3(0, 0.9, 0)
+position = Vector3(0, 0.81, 0)
 shape = SubResource("Capsule_player")
 
 [node name="Head" type="Node3D" parent="."]
-position = Vector3(0, 1.58, 0)
+position = Vector3(0, 1.38, 0)
 
 [node name="Camera3D" type="Camera3D" parent="Head"]
 current = true

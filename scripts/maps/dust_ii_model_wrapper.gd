@@ -3,7 +3,7 @@ extends Node3D
 ## The source is normalized to the game's play-space and receives mesh collision.
 
 const MODEL_PATH := "res://assets/production/maps/de_dust2_-_cs_map.glb"
-const TARGET_SPAN := 68.0
+const TARGET_SPAN := 60.0
 
 func _ready() -> void:
 	if not ResourceLoader.exists(MODEL_PATH):

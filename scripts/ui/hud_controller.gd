@@ -323,8 +323,8 @@ func _layout_buy_panel(safe_area_override: Rect2 = Rect2()) -> void:
 	if safe_rect.size.x <= 0.0 or safe_rect.size.y <= 0.0:
 		return
 	# The buy market should occupy most of the usable landscape screen and stay centered.
-	var panel_width := maxf(minf(safe_rect.size.x * 0.90, 1100.0), 1.0)
-	var panel_height := maxf(minf(safe_rect.size.y * 0.88, 820.0), 1.0)
+	var panel_width := maxf(minf(safe_rect.size.x * 0.94, 1560.0), 1.0)
+	var panel_height := maxf(minf(safe_rect.size.y * 0.92, 980.0), 1.0)
 	var panel_size := Vector2(panel_width, panel_height)
 	_buy_panel.custom_minimum_size = panel_size
 	_set_control_rect(_buy_panel, Rect2(safe_rect.position + (safe_rect.size - panel_size) * 0.5, panel_size))

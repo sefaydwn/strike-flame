@@ -62,7 +62,9 @@ func _effective_joystick_origin(viewport_size: Vector2) -> Vector2:
 		return _dynamic_joystick_origin
 	return _joystick_origin(viewport_size)
 
+
 func _ready() -> void:
+	add_to_group("mobile_controls")
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if not InputMap.has_action("use"):
