@@ -43,7 +43,7 @@ func _run_match_tests() -> void:
 	local_player.request_jump()
 	_check(float(local_player.get("_jump_buffer_remaining")) > 0.0, "A direct mobile jump tap must be queued for the next grounded physics tick.")
 	_check(float(local_player.get("_coyote_time_remaining")) >= 0.0, "Jump grace timer must be initialized.")
-	var mobile_controls := get_tree().get_first_node_in_group("mobile_controls")
+	var mobile_controls := get_first_node_in_group("mobile_controls")
 	if is_instance_valid(mobile_controls):
 		mobile_controls.call("_set_button_action", "jump", true)
 		_check(float(local_player.get("_jump_buffer_remaining")) > 0.0, "The actual mobile jump-button action must queue a jump request.")
