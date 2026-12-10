@@ -235,12 +235,53 @@ func _run_match_tests() -> void:
 	_check(spectator_camera.top_level and spectator_camera.current, "Spectator mode must detach and activate the follow camera.")
 	_check(is_instance_valid(local_player.get("_spectator_target")), "Spectator mode must select a living teammate to follow.")
 	_check(not rifle_weapon.visible, "The first-person rifle must be hidden while spectating.")
+	_check(bool(local_player.call("has_spectator_targets")), "Spectator mode must expose surviving players as camera targets.")
+	_check(bool(local_player.call("can_cycle_spectator_target")), "A 5v5 death should allow cycling between surviving teammates.")
+	var first_spectator_target := local_player.get("_spectator_target") as Node3D
+	_check(bool(local_player.call("cycle_spectator_target")), "Manual spectator target cycling should succeed when multiple teammates survive.")
+	var second_spectator_target := local_player.get("_spectator_target") as Node3D
+	_check(is_instance_valid(second_spectator_target) and second_spectator_target != first_spectator_target, "Spectator cycle must select a different living teammate.")
+	_check(str(local_player.call("get_spectator_target_name")) == str(second_spectator_target.name), "Spectator target name should reflect the selected player.")
+	await process_frame
+	var game_hud := get_first_node_in_group("game_hud") as HUDController
+	_check(is_instance_valid(game_hud), "Match HUD must be present while spectating.")
+	var spectator_label := game_hud.get("_spectator_label") as Label
+	var spectator_button := game_hud.get("_spectator_button") as Button
+	_check(is_instance_valid(spectator_label) and spectator_label.visible, "HUD must display the spectator status after local elimination.")
+	_check(is_instance_valid(spectator_button) and spectator_button.visible, "HUD must expose a next-player touch button when multiple targets survive.")
+	var before_ui_cycle := local_player.get("_spectator_target") as Node3D
+	spectator_button.pressed.emit()
+	await process_frame
+	var after_ui_cycle := local_player.get("_spectator_target") as Node3D
+	_check(after_ui_cycle != before_ui_cycle, "The spectator HUD button must switch the followed teammate.")
+
 	test_director.start_next_round()
 	await process_frame
 	await physics_frame
 	_check(local_player.is_alive() and not bool(local_player.get("_is_spectating")), "The local player must respawn when the next round starts.")
 	_check(not spectator_camera.top_level and spectator_camera.current, "Round reset must restore the player's first-person camera.")
 	_check(local_player.is_physics_processing(), "Round reset must re-enable player movement physics.")
+	_check(not spectator_label.visible and not spectator_button.visible, "Spectator HUD controls must disappear when the player respawns.")
+
+	# If the local squad is completely eliminated, the camera should fall back
+	# to an opponent instead of remaining at the dead player's position.
+	test_director.begin_live_round()
+	await process_frame
+	await physics_frame
+	var remaining_alpha := get_nodes_in_group("team_alpha")
+	for survivor in remaining_alpha:
+		if survivor != local_player and survivor.has_method("apply_damage") and survivor.has_method("is_alive") and survivor.is_alive():
+			survivor.call("apply_damage", 1000, MatchDirector.Team.BRAVO)
+	local_player.apply_damage(1000, MatchDirector.Team.BRAVO)
+	_check(local_player.is_spectating(), "The local player should enter spectator mode after the final teammate is eliminated.")
+	var fallback_target := local_player.get("_spectator_target") as Node3D
+	_check(is_instance_valid(fallback_target) and fallback_target.is_in_group("team_bravo"), "With no surviving teammates, spectator mode must follow a living opponent.")
+	_check(bool(local_player.call("can_cycle_spectator_target")), "The spectator HUD should allow cycling between surviving opponents.")
+	await process_frame
+	_check(spectator_label.visible and spectator_button.visible, "The spectator HUD must remain active when following opponents.")
+	test_director.start_next_round()
+	await process_frame
+	await physics_frame
 
 	current_scene.queue_free()
 	current_scene = null
