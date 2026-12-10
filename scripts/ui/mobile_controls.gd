@@ -20,6 +20,7 @@ var _joystick_sprint_active := false
 const BUTTONS := {
 	"fire": {"center": Vector2(0.88, 0.73), "radius": 0.068, "label": "ATEŞ"},
 	"jump": {"center": Vector2(0.88, 0.51), "radius": 0.050, "label": "ZIPLA"},
+	"sprint": {"center": Vector2(0.88, 0.29), "radius": 0.046, "label": "KOŞ"},
 	"aim": {"center": Vector2(0.73, 0.25), "radius": 0.047, "label": "NİŞAN"},
 	"reload": {"center": Vector2(0.73, 0.88), "radius": 0.045, "label": "DOLDUR"},
 	"crouch": {"center": Vector2(0.69, 0.67), "radius": 0.045, "label": "EĞİL"},
@@ -231,6 +232,8 @@ func _button_accent(action: String) -> Color:
 			return Color("#ff5a55")
 		"jump":
 			return Color("#55c7ff")
+		"sprint":
+			return Color("#f0b84b")
 		"aim":
 			return Color("#7ce6dd")
 		"reload":
