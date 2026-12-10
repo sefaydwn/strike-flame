@@ -381,19 +381,32 @@ func _run() -> void:
 	if not _check(mobile_controls.call("_button_center", "aim", Vector2(1000.0, 500.0)) != Vector2.ZERO, "Aim button target is missing."):
 		return
 	var touch_actions: Dictionary = mobile_controls.get("BUTTONS")
-	if not _check(touch_actions.size() == 8, "Mobile HUD should expose exactly eight essential touch actions."):
+	if not _check(touch_actions.size() == 9, "Mobile HUD should expose nine essential touch actions, including sprint."):
 		return
-	if not _check(not touch_actions.has("sprint") and not touch_actions.has("grenade_cycle"), "Separate sprint/grenade-cycle buttons should not clutter the HUD."):
+	if not _check(touch_actions.has("sprint") and not touch_actions.has("grenade_cycle"), "Dedicated sprint must be present without a cluttering grenade-cycle action."):
 		return
 	var right_fire: Vector2 = mobile_controls.call("_button_center", "fire", Vector2(1000.0, 500.0))
+	var right_sprint: Vector2 = mobile_controls.call("_button_center", "sprint", Vector2(1000.0, 500.0))
 	var right_stick: Vector2 = mobile_controls.call("_joystick_origin", Vector2(1000.0, 500.0))
 	settings_node.set("control_handedness", "Sol el")
 	var left_fire: Vector2 = mobile_controls.call("_button_center", "fire", Vector2(1000.0, 500.0))
+	var left_sprint: Vector2 = mobile_controls.call("_button_center", "sprint", Vector2(1000.0, 500.0))
 	var left_stick: Vector2 = mobile_controls.call("_joystick_origin", Vector2(1000.0, 500.0))
+	if not _check(right_sprint.x > 800.0 and left_sprint.x < 200.0, "Sprint button did not mirror for left-handed controls."):
+		return
 	if not _check(right_fire.x > 800.0 and left_fire.x < 200.0, "Left-handed fire button did not mirror to the left side."):
 		return
 	if not _check(right_stick.x < 300.0 and left_stick.x > 700.0, "Movement joystick did not move to the opposite side."):
 		return
+	settings_node.set("sprint_mode", "Dokunarak aç/kapat")
+	mobile_controls.call("_set_button_action", "sprint", true)
+	_check(Input.is_action_pressed("sprint"), "Toggle sprint should activate on the first press.")
+	mobile_controls.call("_set_button_action", "sprint", false)
+	_check(Input.is_action_pressed("sprint"), "Toggle sprint should stay active after the touch is released.")
+	mobile_controls.call("_set_button_action", "sprint", true)
+	mobile_controls.call("_set_button_action", "sprint", false)
+	_check(not Input.is_action_pressed("sprint"), "Toggle sprint should deactivate on the second tap.")
+	settings_node.set("sprint_mode", "Basılı tut")
 	settings_node.set("control_handedness", "Sağ el")
 	settings_node.set("joystick_mode", "Dinamik")
 	mobile_controls.call("_set_movement_actions", Vector2(0.0, -0.95))
