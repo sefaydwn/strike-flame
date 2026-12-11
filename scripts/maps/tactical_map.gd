@@ -1004,7 +1004,7 @@ func _resolve_production_spawn_surface(desired: Vector3, reserved_positions: Arr
 	var spawn_candidates: Array[Vector3] = _production_navigation_samples
 	if spawn_candidates.is_empty():
 		push_warning("Dust II: no connected navmesh samples found; falling back to all verified floor hits for spawn placement.")
-		spawn_candidates = spawn_candidates
+		spawn_candidates = _production_walkable_samples
 	if spawn_candidates.is_empty():
 		return desired
 
