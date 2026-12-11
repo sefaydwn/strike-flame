@@ -570,3 +570,8 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Root cause: sampled floor vertex heights vary within the 2 m tiles. Submitting each tile as a single non-planar quad caused the navigation server to discard the mesh.
 - Updated the builder to emit two triangles for a fully sampled cell, or one triangle from exactly three verified corners. No polygon is constructed using an unverified fallback corner.
 - CI asserts the NavigationServer has accepted polygons before checking A/B site route connectivity. If a path still fails, the remaining issue is actual gaps/connectivity in the sampled production floor, not an empty server mesh.
+
+## Dust II flat ground navigation projection — 2026-12-11
+- Triangulation alone did not cause NavigationServer to accept the sampled floor polygons; the server-side polygon count remained zero.
+- The current build keeps the sampled X/Z walkability mask but projects confirmed cells to the dominant production floor height plus 0.02 m. This is a deliberate single-ground-plane navigation approximation for the main Dust II play surface; it does not claim to represent elevated walkways or stairs.
+- CI must show a nonzero server polygon count and successful routes from actual spawn points to active bombsites before this change is accepted.

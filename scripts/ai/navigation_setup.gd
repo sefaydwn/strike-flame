@@ -42,8 +42,11 @@ func _build_production_walkable_grid(nav_mesh: NavigationMesh, floor_grid: Dicti
 		for x_index in range(cell_count + 1):
 			var grid_key := Vector2i(x_index, z_index)
 			var fallback_point := Vector3(NAV_MIN + x_index * CELL_SIZE, floor_height, NAV_MIN + z_index * CELL_SIZE)
-			var sample_point: Vector3 = floor_grid.get(grid_key, fallback_point)
-			vertices.append(Vector3(fallback_point.x, sample_point.y + 0.02, fallback_point.z))
+			# Floor probes can differ by a few decimeters due to mesh seams,
+			# uneven source collision and stair edges. The production navigation
+			# surface represents the dominant ground plane, not the exact visual
+			# micro-height of each ray hit.
+			vertices.append(Vector3(fallback_point.x, floor_height + 0.02, fallback_point.z))
 	nav_mesh.vertices = vertices
 
 	var polygon_count := 0
