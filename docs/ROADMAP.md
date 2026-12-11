@@ -50,3 +50,9 @@ A milestone is not complete merely because scripts exist. It must pass automated
 - HUD labels, buy/scoreboard panels, spectator controls, joystick and touch actions now map to the display safe area, protecting camera cutouts and system bars. Synthetic safe-area mapping and gameplay HUD-boundary regressions are included.
 - GitHub Actions Godot validation passed on `e2926ff`: project import, match-rule regression, map/pause/safe-area regression and headless main-scene startup. Scoreboard content now scrolls within its bounded panel instead of expanding the panel beyond the usable display.
 - Android device acceptance, touch safe-area review, full map navigation/playability review and reproducible APK export remain open. A successful headless CI run does not replace on-device verification.
+
+## Latest validated checkpoint — 2026-12-11
+- The mobile sprint input combines joystick auto-sprint, hold-button sprint and tap-to-toggle sprint without one input source cancelling another. Regression coverage exercises overlapping sources; Godot validation passed on commit `bf4d767`.
+- Dust II production bombsite targets resolve onto the imported GLB's discovered walkable floor instead of remaining at the fallback Y=0 plane. Bot approach/plant objectives and the player's bomb interaction now share the map surface elevation.
+- The map regression suite verifies both production bombsites resolve to the dominant GLB floor and records their horizontal correction offsets for review.
+- Physical Android verification of jump, sprint, movement, bomb planting/defusing, map scale and mobile HUD remains outstanding. APK export remains manual-only.

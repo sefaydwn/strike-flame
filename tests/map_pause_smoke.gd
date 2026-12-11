@@ -140,6 +140,16 @@ func _run() -> void:
 			var expected_floor_height := float(map.get_meta("production_floor_height", -1.0))
 			if not _check(expected_floor_height > 0.5 and expected_floor_height < 8.0, "Dust II dominant production floor height was not discovered from GLB collision."):
 				return
+			var production_bombsites: Dictionary = map.get_bombsite_positions()
+			var bombsite_surface_offsets: Dictionary = map.get_meta("production_bombsite_surface_offsets", {})
+			if not _check(production_bombsites.has("A") and production_bombsites.has("B"), "Production Dust II must expose both ground-aligned bombsites in 5v5 mode."):
+				return
+			for site_name in production_bombsites:
+				var site_position: Vector3 = production_bombsites[site_name]
+				if not _check(absf(site_position.y - (expected_floor_height + 0.05)) <= 0.35, "Dust II bombsite %s must resolve to the real walkable GLB floor." % site_name):
+					return
+				if not _check(bombsite_surface_offsets.has(site_name), "Dust II bombsite %s is missing its surface-resolution diagnostic." % site_name):
+					return
 			var floor_grid: Dictionary = map.call("get_production_floor_grid")
 			if not _check(floor_grid.size() >= 100, "Dust II walkable sample grid is too sparse for bot navigation."):
 				return

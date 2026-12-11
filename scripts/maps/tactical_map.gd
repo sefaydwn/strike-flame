@@ -626,6 +626,23 @@ func get_bombsite_positions() -> Dictionary:
 	}
 	if not single_site_mode:
 		sites["B"] = Vector3(22.0, 0.0, 19.0)
+
+	# The imported Dust II asset is normalized around a floor band above Y=0.
+	# Keep the authored X/Z intent, but resolve each objective to the real GLB
+	# walkable surface so bots and the human player share the same ground plane.
+	if selected_map == "Dust II" and bool(get_meta("using_production_map", false)):
+		var reserved_sites: Array[Vector3] = []
+		var surface_offsets: Dictionary = {}
+		for site_name in sites.keys():
+			var authored_position: Vector3 = sites[site_name]
+			var resolved_position := _resolve_production_spawn_surface(authored_position, reserved_sites)
+			sites[site_name] = resolved_position
+			reserved_sites.append(resolved_position)
+			surface_offsets[site_name] = Vector2(
+				resolved_position.x - authored_position.x,
+				resolved_position.z - authored_position.z
+			).length()
+		set_meta("production_bombsite_surface_offsets", surface_offsets)
 	return sites
 
 func _variant_index() -> int:

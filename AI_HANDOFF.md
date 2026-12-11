@@ -553,3 +553,9 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Preserved the existing navigation callbacks and offline page implementations; this is a usability/layout change, not a claim that online services are implemented.
 - Commit: 829eb71880ceb0dd6624adf473f7ac12d82a433d.
 - Godot validation run 48254146965 was in progress at the time of this note. Confirm its final result before treating this change as validated. Android APK was intentionally not rebuilt; the project policy keeps APK exports manual-only, and a physical S23 Ultra UI check is still required.
+
+## Production bombsite floor alignment — 2026-12-11
+- CI logs showed the normalized Dust II GLB's dominant walkable floor at approximately Y=2.0 while authored A/B bombsite targets remained at Y=0.0.
+- `TacticalMap.get_bombsite_positions()` now resolves each active production-map objective to the nearest sampled walkable GLB surface, preserving authored X/Z intent and avoiding the hidden catch floor.
+- Regression checks require both 5v5 bombsites to resolve to the discovered floor height and expose horizontal correction offsets. Inspect the Godot validation log for actual offset values; unusually large corrections mean the authored coordinates still need rework.
+- This does not replace an in-game Dust II plant/retake playtest. Do not export an APK unless explicitly requested.
