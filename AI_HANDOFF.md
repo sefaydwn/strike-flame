@@ -590,3 +590,4 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Explicitly sending a NavigationMesh to the original scene region did not make it navigable. Its empty RID was created before the async floor scan finished, and the region remained empty in NavigationServer.
 - The setup now disables that placeholder region and creates a new child NavigationRegion3D with the finished mesh, navigation layers and enabled state assigned before SceneTree insertion. Async iterations are disabled on this small static region so it synchronizes predictably.
 - The map regression test queries the generated child region itself, then tests paths from all resolved team spawn points to A and B.
+- Godot parse/runtime logs showed `use_async_iterations` is a NavigationServer region setting, not a NavigationRegion3D property. The setup now calls `NavigationServer3D.region_set_use_async_iterations(region_rid, false)` after the child region has entered the SceneTree.

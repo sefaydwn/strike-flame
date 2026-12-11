@@ -41,8 +41,8 @@ func _ready() -> void:
 	generated_region.navigation_mesh = nav_mesh
 	generated_region.navigation_layers = navigation_layers
 	generated_region.enabled = true
-	generated_region.use_async_iterations = false
 	add_child(generated_region)
+	NavigationServer3D.region_set_use_async_iterations(generated_region.get_rid(), false)
 	set_meta("generated_navigation_region", generated_region.name)
 
 
