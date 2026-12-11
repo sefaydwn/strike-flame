@@ -564,3 +564,9 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - CI validated the GLB-ground alignment change. The measured X/Z surface corrections are 5.39 m for A and 10.44 m for B, so the authored objective coordinates are not yet trustworthy enough to label the sites finalized.
 - Added a production navigation acceptance check: each active bombsite must have a NavigationServer path from at least one resolved team spawn. This supplements the earlier non-empty-polygon test.
 - If the new check fails, inspect the sampled-floor grid and the imported map's real walkable lanes before changing site coordinates. No automated path failure should be papered over by weakening the assertion.
+
+## Dust II navmesh planar-face repair — 2026-12-11
+- Control experiment proved NavigationServer accepts a known flat quad, while the generated GLB mesh had 65 local polygons but zero server-side polygons.
+- Root cause: sampled floor vertex heights vary within the 2 m tiles. Submitting each tile as a single non-planar quad caused the navigation server to discard the mesh.
+- Updated the builder to emit two triangles for a fully sampled cell, or one triangle from exactly three verified corners. No polygon is constructed using an unverified fallback corner.
+- CI asserts the NavigationServer has accepted polygons before checking A/B site route connectivity. If a path still fails, the remaining issue is actual gaps/connectivity in the sampled production floor, not an empty server mesh.

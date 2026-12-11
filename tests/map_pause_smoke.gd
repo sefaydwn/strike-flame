@@ -177,10 +177,13 @@ func _run() -> void:
 			# A non-empty navmesh is not enough: each live bombsite must be
 			# reachable from at least one real team spawn through NavigationServer.
 			var navigation_map: RID = navigation_region.get_navigation_map()
-			for _sync_frame in range(10):
+			var region_rid: RID = navigation_region.get_rid()
+			# Async map baking/registration may need more than one physics tick.
+			# Wait for the server, not merely the locally assigned mesh resource.
+			for _sync_frame in range(30):
 				await physics_frame
 				await process_frame
-				if NavigationServer3D.map_get_iteration_id(navigation_map) > 0:
+				if NavigationServer3D.region_get_iteration_id(region_rid) > 0 and NavigationServer3D.get_process_info(NavigationServer3D.INFO_POLYGON_COUNT) > 0:
 					break
 			var navigation_iteration := NavigationServer3D.map_get_iteration_id(navigation_map)
 			var navigation_regions := NavigationServer3D.map_get_regions(navigation_map)
@@ -195,61 +198,18 @@ func _run() -> void:
 				first_polygon_center /= float(first_polygon.size())
 			var sample_query := NavigationServer3D.map_get_closest_point(navigation_map, first_polygon_center)
 			var random_query := NavigationServer3D.map_get_random_point(navigation_map, 1, true)
-			# Control experiment: confirm the default World3D navigation map accepts
-			# a simple, flat quad before attributing zero server polygons to topology.
-			var probe_mesh := NavigationMesh.new()
-			probe_mesh.agent_radius = 0.1
-			probe_mesh.vertices = PackedVector3Array([
-				Vector3(100.0, expected_floor_height, 100.0),
-				Vector3(104.0, expected_floor_height, 100.0),
-				Vector3(104.0, expected_floor_height, 104.0),
-				Vector3(100.0, expected_floor_height, 104.0)
-			])
-			probe_mesh.add_polygon(PackedInt32Array([0, 1, 2, 3]))
-			var probe_region := NavigationRegion3D.new()
-			probe_region.navigation_layers = 2
-			probe_region.navigation_mesh = probe_mesh
-			root.add_child(probe_region)
-			for _probe_frame in range(4):
-				await physics_frame
-				await process_frame
-			var probe_rid: RID = probe_region.get_rid()
-			print("NavigationServer control quad: map_iteration=%d region_iteration=%d polygons=%d region_snap=%s random=%s" % [
-				NavigationServer3D.map_get_iteration_id(navigation_map),
-				NavigationServer3D.region_get_iteration_id(probe_rid),
-				NavigationServer3D.get_process_info(NavigationServer3D.INFO_POLYGON_COUNT),
-				str(NavigationServer3D.region_get_closest_point(probe_rid, Vector3(102.0, expected_floor_height, 102.0))),
-				str(NavigationServer3D.region_get_random_point(probe_rid, 2, true))
-			])
-			probe_region.queue_free()
-			await physics_frame
 			var region_rid: RID = navigation_region.get_rid()
-			var closest_owner := NavigationServer3D.map_get_closest_point_owner(navigation_map, first_polygon_center)
-			var region_center_snap := NavigationServer3D.region_get_closest_point(region_rid, first_polygon_center)
-			var region_random := NavigationServer3D.region_get_random_point(region_rid, 1, true)
-			print("Dust II navigation diagnostics: map_iteration=%d region_iteration=%d map_active=%s map_async=%s region_async=%s region_enabled=%s region_layers=%d regions=%d server_polygons=%d map_cell=(%.2f,%.2f) polygons_meta=%d polygons_resource=%d mesh_bounds=%s first_polygon=%s first_center=%s region_snap=%s map_snap=%s region_random=%s map_random=%s owner_valid=%s" % [
-				navigation_iteration,
+			var server_polygon_count := NavigationServer3D.get_process_info(NavigationServer3D.INFO_POLYGON_COUNT)
+			print("Dust II navmesh sync: map_iteration=%d region_iteration=%d regions=%d server_polygons=%d generated_polygons=%d bounds=%s" % [
+				NavigationServer3D.map_get_iteration_id(navigation_map),
 				NavigationServer3D.region_get_iteration_id(region_rid),
-				str(NavigationServer3D.map_is_active(navigation_map)),
-				str(NavigationServer3D.map_get_use_async_iterations(navigation_map)),
-				str(NavigationServer3D.region_get_use_async_iterations(region_rid)),
-				str(NavigationServer3D.region_get_enabled(region_rid)),
-				NavigationServer3D.region_get_navigation_layers(region_rid),
 				navigation_regions.size(),
-				NavigationServer3D.get_process_info(NavigationServer3D.INFO_POLYGON_COUNT),
-				NavigationServer3D.map_get_cell_size(navigation_map),
-				NavigationServer3D.map_get_cell_height(navigation_map),
-				int(navigation_region.get_meta("walkable_polygon_count", 0)),
+				server_polygon_count,
 				mesh_polygon_count,
-				str(navigation_region.get_bounds()),
-				str(generated_navigation_mesh.get_polygon(0)) if mesh_polygon_count > 0 else "none",
-				str(first_polygon_center),
-				str(region_center_snap),
-				str(sample_query),
-				str(region_random),
-				str(random_query),
-				str(closest_owner.is_valid())
+				str(navigation_region.get_bounds())
 			])
+			if not _check(server_polygon_count > 0, "Dust II navigation mesh polygons were not accepted by NavigationServer."):
+				return
 			var spawn_candidates: Array[Vector3] = alpha_spawn_points + bravo_spawn_points
 			for site_name in production_bombsites.keys():
 				var best_path := PackedVector3Array()

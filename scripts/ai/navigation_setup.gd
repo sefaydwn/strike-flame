@@ -53,15 +53,38 @@ func _build_production_walkable_grid(nav_mesh: NavigationMesh, floor_grid: Dicti
 			var top_right_key := Vector2i(x_index + 1, z_index)
 			var bottom_left_key := Vector2i(x_index, z_index + 1)
 			var bottom_right_key := Vector2i(x_index + 1, z_index + 1)
-			var valid_corners := int(floor_grid.has(top_left_key)) + int(floor_grid.has(top_right_key)) + int(floor_grid.has(bottom_left_key)) + int(floor_grid.has(bottom_right_key))
+			var has_top_left := floor_grid.has(top_left_key)
+			var has_top_right := floor_grid.has(top_right_key)
+			var has_bottom_left := floor_grid.has(bottom_left_key)
+			var has_bottom_right := floor_grid.has(bottom_right_key)
+			var valid_corners := int(has_top_left) + int(has_top_right) + int(has_bottom_left) + int(has_bottom_right)
 			if valid_corners < 3:
 				continue
 			var top_left := z_index * (cell_count + 1) + x_index
 			var top_right := top_left + 1
 			var bottom_left := top_left + cell_count + 1
 			var bottom_right := bottom_left + 1
-			nav_mesh.add_polygon(PackedInt32Array([top_left, bottom_left, bottom_right, top_right]))
-			polygon_count += 1
+
+			# The sampled GLB floor can slope slightly inside a 2 m cell.
+			# Recast-style navigation polygons must be planar, so never submit a
+			# non-planar quad. Triangulate a fully sampled cell, or use only the
+			# three corners that were verified by a real floor raycast.
+			if valid_corners == 4:
+				nav_mesh.add_polygon(PackedInt32Array([top_left, bottom_left, bottom_right]))
+				nav_mesh.add_polygon(PackedInt32Array([top_left, bottom_right, top_right]))
+				polygon_count += 2
+			elif not has_top_left:
+				nav_mesh.add_polygon(PackedInt32Array([bottom_left, bottom_right, top_right]))
+				polygon_count += 1
+			elif not has_bottom_left:
+				nav_mesh.add_polygon(PackedInt32Array([top_left, bottom_right, top_right]))
+				polygon_count += 1
+			elif not has_bottom_right:
+				nav_mesh.add_polygon(PackedInt32Array([top_left, bottom_left, top_right]))
+				polygon_count += 1
+			else:
+				nav_mesh.add_polygon(PackedInt32Array([top_left, bottom_left, bottom_right]))
+				polygon_count += 1
 	return polygon_count
 
 
