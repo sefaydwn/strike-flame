@@ -72,3 +72,4 @@ A milestone is not complete merely because scripts exist. It must pass automated
 ## Dust II collision-based Recast navigation — 2026-12-11
 - Replaced the sparse top-down floor-grid navmesh approximation with Godot's NavigationServer static-collider parsing and asynchronous Recast bake from the imported `DustII_Imported` collision subtree.
 - Spawn/objective raycast sampling remains in place, but pathfinding geometry now comes from the authored collision meshes. CI waits for bake completion, requires a non-empty baked mesh, then checks navmesh proximity and Alpha/Bravo routes to A/B.
+- The first collider-derived bake produced 399 polygons but they were offset by the imported GLB's un-applied root transform (the baked region bounds were near X=-33, Y=1006, Z=1200). The runtime region now inherits the imported root's global transform so Recast polygons overlay the actual normalized map. Navigation cell height is aligned to the default World3D map at 0.25 m.

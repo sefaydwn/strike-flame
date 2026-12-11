@@ -25,7 +25,7 @@ func _ready() -> void:
 	_build_walkable_grid(nav_mesh, obstacles)
 	set_meta("walkable_polygon_count", nav_mesh.get_polygon_count())
 	set_meta("navigation_bake_complete", true)
-	_install_generated_region(nav_mesh)
+	_install_generated_region(nav_mesh, source_transform)
 
 
 func _bake_production_navigation(map: TacticalMap) -> void:
@@ -47,10 +47,10 @@ func _bake_production_navigation(map: TacticalMap) -> void:
 	var nav_mesh := NavigationMesh.new()
 	nav_mesh.agent_radius = 0.38
 	nav_mesh.agent_height = 1.8
-	nav_mesh.agent_max_climb = 0.45
+	nav_mesh.agent_max_climb = 0.5
 	nav_mesh.agent_max_slope = 48.0
 	nav_mesh.cell_size = 0.25
-	nav_mesh.cell_height = 0.20
+	nav_mesh.cell_height = 0.25
 	nav_mesh.filter_ledge_spans = true
 	nav_mesh.filter_low_hanging_obstacles = true
 	nav_mesh.filter_walkable_low_height_spans = true
@@ -73,11 +73,11 @@ func _on_production_geometry_parsed(nav_mesh: NavigationMesh, source_geometry: N
 	NavigationServer3D.bake_from_source_geometry_data_async(
 		nav_mesh,
 		source_geometry,
-		Callable(self, "_on_production_navigation_baked").bind(nav_mesh)
+		Callable(self, "_on_production_navigation_baked").bind(nav_mesh, source_root.global_transform)
 	)
 
 
-func _on_production_navigation_baked(nav_mesh: NavigationMesh) -> void:
+func _on_production_navigation_baked(nav_mesh: NavigationMesh, source_transform: Transform3D) -> void:
 	var polygon_count := nav_mesh.get_polygon_count()
 	set_meta("walkable_polygon_count", polygon_count)
 	set_meta("production_navigation_baked", polygon_count > 0)
@@ -86,10 +86,10 @@ func _on_production_navigation_baked(nav_mesh: NavigationMesh) -> void:
 		push_error("Dust II Recast navigation bake produced no walkable polygons from imported static colliders.")
 		return
 	print("Dust II Recast navigation bake completed: %d polygons." % polygon_count)
-	_install_generated_region(nav_mesh)
+	_install_generated_region(nav_mesh, global_transform)
 
 
-func _install_generated_region(nav_mesh: NavigationMesh) -> void:
+func _install_generated_region(nav_mesh: NavigationMesh, region_transform: Transform3D) -> void:
 	# The scene's placeholder region enters World3D before the mesh is ready.
 	# Replace it with a region that owns its complete mesh before registration.
 	enabled = false
@@ -102,6 +102,9 @@ func _install_generated_region(nav_mesh: NavigationMesh) -> void:
 	generated_region.navigation_layers = navigation_layers
 	generated_region.enabled = true
 	add_child(generated_region)
+	# Parsed geometry is local to the imported map root; apply the same world
+	# transform to the sibling region so baked polygons land on the visible GLB.
+	generated_region.global_transform = region_transform
 	NavigationServer3D.region_set_use_async_iterations(generated_region.get_rid(), false)
 	set_meta("generated_navigation_region", generated_region.name)
 

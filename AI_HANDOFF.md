@@ -607,3 +607,8 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Replaced the production navigation-grid approximation with Godot 4.5 `NavigationServer3D.parse_source_geometry_data()` and `bake_from_source_geometry_data_async()`, using `PARSED_GEOMETRY_STATIC_COLLIDERS` on the imported `DustII_Imported` subtree only. The hidden safety floor is outside that subtree and therefore is not baked.
 - The runtime region is created only after the async Recast bake callback returns. Spawn/objective surface sampling remains independent for real ground placement.
 - Regression test waits up to 240 physics frames for the bake result, requires a nonempty production bake, checks all ten team spawns are within 2.5 m of the active region and requires Alpha and Bravo to reach both bombsites. Device performance and map-route playtests remain pending.
+
+## Align baked navmesh to imported map transform — 2026-12-11
+- Static-collider Recast bake succeeded and generated 399 polygons, but region bounds were in the source's unnormalized local coordinate space (roughly X=-33, Y=1006, Z=1200), causing spawn snap distances above 1.5 km.
+- The generated sibling NavigationRegion now receives `source_root.global_transform` after entering the SceneTree, so baked local vertices are transformed onto the normalized GLB play-space. Non-production maps keep the navigation node's own global transform.
+- Recast cell_height is aligned to the default navigation map's 0.25 m, and agent_max_climb is set to 0.5 m to avoid precision-loss warnings.
