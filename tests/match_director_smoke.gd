@@ -164,6 +164,14 @@ func _run_match_tests() -> void:
 	_check(int(bot_ammo_status.get("magazine", -1)) == 9 and int(bot_ammo_status.get("reserve", -1)) == 0, "Bot partial reload must transfer only the five available reserve rounds.")
 	alpha_bots[0].call("_start_reload")
 	_check(not bool(alpha_bots[0].get_ammo_status().get("reloading", false)), "Bot must not start an infinite-ammo reload after its reserve is exhausted.")
+	# Objective movement must drive the NavigationAgent inside the plant
+	# radius. The previous 9.75 m default was wider than bomb interaction range.
+	var objective_nav_bot := alpha_bots[0]
+	objective_nav_bot.call("_move_toward_tactical_objective", 0.016)
+	_check(
+		is_equal_approx(objective_nav_bot.navigation_agent.target_desired_distance, BotController.OBJECTIVE_ARRIVAL_DISTANCE),
+		"Bot objective movement must use the close arrival radius required for bomb plant/defuse."
+	)
 	var bot_roster := root.get_node("Game/BotRoster")
 	test_director.round_number = 2
 	test_director.alpha_money = 5000

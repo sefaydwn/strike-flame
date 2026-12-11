@@ -3,6 +3,8 @@ class_name BotController
 
 const GRENADE_PROJECTILE_SCRIPT := preload("res://scripts/weapons/grenade_projectile.gd")
 const CHARACTER_VISUAL_SCALE := 0.84
+const OBJECTIVE_ARRIVAL_DISTANCE := 1.25
+const COMBAT_ENGAGEMENT_DISTANCE_FACTOR := 0.65
 
 @export_enum("ALPHA", "BRAVO") var team := 1
 @export var max_health := 100
@@ -140,6 +142,10 @@ func _physics_process(delta: float) -> void:
 	var approach_position := objective + _formation_offset if prioritize_objective else target_position + _formation_offset
 	var direction := Vector3.ZERO
 	if prioritize_objective or distance > shoot_distance * 0.8 or not has_line_of_sight:
+		# An objective carrier must reach plant/defuse range. Combat movement can
+		# stop farther out, but the site path must not inherit the 9–10 m combat
+		# stopping radius or the bot will never enter its interaction radius.
+		navigation_agent.target_desired_distance = OBJECTIVE_ARRIVAL_DISTANCE if prioritize_objective else maxf(shoot_distance * COMBAT_ENGAGEMENT_DISTANCE_FACTOR, 3.5)
 		navigation_agent.target_position = approach_position
 		var next_position := navigation_agent.get_next_path_position()
 		direction = next_position - global_position
@@ -300,6 +306,9 @@ func _move_toward_tactical_objective(delta: float) -> void:
 	if offset.length() <= 2.2:
 		_brake(delta)
 		return
+	# Tactical objective travel must end inside bomb plant/defuse interaction
+	# range; do not reuse the wider combat approach distance here.
+	navigation_agent.target_desired_distance = OBJECTIVE_ARRIVAL_DISTANCE
 	navigation_agent.target_position = objective
 	var next_position := navigation_agent.get_next_path_position()
 	var direction := next_position - global_position

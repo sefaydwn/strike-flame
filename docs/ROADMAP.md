@@ -79,3 +79,4 @@ A milestone is not complete merely because scripts exist. It must pass automated
 - The polygon-centroid candidate list is cached per baked region rather than rebuilt and resnapped for every player/bot spawn. Installing a new runtime region invalidates all pre-bake spawn/objective caches automatically.
 - Player spawn now aborts with an explicit error if the production Dust II Recast bake fails, matching BotRoster's existing fail-closed behavior instead of placing the player on a fallback-only point.
 - Updated the production asset guide to document Dust II's current 60-unit target span.
+- Corrected a bot objective-arrival bug: NavigationAgent3D previously inherited a 9.75 m combat stopping distance during site travel, wider than the 2.6 m bomb plant/defuse interaction radius. Objective runs now use a 1.25 m arrival distance; combat pursuit uses a separate 65% of shooting range. Added a regression assertion for the objective radius.

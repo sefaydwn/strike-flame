@@ -622,3 +622,7 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Recast polygon-centroid spawn candidates are memoized after the first build. NavigationRegion installation automatically clears the map's pre-bake spawn/objective caches; no caller needs to remember a manual reset.
 - Player spawn now refuses the production map if Recast bake fails or times out, matching BotRoster. Do not silently spawn the player at the raycast fallback on a production navigation failure.
 - Canonical Dust II wrapper target span is 60 units; the asset pipeline guide was corrected from the obsolete 68-unit claim.
+
+## Bot objective arrival distance — 2026-12-11
+- AI audit found `NavigationAgent3D.target_desired_distance` was always set to `shoot_distance * 0.75` (9.75 m at default range), including objective runs. Bomb plant/defuse requires proximity ≤2.6 m, so a carrier could stop outside interaction range even with a valid path.
+- Added `OBJECTIVE_ARRIVAL_DISTANCE = 1.25` and apply it to assigned-site / bomb objectives. Combat approach has a separate 65%-of-shoot-range stop distance (minimum 3.5 m). Added match smoke coverage asserting objective runs set the close arrival radius.
