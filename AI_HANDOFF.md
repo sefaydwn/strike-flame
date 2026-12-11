@@ -559,3 +559,8 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - `TacticalMap.get_bombsite_positions()` now resolves each active production-map objective to the nearest sampled walkable GLB surface, preserving authored X/Z intent and avoiding the hidden catch floor.
 - Regression checks require both 5v5 bombsites to resolve to the discovered floor height and expose horizontal correction offsets. Inspect the Godot validation log for actual offset values; unusually large corrections mean the authored coordinates still need rework.
 - This does not replace an in-game Dust II plant/retake playtest. Do not export an APK unless explicitly requested.
+
+## Dust II navigation route acceptance — 2026-12-11
+- CI validated the GLB-ground alignment change. The measured X/Z surface corrections are 5.39 m for A and 10.44 m for B, so the authored objective coordinates are not yet trustworthy enough to label the sites finalized.
+- Added a production navigation acceptance check: each active bombsite must have a NavigationServer path from at least one resolved team spawn. This supplements the earlier non-empty-polygon test.
+- If the new check fails, inspect the sampled-floor grid and the imported map's real walkable lanes before changing site coordinates. No automated path failure should be papered over by weakening the assertion.

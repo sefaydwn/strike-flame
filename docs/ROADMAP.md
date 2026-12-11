@@ -56,3 +56,5 @@ A milestone is not complete merely because scripts exist. It must pass automated
 - Dust II production bombsite targets resolve onto the imported GLB's discovered walkable floor instead of remaining at the fallback Y=0 plane. Bot approach/plant objectives and the player's bomb interaction now share the map surface elevation.
 - The map regression suite verifies both production bombsites resolve to the dominant GLB floor and records their horizontal correction offsets for review.
 - Physical Android verification of jump, sprint, movement, bomb planting/defusing, map scale and mobile HUD remains outstanding. APK export remains manual-only.
+- The latest Dust II CI log measured bombsite surface corrections of 5.39 m (A) and 10.44 m (B). These values are recorded as a map-authoring warning: objective height is fixed, but final X/Z site placement still needs an in-game layout review.
+- Added a path-connectivity gate that queries NavigationServer from all resolved team spawn points to each active production bombsite; a populated but disconnected navigation mesh must now fail CI.

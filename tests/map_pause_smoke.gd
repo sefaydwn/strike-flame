@@ -174,6 +174,28 @@ func _run() -> void:
 				return
 			if not _check(int(navigation_region.get_meta("walkable_polygon_count", 0)) > 0, "Dust II production navigation mesh contains no walkable polygons."):
 				return
+			# A non-empty navmesh is not enough: each live bombsite must be
+			# reachable from at least one real team spawn through NavigationServer.
+			var navigation_map: RID = navigation_region.get_navigation_map()
+			for _sync_frame in range(3):
+				await physics_frame
+				await process_frame
+			var spawn_candidates: Array[Vector3] = alpha_spawn_points + bravo_spawn_points
+			for site_name in production_bombsites.keys():
+				var best_path := PackedVector3Array()
+				for spawn_point in spawn_candidates:
+					var route_path := NavigationServer3D.map_get_path(
+						navigation_map,
+						spawn_point,
+						production_bombsites[site_name],
+						true,
+						1
+					)
+					if route_path.size() > best_path.size():
+						best_path = route_path
+				if not _check(best_path.size() >= 2, "Dust II bombsite %s is disconnected from every team spawn in the production navigation mesh." % site_name):
+					return
+				print("Dust II navigation route validated: site %s, %d path points." % [site_name, best_path.size()])
 			navigation_region.queue_free()
 			await process_frame
 			print("Dust II authentic-map test passed: %d visible meshes, %d textured surfaces, floor %.2f, %d spawn points and aligned bot navigation." % [int(production.get_meta("visible_mesh_count", 0)), int(production.get_meta("textured_surface_count", 0)), expected_floor_height, int(map.get_meta("production_spawn_surface_hits", 0))])
