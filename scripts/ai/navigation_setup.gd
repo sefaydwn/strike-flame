@@ -64,16 +64,16 @@ func _bake_production_navigation(map: TacticalMap) -> void:
 		nav_mesh,
 		source_geometry,
 		source_root,
-		Callable(self, "_on_production_geometry_parsed").bind(nav_mesh, source_geometry)
+		Callable(self, "_on_production_geometry_parsed").bind(nav_mesh, source_geometry, source_root.global_transform)
 	)
 
 
-func _on_production_geometry_parsed(nav_mesh: NavigationMesh, source_geometry: NavigationMeshSourceGeometryData3D) -> void:
+func _on_production_geometry_parsed(nav_mesh: NavigationMesh, source_geometry: NavigationMeshSourceGeometryData3D, source_transform: Transform3D) -> void:
 	set_meta("navigation_source_parsed", true)
 	NavigationServer3D.bake_from_source_geometry_data_async(
 		nav_mesh,
 		source_geometry,
-		Callable(self, "_on_production_navigation_baked").bind(nav_mesh, source_root.global_transform)
+		Callable(self, "_on_production_navigation_baked").bind(nav_mesh, source_transform)
 	)
 
 
