@@ -195,6 +195,34 @@ func _run() -> void:
 				first_polygon_center /= float(first_polygon.size())
 			var sample_query := NavigationServer3D.map_get_closest_point(navigation_map, first_polygon_center)
 			var random_query := NavigationServer3D.map_get_random_point(navigation_map, 1, true)
+			# Control experiment: confirm the default World3D navigation map accepts
+			# a simple, flat quad before attributing zero server polygons to topology.
+			var probe_mesh := NavigationMesh.new()
+			probe_mesh.agent_radius = 0.1
+			probe_mesh.vertices = PackedVector3Array([
+				Vector3(100.0, expected_floor_height, 100.0),
+				Vector3(104.0, expected_floor_height, 100.0),
+				Vector3(104.0, expected_floor_height, 104.0),
+				Vector3(100.0, expected_floor_height, 104.0)
+			])
+			probe_mesh.add_polygon(PackedInt32Array([0, 1, 2, 3]))
+			var probe_region := NavigationRegion3D.new()
+			probe_region.navigation_layers = 2
+			probe_region.navigation_mesh = probe_mesh
+			root.add_child(probe_region)
+			for _probe_frame in range(4):
+				await physics_frame
+				await process_frame
+			var probe_rid: RID = probe_region.get_rid()
+			print("NavigationServer control quad: map_iteration=%d region_iteration=%d polygons=%d region_snap=%s random=%s" % [
+				NavigationServer3D.map_get_iteration_id(navigation_map),
+				NavigationServer3D.region_get_iteration_id(probe_rid),
+				NavigationServer3D.get_process_info(NavigationServer3D.INFO_POLYGON_COUNT),
+				str(NavigationServer3D.region_get_closest_point(probe_rid, Vector3(102.0, expected_floor_height, 102.0))),
+				str(NavigationServer3D.region_get_random_point(probe_rid, 2, true))
+			])
+			probe_region.queue_free()
+			await physics_frame
 			var region_rid: RID = navigation_region.get_rid()
 			var closest_owner := NavigationServer3D.map_get_closest_point_owner(navigation_map, first_polygon_center)
 			var region_center_snap := NavigationServer3D.region_get_closest_point(region_rid, first_polygon_center)
