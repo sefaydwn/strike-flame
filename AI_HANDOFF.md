@@ -580,3 +580,8 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Triangulation and a flat projection did not cause NavigationServer to expose the generated region as navigable.
 - The latest implementation retains the fixed dominant-floor Y and returns to coplanar 4-vertex quads, matching the known-good control region's polygon shape. Floor-raycast occupancy still gates tile inclusion; cells with fewer than three verified corners remain excluded.
 - CI waits for this exact region to return a nonzero random navigation point before route tests. A global polygon count is not used because it can include unrelated regions.
+
+## Explicit NavigationServer region registration — 2026-12-11
+- CI control experiment confirmed that a manually created NavigationRegion on the World3D map returns navigation points, but the scene-instantiated production region returned zero.
+- The runtime setup now explicitly assigns its region RID to the active World3D navigation map and sends navigation layers, enabled state and the generated NavigationMesh through NavigationServer3D.
+- CI remains strict: it waits for a nonzero random point from this exact region and then requires paths from real spawns to the active bombsites.
