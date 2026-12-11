@@ -596,3 +596,8 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Latest successful route test still reported a 10.77 m spawn-to-navmesh snap distance. Paths existed, but their origin points were too far from the actual team spawn coordinates.
 - Increased GLB collision floor probes to a 65×65 grid (4,225 rays) at 1 m spacing and the NavigationMesh grid cell size to 1 m. Scan min/step are stored as map metadata so tests validate the actual coordinate mapping.
 - Regression test now caps every Alpha/Bravo spawn's navmesh snap at 2.5 m and independently verifies that each team can reach both A and B. This intentionally raises the quality bar above the earlier any-spawn route check.
+
+## Spawn-to-navmesh placement filtering — 2026-12-11
+- At the 1 m scan resolution, 471 floor hits were discovered but some resolved spawns still snapped far away from the actual navigation polygons (CI max snap 27.16 m).
+- The map now builds a second candidate list containing only floor samples that belong to at least one navigation tile (at least 3 of its 4 corners are raycast-verified). Production team spawns and bombsites are resolved against this connected-tile candidate list first.
+- A fallback to all verified floor hits remains only for assets where no connected candidates exist, and it emits a warning. CI keeps the 2.5 m maximum spawn-to-navmesh assertion and per-team route tests.

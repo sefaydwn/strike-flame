@@ -18,6 +18,7 @@ var _material_cache: Dictionary = {}
 var _resolved_production_spawns: Dictionary = {}
 var _resolved_team_spawn_formations: Dictionary = {}
 var _production_walkable_samples: Array[Vector3] = []
+var _production_navigation_samples: Array[Vector3] = []
 var _production_floor_grid: Dictionary = {}
 var _production_floor_scan_complete := false
 
@@ -941,6 +942,11 @@ func _ensure_production_floor_samples() -> void:
 			var grid_cell: Vector2i = sample_entry["cell"]
 			_production_walkable_samples.append(floor_point)
 			_production_floor_grid[grid_cell] = floor_point
+		for sample_cell_variant in _production_floor_grid.keys():
+			var sample_cell: Vector2i = sample_cell_variant
+			if _is_production_sample_navigable(sample_cell):
+				_production_navigation_samples.append(_production_floor_grid[sample_cell])
+	set_meta("production_navigation_sample_count", _production_navigation_samples.size())
 	set_meta("production_floor_probe_count", probe_count)
 	set_meta("production_floor_sample_count", _production_walkable_samples.size())
 	set_meta("production_floor_scan_min", PRODUCTION_FLOOR_SCAN_MIN)
@@ -950,6 +956,35 @@ func _ensure_production_floor_samples() -> void:
 		print("Dust II walkable surface scan: %d probes, %d floor samples, dominant height %.2f" % [probe_count, _production_walkable_samples.size(), float(best_band) * 0.5])
 	else:
 		push_warning("Dust II: no upward-facing production floor collisions found in the normalized model bounds.")
+
+
+func _is_production_sample_navigable(sample_cell: Vector2i) -> bool:
+	# The navigation builder emits a tile when at least three of its four
+	# floor-probed corners exist. A spawn sample must belong to one such tile;
+	# otherwise it may sit on an isolated collision island with no bot route.
+	var origin_offsets: Array[Vector2i] = [
+		Vector2i.ZERO,
+		Vector2i(-1, 0),
+		Vector2i(0, -1),
+		Vector2i(-1, -1)
+	]
+	for offset in origin_offsets:
+		var origin := sample_cell + offset
+		if origin.x < 0 or origin.y < 0 or origin.x >= PRODUCTION_FLOOR_SCAN_CELLS or origin.y >= PRODUCTION_FLOOR_SCAN_CELLS:
+			continue
+		var valid_corners := 0
+		var corners: Array[Vector2i] = [
+			origin,
+			origin + Vector2i(1, 0),
+			origin + Vector2i(0, 1),
+			origin + Vector2i(1, 1)
+		]
+		for corner in corners:
+			if _production_floor_grid.has(corner):
+				valid_corners += 1
+		if valid_corners >= 3:
+			return true
+	return false
 
 
 func get_production_floor_grid() -> Dictionary:
@@ -966,15 +1001,19 @@ func _resolve_production_spawn_surface(desired: Vector3, reserved_positions: Arr
 		return _resolved_production_spawns[cache_key] as Vector3
 
 	_ensure_production_floor_samples()
-	if _production_walkable_samples.is_empty():
+	var spawn_candidates: Array[Vector3] = _production_navigation_samples
+	if spawn_candidates.is_empty():
+		push_warning("Dust II: no connected navmesh samples found; falling back to all verified floor hits for spawn placement.")
+		spawn_candidates = spawn_candidates
+	if spawn_candidates.is_empty():
 		return desired
 
-	var nearest_point := _production_walkable_samples[0]
+	var nearest_point := spawn_candidates[0]
 	var nearest_distance := INF
 	var minimum_separation := 3.0
 	for pass_index in range(2):
 		nearest_distance = INF
-		for sample in _production_walkable_samples:
+		for sample in spawn_candidates:
 			var too_close := false
 			for reserved in reserved_positions:
 				var separation := Vector2(sample.x - reserved.x, sample.z - reserved.z).length()
@@ -997,7 +1036,7 @@ func _resolve_production_spawn_surface(desired: Vector3, reserved_positions: Arr
 	# This last-resort path is deterministic and will not silently duplicate a bot.
 	if nearest_distance == INF and not reserved_positions.is_empty():
 		var best_clearance := -INF
-		for sample in _production_walkable_samples:
+		for sample in spawn_candidates:
 			var minimum_clearance := INF
 			for reserved in reserved_positions:
 				var clearance := Vector2(sample.x - reserved.x, sample.z - reserved.z).length()

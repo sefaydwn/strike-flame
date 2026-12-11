@@ -67,3 +67,4 @@ A milestone is not complete merely because scripts exist. It must pass automated
 - Corrected the runtime sync configuration to use NavigationServer3D.region_set_use_async_iterations() after the child region enters the SceneTree; NavigationRegion3D has no direct use_async_iterations property.
 - Increased Dust II production floor probes from 1,089 at 2 m spacing to 4,225 at 1 m spacing. The navigation grid now uses 1 m cells, allowing tighter spawn placement and more precise objective routing.
 - Navigation acceptance now checks the maximum distance from every resolved team spawn to the navmesh (2.5 m cap) and requires both Alpha and Bravo to reach both A and B sites, rather than accepting a route from any one team.
+- Spawn placement now filters the floor sample set to points that are vertices of at least one navigation tile, so bots are no longer placed on isolated floor-collision samples that do not belong to the navmesh.
