@@ -346,7 +346,26 @@ func _run_match_tests() -> void:
 	_check(duel_director != null, "Assertion failed at test line 43")
 	_check(duel_director.players_per_team == 1, "Assertion failed at test line 44")
 	_check(duel_director.state == MatchDirector.MatchState.BUY_PHASE, "Assertion failed at test line 45")
-	_check(get_nodes_in_group("team_bravo").size() == 1, "Assertion failed at test line 46")
+	# BotRoster now correctly waits for the asynchronous Dust II Recast bake.
+	# Observe only bots that belong to this duel scene, not a previous match's
+	# group members that may still be queued for deletion.
+	var duel_navigation := root.get_node("Game/NavigationRegion3D") as NavigationRegion3D
+	for _bake_frame in range(240):
+		if bool(duel_navigation.get_meta("navigation_bake_complete", false)):
+			break
+		await physics_frame
+		await process_frame
+	var duel_bots: Array[BotController] = []
+	for _spawn_frame in range(240):
+		duel_bots.clear()
+		for candidate in get_nodes_in_group("team_bravo"):
+			if candidate is BotController and duel_root.is_ancestor_of(candidate):
+				duel_bots.append(candidate as BotController)
+		if not duel_bots.is_empty():
+			break
+		await physics_frame
+		await process_frame
+	_check(duel_bots.size() == 1, "Duel roster must spawn exactly one Bravo bot after navigation is ready.")
 	var dust_map := get_first_node_in_group("tactical_map") as TacticalMap
 	_check(dust_map != null, "Assertion failed at test line 48")
 	var dust_routes := dust_map.get_route_landmarks()
@@ -358,8 +377,8 @@ func _run_match_tests() -> void:
 	_check(dust_map.get_bombsite_positions().has("A"), "Duel mode must retain bombsite A.")
 	_check(dust_map.get_bombsite_positions().size() == 1 and not dust_map.get_bombsite_positions().has("B"), "Duel mode must expose exactly one active bombsite.")
 	_check(not dust_map.has_node("Bomb Site B"), "Duel mode must hide the unused B-site marker.")
-	var duel_bot := get_first_node_in_group("team_bravo") as BotController
-	_check(duel_bot != null and duel_bot._assigned_site == "A", "Duel bot must use the single active A site.")
+	var duel_bot := duel_bots[0]
+	_check(duel_bot._assigned_site == "A", "Duel bot must use the single active A site.")
 	duel_root.queue_free()
 	await process_frame
 	set_meta("selected_game_mode", "2v2 Yoldaş")

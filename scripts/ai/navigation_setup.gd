@@ -46,8 +46,8 @@ func _bake_production_navigation(map: TacticalMap) -> void:
 		return
 
 	var nav_mesh := NavigationMesh.new()
-	nav_mesh.agent_radius = 0.38
-	nav_mesh.agent_height = 1.8
+	nav_mesh.agent_radius = 0.5
+	nav_mesh.agent_height = 2.0
 	nav_mesh.agent_max_climb = 0.5
 	nav_mesh.agent_max_slope = 48.0
 	nav_mesh.cell_size = 0.25
