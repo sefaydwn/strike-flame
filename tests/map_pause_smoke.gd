@@ -151,13 +151,15 @@ func _run() -> void:
 				if not _check(bombsite_surface_offsets.has(site_name), "Dust II bombsite %s is missing its surface-resolution diagnostic." % site_name):
 					return
 			var floor_grid: Dictionary = map.call("get_production_floor_grid")
-			if not _check(floor_grid.size() >= 100, "Dust II walkable sample grid is too sparse for bot navigation."):
+			if not _check(floor_grid.size() >= 300, "Dust II 1 m walkable sample grid is too sparse for precise bot navigation."):
 				return
 			for cell_variant in floor_grid.keys():
 				var cell: Vector2i = cell_variant
 				var sample_point: Vector3 = floor_grid[cell]
-				var expected_x := -32.0 + float(cell.x) * 2.0
-				var expected_z := -32.0 + float(cell.y) * 2.0
+				var scan_min := float(map.get_meta("production_floor_scan_min", -32.0))
+				var scan_step := float(map.get_meta("production_floor_scan_step", 1.0))
+				var expected_x := scan_min + float(cell.x) * scan_step
+				var expected_z := scan_min + float(cell.y) * scan_step
 				if not _check(absf(sample_point.x - expected_x) < 0.05 and absf(sample_point.z - expected_z) < 0.05, "Dust II floor-scan cell indices drifted away from the actual map coordinates."):
 					return
 			for spawn_point in alpha_spawn_points + bravo_spawn_points:
@@ -202,32 +204,29 @@ func _run() -> void:
 			])
 			if not _check(mesh_polygon_count > 0 and navigation_region_sample != Vector3.ZERO, "Dust II navigation mesh polygons were not accepted by NavigationServer."):
 				return
-			var spawn_candidates: Array[Vector3] = alpha_spawn_points + bravo_spawn_points
+			var maximum_spawn_snap_distance := 0.0
+			for spawn_point in alpha_spawn_points + bravo_spawn_points:
+				var closest_spawn := NavigationServer3D.map_get_closest_point(navigation_map, spawn_point)
+				var snap_distance := spawn_point.distance_to(closest_spawn)
+				maximum_spawn_snap_distance = maxf(maximum_spawn_snap_distance, snap_distance)
+			if not _check(maximum_spawn_snap_distance <= 2.5, "Dust II team spawn locations are too far from bot navigation (max snap %.2f m)." % maximum_spawn_snap_distance):
+				return
+			print("Dust II spawn-to-navmesh maximum snap distance: %.2f m." % maximum_spawn_snap_distance)
+			var team_spawn_sets := {
+				"Alpha": alpha_spawn_points,
+				"Bravo": bravo_spawn_points
+			}
 			for site_name in production_bombsites.keys():
-				var best_path := PackedVector3Array()
-				var best_spawn_snap := Vector3.ZERO
-				var best_site_snap := Vector3.ZERO
-				var best_spawn_distance := INF
-				for spawn_point in spawn_candidates:
-					var route_destination: Vector3 = production_bombsites[site_name]
-					var closest_spawn := NavigationServer3D.map_get_closest_point(navigation_map, spawn_point)
-					var closest_site := NavigationServer3D.map_get_closest_point(navigation_map, route_destination)
-					var route_path := NavigationServer3D.map_get_path(navigation_map, spawn_point, route_destination, true, 1)
-					if route_path.size() > best_path.size():
-						best_path = route_path
-						best_spawn_snap = closest_spawn
-						best_site_snap = closest_site
-						best_spawn_distance = spawn_point.distance_to(closest_spawn)
-				print("Dust II navigation route probe: site=%s path_points=%d spawn_snap=%s site_snap=%s spawn_snap_distance=%.2f" % [
-					site_name,
-					best_path.size(),
-					str(best_spawn_snap),
-					str(best_site_snap),
-					best_spawn_distance
-				])
-				if not _check(best_path.size() >= 2, "Dust II bombsite %s is disconnected from every team spawn in the production navigation mesh." % site_name):
-					return
-				print("Dust II navigation route validated: site %s, %d path points." % [site_name, best_path.size()])
+				var route_destination: Vector3 = production_bombsites[site_name]
+				for team_name in team_spawn_sets.keys():
+					var team_best_path := PackedVector3Array()
+					for spawn_point in team_spawn_sets[team_name]:
+						var route_path := NavigationServer3D.map_get_path(navigation_map, spawn_point, route_destination, true, 1)
+						if route_path.size() > team_best_path.size():
+							team_best_path = route_path
+					if not _check(team_best_path.size() >= 2, "Dust II bombsite %s is disconnected from the %s team production spawns." % [site_name, team_name]):
+						return
+					print("Dust II navigation route validated: site %s, team %s, %d path points." % [site_name, team_name, team_best_path.size()])
 			navigation_region.queue_free()
 			await process_frame
 			print("Dust II authentic-map test passed: %d visible meshes, %d textured surfaces, floor %.2f, %d spawn points and aligned bot navigation." % [int(production.get_meta("visible_mesh_count", 0)), int(production.get_meta("textured_surface_count", 0)), expected_floor_height, int(map.get_meta("production_spawn_surface_hits", 0))])

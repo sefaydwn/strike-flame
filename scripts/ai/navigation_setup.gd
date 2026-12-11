@@ -2,7 +2,7 @@ extends NavigationRegion3D
 
 const NAV_MIN := -32.0
 const NAV_MAX := 32.0
-const CELL_SIZE := 2.0
+const CELL_SIZE := 1.0
 const AGENT_CLEARANCE := 0.72
 
 func _ready() -> void:

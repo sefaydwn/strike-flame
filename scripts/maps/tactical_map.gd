@@ -7,6 +7,10 @@ const FLOOR_COLOR := Color("#77756c")
 const COVER_COLOR := Color("#756b5c")
 const SITE_A_COLOR := Color("#d59b48")
 const SITE_B_COLOR := Color("#4bbbc4")
+const PRODUCTION_FLOOR_SCAN_MIN := -32.0
+const PRODUCTION_FLOOR_SCAN_MAX := 32.0
+const PRODUCTION_FLOOR_SCAN_STEP := 1.0
+const PRODUCTION_FLOOR_SCAN_CELLS := 64
 
 var selected_map := "Office"
 var single_site_mode := false
@@ -895,10 +899,10 @@ func _ensure_production_floor_samples() -> void:
 	# (-10, 0, 25) is a valid point or trusting the invisible catch floor.
 	var height_bands: Dictionary = {}
 	var probe_count := 0
-	for x_index in range(33):
-		var x := -32.0 + float(x_index) * 2.0
-		for z_index in range(33):
-			var z := -32.0 + float(z_index) * 2.0
+	for x_index in range(PRODUCTION_FLOOR_SCAN_CELLS + 1):
+		var x := PRODUCTION_FLOOR_SCAN_MIN + float(x_index) * PRODUCTION_FLOOR_SCAN_STEP
+		for z_index in range(PRODUCTION_FLOOR_SCAN_CELLS + 1):
+			var z := PRODUCTION_FLOOR_SCAN_MIN + float(z_index) * PRODUCTION_FLOOR_SCAN_STEP
 			probe_count += 1
 			var ray_start := to_global(Vector3(x, 40.0, z))
 			var ray_end := to_global(Vector3(float(x), -12.0, float(z)))
@@ -939,6 +943,8 @@ func _ensure_production_floor_samples() -> void:
 			_production_floor_grid[grid_cell] = floor_point
 	set_meta("production_floor_probe_count", probe_count)
 	set_meta("production_floor_sample_count", _production_walkable_samples.size())
+	set_meta("production_floor_scan_min", PRODUCTION_FLOOR_SCAN_MIN)
+	set_meta("production_floor_scan_step", PRODUCTION_FLOOR_SCAN_STEP)
 	if not _production_walkable_samples.is_empty():
 		set_meta("production_floor_height", float(best_band) * 0.5)
 		print("Dust II walkable surface scan: %d probes, %d floor samples, dominant height %.2f" % [probe_count, _production_walkable_samples.size(), float(best_band) * 0.5])

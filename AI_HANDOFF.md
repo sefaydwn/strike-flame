@@ -591,3 +591,8 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - The setup now disables that placeholder region and creates a new child NavigationRegion3D with the finished mesh, navigation layers and enabled state assigned before SceneTree insertion. Async iterations are disabled on this small static region so it synchronizes predictably.
 - The map regression test queries the generated child region itself, then tests paths from all resolved team spawn points to A and B.
 - Godot parse/runtime logs showed `use_async_iterations` is a NavigationServer region setting, not a NavigationRegion3D property. The setup now calls `NavigationServer3D.region_set_use_async_iterations(region_rid, false)` after the child region has entered the SceneTree.
+
+## Dust II 1 m navigation sampling — 2026-12-11
+- Latest successful route test still reported a 10.77 m spawn-to-navmesh snap distance. Paths existed, but their origin points were too far from the actual team spawn coordinates.
+- Increased GLB collision floor probes to a 65×65 grid (4,225 rays) at 1 m spacing and the NavigationMesh grid cell size to 1 m. Scan min/step are stored as map metadata so tests validate the actual coordinate mapping.
+- Regression test now caps every Alpha/Bravo spawn's navmesh snap at 2.5 m and independently verifies that each team can reach both A and B. This intentionally raises the quality bar above the earlier any-spawn route check.
