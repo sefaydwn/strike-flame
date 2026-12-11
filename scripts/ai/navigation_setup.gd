@@ -25,7 +25,7 @@ func _ready() -> void:
 	_build_walkable_grid(nav_mesh, obstacles)
 	set_meta("walkable_polygon_count", nav_mesh.get_polygon_count())
 	set_meta("navigation_bake_complete", true)
-	_install_generated_region(nav_mesh, source_transform)
+	_install_generated_region(nav_mesh, global_transform)
 
 
 func _bake_production_navigation(map: TacticalMap) -> void:
@@ -86,7 +86,7 @@ func _on_production_navigation_baked(nav_mesh: NavigationMesh, source_transform:
 		push_error("Dust II Recast navigation bake produced no walkable polygons from imported static colliders.")
 		return
 	print("Dust II Recast navigation bake completed: %d polygons." % polygon_count)
-	_install_generated_region(nav_mesh, global_transform)
+	_install_generated_region(nav_mesh, source_transform)
 
 
 func _install_generated_region(nav_mesh: NavigationMesh, region_transform: Transform3D) -> void:
