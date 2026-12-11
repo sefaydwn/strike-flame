@@ -189,16 +189,6 @@ func _run() -> void:
 			var navigation_regions := NavigationServer3D.map_get_regions(navigation_map)
 			var generated_navigation_mesh := navigation_region.navigation_mesh
 			var mesh_polygon_count := generated_navigation_mesh.get_polygon_count() if generated_navigation_mesh != null else 0
-			var first_polygon_center := Vector3.ZERO
-			if mesh_polygon_count > 0:
-				var first_polygon: PackedInt32Array = generated_navigation_mesh.get_polygon(0)
-				var vertices: PackedVector3Array = generated_navigation_mesh.get_vertices()
-				for vertex_index in first_polygon:
-					first_polygon_center += vertices[vertex_index]
-				first_polygon_center /= float(first_polygon.size())
-			var sample_query := NavigationServer3D.map_get_closest_point(navigation_map, first_polygon_center)
-			var random_query := NavigationServer3D.map_get_random_point(navigation_map, 1, true)
-			var region_rid: RID = navigation_region.get_rid()
 			var server_polygon_count := NavigationServer3D.get_process_info(NavigationServer3D.INFO_POLYGON_COUNT)
 			print("Dust II navmesh sync: map_iteration=%d region_iteration=%d regions=%d server_polygons=%d generated_polygons=%d bounds=%s" % [
 				NavigationServer3D.map_get_iteration_id(navigation_map),
