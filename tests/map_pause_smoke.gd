@@ -184,10 +184,30 @@ func _run() -> void:
 					break
 			var navigation_iteration := NavigationServer3D.map_get_iteration_id(navigation_map)
 			var navigation_regions := NavigationServer3D.map_get_regions(navigation_map)
-			print("Dust II navigation diagnostics: map_iteration=%d regions=%d polygons=%d" % [
+			var generated_navigation_mesh := navigation_region.navigation_mesh
+			var mesh_polygon_count := generated_navigation_mesh.get_polygon_count() if generated_navigation_mesh != null else 0
+			var first_polygon_center := Vector3.ZERO
+			if mesh_polygon_count > 0:
+				var first_polygon: PackedInt32Array = generated_navigation_mesh.get_polygon(0)
+				var vertices: PackedVector3Array = generated_navigation_mesh.get_vertices()
+				for vertex_index in first_polygon:
+					first_polygon_center += vertices[vertex_index]
+				first_polygon_center /= float(first_polygon.size())
+			var sample_query := NavigationServer3D.map_get_closest_point(navigation_map, first_polygon_center)
+			var random_query := NavigationServer3D.map_get_random_point(navigation_map, 1, true)
+			var closest_owner := NavigationServer3D.map_get_closest_point_owner(navigation_map, first_polygon_center)
+			print("Dust II navigation diagnostics: map_iteration=%d active=%s regions=%d polygons_meta=%d polygons_resource=%d mesh_bounds=%s first_polygon=%s first_center=%s center_snap=%s random=%s owner_valid=%s" % [
 				navigation_iteration,
+				str(NavigationServer3D.map_is_active(navigation_map)),
 				navigation_regions.size(),
-				int(navigation_region.get_meta("walkable_polygon_count", 0))
+				int(navigation_region.get_meta("walkable_polygon_count", 0)),
+				mesh_polygon_count,
+				str(navigation_region.get_bounds()),
+				str(generated_navigation_mesh.get_polygon(0)) if mesh_polygon_count > 0 else "none",
+				str(first_polygon_center),
+				str(sample_query),
+				str(random_query),
+				str(closest_owner.is_valid())
 			])
 			var spawn_candidates: Array[Vector3] = alpha_spawn_points + bravo_spawn_points
 			for site_name in production_bombsites.keys():
