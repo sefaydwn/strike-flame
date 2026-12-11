@@ -195,17 +195,30 @@ func _run() -> void:
 				first_polygon_center /= float(first_polygon.size())
 			var sample_query := NavigationServer3D.map_get_closest_point(navigation_map, first_polygon_center)
 			var random_query := NavigationServer3D.map_get_random_point(navigation_map, 1, true)
+			var region_rid: RID = navigation_region.get_rid()
 			var closest_owner := NavigationServer3D.map_get_closest_point_owner(navigation_map, first_polygon_center)
-			print("Dust II navigation diagnostics: map_iteration=%d active=%s regions=%d polygons_meta=%d polygons_resource=%d mesh_bounds=%s first_polygon=%s first_center=%s center_snap=%s random=%s owner_valid=%s" % [
+			var region_center_snap := NavigationServer3D.region_get_closest_point(region_rid, first_polygon_center)
+			var region_random := NavigationServer3D.region_get_random_point(region_rid, 1, true)
+			print("Dust II navigation diagnostics: map_iteration=%d region_iteration=%d map_active=%s map_async=%s region_async=%s region_enabled=%s region_layers=%d regions=%d server_polygons=%d map_cell=(%.2f,%.2f) polygons_meta=%d polygons_resource=%d mesh_bounds=%s first_polygon=%s first_center=%s region_snap=%s map_snap=%s region_random=%s map_random=%s owner_valid=%s" % [
 				navigation_iteration,
+				NavigationServer3D.region_get_iteration_id(region_rid),
 				str(NavigationServer3D.map_is_active(navigation_map)),
+				str(NavigationServer3D.map_get_use_async_iterations(navigation_map)),
+				str(NavigationServer3D.region_get_use_async_iterations(region_rid)),
+				str(NavigationServer3D.region_get_enabled(region_rid)),
+				NavigationServer3D.region_get_navigation_layers(region_rid),
 				navigation_regions.size(),
+				NavigationServer3D.get_process_info(NavigationServer3D.INFO_POLYGON_COUNT),
+				NavigationServer3D.map_get_cell_size(navigation_map),
+				NavigationServer3D.map_get_cell_height(navigation_map),
 				int(navigation_region.get_meta("walkable_polygon_count", 0)),
 				mesh_polygon_count,
 				str(navigation_region.get_bounds()),
 				str(generated_navigation_mesh.get_polygon(0)) if mesh_polygon_count > 0 else "none",
 				str(first_polygon_center),
+				str(region_center_snap),
 				str(sample_query),
+				str(region_random),
 				str(random_query),
 				str(closest_owner.is_valid())
 			])
