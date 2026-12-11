@@ -16,6 +16,7 @@ var _player: Node = null
 var _dynamic_joystick_origin := Vector2.ZERO
 var _sprint_toggled := false
 var _joystick_sprint_active := false
+var _sprint_button_held := false
 
 const SAFE_AREA_LAYOUT := preload("res://scripts/ui/safe_area_layout.gd")
 
@@ -183,10 +184,7 @@ func _set_movement_actions(value: Vector2) -> void:
 	var should_sprint := value.length() >= 0.88
 	if should_sprint != _joystick_sprint_active:
 		_joystick_sprint_active = should_sprint
-		if should_sprint:
-			Input.action_press("sprint")
-		else:
-			Input.action_release("sprint")
+		_refresh_sprint_action()
 
 func _set_action_strength(action: String, strength: float) -> void:
 	if strength > float(_setting_value("joystick_deadzone", 0.12)):
@@ -202,18 +200,28 @@ func _set_button_action(action: String, pressed: bool) -> void:
 			if is_instance_valid(_player) and _player.has_method("request_jump"):
 				_player.request_jump()
 		return
-	if action == "sprint" and str(_setting_value("sprint_mode", "Basılı tut")) == "Dokunarak aç/kapat":
-		if pressed:
-			_sprint_toggled = not _sprint_toggled
-			if _sprint_toggled:
-				Input.action_press(action)
-			else:
-				Input.action_release(action)
+	if action == "sprint":
+		if str(_setting_value("sprint_mode", "Basılı tut")) == "Dokunarak aç/kapat":
+			if pressed:
+				_sprint_toggled = not _sprint_toggled
+		else:
+			_sprint_button_held = pressed
+		_refresh_sprint_action()
 		return
 	if pressed:
 		Input.action_press(action)
 	else:
 		Input.action_release(action)
+
+func _refresh_sprint_action() -> void:
+	# Sprint has three independent mobile sources. Releasing one source must
+	# never cancel another source that is still active.
+	var sprint_mode := str(_setting_value("sprint_mode", "Basılı tut"))
+	var button_active := _sprint_toggled if sprint_mode == "Dokunarak aç/kapat" else _sprint_button_held
+	if button_active or _joystick_sprint_active:
+		Input.action_press("sprint")
+	else:
+		Input.action_release("sprint")
 
 func _draw() -> void:
 	var viewport_size := get_viewport_rect().size
@@ -288,9 +296,10 @@ func _release_all_controls() -> void:
 		_set_button_action(String(action), false)
 	_button_action_counts.clear()
 	_button_touches.clear()
-	Input.action_release("sprint")
 	_joystick_sprint_active = false
+	_sprint_button_held = false
 	_sprint_toggled = false
+	_refresh_sprint_action()
 	_joystick_touch = -1
 	_look_touch = -1
 	_stick_vector = Vector2.ZERO

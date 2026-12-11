@@ -48,6 +48,16 @@ func _run_match_tests() -> void:
 		mobile_controls.call("_set_button_action", "jump", true)
 		_check(float(local_player.get("_jump_buffer_remaining")) > 0.0, "The actual mobile jump-button action must queue a jump request.")
 		mobile_controls.call("_set_button_action", "jump", false)
+		# Releasing the joystick sprint source must not cancel a held sprint button.
+		mobile_controls.set("_joystick_sprint_active", true)
+		mobile_controls.call("_refresh_sprint_action")
+		_check(Input.is_action_pressed("sprint"), "Joystick sprint source should activate sprint.")
+		mobile_controls.call("_set_button_action", "sprint", true)
+		mobile_controls.set("_joystick_sprint_active", false)
+		mobile_controls.call("_refresh_sprint_action")
+		_check(Input.is_action_pressed("sprint"), "Releasing joystick sprint must preserve the held sprint button.")
+		mobile_controls.call("_set_button_action", "sprint", false)
+		_check(not Input.is_action_pressed("sprint"), "Sprint should release after all mobile sprint sources are inactive.")
 	local_player.set("_jump_buffer_remaining", 0.0)
 	_check(InputMap.has_action("weapon_switch"), "Weapon switch input action is missing.")
 	var starting_weapon := local_player.get("_active_weapon") as WeaponBase
