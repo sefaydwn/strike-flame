@@ -575,3 +575,8 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Triangulation alone did not cause NavigationServer to accept the sampled floor polygons; the server-side polygon count remained zero.
 - The current build keeps the sampled X/Z walkability mask but projects confirmed cells to the dominant production floor height plus 0.02 m. This is a deliberate single-ground-plane navigation approximation for the main Dust II play surface; it does not claim to represent elevated walkways or stairs.
 - CI must show a nonzero server polygon count and successful routes from actual spawn points to active bombsites before this change is accepted.
+
+## Dust II flat-quad navigation build — 2026-12-11
+- Triangulation and a flat projection did not cause NavigationServer to expose the generated region as navigable.
+- The latest implementation retains the fixed dominant-floor Y and returns to coplanar 4-vertex quads, matching the known-good control region's polygon shape. Floor-raycast occupancy still gates tile inclusion; cells with fewer than three verified corners remain excluded.
+- CI waits for this exact region to return a nonzero random navigation point before route tests. A global polygon count is not used because it can include unrelated regions.

@@ -180,25 +180,26 @@ func _run() -> void:
 			var region_rid: RID = navigation_region.get_rid()
 			# Async map baking/registration may need more than one physics tick.
 			# Wait for the server, not merely the locally assigned mesh resource.
+			var navigation_region_sample := Vector3.ZERO
 			for _sync_frame in range(30):
 				await physics_frame
 				await process_frame
-				if NavigationServer3D.region_get_iteration_id(region_rid) > 0 and NavigationServer3D.get_process_info(NavigationServer3D.INFO_POLYGON_COUNT) > 0:
+				navigation_region_sample = NavigationServer3D.region_get_random_point(region_rid, 1, true)
+				if NavigationServer3D.region_get_iteration_id(region_rid) > 0 and navigation_region_sample != Vector3.ZERO:
 					break
 			var navigation_iteration := NavigationServer3D.map_get_iteration_id(navigation_map)
 			var navigation_regions := NavigationServer3D.map_get_regions(navigation_map)
 			var generated_navigation_mesh := navigation_region.navigation_mesh
 			var mesh_polygon_count := generated_navigation_mesh.get_polygon_count() if generated_navigation_mesh != null else 0
-			var server_polygon_count := NavigationServer3D.get_process_info(NavigationServer3D.INFO_POLYGON_COUNT)
-			print("Dust II navmesh sync: map_iteration=%d region_iteration=%d regions=%d server_polygons=%d generated_polygons=%d bounds=%s" % [
+			print("Dust II navmesh sync: map_iteration=%d region_iteration=%d regions=%d generated_polygons=%d sample=%s bounds=%s" % [
 				NavigationServer3D.map_get_iteration_id(navigation_map),
 				NavigationServer3D.region_get_iteration_id(region_rid),
 				navigation_regions.size(),
-				server_polygon_count,
 				mesh_polygon_count,
+				str(navigation_region_sample),
 				str(navigation_region.get_bounds())
 			])
-			if not _check(server_polygon_count > 0, "Dust II navigation mesh polygons were not accepted by NavigationServer."):
+			if not _check(mesh_polygon_count > 0 and navigation_region_sample != Vector3.ZERO, "Dust II navigation mesh polygons were not accepted by NavigationServer."):
 				return
 			var spawn_candidates: Array[Vector3] = alpha_spawn_points + bravo_spawn_points
 			for site_name in production_bombsites.keys():

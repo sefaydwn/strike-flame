@@ -68,26 +68,16 @@ func _build_production_walkable_grid(nav_mesh: NavigationMesh, floor_grid: Dicti
 			var bottom_left := top_left + cell_count + 1
 			var bottom_right := bottom_left + 1
 
-			# The sampled GLB floor can slope slightly inside a 2 m cell.
-			# Recast-style navigation polygons must be planar, so never submit a
-			# non-planar quad. Triangulate a fully sampled cell, or use only the
-			# three corners that were verified by a real floor raycast.
-			if valid_corners == 4:
-				nav_mesh.add_polygon(PackedInt32Array([top_left, bottom_left, bottom_right]))
-				nav_mesh.add_polygon(PackedInt32Array([top_left, bottom_right, top_right]))
-				polygon_count += 2
-			elif not has_top_left:
-				nav_mesh.add_polygon(PackedInt32Array([bottom_left, bottom_right, top_right]))
-				polygon_count += 1
-			elif not has_bottom_left:
-				nav_mesh.add_polygon(PackedInt32Array([top_left, bottom_right, top_right]))
-				polygon_count += 1
-			elif not has_bottom_right:
-				nav_mesh.add_polygon(PackedInt32Array([top_left, bottom_left, top_right]))
-				polygon_count += 1
-			else:
-				nav_mesh.add_polygon(PackedInt32Array([top_left, bottom_left, bottom_right]))
-				polygon_count += 1
+			# Every tile is projected onto the dominant walkable floor height
+			# above. This produces a planar quad accepted by NavigationServer;
+			# the floor-raycast mask still determines which tiles are included.
+			nav_mesh.add_polygon(PackedInt32Array([
+				top_left,
+				bottom_left,
+				bottom_right,
+				top_right
+			]))
+			polygon_count += 1
 	return polygon_count
 
 
