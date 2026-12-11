@@ -207,7 +207,7 @@ func _run() -> void:
 			var maximum_spawn_snap_distance := 0.0
 			var spawn_index := 0
 			for spawn_point in alpha_spawn_points + bravo_spawn_points:
-				var closest_spawn := NavigationServer3D.map_get_closest_point(navigation_map, spawn_point)
+				var closest_spawn := NavigationServer3D.region_get_closest_point(region_rid, spawn_point)
 				var snap_distance := spawn_point.distance_to(closest_spawn)
 				maximum_spawn_snap_distance = maxf(maximum_spawn_snap_distance, snap_distance)
 				print("Dust II spawn nav probe: slot=%d spawn=%s nearest=%s distance=%.2f" % [
