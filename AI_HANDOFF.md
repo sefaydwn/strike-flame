@@ -601,3 +601,9 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - At the 1 m scan resolution, 471 floor hits were discovered but some resolved spawns still snapped far away from the actual navigation polygons (CI max snap 27.16 m).
 - The map now builds a second candidate list containing only floor samples that belong to at least one navigation tile (at least 3 of its 4 corners are raycast-verified). Production team spawns and bombsites are resolved against this connected-tile candidate list first.
 - A fallback to all verified floor hits remains only for assets where no connected candidates exist, and it emits a warning. CI keeps the 2.5 m maximum spawn-to-navmesh assertion and per-team route tests.
+
+## Collision-derived Dust II navigation bake — 2026-12-11
+- The 1 m raycast grid showed the actual collision floor as several disconnected islands; Alpha-to-A route validation failed even when spawn snap distances reached 0.20 m. Do not patch this by filling arbitrary gaps.
+- Replaced the production navigation-grid approximation with Godot 4.5 `NavigationServer3D.parse_source_geometry_data()` and `bake_from_source_geometry_data_async()`, using `PARSED_GEOMETRY_STATIC_COLLIDERS` on the imported `DustII_Imported` subtree only. The hidden safety floor is outside that subtree and therefore is not baked.
+- The runtime region is created only after the async Recast bake callback returns. Spawn/objective surface sampling remains independent for real ground placement.
+- Regression test waits up to 240 physics frames for the bake result, requires a nonempty production bake, checks all ten team spawns are within 2.5 m of the active region and requires Alpha and Bravo to reach both bombsites. Device performance and map-route playtests remain pending.

@@ -175,9 +175,16 @@ func _run() -> void:
 				return
 			var navigation_region := navigation_scene.instantiate() as NavigationRegion3D
 			root.add_child(navigation_region)
-			await physics_frame
-			await process_frame
+			for _bake_frame in range(240):
+				if bool(navigation_region.get_meta("navigation_bake_complete", false)):
+					break
+				await physics_frame
+				await process_frame
+			if not _check(bool(navigation_region.get_meta("navigation_bake_complete", false)), "Dust II Recast navigation bake did not complete within the test window."):
+				return
 			if not _check(absf(float(navigation_region.get_meta("production_floor_height", -100.0)) - expected_floor_height) < 0.01, "Bot navigation did not use the discovered Dust II production floor height."):
+				return
+			if not _check(bool(navigation_region.get_meta("production_navigation_baked", false)), "Dust II did not produce a Recast mesh from imported static colliders."):
 				return
 			if not _check(int(navigation_region.get_meta("walkable_polygon_count", 0)) > 0, "Dust II production navigation mesh contains no walkable polygons."):
 				return

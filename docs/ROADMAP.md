@@ -68,3 +68,7 @@ A milestone is not complete merely because scripts exist. It must pass automated
 - Increased Dust II production floor probes from 1,089 at 2 m spacing to 4,225 at 1 m spacing. The navigation grid now uses 1 m cells, allowing tighter spawn placement and more precise objective routing.
 - Navigation acceptance now checks the maximum distance from every resolved team spawn to the navmesh (2.5 m cap) and requires both Alpha and Bravo to reach both A and B sites, rather than accepting a route from any one team.
 - Spawn placement now filters the floor sample set to points that are vertices of at least one navigation tile, so bots are no longer placed on isolated floor-collision samples that do not belong to the navmesh.
+
+## Dust II collision-based Recast navigation — 2026-12-11
+- Replaced the sparse top-down floor-grid navmesh approximation with Godot's NavigationServer static-collider parsing and asynchronous Recast bake from the imported `DustII_Imported` collision subtree.
+- Spawn/objective raycast sampling remains in place, but pathfinding geometry now comes from the authored collision meshes. CI waits for bake completion, requires a non-empty baked mesh, then checks navmesh proximity and Alpha/Bravo routes to A/B.

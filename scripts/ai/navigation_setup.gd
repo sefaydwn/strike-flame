@@ -6,9 +6,12 @@ const CELL_SIZE := 1.0
 const AGENT_CLEARANCE := 0.72
 
 func _ready() -> void:
-	# Wait for imported Dust II trimesh colliders to enter the physics space
-	# before asking the map for its sampled walkable floor.
 	await get_tree().physics_frame
+	var map := get_tree().get_first_node_in_group("tactical_map") as TacticalMap
+	if is_instance_valid(map) and map.selected_map == "Dust II" and bool(map.get_meta("using_production_map", false)):
+		_bake_production_navigation(map)
+		return
+
 	var nav_mesh := NavigationMesh.new()
 	nav_mesh.agent_radius = 0.38
 	nav_mesh.agent_height = 1.8
@@ -16,26 +19,83 @@ func _ready() -> void:
 	nav_mesh.agent_max_slope = 45.0
 	nav_mesh.cell_size = 0.25
 	nav_mesh.cell_height = 0.25
-	var map := get_tree().get_first_node_in_group("tactical_map") as TacticalMap
-	if is_instance_valid(map) and map.selected_map == "Dust II" and bool(map.get_meta("using_production_map", false)):
-		var floor_grid: Dictionary = map.call("get_production_floor_grid")
-		var floor_height := float(map.get_meta("production_floor_height", 2.5))
-		var polygon_count := _build_production_walkable_grid(nav_mesh, floor_grid, floor_height)
-		set_meta("production_floor_height", floor_height)
-		set_meta("walkable_polygon_count", polygon_count)
-		set_meta("production_floor_sample_count", floor_grid.size())
-		if polygon_count == 0:
-			push_warning("Dust II navigation: production floor grid is empty; bots will use the safety fallback grid.")
-			_build_walkable_grid(nav_mesh, map.get_navigation_obstacles())
-	else:
-		var obstacles: Array[Rect2] = []
-		if is_instance_valid(map):
-			obstacles = map.get_navigation_obstacles()
-		_build_walkable_grid(nav_mesh, obstacles)
-	# The scene-instantiated region enters the World3D map before its
-	# async floor scan finishes. Replace that empty registration with a fresh
-	# region that already owns its mesh before it enters the SceneTree.
+	var obstacles: Array[Rect2] = []
+	if is_instance_valid(map):
+		obstacles = map.get_navigation_obstacles()
+	_build_walkable_grid(nav_mesh, obstacles)
+	set_meta("walkable_polygon_count", nav_mesh.get_polygon_count())
+	set_meta("navigation_bake_complete", true)
+	_install_generated_region(nav_mesh)
+
+
+func _bake_production_navigation(map: TacticalMap) -> void:
+	# Keep the raycast surface grid for safe spawn/objective placement, but let
+	# Godot's Recast pipeline build the bot mesh from the imported map's actual
+	# static collision geometry. This preserves corridors and wall openings
+	# that a sparse top-down point grid cannot reliably connect.
+	var floor_grid: Dictionary = map.call("get_production_floor_grid")
+	var floor_height := float(map.get_meta("production_floor_height", 2.5))
+	set_meta("production_floor_height", floor_height)
+	set_meta("production_floor_sample_count", floor_grid.size())
+
+	var source_root := map.get_node_or_null("Dust_II_Production/DustII_Imported") as Node3D
+	if not is_instance_valid(source_root):
+		set_meta("navigation_bake_complete", true)
+		push_error("Dust II navigation bake could not find the imported collision geometry root.")
+		return
+
+	var nav_mesh := NavigationMesh.new()
+	nav_mesh.agent_radius = 0.38
+	nav_mesh.agent_height = 1.8
+	nav_mesh.agent_max_climb = 0.45
+	nav_mesh.agent_max_slope = 48.0
+	nav_mesh.cell_size = 0.25
+	nav_mesh.cell_height = 0.20
+	nav_mesh.filter_ledge_spans = true
+	nav_mesh.filter_low_hanging_obstacles = true
+	nav_mesh.filter_walkable_low_height_spans = true
+	nav_mesh.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
+	nav_mesh.geometry_source_geometry_mode = NavigationMesh.SOURCE_GEOMETRY_ROOT_NODE_CHILDREN
+	nav_mesh.geometry_collision_mask = 1
+
+	var source_geometry := NavigationMeshSourceGeometryData3D.new()
+	set_meta("navigation_bake_started", true)
+	NavigationServer3D.parse_source_geometry_data(
+		nav_mesh,
+		source_geometry,
+		source_root,
+		Callable(self, "_on_production_geometry_parsed").bind(nav_mesh, source_geometry)
+	)
+
+
+func _on_production_geometry_parsed(nav_mesh: NavigationMesh, source_geometry: NavigationMeshSourceGeometryData3D) -> void:
+	set_meta("navigation_source_parsed", true)
+	NavigationServer3D.bake_from_source_geometry_data_async(
+		nav_mesh,
+		source_geometry,
+		Callable(self, "_on_production_navigation_baked").bind(nav_mesh)
+	)
+
+
+func _on_production_navigation_baked(nav_mesh: NavigationMesh) -> void:
+	var polygon_count := nav_mesh.get_polygon_count()
+	set_meta("walkable_polygon_count", polygon_count)
+	set_meta("production_navigation_baked", polygon_count > 0)
+	set_meta("navigation_bake_complete", true)
+	if polygon_count <= 0:
+		push_error("Dust II Recast navigation bake produced no walkable polygons from imported static colliders.")
+		return
+	print("Dust II Recast navigation bake completed: %d polygons." % polygon_count)
+	_install_generated_region(nav_mesh)
+
+
+func _install_generated_region(nav_mesh: NavigationMesh) -> void:
+	# The scene's placeholder region enters World3D before the mesh is ready.
+	# Replace it with a region that owns its complete mesh before registration.
 	enabled = false
+	var existing := get_node_or_null("GeneratedNavigationRegion")
+	if is_instance_valid(existing):
+		existing.queue_free()
 	var generated_region := NavigationRegion3D.new()
 	generated_region.name = "GeneratedNavigationRegion"
 	generated_region.navigation_mesh = nav_mesh
@@ -44,52 +104,6 @@ func _ready() -> void:
 	add_child(generated_region)
 	NavigationServer3D.region_set_use_async_iterations(generated_region.get_rid(), false)
 	set_meta("generated_navigation_region", generated_region.name)
-
-
-func _build_production_walkable_grid(nav_mesh: NavigationMesh, floor_grid: Dictionary, floor_height: float) -> int:
-	var cell_count := int(ceil((NAV_MAX - NAV_MIN) / CELL_SIZE))
-	var vertices := PackedVector3Array()
-	for z_index in range(cell_count + 1):
-		for x_index in range(cell_count + 1):
-			var grid_key := Vector2i(x_index, z_index)
-			var fallback_point := Vector3(NAV_MIN + x_index * CELL_SIZE, floor_height, NAV_MIN + z_index * CELL_SIZE)
-			# Floor probes can differ by a few decimeters due to mesh seams,
-			# uneven source collision and stair edges. The production navigation
-			# surface represents the dominant ground plane, not the exact visual
-			# micro-height of each ray hit.
-			vertices.append(Vector3(fallback_point.x, floor_height + 0.02, fallback_point.z))
-	nav_mesh.vertices = vertices
-
-	var polygon_count := 0
-	for z_index in range(cell_count):
-		for x_index in range(cell_count):
-			var top_left_key := Vector2i(x_index, z_index)
-			var top_right_key := Vector2i(x_index + 1, z_index)
-			var bottom_left_key := Vector2i(x_index, z_index + 1)
-			var bottom_right_key := Vector2i(x_index + 1, z_index + 1)
-			var has_top_left := floor_grid.has(top_left_key)
-			var has_top_right := floor_grid.has(top_right_key)
-			var has_bottom_left := floor_grid.has(bottom_left_key)
-			var has_bottom_right := floor_grid.has(bottom_right_key)
-			var valid_corners := int(has_top_left) + int(has_top_right) + int(has_bottom_left) + int(has_bottom_right)
-			if valid_corners < 3:
-				continue
-			var top_left := z_index * (cell_count + 1) + x_index
-			var top_right := top_left + 1
-			var bottom_left := top_left + cell_count + 1
-			var bottom_right := bottom_left + 1
-
-			# Every tile is projected onto the dominant walkable floor height
-			# above. This produces a planar quad accepted by NavigationServer;
-			# the floor-raycast mask still determines which tiles are included.
-			nav_mesh.add_polygon(PackedInt32Array([
-				top_left,
-				bottom_left,
-				bottom_right,
-				top_right
-			]))
-			polygon_count += 1
-	return polygon_count
 
 
 func _build_walkable_grid(nav_mesh: NavigationMesh, obstacles: Array[Rect2]) -> void:
