@@ -190,7 +190,7 @@ func _run() -> void:
 					break
 			var navigation_iteration := NavigationServer3D.map_get_iteration_id(navigation_map)
 			var navigation_regions := NavigationServer3D.map_get_regions(navigation_map)
-			var generated_navigation_mesh := navigation_region.navigation_mesh
+			var generated_navigation_mesh := generated_navigation_region.navigation_mesh
 			var mesh_polygon_count := generated_navigation_mesh.get_polygon_count() if generated_navigation_mesh != null else 0
 			print("Dust II navmesh sync: map_iteration=%d region_iteration=%d regions=%d generated_polygons=%d sample=%s bounds=%s" % [
 				NavigationServer3D.map_get_iteration_id(navigation_map),
