@@ -176,10 +176,11 @@ func _run() -> void:
 				return
 			# A non-empty navmesh is not enough: each live bombsite must be
 			# reachable from at least one real team spawn through NavigationServer.
-			var navigation_map: RID = navigation_region.get_navigation_map()
-			var region_rid: RID = navigation_region.get_rid()
-			# Async map baking/registration may need more than one physics tick.
-			# Wait for the server, not merely the locally assigned mesh resource.
+			var generated_navigation_region := navigation_region.get_node_or_null("GeneratedNavigationRegion") as NavigationRegion3D
+			if not _check(is_instance_valid(generated_navigation_region), "Dust II navigation setup did not create its preconfigured runtime region."):
+				return
+			var navigation_map: RID = generated_navigation_region.get_navigation_map()
+			var region_rid: RID = generated_navigation_region.get_rid()
 			var navigation_region_sample := Vector3.ZERO
 			for _sync_frame in range(30):
 				await physics_frame
@@ -197,7 +198,7 @@ func _run() -> void:
 				navigation_regions.size(),
 				mesh_polygon_count,
 				str(navigation_region_sample),
-				str(navigation_region.get_bounds())
+				str(generated_navigation_region.get_bounds())
 			])
 			if not _check(mesh_polygon_count > 0 and navigation_region_sample != Vector3.ZERO, "Dust II navigation mesh polygons were not accepted by NavigationServer."):
 				return

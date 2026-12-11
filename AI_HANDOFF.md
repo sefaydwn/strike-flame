@@ -585,3 +585,8 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - CI control experiment confirmed that a manually created NavigationRegion on the World3D map returns navigation points, but the scene-instantiated production region returned zero.
 - The runtime setup now explicitly assigns its region RID to the active World3D navigation map and sends navigation layers, enabled state and the generated NavigationMesh through NavigationServer3D.
 - CI remains strict: it waits for a nonzero random point from this exact region and then requires paths from real spawns to the active bombsites.
+
+## Preconfigured runtime NavigationRegion — 2026-12-11
+- Explicitly sending a NavigationMesh to the original scene region did not make it navigable. Its empty RID was created before the async floor scan finished, and the region remained empty in NavigationServer.
+- The setup now disables that placeholder region and creates a new child NavigationRegion3D with the finished mesh, navigation layers and enabled state assigned before SceneTree insertion. Async iterations are disabled on this small static region so it synchronizes predictably.
+- The map regression test queries the generated child region itself, then tests paths from all resolved team spawn points to A and B.

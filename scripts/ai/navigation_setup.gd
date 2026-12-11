@@ -32,15 +32,18 @@ func _ready() -> void:
 		if is_instance_valid(map):
 			obstacles = map.get_navigation_obstacles()
 		_build_walkable_grid(nav_mesh, obstacles)
-	# Assigning the resource property updates the scene node, but the
-	# procedural region must also be explicitly registered on the active
-	# World3D map so NavigationServer queries can see its polygons.
-	navigation_mesh = nav_mesh
-	var region_rid := get_rid()
-	NavigationServer3D.region_set_map(region_rid, get_world_3d().get_navigation_map())
-	NavigationServer3D.region_set_navigation_layers(region_rid, navigation_layers)
-	NavigationServer3D.region_set_enabled(region_rid, enabled)
-	NavigationServer3D.region_set_navigation_mesh(region_rid, nav_mesh)
+	# The scene-instantiated region enters the World3D map before its
+	# async floor scan finishes. Replace that empty registration with a fresh
+	# region that already owns its mesh before it enters the SceneTree.
+	enabled = false
+	var generated_region := NavigationRegion3D.new()
+	generated_region.name = "GeneratedNavigationRegion"
+	generated_region.navigation_mesh = nav_mesh
+	generated_region.navigation_layers = navigation_layers
+	generated_region.enabled = true
+	generated_region.use_async_iterations = false
+	add_child(generated_region)
+	set_meta("generated_navigation_region", generated_region.name)
 
 
 func _build_production_walkable_grid(nav_mesh: NavigationMesh, floor_grid: Dictionary, floor_height: float) -> int:
