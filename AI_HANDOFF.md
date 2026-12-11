@@ -612,3 +612,9 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Static-collider Recast bake succeeded and generated 399 polygons, but region bounds were in the source's unnormalized local coordinate space (roughly X=-33, Y=1006, Z=1200), causing spawn snap distances above 1.5 km.
 - The generated sibling NavigationRegion now receives `source_root.global_transform` after entering the SceneTree, so baked local vertices are transformed onto the normalized GLB play-space. Non-production maps keep the navigation node's own global transform.
 - Recast cell_height is aligned to the default navigation map's 0.25 m, and agent_max_climb is set to 0.5 m to avoid precision-loss warnings.
+
+## Recast-aligned spawn and objective placement — 2026-12-11
+- Static-collider baking is now complete before Player and BotRoster request production Dust II spawns. They wait up to 240 physics frames for the `navigation_setup` node to finish, and BotRoster refuses to create bots when production baking fails.
+- The active generated region is registered in `production_navigation_region`. TacticalMap uses baked polygon centroids transformed through the region's global transform and re-snapped through `region_get_closest_point()`, then chooses candidates that keep reserved team slots at least 3 m apart (1.8 m last resort).
+- Added `clear_production_spawn_cache()` for the transition from early collision-only resolution to the real Recast region; tests refresh formations/objectives after bake.
+- The earlier Recast build produced 365 polygons at correct normalized coordinates; one Bravo spawn was still 8.20 m from the baked mesh. This resolver now places all team members and A/B objectives directly on active polygons, then rechecks ≤0.75 m spawn snap and Alpha/Bravo routes.

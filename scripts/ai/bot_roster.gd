@@ -42,8 +42,19 @@ func _spawn_roster() -> void:
 		return
 	_spawning = true
 	_clear_previous_bots()
-	# Let round-state listeners and NavigationServer finish their frame before agents appear.
+	# Production Dust II spawns must use the baked Recast region. Wait for its
+	# async build once per roster instead of creating bots on disconnected points.
 	await get_tree().physics_frame
+	if is_instance_valid(_map) and _map.selected_map == "Dust II" and bool(_map.get_meta("using_production_map", false)):
+		var navigation_setup := get_tree().get_first_node_in_group("navigation_setup")
+		for _bake_frame in range(240):
+			if is_instance_valid(navigation_setup) and bool(navigation_setup.get_meta("navigation_bake_complete", false)):
+				break
+			await get_tree().physics_frame
+		if not is_instance_valid(navigation_setup) or not bool(navigation_setup.get_meta("production_navigation_baked", false)):
+			push_error("BotRoster stopped spawning: Dust II production navigation did not bake.")
+			_spawning = false
+			return
 	var alpha_count := maxi(_director.players_per_team - 1, 0)
 	var bravo_count := _director.players_per_team
 	var alpha_points := _get_spawn_points(MatchDirector.Team.ALPHA, alpha_count, alpha_spawn_points)

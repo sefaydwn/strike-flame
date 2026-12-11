@@ -6,6 +6,7 @@ const CELL_SIZE := 1.0
 const AGENT_CLEARANCE := 0.72
 
 func _ready() -> void:
+	add_to_group("navigation_setup")
 	await get_tree().physics_frame
 	var map := get_tree().get_first_node_in_group("tactical_map") as TacticalMap
 	if is_instance_valid(map) and map.selected_map == "Dust II" and bool(map.get_meta("using_production_map", false)):
@@ -98,6 +99,7 @@ func _install_generated_region(nav_mesh: NavigationMesh, region_transform: Trans
 		existing.queue_free()
 	var generated_region := NavigationRegion3D.new()
 	generated_region.name = "GeneratedNavigationRegion"
+	generated_region.add_to_group("production_navigation_region")
 	generated_region.navigation_mesh = nav_mesh
 	generated_region.navigation_layers = navigation_layers
 	generated_region.enabled = true

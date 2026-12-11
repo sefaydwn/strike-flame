@@ -823,6 +823,11 @@ func _nav_rect(center: Vector3, dimensions: Vector3) -> Rect2:
 		Vector2(dimensions.x, dimensions.z)
 	)
 
+func clear_production_spawn_cache() -> void:
+	_resolved_production_spawns.clear()
+	_resolved_team_spawn_formations.clear()
+
+
 func get_team_spawn_points(team: int, count: int, start_index: int = 0) -> Array[Vector3]:
 	# The local Alpha player owns slot 0. BotRoster requests Alpha from slot 1,
 	# preventing the first Alpha bot from spawning on top of the human player.
@@ -1001,6 +1006,51 @@ func _resolve_production_spawn_surface(desired: Vector3, reserved_positions: Arr
 		return _resolved_production_spawns[cache_key] as Vector3
 
 	_ensure_production_floor_samples()
+	var navigation_region := get_tree().get_first_node_in_group("production_navigation_region") as NavigationRegion3D
+	if is_instance_valid(navigation_region) and navigation_region.navigation_mesh != null:
+		var baked_mesh := navigation_region.navigation_mesh
+		var baked_vertices := baked_mesh.get_vertices()
+		var baked_candidates: Array[Vector3] = []
+		for polygon_index in range(baked_mesh.get_polygon_count()):
+			var polygon := baked_mesh.get_polygon(polygon_index)
+			if polygon.size() < 3:
+				continue
+			var polygon_center := Vector3.ZERO
+			for vertex_index in polygon:
+				polygon_center += baked_vertices[vertex_index]
+			polygon_center /= float(polygon.size())
+			var world_center := navigation_region.global_transform * polygon_center
+			var snapped_center := NavigationServer3D.region_get_closest_point(navigation_region.get_rid(), world_center)
+			if snapped_center != Vector3.ZERO:
+				baked_candidates.append(snapped_center)
+		if not baked_candidates.is_empty():
+			var nearest_baked_point := baked_candidates[0]
+			var nearest_baked_distance := INF
+			var minimum_baked_separation := 3.0
+			for pass_index in range(2):
+				nearest_baked_distance = INF
+				for candidate in baked_candidates:
+					var too_close_to_reserved := false
+					for reserved in reserved_positions:
+						if Vector2(candidate.x - reserved.x, candidate.z - reserved.z).length() < minimum_baked_separation:
+							too_close_to_reserved = true
+							break
+					if too_close_to_reserved:
+						continue
+					var candidate_distance := Vector2(candidate.x - desired.x, candidate.z - desired.z).length_squared()
+					if candidate_distance < nearest_baked_distance:
+						nearest_baked_distance = candidate_distance
+						nearest_baked_point = candidate
+				if nearest_baked_distance < INF:
+					break
+				minimum_baked_separation = 1.8
+			if nearest_baked_distance < INF:
+				var baked_resolved := nearest_baked_point + Vector3.UP * 0.05
+				_resolved_production_spawns[cache_key] = baked_resolved
+				set_meta("production_spawn_surface_hits", int(get_meta("production_spawn_surface_hits", 0)) + 1)
+				set_meta("last_spawn_surface_resolved", true)
+				return baked_resolved
+
 	var spawn_candidates: Array[Vector3] = _production_navigation_samples
 	if spawn_candidates.is_empty():
 		push_warning("Dust II: no connected navmesh samples found; falling back to all verified floor hits for spawn placement.")

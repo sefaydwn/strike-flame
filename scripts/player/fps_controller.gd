@@ -82,7 +82,15 @@ func _ready() -> void:
 	call_deferred("_place_at_alpha_spawn")
 
 func _place_at_alpha_spawn() -> void:
-	# Imported GLB trimesh colliders become queryable after a physics tick.
+	# Dust II player placement must wait for its asynchronous Recast bake so
+	# the spawn resolver can choose a real polygon, not a disconnected ray hit.
+	var map := get_tree().get_first_node_in_group("tactical_map") as TacticalMap
+	if is_instance_valid(map) and map.selected_map == "Dust II" and bool(map.get_meta("using_production_map", false)):
+		var navigation_setup := get_tree().get_first_node_in_group("navigation_setup")
+		for _bake_frame in range(240):
+			if is_instance_valid(navigation_setup) and bool(navigation_setup.get_meta("navigation_bake_complete", false)):
+				break
+			await get_tree().physics_frame
 	await get_tree().physics_frame
 	_place_local_player_at_team_spawn()
 

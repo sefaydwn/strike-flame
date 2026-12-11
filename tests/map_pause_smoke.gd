@@ -153,11 +153,6 @@ func _run() -> void:
 			var floor_grid: Dictionary = map.call("get_production_floor_grid")
 			if not _check(floor_grid.size() >= 300, "Dust II 1 m walkable sample grid is too sparse for precise bot navigation."):
 				return
-			for z_index in range(64):
-				var floor_row := ""
-				for x_index in range(64):
-					floor_row += "#" if floor_grid.has(Vector2i(x_index, z_index)) else "."
-				print("Dust II floor grid %02d: %s" % [z_index, floor_row])
 			for cell_variant in floor_grid.keys():
 				var cell: Vector2i = cell_variant
 				var sample_point: Vector3 = floor_grid[cell]
@@ -216,6 +211,13 @@ func _run() -> void:
 			])
 			if not _check(mesh_polygon_count > 0 and navigation_region_sample != Vector3.ZERO, "Dust II navigation mesh polygons were not accepted by NavigationServer."):
 				return
+			# Refresh cached raycast-only positions now that the real baked region
+			# exists. Production player, bots and objectives should share Recast's
+			# own polygon coordinates.
+			map.call("clear_production_spawn_cache")
+			alpha_spawn_points = map.get_team_spawn_points(0, 5)
+			bravo_spawn_points = map.get_team_spawn_points(1, 5)
+			production_bombsites = map.get_bombsite_positions()
 			var maximum_spawn_snap_distance := 0.0
 			var spawn_index := 0
 			for spawn_point in alpha_spawn_points + bravo_spawn_points:
@@ -229,9 +231,14 @@ func _run() -> void:
 					snap_distance
 				])
 				spawn_index += 1
-			if not _check(maximum_spawn_snap_distance <= 2.5, "Dust II team spawn locations are too far from bot navigation (max snap %.2f m)." % maximum_spawn_snap_distance):
+			if not _check(maximum_spawn_snap_distance <= 0.75, "Dust II team spawn locations are too far from baked Recast navigation (max snap %.2f m)." % maximum_spawn_snap_distance):
 				return
-			print("Dust II spawn-to-navmesh maximum snap distance: %.2f m." % maximum_spawn_snap_distance)
+			print("Dust II spawn-to-navmesh maximum snap distance after Recast placement: %.2f m." % maximum_spawn_snap_distance)
+			for site_name in production_bombsites.keys():
+				var site_position: Vector3 = production_bombsites[site_name]
+				var snapped_site := NavigationServer3D.region_get_closest_point(region_rid, site_position)
+				if not _check(site_position.distance_to(snapped_site) <= 0.15, "Dust II bombsite %s is not aligned to the baked Recast region." % site_name):
+					return
 			var team_spawn_sets := {
 				"Alpha": alpha_spawn_points,
 				"Bravo": bravo_spawn_points
