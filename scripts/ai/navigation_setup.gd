@@ -109,6 +109,9 @@ func _install_generated_region(nav_mesh: NavigationMesh, region_transform: Trans
 	generated_region.global_transform = region_transform
 	NavigationServer3D.region_set_use_async_iterations(generated_region.get_rid(), false)
 	set_meta("generated_navigation_region", generated_region.name)
+	var tactical_map := get_tree().get_first_node_in_group("tactical_map") as TacticalMap
+	if is_instance_valid(tactical_map) and tactical_map.has_method("clear_production_spawn_cache"):
+		tactical_map.clear_production_spawn_cache()
 
 
 func _build_walkable_grid(nav_mesh: NavigationMesh, obstacles: Array[Rect2]) -> void:

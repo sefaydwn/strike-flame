@@ -91,6 +91,9 @@ func _place_at_alpha_spawn() -> void:
 			if is_instance_valid(navigation_setup) and bool(navigation_setup.get_meta("navigation_bake_complete", false)):
 				break
 			await get_tree().physics_frame
+		if not is_instance_valid(navigation_setup) or not bool(navigation_setup.get_meta("production_navigation_baked", false)):
+			push_error("Player spawn cancelled: Dust II production navigation did not bake.")
+			return
 	await get_tree().physics_frame
 	_place_local_player_at_team_spawn()
 

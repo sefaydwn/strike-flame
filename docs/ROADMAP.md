@@ -76,3 +76,6 @@ A milestone is not complete merely because scripts exist. It must pass automated
 - Player and BotRoster now wait for the production navigation bake before placing combatants. Dust II spawn and bombsite resolution prefers polygon-centroid candidates from the active Recast region, preserving 3 m formation spacing; cached pre-bake raycast positions are invalidated after region creation.
 - Regression checks now rebuild both team formations and both bombsites against the baked region, require every spawn within 0.75 m and verify site points lie directly on the same region before Alpha/Bravo path checks.
 - Updated the match regression to wait for the duel scene's own asynchronous Recast build and its own Bravo bot, avoiding false failures from stale group members during scene replacement. Recast agent dimensions now align exactly to the 0.25 m voxel grid.
+- The polygon-centroid candidate list is cached per baked region rather than rebuilt and resnapped for every player/bot spawn. Installing a new runtime region invalidates all pre-bake spawn/objective caches automatically.
+- Player spawn now aborts with an explicit error if the production Dust II Recast bake fails, matching BotRoster's existing fail-closed behavior instead of placing the player on a fallback-only point.
+- Updated the production asset guide to document Dust II's current 60-unit target span.

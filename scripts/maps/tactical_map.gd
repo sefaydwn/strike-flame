@@ -19,6 +19,8 @@ var _resolved_production_spawns: Dictionary = {}
 var _resolved_team_spawn_formations: Dictionary = {}
 var _production_walkable_samples: Array[Vector3] = []
 var _production_navigation_samples: Array[Vector3] = []
+var _baked_navigation_candidates: Array[Vector3] = []
+var _baked_navigation_candidates_ready := false
 var _production_floor_grid: Dictionary = {}
 var _production_floor_scan_complete := false
 
@@ -826,6 +828,8 @@ func _nav_rect(center: Vector3, dimensions: Vector3) -> Rect2:
 func clear_production_spawn_cache() -> void:
 	_resolved_production_spawns.clear()
 	_resolved_team_spawn_formations.clear()
+	_baked_navigation_candidates.clear()
+	_baked_navigation_candidates_ready = false
 
 
 func get_team_spawn_points(team: int, count: int, start_index: int = 0) -> Array[Vector3]:
@@ -1009,20 +1013,22 @@ func _resolve_production_spawn_surface(desired: Vector3, reserved_positions: Arr
 	var navigation_region := get_tree().get_first_node_in_group("production_navigation_region") as NavigationRegion3D
 	if is_instance_valid(navigation_region) and navigation_region.navigation_mesh != null:
 		var baked_mesh := navigation_region.navigation_mesh
-		var baked_vertices := baked_mesh.get_vertices()
-		var baked_candidates: Array[Vector3] = []
-		for polygon_index in range(baked_mesh.get_polygon_count()):
-			var polygon := baked_mesh.get_polygon(polygon_index)
-			if polygon.size() < 3:
-				continue
-			var polygon_center := Vector3.ZERO
-			for vertex_index in polygon:
-				polygon_center += baked_vertices[vertex_index]
-			polygon_center /= float(polygon.size())
-			var world_center := navigation_region.global_transform * polygon_center
-			var snapped_center := NavigationServer3D.region_get_closest_point(navigation_region.get_rid(), world_center)
-			if snapped_center != Vector3.ZERO:
-				baked_candidates.append(snapped_center)
+		if not _baked_navigation_candidates_ready:
+			var baked_vertices := baked_mesh.get_vertices()
+			for polygon_index in range(baked_mesh.get_polygon_count()):
+				var polygon := baked_mesh.get_polygon(polygon_index)
+				if polygon.size() < 3:
+					continue
+				var polygon_center := Vector3.ZERO
+				for vertex_index in polygon:
+					polygon_center += baked_vertices[vertex_index]
+				polygon_center /= float(polygon.size())
+				var world_center := navigation_region.global_transform * polygon_center
+				var snapped_center := NavigationServer3D.region_get_closest_point(navigation_region.get_rid(), world_center)
+				if snapped_center != Vector3.ZERO:
+					_baked_navigation_candidates.append(snapped_center)
+			_baked_navigation_candidates_ready = true
+		var baked_candidates: Array[Vector3] = _baked_navigation_candidates
 		if not baked_candidates.is_empty():
 			var nearest_baked_point := baked_candidates[0]
 			var nearest_baked_distance := INF

@@ -18,7 +18,7 @@ All authored resources live below `res://assets/production/`.
 | BRAVO character | Rigged `.glb` or `.tscn` | `characters/bravo` |
 | Weapon viewmodels | Per-weapon `.glb` or `.tscn` | `weapons/<weapon_key>` |
 
-The Dust II wrapper normalizes the imported map to a 68-unit horizontal play-space, centers it, aligns its lowest mesh bounds to ground level, and generates static triangle collision from imported mesh instances. This is an initial automatic collision pass; it still requires an in-engine review for walkable surfaces, collision seams, stairs, navigation, spawn placement, and Android performance.
+The Dust II wrapper normalizes the imported map to a 60-unit horizontal play-space, centers it, aligns its lowest mesh bounds to ground level, and generates static triangle collision from imported mesh instances. This is an initial automatic collision pass; it still requires an in-engine review for walkable surfaces, collision seams, stairs, navigation, spawn placement, and Android performance.
 
 For a map, prefer a `.tscn` wrapper that instances one or more imported GLB modules and owns gameplay collision, NavigationRegion3D, NavigationLink3D, bombsite volumes, spawn markers and route metadata. Do not rely on visual mesh names alone to define gameplay.
 
