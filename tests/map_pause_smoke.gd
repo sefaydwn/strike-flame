@@ -153,6 +153,11 @@ func _run() -> void:
 			var floor_grid: Dictionary = map.call("get_production_floor_grid")
 			if not _check(floor_grid.size() >= 300, "Dust II 1 m walkable sample grid is too sparse for precise bot navigation."):
 				return
+			for z_index in range(64):
+				var floor_row := ""
+				for x_index in range(64):
+					floor_row += "#" if floor_grid.has(Vector2i(x_index, z_index)) else "."
+				print("Dust II floor grid %02d: %s" % [z_index, floor_row])
 			for cell_variant in floor_grid.keys():
 				var cell: Vector2i = cell_variant
 				var sample_point: Vector3 = floor_grid[cell]
@@ -228,8 +233,13 @@ func _run() -> void:
 				var route_destination: Vector3 = production_bombsites[site_name]
 				for team_name in team_spawn_sets.keys():
 					var team_best_path := PackedVector3Array()
+					var team_spawn_index := 0
 					for spawn_point in team_spawn_sets[team_name]:
 						var route_path := NavigationServer3D.map_get_path(navigation_map, spawn_point, route_destination, true, 1)
+						print("Dust II route detail: site=%s team=%s slot=%d path_points=%d start=%s goal=%s" % [
+							site_name, team_name, team_spawn_index, route_path.size(), str(spawn_point), str(route_destination)
+						])
+						team_spawn_index += 1
 						if route_path.size() > team_best_path.size():
 							team_best_path = route_path
 					if not _check(team_best_path.size() >= 2, "Dust II bombsite %s is disconnected from the %s team production spawns." % [site_name, team_name]):
