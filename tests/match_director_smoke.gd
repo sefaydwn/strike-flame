@@ -39,7 +39,8 @@ func _run_match_tests() -> void:
 	_check(not loaded_map.get_team_spawn_points(1, 1).is_empty(), "Assertion failed at test line 27")
 	var local_player := get_first_node_in_group("local_player") as FPSController
 	_check(local_player != null, "Local player was not created in the match scene.")
-	_check(local_player.walk_speed <= 3.0, "Mobile movement speed should stay controlled for tactical map scale.")
+	_check(local_player.walk_speed <= 2.5, "Tactical walk speed must remain controlled against the normalized Dust II scale.")
+	_check(local_player.walk_speed * 1.18 <= 2.9, "Sprint speed must remain below the tactical movement cap.")
 	local_player.request_jump()
 	_check(float(local_player.get("_jump_buffer_remaining")) > 0.0, "A direct mobile jump tap must be queued for the next grounded physics tick.")
 	_check(float(local_player.get("_coyote_time_remaining")) >= 0.0, "Jump grace timer must be initialized.")
