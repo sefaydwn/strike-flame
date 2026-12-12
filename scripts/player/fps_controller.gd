@@ -4,8 +4,8 @@ class_name FPSController
 signal health_changed(current: int, maximum: int)
 signal player_died
 
-@export var walk_speed := 2.75
-@export var acceleration := 14.0
+@export var walk_speed := 2.45
+@export var acceleration := 12.0
 @export var air_control := 0.35
 @export var jump_velocity := 5.0
 @export var look_sensitivity := 0.0022
@@ -215,7 +215,7 @@ func _physics_process(delta: float) -> void:
 	var input_2d := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := (global_transform.basis * Vector3(input_2d.x, 0, input_2d.y)).normalized()
 	var sprinting := Input.is_action_pressed("sprint") and input_2d.length() > 0.15 and not _is_crouching
-	var speed_multiplier := 1.22 if sprinting else 1.0
+	var speed_multiplier := 1.18 if sprinting else 1.0
 	var speed := walk_speed * speed_multiplier * (crouch_speed_multiplier if _is_crouching else 1.0)
 	var control := 1.0 if is_on_floor() else air_control
 	var target := direction * speed
