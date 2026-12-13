@@ -165,6 +165,15 @@ func _run_match_tests() -> void:
 	_check(int(bot_ammo_status.get("magazine", -1)) == 9 and int(bot_ammo_status.get("reserve", -1)) == 0, "Bot partial reload must transfer only the five available reserve rounds.")
 	alpha_bots[0].call("_start_reload")
 	_check(not bool(alpha_bots[0].get_ammo_status().get("reloading", false)), "Bot must not start an infinite-ammo reload after its reserve is exhausted.")
+	# A spread miss still consumes one round and observes the weapon cadence.
+	alpha_bots[0]._magazine_ammo = 3
+	alpha_bots[0]._reserve_ammo = 0
+	alpha_bots[0]._shot_timer = 0.0
+	alpha_bots[0]._burst_pause_timer = 0.0
+	alpha_bots[0]._burst_remaining = 0
+	alpha_bots[0].call("_resolve_shot_result", {})
+	_check(int(alpha_bots[0].get_ammo_status().get("magazine", -1)) == 2, "A bot shot that misses all colliders must still consume ammunition.")
+	_check(float(alpha_bots[0].get("_shot_timer")) > 0.0, "A missed bot shot must still enforce the weapon fire interval.")
 	# Objective movement must drive the NavigationAgent inside the plant
 	# radius. The previous 9.75 m default was wider than bomb interaction range.
 	var objective_nav_bot := alpha_bots[0]
