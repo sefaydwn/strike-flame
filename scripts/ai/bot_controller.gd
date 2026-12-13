@@ -473,15 +473,22 @@ func _try_fire_at_target(distance: float) -> void:
 		_shot_timer = fire_interval
 		return
 
-	var hit_node := hit.get("collider") as Node
-	while is_instance_valid(hit_node):
-		if hit_node == _target and hit_node.has_method("apply_damage"):
-			var damage_scale := clampf(1.0 - maxf(distance - shoot_distance, 0.0) / maxf(weapon_range - shoot_distance, 1.0) * 0.5, 0.5, 1.0)
-			hit_node.apply_damage(maxi(int(round(float(damage_per_shot) * damage_scale)), 1), team, self)
-			break
-		hit_node = hit_node.get_parent()
+	_resolve_shot_result(hit, distance)
 
-	_magazine_ammo -= 1
+
+func _resolve_shot_result(hit: Dictionary, distance: float = 0.0) -> void:
+	# A fired round is spent even when spread sends it past every collider.
+	# Only damage resolution depends on a ray hit; cadence and ammo do not.
+	if not hit.is_empty():
+		var hit_node := hit.get("collider") as Node
+		while is_instance_valid(hit_node):
+			if hit_node == _target and hit_node.has_method("apply_damage"):
+				var damage_scale := clampf(1.0 - maxf(distance - shoot_distance, 0.0) / maxf(weapon_range - shoot_distance, 1.0) * 0.5, 0.5, 1.0)
+				hit_node.apply_damage(maxi(int(round(float(damage_per_shot) * damage_scale)), 1), team, self)
+				break
+			hit_node = hit_node.get_parent()
+
+	_magazine_ammo = maxi(_magazine_ammo - 1, 0)
 	_shot_timer = fire_interval * randf_range(0.88, 1.16)
 	if _burst_remaining <= 0:
 		_burst_remaining = maxi(burst_size, 1)
