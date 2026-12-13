@@ -455,9 +455,16 @@ func _try_fire_at_target(distance: float) -> void:
 
 	var origin := global_position + Vector3.UP * 1.48
 	var aim_point := _target.global_position + Vector3.UP * 1.15
-	# Small controlled spread prevents bots from behaving like perfect hitscan turrets.
+	# Spread is applied in the shot's local perpendicular plane, not the
+	# world's X/Y axes. This keeps accuracy symmetric while the bot turns.
 	var spread := clampf(distance / weapon_range, 0.0, 1.0) * 0.24
-	aim_point += Vector3(randf_range(-spread, spread), randf_range(-spread * 0.55, spread * 0.55), 0.0)
+	var shot_direction := (aim_point - origin).normalized()
+	var shot_right := shot_direction.cross(Vector3.UP).normalized()
+	if shot_right.length_squared() < 0.001:
+		shot_right = Vector3.RIGHT
+	var shot_up := shot_right.cross(shot_direction).normalized()
+	aim_point += shot_right * randf_range(-spread, spread)
+	aim_point += shot_up * randf_range(-spread * 0.55, spread * 0.55)
 	var query := PhysicsRayQueryParameters3D.create(origin, aim_point)
 	query.exclude = [get_rid()]
 	query.collision_mask = 1
