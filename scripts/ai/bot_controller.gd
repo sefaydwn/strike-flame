@@ -469,10 +469,8 @@ func _try_fire_at_target(distance: float) -> void:
 	query.exclude = [get_rid()]
 	query.collision_mask = 1
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	if hit.is_empty():
-		_shot_timer = fire_interval
-		return
-
+	# A spread miss is still a fired round: route it through the same
+	# ammo, burst and cadence bookkeeping as a successful ray hit.
 	_resolve_shot_result(hit, distance)
 
 
