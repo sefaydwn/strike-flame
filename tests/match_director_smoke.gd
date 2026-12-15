@@ -182,6 +182,15 @@ func _run_match_tests() -> void:
 		is_equal_approx(objective_nav_bot.navigation_agent.target_desired_distance, BotController.OBJECTIVE_ARRIVAL_DISTANCE),
 		"Bot objective movement must use the close arrival radius required for bomb plant/defuse."
 	)
+	# When a target disappears after being seen, the bot should investigate
+	# the last visible position before returning to its assigned objective.
+	var remembered_enemy_position := objective_nav_bot.global_position + Vector3(0.0, 0.0, -8.0)
+	objective_nav_bot.set("_last_seen_target_position", remembered_enemy_position)
+	objective_nav_bot.set("_last_seen_target_timer", 2.0)
+	_check(bool(objective_nav_bot.call("_investigate_last_seen_position", 0.016)), "Bot should investigate a recently seen enemy position.")
+	_check(objective_nav_bot.navigation_agent.target_position.distance_to(remembered_enemy_position) < 0.01, "Investigation navigation must target the last seen enemy position.")
+	objective_nav_bot.set("_last_seen_target_timer", 0.001)
+	_check(not bool(objective_nav_bot.call("_investigate_last_seen_position", 0.01)), "Bot should stop investigating when its last-seen memory expires.")
 	var bot_roster := root.get_node("Game/BotRoster")
 	test_director.round_number = 2
 	test_director.alpha_money = 5000
