@@ -49,6 +49,10 @@ var _tactical_map: TacticalMap
 var _assigned_site := "A"
 var _is_defusing_bomb := false
 var _he_grenades_remaining := 1
+var _last_seen_target_position := Vector3.ZERO
+var _last_seen_target_timer := 0.0
+const LAST_SEEN_MEMORY_SECONDS := 3.5
+const LAST_SEEN_ARRIVAL_DISTANCE := 1.8
 
 func _ready() -> void:
 	_apply_weapon_profile()
@@ -126,7 +130,14 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		return
 
+	if is_instance_valid(_target) and _has_line_of_sight_to_target():
+		_last_seen_target_position = _target.global_position
+		_last_seen_target_timer = LAST_SEEN_MEMORY_SECONDS
+
 	if not is_instance_valid(_target):
+		if _investigate_last_seen_position(delta):
+			move_and_slide()
+			return
 		_move_toward_tactical_objective(delta)
 		move_and_slide()
 		return
@@ -322,6 +333,34 @@ func _move_toward_tactical_objective(delta: float) -> void:
 		look_at(Vector3(objective.x, global_position.y, objective.z), Vector3.UP)
 	else:
 		_brake(delta)
+
+
+func _investigate_last_seen_position(delta: float) -> bool:
+	if _last_seen_target_timer <= 0.0:
+		return false
+	_last_seen_target_timer = maxf(_last_seen_target_timer - delta, 0.0)
+	var offset := _last_seen_target_position - global_position
+	offset.y = 0.0
+	if offset.length() <= LAST_SEEN_ARRIVAL_DISTANCE:
+		_brake(delta)
+		if _last_seen_target_timer <= 0.0:
+			return false
+		return true
+	navigation_agent.target_desired_distance = LAST_SEEN_ARRIVAL_DISTANCE
+	navigation_agent.target_position = _last_seen_target_position
+	var next_position := navigation_agent.get_next_path_position()
+	var direction := next_position - global_position
+	direction.y = 0.0
+	if direction.length_squared() < 0.01:
+		direction = offset
+	if direction.length_squared() > 0.01:
+		direction = direction.normalized()
+		velocity.x = move_toward(velocity.x, direction.x * move_speed, 10.0 * delta)
+		velocity.z = move_toward(velocity.z, direction.z * move_speed, 10.0 * delta)
+		look_at(Vector3(_last_seen_target_position.x, global_position.y, _last_seen_target_position.z), Vector3.UP)
+	else:
+		_brake(delta)
+	return true
 
 
 func _find_target() -> Node3D:
