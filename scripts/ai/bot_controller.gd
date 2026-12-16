@@ -51,8 +51,16 @@ var _is_defusing_bomb := false
 var _he_grenades_remaining := 1
 var _last_seen_target_position := Vector3.ZERO
 var _last_seen_target_timer := 0.0
+var _cover_active := false
+var _cover_position := Vector3.ZERO
+var _cover_hold_timer := 0.0
+var _cover_search_cooldown := 0.0
 const LAST_SEEN_MEMORY_SECONDS := 3.5
 const LAST_SEEN_ARRIVAL_DISTANCE := 1.8
+const COVER_ARRIVAL_DISTANCE := 0.85
+const COVER_HOLD_SECONDS := 2.25
+const COVER_RECHECK_SECONDS := 5.0
+const COVER_HEALTH_THRESHOLD := 0.72
 
 func _ready() -> void:
 	_apply_weapon_profile()
@@ -134,6 +142,10 @@ func _physics_process(delta: float) -> void:
 		_last_seen_target_position = _target.global_position
 		_last_seen_target_timer = LAST_SEEN_MEMORY_SECONDS
 
+	if _cover_active and _update_cover_tactics(delta):
+		move_and_slide()
+		return
+
 	if not is_instance_valid(_target):
 		if _investigate_last_seen_position(delta):
 			move_and_slide()
@@ -145,6 +157,9 @@ func _physics_process(delta: float) -> void:
 	var target_position := _target.global_position
 	var distance := global_position.distance_to(target_position)
 	var has_line_of_sight := _has_line_of_sight_to_target()
+	if has_line_of_sight and _update_cover_tactics(delta):
+		move_and_slide()
+		return
 	# Do not path directly toward a hidden opponent through walls. Reacquire
 	# the last confirmed position first, then resume normal target selection.
 	if not has_line_of_sight:
@@ -375,6 +390,134 @@ func _investigate_last_seen_position(delta: float) -> bool:
 		look_at(Vector3(_last_seen_target_position.x, global_position.y, _last_seen_target_position.z), Vector3.UP)
 	else:
 		_brake(delta)
+	return true
+
+
+func _update_cover_tactics(delta: float) -> bool:
+	_cover_search_cooldown = maxf(_cover_search_cooldown - delta, 0.0)
+	if not _cover_active:
+		if _cover_search_cooldown > 0.0 or not is_instance_valid(_target):
+			return false
+		if not _has_line_of_sight_to_target():
+			return false
+		var health_ratio := float(health) / maxf(float(max_health), 1.0)
+		var low_health := health_ratio <= COVER_HEALTH_THRESHOLD
+		var low_ammo := _magazine_ammo <= maxi(int(ceil(float(magazine_capacity) * 0.25)), 1) and _reserve_ammo > 0
+		if not low_health and not low_ammo and _reload_timer <= 0.0:
+			return false
+		var cover_result := _find_nearby_cover(_target)
+		if cover_result.is_empty():
+			_cover_search_cooldown = 1.5
+			return false
+		_cover_position = cover_result.position
+		_cover_active = true
+		_cover_hold_timer = COVER_HOLD_SECONDS
+
+	var cover_offset := _cover_position - global_position
+	cover_offset.y = 0.0
+	if cover_offset.length() <= COVER_ARRIVAL_DISTANCE:
+		_brake(delta)
+		_cover_hold_timer = maxf(_cover_hold_timer - delta, 0.0)
+		if is_instance_valid(_target):
+			var threat_position := _target.global_position
+			look_at(Vector3(threat_position.x, global_position.y, threat_position.z), Vector3.UP)
+		if _cover_hold_timer <= 0.0:
+			_cover_active = false
+			_cover_search_cooldown = COVER_RECHECK_SECONDS
+			_last_seen_target_timer = 0.0
+			_target = null
+			return false
+		return true
+
+	navigation_agent.target_desired_distance = COVER_ARRIVAL_DISTANCE
+	navigation_agent.target_position = _cover_position
+	var next_position := navigation_agent.get_next_path_position()
+	var direction := next_position - global_position
+	direction.y = 0.0
+	if direction.length_squared() < 0.01:
+		direction = cover_offset
+	if direction.length_squared() > 0.01:
+		direction = direction.normalized()
+		var cover_speed := move_speed * (0.78 if _reload_timer > 0.0 else 1.0)
+		velocity.x = move_toward(velocity.x, direction.x * cover_speed, 10.0 * delta)
+		velocity.z = move_toward(velocity.z, direction.z * cover_speed, 10.0 * delta)
+		look_at(Vector3(_cover_position.x, global_position.y, _cover_position.z), Vector3.UP)
+	else:
+		_brake(delta)
+	return true
+
+
+func _find_nearby_cover(threat: Node3D) -> Dictionary:
+	if not is_instance_valid(threat):
+		return {}
+	var navigation_map := navigation_agent.get_navigation_map()
+	if not navigation_map.is_valid():
+		return {}
+
+	var best_position := Vector3.ZERO
+	var best_score := INF
+	var found_cover := false
+	for radius in [2.2, 3.1, 4.0]:
+		for sample_index in range(12):
+			var angle := TAU * float(sample_index) / 12.0
+			var desired_point := global_position + Vector3(cos(angle), 0.0, sin(angle)) * radius
+			var nav_point := NavigationServer3D.map_get_closest_point(navigation_map, desired_point)
+			if nav_point.distance_to(desired_point) > 0.95:
+				continue
+			if nav_point.distance_to(threat.global_position) < 4.0:
+				continue
+			if not _has_static_cover_from(nav_point, threat):
+				continue
+
+			var path := NavigationServer3D.map_get_path(navigation_map, global_position, nav_point, true)
+			if path.size() < 2:
+				continue
+			var path_length := 0.0
+			for path_index in range(1, path.size()):
+				path_length += path[path_index - 1].distance_to(path[path_index])
+			if path_length > 7.0:
+				continue
+
+			var crowd_penalty := 0.0
+			for ally in get_tree().get_nodes_in_group(_team_group):
+				if ally == self or not ally is Node3D:
+					continue
+				var ally_distance := Vector2(nav_point.x - (ally as Node3D).global_position.x, nav_point.z - (ally as Node3D).global_position.z).length()
+				if ally_distance < 2.0:
+					crowd_penalty += (2.0 - ally_distance) * 2.0
+			var score := path_length + crowd_penalty
+			if score < best_score:
+				best_score = score
+				best_position = nav_point
+				found_cover = true
+
+	if not found_cover:
+		return {}
+	return {"position": best_position, "score": best_score}
+
+
+func _has_static_cover_from(candidate_position: Vector3, threat: Node3D) -> bool:
+	if not is_instance_valid(threat):
+		return false
+	var destination := threat.global_position + Vector3.UP * 1.15
+	# Require both lower-torso and upper-torso rays to hit static world geometry.
+	# This avoids treating a thin railing or another combatant as usable cover.
+	for height in [1.05, 1.55]:
+		var origin := candidate_position + Vector3.UP * height
+		var query := PhysicsRayQueryParameters3D.create(origin, destination)
+		query.exclude = [get_rid()]
+		query.collision_mask = 1
+		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		if hit.is_empty():
+			return false
+		var hit_node := hit.get("collider") as Node
+		var blocks_as_static_world := hit_node is StaticBody3D or hit_node is AnimatableBody3D
+		while is_instance_valid(hit_node):
+			if hit_node == threat:
+				return false
+			hit_node = hit_node.get_parent()
+		if not blocks_as_static_world:
+			return false
 	return true
 
 
