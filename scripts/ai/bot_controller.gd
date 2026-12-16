@@ -147,10 +147,16 @@ func _physics_process(delta: float) -> void:
 	var has_line_of_sight := _has_line_of_sight_to_target()
 	# Do not path directly toward a hidden opponent through walls. Reacquire
 	# the last confirmed position first, then resume normal target selection.
-	if not has_line_of_sight and _last_seen_target_timer > 0.0:
-		if _investigate_last_seen_position(delta):
+	if not has_line_of_sight:
+		if _last_seen_target_timer > 0.0 and _investigate_last_seen_position(delta):
 			move_and_slide()
 			return
+		# Once visual memory expires, disengage instead of continuing to path
+		# toward a hidden opponent's live position through cover.
+		_target = null
+		_move_toward_tactical_objective(delta)
+		move_and_slide()
+		return
 	var objective := _get_tactical_objective()
 	var objective_distance := global_position.distance_to(objective)
 	# When combat is far from the assigned site, keep advancing toward the
@@ -345,6 +351,9 @@ func _investigate_last_seen_position(delta: float) -> bool:
 	if _last_seen_target_timer <= 0.0:
 		return false
 	_last_seen_target_timer = maxf(_last_seen_target_timer - delta, 0.0)
+	if _last_seen_target_timer <= 0.0:
+		_brake(delta)
+		return false
 	var offset := _last_seen_target_position - global_position
 	offset.y = 0.0
 	if offset.length() <= LAST_SEEN_ARRIVAL_DISTANCE:
