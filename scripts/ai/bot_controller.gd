@@ -145,6 +145,12 @@ func _physics_process(delta: float) -> void:
 	var target_position := _target.global_position
 	var distance := global_position.distance_to(target_position)
 	var has_line_of_sight := _has_line_of_sight_to_target()
+	# Do not path directly toward a hidden opponent through walls. Reacquire
+	# the last confirmed position first, then resume normal target selection.
+	if not has_line_of_sight and _last_seen_target_timer > 0.0:
+		if _investigate_last_seen_position(delta):
+			move_and_slide()
+			return
 	var objective := _get_tactical_objective()
 	var objective_distance := global_position.distance_to(objective)
 	# When combat is far from the assigned site, keep advancing toward the
