@@ -221,6 +221,18 @@ func _run_match_tests() -> void:
 	_check(bool(objective_nav_bot.call("_has_static_cover_from", covered_test_position, cover_target)), "A solid wall must qualify as bot cover when both torso rays are blocked.")
 	_check(not bool(objective_nav_bot.call("_has_static_cover_from", exposed_test_position, cover_target)), "An exposed angle must not be classified as cover.")
 
+	# Reposition the same wall to the edge of the live Dust II navmesh around
+	# this bot, then verify the tactical search returns a reachable hidden point.
+	var navigation_cover_origin: Vector3 = objective_nav_bot.global_position
+	cover_wall.position = navigation_cover_origin + Vector3(5.0, 1.25, 0.0)
+	cover_box.size = Vector3(0.5, 2.5, 10.0)
+	cover_target.position = navigation_cover_origin + Vector3(10.0, 0.0, 0.0)
+	await physics_frame
+	var selected_cover: Dictionary = objective_nav_bot.call("_find_nearby_cover", cover_target)
+	_check(not selected_cover.is_empty(), "Bot cover search must find a concealed, reachable point on the active navigation mesh.")
+	var selected_cover_position: Vector3 = selected_cover.get("position", Vector3.ZERO)
+	_check(selected_cover_position.distance_to(navigation_cover_origin) <= 5.0, "Bot cover selection must remain local rather than routing across the map.")
+
 	# A bot that reaches cover holds briefly, then disengages and returns to
 	# objective logic instead of remaining trapped behind the same wall.
 	var previous_cover_target: Node3D = objective_nav_bot.get("_target") as Node3D
