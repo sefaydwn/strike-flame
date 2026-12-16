@@ -46,6 +46,17 @@ Status: early foundation with integrated mobile input and procedural weapon prot
 - Distinguish code/CI verification from actual device gameplay.
 - Use relevant connected plugins for repository work and mention plugin check/use in replies.
 
+
+
+## Progress update — 2026-12-16 (navigation-aware bot cover)
+- `scripts/ai/bot_controller.gd` now searches for nearby static cover during low-health, low-ammo and reload states. It evaluates 36 local candidate directions across three radii, snaps candidates to the active navigation map, validates a reachable path, rejects positions too close to enemies and adds a teammate-crowding penalty.
+- Cover validation raycasts two body heights to the enemy and accepts only static/animatable world geometry as an occluder. Smoke and other combatants are not misclassified as physical cover.
+- Bots move to the selected cover point, hold for 2.25 seconds, then disengage and return to normal tactical-objective logic. They do not yet use a peek/fire cadence from behind cover; that remains a follow-up.
+- Added regression coverage for real static-wall cover vs exposed angles, cover selection on the live Dust II Recast navmesh, and hold/exit cooldown behavior.
+- Validation passed on GitHub Actions run **49838045593** (#581): import/parse, match/AI tests, map/pause tests and headless main-scene launch.
+- Commits: `ffc35b2` (cover behavior), `2ab0124` (initial regression), `d23880f` (strict typing), `1ec3915` (live navmesh cover selection test).
+- Remaining quality gate: tune trigger frequency, hold time and navigation overhead from real Android gameplay. Add deliberate peeking/crossfire tactics only after device profiling. No APK was built during this iteration.
+
 ## Architecture
 - scenes/: entry, player, maps, UI, weapons.
 - scripts/player/: movement, camera, health.
