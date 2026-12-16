@@ -191,6 +191,51 @@ func _run_match_tests() -> void:
 	_check(objective_nav_bot.navigation_agent.target_position.distance_to(remembered_enemy_position) < 0.01, "Investigation navigation must target the last seen enemy position.")
 	objective_nav_bot.set("_last_seen_target_timer", 0.001)
 	_check(not bool(objective_nav_bot.call("_investigate_last_seen_position", 0.01)), "Bot should stop investigating when its last-seen memory expires.")
+
+	# Cover must be real static world geometry, not smoke or another player.
+	var cover_wall := StaticBody3D.new()
+	cover_wall.name = "CoverRegressionWall"
+	cover_wall.position = Vector3(600.0, 1.25, 600.0)
+	var cover_wall_shape := CollisionShape3D.new()
+	var cover_box := BoxShape3D.new()
+	cover_box.size = Vector3(3.0, 2.5, 0.5)
+	cover_wall_shape.shape = cover_box
+	cover_wall.add_child(cover_wall_shape)
+	root.add_child(cover_wall)
+
+	var cover_target := CharacterBody3D.new()
+	cover_target.name = "CoverRegressionTarget"
+	cover_target.position = Vector3(600.0, 0.0, 604.0)
+	var cover_target_shape := CollisionShape3D.new()
+	var cover_target_capsule := CapsuleShape3D.new()
+	cover_target_capsule.radius = 0.4
+	cover_target_capsule.height = 1.8
+	cover_target_shape.shape = cover_target_capsule
+	cover_target_shape.position = Vector3.UP * 0.9
+	cover_target.add_child(cover_target_shape)
+	root.add_child(cover_target)
+	await physics_frame
+
+	var covered_test_position := Vector3(600.0, 0.0, 596.0)
+	var exposed_test_position := Vector3(605.0, 0.0, 596.0)
+	_check(bool(objective_nav_bot.call("_has_static_cover_from", covered_test_position, cover_target)), "A solid wall must qualify as bot cover when both torso rays are blocked.")
+	_check(not bool(objective_nav_bot.call("_has_static_cover_from", exposed_test_position, cover_target)), "An exposed angle must not be classified as cover.")
+
+	# A bot that reaches cover holds briefly, then disengages and returns to
+	# objective logic instead of remaining trapped behind the same wall.
+	var previous_cover_target := objective_nav_bot.get("_target")
+	objective_nav_bot.set("_target", cover_target)
+	objective_nav_bot.set("_cover_active", true)
+	objective_nav_bot.set("_cover_position", objective_nav_bot.global_position)
+	objective_nav_bot.set("_cover_hold_timer", 0.05)
+	_check(bool(objective_nav_bot.call("_update_cover_tactics", 0.02)), "A bot at its cover point must enter the short hold state.")
+	_check(not bool(objective_nav_bot.call("_update_cover_tactics", 0.05)), "A bot must leave cover after its hold window expires.")
+	_check(not bool(objective_nav_bot.get("_cover_active")) and float(objective_nav_bot.get("_cover_search_cooldown")) > 0.0, "Leaving cover must clear the state and apply a recheck cooldown.")
+	objective_nav_bot.set("_target", previous_cover_target)
+	cover_wall.queue_free()
+	cover_target.queue_free()
+	await process_frame
+
 	var bot_roster := root.get_node("Game/BotRoster")
 	test_director.round_number = 2
 	test_director.alpha_money = 5000
