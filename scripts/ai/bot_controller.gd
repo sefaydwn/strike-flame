@@ -457,10 +457,11 @@ func _find_nearby_cover(threat: Node3D) -> Dictionary:
 	var best_position := Vector3.ZERO
 	var best_score := INF
 	var found_cover := false
-	for radius in [2.2, 3.1, 4.0]:
+	for radius_value in [2.2, 3.1, 4.0]:
+		var radius := float(radius_value)
 		for sample_index in range(12):
 			var angle := TAU * float(sample_index) / 12.0
-			var desired_point := global_position + Vector3(cos(angle), 0.0, sin(angle)) * radius
+			var desired_point: Vector3 = global_position + Vector3(cos(angle), 0.0, sin(angle)) * radius
 			var nav_point := NavigationServer3D.map_get_closest_point(navigation_map, desired_point)
 			if nav_point.distance_to(desired_point) > 0.95:
 				continue
@@ -502,8 +503,9 @@ func _has_static_cover_from(candidate_position: Vector3, threat: Node3D) -> bool
 	var destination := threat.global_position + Vector3.UP * 1.15
 	# Require both lower-torso and upper-torso rays to hit static world geometry.
 	# This avoids treating a thin railing or another combatant as usable cover.
-	for height in [1.05, 1.55]:
-		var origin := candidate_position + Vector3.UP * height
+	for height_value in [1.05, 1.55]:
+		var height := float(height_value)
+		var origin: Vector3 = candidate_position + Vector3.UP * height
 		var query := PhysicsRayQueryParameters3D.create(origin, destination)
 		query.exclude = [get_rid()]
 		query.collision_mask = 1
