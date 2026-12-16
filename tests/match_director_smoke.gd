@@ -223,7 +223,7 @@ func _run_match_tests() -> void:
 
 	# A bot that reaches cover holds briefly, then disengages and returns to
 	# objective logic instead of remaining trapped behind the same wall.
-	var previous_cover_target := objective_nav_bot.get("_target")
+	var previous_cover_target: Node3D = objective_nav_bot.get("_target") as Node3D
 	objective_nav_bot.set("_target", cover_target)
 	objective_nav_bot.set("_cover_active", true)
 	objective_nav_bot.set("_cover_position", objective_nav_bot.global_position)
