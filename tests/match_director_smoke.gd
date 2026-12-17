@@ -42,13 +42,17 @@ func _run_match_tests() -> void:
 	_check(local_player.walk_speed <= 2.5, "Tactical walk speed must remain controlled against the normalized Dust II scale.")
 	_check(local_player.walk_speed * 1.18 <= 2.9, "Sprint speed must remain below the tactical movement cap.")
 	local_player.request_jump()
-	_check(float(local_player.get("_jump_buffer_remaining")) > 0.0, "A direct mobile jump tap must be queued for the next grounded physics tick.")
+	_check(bool(local_player.get("_jump_request_pending")), "A direct mobile jump tap must be queued without running physics queries from the input callback.")
+	_check(float(local_player.get("_jump_buffer_remaining")) == 0.0, "A jump tap must not mutate the physics-owned buffer before the next physics tick.")
 	_check(float(local_player.get("_coyote_time_remaining")) >= 0.0, "Jump grace timer must be initialized.")
+	local_player.set("_jump_request_pending", false)
 	var mobile_controls := get_first_node_in_group("mobile_controls")
 	if is_instance_valid(mobile_controls):
 		mobile_controls.call("_set_button_action", "jump", true)
-		_check(float(local_player.get("_jump_buffer_remaining")) > 0.0, "The actual mobile jump-button action must queue a jump request.")
+		_check(bool(local_player.get("_jump_request_pending")), "The actual mobile jump-button action must queue a jump request.")
+		_check(float(local_player.get("_jump_buffer_remaining")) == 0.0, "Mobile jump callbacks must leave the physics-owned jump buffer untouched until the physics tick.")
 		mobile_controls.call("_set_button_action", "jump", false)
+		_check(bool(local_player.get("_jump_request_pending")), "Releasing the jump button must not cancel a jump request already queued for the next physics tick.")
 		# Releasing the joystick sprint source must not cancel a held sprint button.
 		mobile_controls.set("_joystick_sprint_active", true)
 		mobile_controls.call("_refresh_sprint_action")
@@ -60,6 +64,7 @@ func _run_match_tests() -> void:
 		mobile_controls.call("_set_button_action", "sprint", false)
 		_check(not Input.is_action_pressed("sprint"), "Sprint should release after all mobile sprint sources are inactive.")
 	local_player.set("_jump_buffer_remaining", 0.0)
+	local_player.set("_jump_request_pending", false)
 	_check(InputMap.has_action("weapon_switch"), "Weapon switch input action is missing.")
 	var starting_weapon := local_player.get("_active_weapon") as WeaponBase
 	_check(starting_weapon != null and starting_weapon.weapon_name == "Glock-18", "Glock-18 should be the default sidearm.")
