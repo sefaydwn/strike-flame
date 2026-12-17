@@ -132,6 +132,7 @@ func _animate_fallback_character(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	_shot_timer = maxf(_shot_timer - delta, 0.0)
 	_burst_pause_timer = maxf(_burst_pause_timer - delta, 0.0)
+	_advance_counter_strafe_state(delta)
 	if _reload_timer > 0.0:
 		_reload_timer = maxf(_reload_timer - delta, 0.0)
 		if _reload_timer == 0.0:
@@ -695,17 +696,21 @@ func _count_friendly_focus(candidate: Node3D) -> int:
 			focus_count += 1
 	return focus_count
 
-func _combat_strafe(delta: float) -> void:
-	# Break lateral movement before taking a precision shot, then hold the
-	# firing platform briefly so the next burst is not launched while drifting.
+func _advance_counter_strafe_state(delta: float) -> void:
+	# Advance this state centrally so cover peeks and defuse engagements do
+	# not freeze the timer when they bypass the normal strafe movement path.
 	if _counter_strafe_timer > 0.0:
 		_counter_strafe_timer = maxf(_counter_strafe_timer - delta, 0.0)
-		_brake(delta)
 		if _counter_strafe_timer <= 0.0:
 			_counter_strafe_recovery = COUNTER_STRAFE_RECOVERY_SECONDS
-		return
-	if _counter_strafe_recovery > 0.0:
+	elif _counter_strafe_recovery > 0.0:
 		_counter_strafe_recovery = maxf(_counter_strafe_recovery - delta, 0.0)
+
+
+func _combat_strafe(delta: float) -> void:
+	# Keep the firing platform still throughout the brake and stabilization
+	# windows; resume lateral movement only after both have elapsed.
+	if _counter_strafe_timer > 0.0 or _counter_strafe_recovery > 0.0:
 		_brake(delta)
 		return
 	_strafe_timer -= delta
@@ -723,8 +728,9 @@ func _is_weapon_platform_stable() -> bool:
 
 
 func _begin_counter_strafe() -> void:
-	_counter_strafe_timer = maxf(_counter_strafe_timer, COUNTER_STRAFE_BRAKE_SECONDS)
-	_brake(get_physics_process_delta_time())
+	if _counter_strafe_timer <= 0.0 and _counter_strafe_recovery <= 0.0:
+		_counter_strafe_timer = COUNTER_STRAFE_BRAKE_SECONDS
+		_brake(get_physics_process_delta_time())
 
 func _has_line_of_sight_to_target() -> bool:
 	return _has_line_of_sight_to(_target)
@@ -819,6 +825,8 @@ func _try_fire_at_target(distance: float) -> void:
 	# The movement controller brakes and briefly stabilizes before the shot.
 	if not _is_weapon_platform_stable():
 		_begin_counter_strafe()
+		return
+	if _counter_strafe_timer > 0.0 or _counter_strafe_recovery > 0.0:
 		return
 
 	var origin := global_position + Vector3.UP * 1.48
