@@ -220,6 +220,8 @@ func _run_match_tests() -> void:
 	var exposed_test_position := Vector3(605.0, 0.0, 596.0)
 	_check(bool(objective_nav_bot.call("_has_static_cover_from", covered_test_position, cover_target)), "A solid wall must qualify as bot cover when both torso rays are blocked.")
 	_check(not bool(objective_nav_bot.call("_has_static_cover_from", exposed_test_position, cover_target)), "An exposed angle must not be classified as cover.")
+	_check(not bool(objective_nav_bot.call("_has_line_of_sight_from_position", covered_test_position, cover_target)), "A bot must not see or fire through its cover point.")
+	_check(bool(objective_nav_bot.call("_has_line_of_sight_from_position", exposed_test_position, cover_target)), "A peek position beyond the wall edge must restore a valid firing lane.")
 
 	# Reposition the same wall to the edge of the live Dust II navmesh around
 	# this bot, then verify the tactical search returns a reachable hidden point.
