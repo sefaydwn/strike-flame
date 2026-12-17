@@ -116,7 +116,7 @@ A milestone is not complete merely because scripts exist. It must pass automated
 - Bot shot spread now includes a weapon-specific recoil bloom sourced from each weapon profile's `recoil` value. Consecutive shots increase the bloom, capped at 0.16, and the value recovers at 0.11 per second between bursts/while holding an angle.
 - Existing movement spread and counter-strafe checks remain additive; ammo, damage, burst cadence and hit resolution are unchanged.
 - Added match regression assertions that a fired round increases recoil spread and a pause reduces it. Both source files were fetched again and the implementation/test assertions were confirmed present.
-- GitHub Actions validation for the code commit was created but is currently marked **cancelled** (run #610); therefore this change is not yet CI-verified. No APK was built.
+- The combined Godot validation rerun **50056699414** passed after the initial run was cancelled by a concurrent push. The run covered import/parse, match and AI regressions, map/pause regressions, and headless main-scene startup. No APK was built.
 
 ## Progress update — 2026-12-17 (counter-strafe and target focus)
 - Bot combat firing now checks horizontal velocity before precision shots. Above 0.72 m/s, the bot initiates a 0.14 s counter-strafe brake window, then holds a 0.12 s recovery window; normal weapon ammo, burst and damage handling remains unchanged.
@@ -137,10 +137,10 @@ A milestone is not complete merely because scripts exist. It must pass automated
 - A defender actively channeling a planted-bomb defuse now considers an HE throw against a visible opponent contesting the objective, but only within the existing 5.5–11.5 m throw envelope and 8 m of the bomb.
 - The existing ally-blast safety gate remains authoritative; the grenade is not spent when a teammate is inside the safety radius. Defuse movement, firing cadence and bomb timing are otherwise unchanged.
 - Added a match regression that places an opponent on the bombsite approach, moves the support teammate outside the blast-safety radius, and verifies the defuser launches an attributed HE projectile.
-- Source and test changes were committed separately. CI/device validation is pending; no APK was built.
+- Final GitHub Actions run **50057775346** passed with this HE safety fixture and the crossfire AI changes present. The fixture now explicitly moves every other defender outside the blast radius, so it tests the safe-throw case rather than relying on incidental live bot positions. No APK was built; device validation remains open.
 
 ## Progress update — 2026-12-17 (squad crossfire lanes)
 - Added a cached crossfire approach helper for bots sharing a visible target. Participating bots are ordered by stable squad slot and receive symmetric angular lanes (0.9 radian spacing) around the threat instead of all taking the same direct approach.
 - Candidate flank points are placed 8–11 m from the threat, snapped to the active navigation map, checked for smoke-free line of sight, and rejected when no route exists, the route exceeds 18 m, or the point crowds a living teammate. Valid lanes recalculate at most every 0.75 seconds.
 - Crossfire movement yields to bomb/objective priority and active cover behavior. It uses a 1.0 m arrival radius so the bot actually reaches the selected lane rather than stopping several metres short.
-- Added regression checks for distinct two- and three-bot lane angles. Godot Actions run **50057447744** is pending; do not mark the change validated until it completes. No APK was built.
+- Added regression checks for distinct two- and three-bot lane angles. Final GitHub Actions run **50057775346** passed import/parse, match/AI regression, map/pause regression, and headless main-scene launch. No APK was built; Android playtesting remains open.
