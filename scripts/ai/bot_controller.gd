@@ -55,6 +55,10 @@ var _cover_active := false
 var _cover_position := Vector3.ZERO
 var _cover_hold_timer := 0.0
 var _cover_search_cooldown := 0.0
+var _cover_peeking := false
+var _cover_peek_position := Vector3.ZERO
+var _cover_peek_timer := 0.0
+var _cover_peek_cooldown := 0.0
 const LAST_SEEN_MEMORY_SECONDS := 3.5
 const LAST_SEEN_ARRIVAL_DISTANCE := 1.8
 const COVER_ARRIVAL_DISTANCE := 0.85
@@ -395,6 +399,7 @@ func _investigate_last_seen_position(delta: float) -> bool:
 
 func _update_cover_tactics(delta: float) -> bool:
 	_cover_search_cooldown = maxf(_cover_search_cooldown - delta, 0.0)
+	_cover_peek_cooldown = maxf(_cover_peek_cooldown - delta, 0.0)
 	if not _cover_active:
 		if _cover_search_cooldown > 0.0 or not is_instance_valid(_target):
 			return false
@@ -411,7 +416,30 @@ func _update_cover_tactics(delta: float) -> bool:
 			return false
 		_cover_position = cover_result.position
 		_cover_active = true
+		_cover_peeking = false
 		_cover_hold_timer = COVER_HOLD_SECONDS
+
+	if _cover_peeking:
+		if not is_instance_valid(_target):
+			_cover_peeking = false
+			_cover_hold_timer = 0.5
+		else:
+			var peek_offset := _cover_peek_position - global_position
+			peek_offset.y = 0.0
+			if peek_offset.length() <= 0.45:
+				_brake(delta)
+				look_at(Vector3(_target.global_position.x, global_position.y, _target.global_position.z), Vector3.UP)
+				var target_distance := global_position.distance_to(_target.global_position)
+				if _has_line_of_sight_to_target():
+					_try_fire_at_target(target_distance)
+				_cover_peek_timer = maxf(_cover_peek_timer - delta, 0.0)
+				if _cover_peek_timer <= 0.0:
+					_cover_peeking = false
+					_cover_peek_cooldown = 2.0
+					_cover_hold_timer = 0.7
+				return true
+			_navigation_toward_cover_point(_cover_peek_position, delta)
+			return true
 
 	var cover_offset := _cover_position - global_position
 	cover_offset.y = 0.0
@@ -422,29 +450,101 @@ func _update_cover_tactics(delta: float) -> bool:
 			var threat_position := _target.global_position
 			look_at(Vector3(threat_position.x, global_position.y, threat_position.z), Vector3.UP)
 		if _cover_hold_timer <= 0.0:
+			if is_instance_valid(_target) and _cover_peek_cooldown <= 0.0:
+				var peek_position := _find_cover_peek_position(_cover_position, _target)
+				if not peek_position.is_equal_approx(Vector3.ZERO):
+					_cover_peek_position = peek_position
+					_cover_peeking = true
+					_cover_peek_timer = 0.7
+					return true
+				_cover_peek_cooldown = 1.5
+				_cover_hold_timer = 0.6
+				return true
 			_cover_active = false
+			_cover_peeking = false
 			_cover_search_cooldown = COVER_RECHECK_SECONDS
 			_last_seen_target_timer = 0.0
 			_target = null
 			return false
 		return true
 
-	navigation_agent.target_desired_distance = COVER_ARRIVAL_DISTANCE
-	navigation_agent.target_position = _cover_position
+	_navigation_toward_cover_point(_cover_position, delta)
+	return true
+
+
+func _navigation_toward_cover_point(destination: Vector3, delta: float) -> void:
+	navigation_agent.target_desired_distance = 0.4
+	navigation_agent.target_position = destination
 	var next_position := navigation_agent.get_next_path_position()
 	var direction := next_position - global_position
 	direction.y = 0.0
 	if direction.length_squared() < 0.01:
-		direction = cover_offset
+		direction = destination - global_position
+		direction.y = 0.0
 	if direction.length_squared() > 0.01:
 		direction = direction.normalized()
 		var cover_speed := move_speed * (0.78 if _reload_timer > 0.0 else 1.0)
 		velocity.x = move_toward(velocity.x, direction.x * cover_speed, 10.0 * delta)
 		velocity.z = move_toward(velocity.z, direction.z * cover_speed, 10.0 * delta)
-		look_at(Vector3(_cover_position.x, global_position.y, _cover_position.z), Vector3.UP)
+		look_at(Vector3(destination.x, global_position.y, destination.z), Vector3.UP)
 	else:
 		_brake(delta)
-	return true
+
+
+func _find_cover_peek_position(cover_position: Vector3, threat: Node3D) -> Vector3:
+	if not is_instance_valid(threat):
+		return Vector3.ZERO
+	var toward_threat := threat.global_position - cover_position
+	toward_threat.y = 0.0
+	if toward_threat.length_squared() < 0.01:
+		return Vector3.ZERO
+	toward_threat = toward_threat.normalized()
+	var lateral := Vector3(-toward_threat.z, 0.0, toward_threat.x)
+	var navigation_map := navigation_agent.get_navigation_map()
+	if not navigation_map.is_valid():
+		return Vector3.ZERO
+	var best_position := Vector3.ZERO
+	var best_distance := INF
+	for side in [-1.0, 1.0]:
+		var desired_point := cover_position + lateral * side * 1.15 + toward_threat * 0.2
+		var nav_point := NavigationServer3D.map_get_closest_point(navigation_map, desired_point)
+		if nav_point.distance_to(desired_point) > 0.65:
+			continue
+		if not _has_line_of_sight_from_position(nav_point, threat):
+			continue
+		var path := NavigationServer3D.map_get_path(navigation_map, cover_position, nav_point, true)
+		if path.size() < 2:
+			continue
+		var path_length := 0.0
+		for path_index in range(1, path.size()):
+			path_length += path[path_index - 1].distance_to(path[path_index])
+		if path_length > 3.0:
+			continue
+		if path_length < best_distance:
+			best_distance = path_length
+			best_position = nav_point
+	return best_position
+
+
+func _has_line_of_sight_from_position(origin_position: Vector3, threat: Node3D) -> bool:
+	if not is_instance_valid(threat):
+		return false
+	var origin := origin_position + Vector3.UP * 1.48
+	var destination := threat.global_position + Vector3.UP * 1.15
+	if _segment_blocked_by_smoke(origin, destination):
+		return false
+	var query := PhysicsRayQueryParameters3D.create(origin, destination)
+	query.exclude = [get_rid()]
+	query.collision_mask = 1
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return false
+	var hit_node := hit.get("collider") as Node
+	while is_instance_valid(hit_node):
+		if hit_node == threat:
+			return true
+		hit_node = hit_node.get_parent()
+	return false
 
 
 func _find_nearby_cover(threat: Node3D) -> Dictionary:
