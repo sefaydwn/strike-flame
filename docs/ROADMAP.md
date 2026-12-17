@@ -81,6 +81,11 @@ A milestone is not complete merely because scripts exist. It must pass automated
 - Updated the production asset guide to document Dust II's current 60-unit target span.
 - Corrected a bot objective-arrival bug: NavigationAgent3D previously inherited a 9.75 m combat stopping distance during site travel, wider than the 2.6 m bomb plant/defuse interaction radius. Objective runs now use a 1.25 m arrival distance; combat pursuit uses a separate 65% of shooting range. Added a regression assertion for the objective radius.
 
+## Progress update — 2026-12-17 (bot threat selection)
+- Bot target scoring now gives a strong preference to opponents currently visible through world geometry and outside smoke. A closer but fully occluded opponent no longer automatically wins target selection over an engageable threat.
+- Extracted candidate-specific line-of-sight evaluation and reused it for the active target check, keeping geometry and smoke rules consistent.
+- Source was fetched again after the write and the helper, visibility bonus, and active-target delegation were confirmed present. Godot runtime/regression tests and Android device acceptance remain pending; no APK was rebuilt.
+
 ## Latest validated checkpoint — 2026-12-16
 - GitHub Actions Godot validation passed on commit `c6c72ad` (run **49835976703**, run #573): Godot 4.5.1 import/parse, match regression suite, map/pause regression suite, and headless main-scene launch all completed successfully.
 - The previous validation run failed on a real bot-memory boundary: `_investigate_last_seen_position()` kept returning active after its timer reached zero. The fix now brakes immediately at expiry, drops the hidden opponent target, and returns the bot to its assigned tactical objective instead of continuing to pursue the opponent's live position through cover.
