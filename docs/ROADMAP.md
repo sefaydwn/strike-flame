@@ -150,3 +150,9 @@ A milestone is not complete merely because scripts exist. It must pass automated
 - Expanded the bomb-defuse HE regression fixture to verify two negative cases before the valid throw: a teammate inside the blast-safety radius blocks the grenade without consuming it, and an opponent outside the bombsite contest radius does not trigger utility use.
 - The existing positive case still verifies that a visible, nearby bombsite contestant can be engaged when every teammate is outside the safety radius.
 - Test-only change; no gameplay behavior changed. Validation is pending for this commit. No APK was built.
+
+## Progress update — 2026-12-17 (mobile jump input safety)
+- `FPSController.request_jump()` now only latches a pending request. Touch callbacks no longer perform a capsule overlap query or change crouch state outside the physics tick.
+- `_physics_process()` consumes the pending request, checks full standing-capsule clearance for crouch-jump, and writes the jump buffer. A blocked low-ceiling attempt clears the stale buffer; death and round reset clear pending/buffer/coyote state.
+- Regression coverage verifies both direct and actual MobileControls jump-button actions queue the request without changing the physics-owned buffer synchronously, and releasing the touch does not cancel an already queued jump.
+- GitHub Actions run **50058965406** passed Godot 4.5.1 import/parse, match/AI regression, map/pause regression and headless main-scene launch. No APK was built; Android touch acceptance remains open.
