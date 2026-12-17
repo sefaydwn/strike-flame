@@ -64,6 +64,7 @@ var _counter_strafe_recovery := 0.0
 const COUNTER_STRAFE_TRIGGER_SPEED := 0.72
 const COUNTER_STRAFE_BRAKE_SECONDS := 0.14
 const COUNTER_STRAFE_RECOVERY_SECONDS := 0.12
+const MAX_MOVEMENT_SPREAD_BONUS := 0.08
 const LAST_SEEN_MEMORY_SECONDS := 3.5
 const LAST_SEEN_ARRIVAL_DISTANCE := 1.8
 const COVER_ARRIVAL_DISTANCE := 0.85
@@ -727,6 +728,12 @@ func _is_weapon_platform_stable() -> bool:
 	return Vector2(velocity.x, velocity.z).length() <= COUNTER_STRAFE_TRIGGER_SPEED
 
 
+func _get_movement_spread_bonus() -> float:
+	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
+	var movement_ratio := clampf(horizontal_speed / COUNTER_STRAFE_TRIGGER_SPEED, 0.0, 1.0)
+	return movement_ratio * MAX_MOVEMENT_SPREAD_BONUS
+
+
 func _begin_counter_strafe() -> void:
 	if _counter_strafe_timer <= 0.0 and _counter_strafe_recovery <= 0.0:
 		_counter_strafe_timer = COUNTER_STRAFE_BRAKE_SECONDS
@@ -833,7 +840,7 @@ func _try_fire_at_target(distance: float) -> void:
 	var aim_point := _target.global_position + Vector3.UP * 1.15
 	# Spread is applied in the shot's local perpendicular plane, not the
 	# world's X/Y axes. This keeps accuracy symmetric while the bot turns.
-	var spread := clampf(distance / weapon_range, 0.0, 1.0) * 0.24
+	var spread := clampf(distance / weapon_range, 0.0, 1.0) * 0.24 + _get_movement_spread_bonus()
 	var shot_direction := (aim_point - origin).normalized()
 	var shot_right := shot_direction.cross(Vector3.UP).normalized()
 	if shot_right.length_squared() < 0.001:
