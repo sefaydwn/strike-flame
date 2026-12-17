@@ -1,6 +1,6 @@
 # STRIKE FLAME — AI Handoff / Project Memory
 
-Last updated: 2026-12-16
+Last updated: 2026-12-17
 Repository: https://github.com/sefaydwn/strike-flame
 Active branch: main
 Engine: Godot 4.5.1, GDScript, 3D, Android-first
@@ -658,3 +658,10 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 ## Bot objective arrival distance — 2026-12-11
 - AI audit found `NavigationAgent3D.target_desired_distance` was always set to `shoot_distance * 0.75` (9.75 m at default range), including objective runs. Bomb plant/defuse requires proximity ≤2.6 m, so a carrier could stop outside interaction range even with a valid path.
 - Added `OBJECTIVE_ARRIVAL_DISTANCE = 1.25` and apply it to assigned-site / bomb objectives. Combat approach has a separate 65%-of-shoot-range stop distance (minimum 3.5 m). Added match smoke coverage asserting objective runs set the close arrival radius.
+
+## Progress update — 2026-12-17 (counter-strafe and target focus)
+- BotController now gates precision fire on horizontal movement stability (COUNTER_STRAFE_TRIGGER_SPEED = 0.72 m/s). A moving bot begins a 0.14 s brake window and a 0.12 s stabilization hold; _combat_strafe() applies braking during both phases. The existing weapon firing path still owns range, line of sight, spread, ammo, burst cadence and damage.
+- Regression coverage sets a bot to lateral strafe speed, verifies it is initially unstable, starts the counter-strafe, advances the movement controller, and checks that speed falls below the firing threshold.
+- Target scoring now adds a 3.5-point switch penalty only while the current target remains visible. An occluded current target receives no hysteresis protection, so a newly visible opponent can be selected immediately.
+- Regression coverage checks both visible-engagement stability and hidden-target replacement.
+- GitHub Actions validation for the combined current source/test state is pending at the time of this update; treat the previous successful run as the last completed validation until the new run completes. No APK was built, and Android hardware acceptance remains outstanding.
