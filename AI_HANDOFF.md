@@ -671,3 +671,9 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Regression test isolates two Alpha bots, verifies the nearby teammate produces a steering vector away from that ally, verifies a teammate beyond the radius produces no separation vector, and restores all original team positions.
 - Parallel weapon handling now imports recoil from the weapon profile, adds bounded recoil bloom on each shot, and recovers it over time. Regression coverage checks recoil accumulation and recovery.
 - GitHub Actions rerun **50056699414** passed on the combined source/test state through commit `c429d92`: Godot import/parse, match/AI regression, map/pause regression, and headless main-scene launch all succeeded. No APK was built; Android hardware acceptance remains outstanding.
+
+## Progress update — 2026-12-17 (squad crossfire lanes)
+- `BotController._get_crossfire_approach_position()` now creates a distinct flank approach when at least one living teammate is targeting the same threat. Focused bots are ordered by `squad_slot` and assigned centered angular lanes via `_crossfire_lane_angle()` (0.9 radians per lane).
+- Lane candidates use a target-relative radius clamped to 8–11 m, snap to the active navigation map, require smoke-free LOS from the candidate, and must have a route of at most 18 m. Candidates within 2.4 m of a living teammate are rejected. A valid/empty result is cached per target for 0.75 s to limit path queries.
+- The movement branch selects the crossfire point when available, sets the arrival radius to 1.0 m, and leaves objective-priority/cover state logic intact. One-point nav paths are accepted for a bot already occupying its selected lane.
+- Added match regressions for symmetric two-bot flank angles and ordered three-bot flank/center assignments. Current Godot Actions run **50057447744** is pending; no claim of validation until the run completes. No APK was built; Android device playtesting remains outstanding.
