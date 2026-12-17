@@ -70,6 +70,7 @@ const COVER_ARRIVAL_DISTANCE := 0.85
 const COVER_HOLD_SECONDS := 2.25
 const COVER_RECHECK_SECONDS := 5.0
 const COVER_HEALTH_THRESHOLD := 0.72
+const TARGET_SWITCH_HYSTERESIS := 3.5
 
 func _ready() -> void:
 	_apply_weapon_profile()
@@ -636,6 +637,10 @@ func _find_target() -> Node3D:
 	var candidates := get_tree().get_nodes_in_group(opposing_group)
 	var best_target: Node3D
 	var best_score := INF
+	# Keep the current visible engagement unless another threat is clearly
+	# better. If the current target is hidden, this protection is removed so
+	# a newly visible opponent can take priority immediately.
+	var current_target_visible := is_instance_valid(_target) and _has_line_of_sight_to(_target)
 	for candidate in candidates:
 		if not candidate is Node3D or candidate == self:
 			continue
@@ -644,19 +649,41 @@ func _find_target() -> Node3D:
 		var candidate_node := candidate as Node3D
 		var distance := global_position.distance_to(candidate_node.global_position)
 		var focused_allies := _count_friendly_focus(candidate_node)
-		# Prefer threats near our assigned site and avoid piling onto the same
-		# opponent already covered by several squadmates.
-		var focus_penalty := float(focused_allies) * maxf(shoot_distance * 1.8, 24.0)
 		var objective_distance := candidate_node.global_position.distance_to(_get_tactical_objective())
-		# Prefer an enemy the bot can actually engage over a closer target
-		# hidden behind geometry or smoke. This prevents repeated target
-		# oscillation toward opponents that cannot currently be fought.
-		var visibility_bonus := shoot_distance * 2.0 if _has_line_of_sight_to(candidate_node) else 0.0
-		var target_score := distance + focus_penalty + objective_distance * 0.32 - visibility_bonus
+		var visible := _has_line_of_sight_to(candidate_node)
+		var target_score := _calculate_target_score(
+			candidate_node,
+			distance,
+			focused_allies,
+			objective_distance,
+			visible,
+			current_target_visible
+		)
 		if target_score < best_score:
 			best_score = target_score
 			best_target = candidate_node
 	return best_target
+
+
+func _calculate_target_score(
+	candidate: Node3D,
+	distance: float,
+	focused_allies: int,
+	objective_distance: float,
+	is_visible: bool,
+	current_target_visible: bool
+) -> float:
+	# Prefer threats near our assigned site and avoid piling onto the same
+	# opponent already covered by several squadmates.
+	var focus_penalty := float(focused_allies) * maxf(shoot_distance * 1.8, 24.0)
+	# Prefer an enemy the bot can actually engage over one hidden by geometry
+	# or smoke. Visibility is evaluated with the same ray used by firing.
+	var visibility_bonus := shoot_distance * 2.0 if is_visible else 0.0
+	# A small hysteresis margin prevents rapid target swapping between two
+	# similarly scored visible opponents as their positions change slightly.
+	# Hidden current targets never receive this protection.
+	var switch_penalty := TARGET_SWITCH_HYSTERESIS if current_target_visible and candidate != _target else 0.0
+	return distance + focus_penalty + objective_distance * 0.32 - visibility_bonus + switch_penalty
 
 func _count_friendly_focus(candidate: Node3D) -> int:
 	var focus_count := 0
