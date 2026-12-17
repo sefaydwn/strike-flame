@@ -59,6 +59,11 @@ var _cover_peeking := false
 var _cover_peek_position := Vector3.ZERO
 var _cover_peek_timer := 0.0
 var _cover_peek_cooldown := 0.0
+var _counter_strafe_timer := 0.0
+var _counter_strafe_recovery := 0.0
+const COUNTER_STRAFE_TRIGGER_SPEED := 0.72
+const COUNTER_STRAFE_BRAKE_SECONDS := 0.14
+const COUNTER_STRAFE_RECOVERY_SECONDS := 0.12
 const LAST_SEEN_MEMORY_SECONDS := 3.5
 const LAST_SEEN_ARRIVAL_DISTANCE := 1.8
 const COVER_ARRIVAL_DISTANCE := 0.85
@@ -664,6 +669,18 @@ func _count_friendly_focus(candidate: Node3D) -> int:
 	return focus_count
 
 func _combat_strafe(delta: float) -> void:
+	# Break lateral movement before taking a precision shot, then hold the
+	# firing platform briefly so the next burst is not launched while drifting.
+	if _counter_strafe_timer > 0.0:
+		_counter_strafe_timer = maxf(_counter_strafe_timer - delta, 0.0)
+		_brake(delta)
+		if _counter_strafe_timer <= 0.0:
+			_counter_strafe_recovery = COUNTER_STRAFE_RECOVERY_SECONDS
+		return
+	if _counter_strafe_recovery > 0.0:
+		_counter_strafe_recovery = maxf(_counter_strafe_recovery - delta, 0.0)
+		_brake(delta)
+		return
 	_strafe_timer -= delta
 	if _strafe_timer <= 0.0:
 		_strafe_sign *= -1.0
@@ -672,6 +689,15 @@ func _combat_strafe(delta: float) -> void:
 	var strafe_speed := 1.15
 	velocity.x = move_toward(velocity.x, lateral.x * strafe_speed, 8.0 * delta)
 	velocity.z = move_toward(velocity.z, lateral.z * strafe_speed, 8.0 * delta)
+
+
+func _is_weapon_platform_stable() -> bool:
+	return Vector2(velocity.x, velocity.z).length() <= COUNTER_STRAFE_TRIGGER_SPEED
+
+
+func _begin_counter_strafe() -> void:
+	_counter_strafe_timer = maxf(_counter_strafe_timer, COUNTER_STRAFE_BRAKE_SECONDS)
+	_brake(get_physics_process_delta_time())
 
 func _has_line_of_sight_to_target() -> bool:
 	return _has_line_of_sight_to(_target)
@@ -761,6 +787,11 @@ func _try_fire_at_target(distance: float) -> void:
 		_start_reload()
 		return
 	if not _has_line_of_sight_to_target():
+		return
+	# Do not launch precision fire while the bot is still moving laterally.
+	# The movement controller brakes and briefly stabilizes before the shot.
+	if not _is_weapon_platform_stable():
+		_begin_counter_strafe()
 		return
 
 	var origin := global_position + Vector3.UP * 1.48
