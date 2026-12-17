@@ -250,6 +250,18 @@ func _run_match_tests() -> void:
 		"_calculate_target_score", alternate_score_target, 11.0, 0, 4.0, true, false
 	))
 	_check(newly_visible_score < hidden_current_score, "A newly visible opponent must outrank a hidden current target without focus hysteresis.")
+
+	# Squad members assigned to the same threat must receive stable, symmetric
+	# angular lanes so they can establish a crossfire instead of stacking.
+	var crossfire_left := float(objective_nav_bot.call("_crossfire_lane_angle", 0, 2))
+	var crossfire_right := float(objective_nav_bot.call("_crossfire_lane_angle", 1, 2))
+	_check(crossfire_left < 0.0 and crossfire_right > 0.0, "Two bots sharing a target must be assigned opposite crossfire lanes.")
+	_check(crossfire_right - crossfire_left >= BotController.CROSSFIRE_LANE_ANGLE_STEP, "Crossfire lanes must preserve a meaningful angular gap.")
+	var crossfire_three_left := float(objective_nav_bot.call("_crossfire_lane_angle", 0, 3))
+	var crossfire_three_center := float(objective_nav_bot.call("_crossfire_lane_angle", 1, 3))
+	var crossfire_three_right := float(objective_nav_bot.call("_crossfire_lane_angle", 2, 3))
+	_check(crossfire_three_left < crossfire_three_center and crossfire_three_center < crossfire_three_right, "A three-bot engagement must distribute lanes across both flanks and center.")
+
 	objective_nav_bot.set("_target", previous_score_target)
 	current_score_target.free()
 	alternate_score_target.free()
