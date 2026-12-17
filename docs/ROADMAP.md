@@ -154,5 +154,5 @@ A milestone is not complete merely because scripts exist. It must pass automated
 ## Progress update — 2026-12-17 (mobile jump input safety)
 - `FPSController.request_jump()` now only latches a pending request. Touch callbacks no longer perform a capsule overlap query or change crouch state outside the physics tick.
 - `_physics_process()` consumes the pending request, checks full standing-capsule clearance for crouch-jump, and writes the jump buffer. A blocked low-ceiling attempt clears the stale buffer; death and round reset clear pending/buffer/coyote state.
-- Regression coverage verifies both direct and actual MobileControls jump-button actions queue the request without changing the physics-owned buffer synchronously, and releasing the touch does not cancel an already queued jump.
-- GitHub Actions run **50058965406** passed Godot 4.5.1 import/parse, match/AI regression, map/pause regression and headless main-scene launch. No APK was built; Android touch acceptance remains open.
+- Regression coverage verifies both direct and actual MobileControls jump-button actions queue the request without changing the physics-owned buffer synchronously; releasing touch preserves the queued request, and the next physics updates consume it into a buffered or grounded jump.
+- GitHub Actions run **50059227173** passed Godot 4.5.1 import/parse, match/AI regression, map/pause regression and headless main-scene launch. No APK was built; Android touch acceptance remains open.
