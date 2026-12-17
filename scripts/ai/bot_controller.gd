@@ -769,8 +769,9 @@ func _get_crossfire_approach_position(threat: Node3D) -> Vector3:
 		return Vector3.ZERO
 
 	var path := NavigationServer3D.map_get_path(navigation_map, global_position, nav_point, true)
-	if path.size() < 2:
+	if path.is_empty():
 		return Vector3.ZERO
+	# A one-point path is valid when the bot is already on its assigned lane.
 	var path_length := 0.0
 	for path_index in range(1, path.size()):
 		path_length += path[path_index - 1].distance_to(path[path_index])
