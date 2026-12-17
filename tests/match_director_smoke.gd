@@ -384,6 +384,18 @@ func _run_match_tests() -> void:
 		defender.set("_target", null)
 		defender.call("_update_bomb_objective", 0.016)
 		_check(bool(defender.get("_is_defusing_bomb")), "The lead defender reaching the planted bomb should begin defusing.")
+		# A defender under an active defuse should spend its HE only on a
+		# visible opponent contesting the planted objective and only when allies
+		# are outside the blast-safety radius.
+		var defender_target_position := test_director.bomb_position + Vector3(8.0, 0.0, 0.0)
+		next_carrier.global_position = defender_target_position
+		defender.set("_target", next_carrier)
+		support_defender.global_position = test_director.bomb_position + Vector3(0.0, 0.0, 12.0)
+		defender.call("_try_throw_he_grenade_at_bomb_contestant", 8.0)
+		var defuse_cover_grenade := current_scene.find_child("Thrown_he_grenade", true, false) as GrenadeProjectile
+		_check(defuse_cover_grenade != null and defuse_cover_grenade.throwing_actor == defender, "A defusing defender should throw HE at a nearby bomb-site contestant when the blast is ally-safe.")
+		if is_instance_valid(defuse_cover_grenade):
+			defuse_cover_grenade.queue_free()
 		test_director.cancel_defuse(MatchDirector.Team.BRAVO)
 		defender.health = 0
 		defender.queue_free()
