@@ -195,6 +195,10 @@ func _run_match_tests() -> void:
 	alpha_bots[0].call("_resolve_shot_result", {})
 	_check(int(alpha_bots[0].get_ammo_status().get("magazine", -1)) == 2, "A bot shot that misses all colliders must still consume ammunition.")
 	_check(float(alpha_bots[0].get("_shot_timer")) > 0.0, "A missed bot shot must still enforce the weapon fire interval.")
+	var recoil_after_shot := float(alpha_bots[0].call("_get_recoil_spread_bonus"))
+	_check(recoil_after_shot > 0.0, "Every fired round should add a weapon-specific recoil accuracy penalty.")
+	alpha_bots[0].call("_recover_recoil", 0.25)
+	_check(float(alpha_bots[0].call("_get_recoil_spread_bonus")) < recoil_after_shot, "Bot recoil spread should recover during a pause between shots.")
 
 	# Precision fire must wait for lateral movement to settle. The bot should
 	# brake its strafe, then become eligible to fire below the stability limit.
