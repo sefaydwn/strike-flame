@@ -9,13 +9,13 @@ Status: early foundation with integrated mobile input and procedural weapon prot
 
 
 ## Current status snapshot — 2026-12-17
-- Current branch: `main`; current verified code commit: `c48693d7de4f7c7d36edc475bd4c5d0da6b2828b`.
-- Latest Godot 4.5.1 CI run **50054130720** passed import/parse, match/AI regression, map/pause regression and headless main-scene launch.
+- Current branch: `main`; latest crossfire code commit: `946ec187500d8996038d8d07a6111adde5d3c55`; latest regression/test-fixture commit: `e76a454bfddd6285ed4c6ef0b2fe595d9e481a54`.
+- Latest Godot 4.5.1 CI run **50057775346** passed import/parse, match/AI regression, map/pause regression and headless main-scene launch.
 - The latest AI correction ends last-seen pursuit at the memory timeout and disengages from a hidden opponent instead of steering toward that opponent's live position through cover.
 - Dust II currently loads an imported GLB with 34 visible/collision/textured mesh surfaces and a 365-polygon Recast bake in CI. Treat this as a playable integration baseline, not a final map quality sign-off.
 - Asset provenance warning: the GLB metadata records Sketchfab creator `vrchris` and CC BY 4.0, but rights to the underlying Counter-Strike / Valve IP remain unresolved. Do not claim release clearance; see `docs/ASSET_CREDITS.md`.
 - CI is not Android-device acceptance. No APK build was triggered in this work session; the Android workflow remains intentionally manual.
-- Current high-priority queue: cover-aware bot tactics; licensed/original Dust II and remaining production maps; rigged character and weapon art/animations; Android build/install and touch/performance tests; audio/VFX/accessibility and final optimization.
+- Current high-priority queue: Android build/install, physical gameplay and performance tests; original/licensed Dust II and remaining production maps; rigged character and weapon art/animations; deeper coordinated utility and crossfire playtesting; audio/VFX/accessibility and final optimization.
 
 ## Resume protocol
 1. Read this file first, then inspect the live repository tree and recent Actions runs.
@@ -676,4 +676,4 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - `BotController._get_crossfire_approach_position()` now creates a distinct flank approach when at least one living teammate is targeting the same threat. Focused bots are ordered by `squad_slot` and assigned centered angular lanes via `_crossfire_lane_angle()` (0.9 radians per lane).
 - Lane candidates use a target-relative radius clamped to 8–11 m, snap to the active navigation map, require smoke-free LOS from the candidate, and must have a route of at most 18 m. Candidates within 2.4 m of a living teammate are rejected. A valid/empty result is cached per target for 0.75 s to limit path queries.
 - The movement branch selects the crossfire point when available, sets the arrival radius to 1.0 m, and leaves objective-priority/cover state logic intact. One-point nav paths are accepted for a bot already occupying its selected lane.
-- Added match regressions for symmetric two-bot flank angles and ordered three-bot flank/center assignments. Current Godot Actions run **50057447744** is pending; no claim of validation until the run completes. No APK was built; Android device playtesting remains outstanding.
+- Added match regressions for symmetric two-bot flank angles and ordered three-bot flank/center assignments. Final Godot Actions run **50057775346** passed import/parse, match/AI regression, map/pause regression and headless main-scene launch. No APK was built; Android device playtesting remains outstanding.
