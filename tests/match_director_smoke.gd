@@ -177,6 +177,11 @@ func _run_match_tests() -> void:
 
 	# Precision fire must wait for lateral movement to settle. The bot should
 	# brake its strafe, then become eligible to fire below the stability limit.
+	alpha_bots[0].velocity = Vector3.ZERO
+	_check(is_equal_approx(float(alpha_bots[0].call("_get_movement_spread_bonus")), 0.0), "A stationary bot must not receive a movement-spread penalty.")
+	alpha_bots[0].velocity = Vector3(0.36, 0.0, 0.0)
+	var residual_movement_spread := float(alpha_bots[0].call("_get_movement_spread_bonus"))
+	_check(residual_movement_spread > 0.0 and residual_movement_spread < BotController.MAX_MOVEMENT_SPREAD_BONUS, "Residual drift below the firing threshold must add a bounded spread penalty.")
 	alpha_bots[0].velocity = Vector3(1.15, 0.0, 0.0)
 	alpha_bots[0].set("_counter_strafe_timer", 0.0)
 	alpha_bots[0].set("_counter_strafe_recovery", 0.0)
