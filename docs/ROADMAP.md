@@ -112,6 +112,12 @@ A milestone is not complete merely because scripts exist. It must pass automated
 - Commits: `5fe9dfc` (peek/fire state machine), `2c65f4e` (multi-distance edge sampling), `071f59d` (LOS regression assertions), `1322e39` (strict typing fix), `c2c33c6` (cover cooldown lifecycle test).
 - This is a basic peek cycle, not full competitive-grade counter-strafing, shoulder-specific animation, recoil-aware burst control, utility coordination or crossfire. Real Android playtesting and CPU profiling remain mandatory. No APK was built.
 
+## Progress update — 2026-12-17 (weapon recoil discipline)
+- Bot shot spread now includes a weapon-specific recoil bloom sourced from each weapon profile's `recoil` value. Consecutive shots increase the bloom, capped at 0.16, and the value recovers at 0.11 per second between bursts/while holding an angle.
+- Existing movement spread and counter-strafe checks remain additive; ammo, damage, burst cadence and hit resolution are unchanged.
+- Added match regression assertions that a fired round increases recoil spread and a pause reduces it. Both source files were fetched again and the implementation/test assertions were confirmed present.
+- GitHub Actions validation for the code commit was created but is currently marked **cancelled** (run #610); therefore this change is not yet CI-verified. No APK was built.
+
 ## Progress update — 2026-12-17 (counter-strafe and target focus)
 - Bot combat firing now checks horizontal velocity before precision shots. Above 0.72 m/s, the bot initiates a 0.14 s counter-strafe brake window, then holds a 0.12 s recovery window; normal weapon ammo, burst and damage handling remains unchanged.
 - Added regression checks that a bot at lateral strafe speed is not firing-stable, that the brake window reduces its lateral speed below the firing threshold, and that the bot does not fire until the movement settles.
