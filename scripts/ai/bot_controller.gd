@@ -506,23 +506,25 @@ func _find_cover_peek_position(cover_position: Vector3, threat: Node3D) -> Vecto
 	var best_position := Vector3.ZERO
 	var best_distance := INF
 	for side in [-1.0, 1.0]:
-		var desired_point := cover_position + lateral * side * 1.15 + toward_threat * 0.2
-		var nav_point := NavigationServer3D.map_get_closest_point(navigation_map, desired_point)
-		if nav_point.distance_to(desired_point) > 0.65:
-			continue
-		if not _has_line_of_sight_from_position(nav_point, threat):
-			continue
-		var path := NavigationServer3D.map_get_path(navigation_map, cover_position, nav_point, true)
-		if path.size() < 2:
-			continue
-		var path_length := 0.0
-		for path_index in range(1, path.size()):
-			path_length += path[path_index - 1].distance_to(path[path_index])
-		if path_length > 3.0:
-			continue
-		if path_length < best_distance:
-			best_distance = path_length
-			best_position = nav_point
+		for side_distance_value in [1.35, 1.8, 2.25]:
+			var side_distance := float(side_distance_value)
+			var desired_point := cover_position + lateral * side * side_distance + toward_threat * 0.2
+			var nav_point := NavigationServer3D.map_get_closest_point(navigation_map, desired_point)
+			if nav_point.distance_to(desired_point) > 0.65:
+				continue
+			if not _has_line_of_sight_from_position(nav_point, threat):
+				continue
+			var path := NavigationServer3D.map_get_path(navigation_map, cover_position, nav_point, true)
+			if path.size() < 2:
+				continue
+			var path_length := 0.0
+			for path_index in range(1, path.size()):
+				path_length += path[path_index - 1].distance_to(path[path_index])
+			if path_length > 3.0:
+				continue
+			if path_length < best_distance:
+				best_distance = path_length
+				best_position = nav_point
 	return best_position
 
 
