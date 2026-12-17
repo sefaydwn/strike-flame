@@ -144,3 +144,9 @@ A milestone is not complete merely because scripts exist. It must pass automated
 - Candidate flank points are placed 8–11 m from the threat, snapped to the active navigation map, checked for smoke-free line of sight, and rejected when no route exists, the route exceeds 18 m, or the point crowds a living teammate. Valid lanes recalculate at most every 0.75 seconds.
 - Crossfire movement yields to bomb/objective priority and active cover behavior. It uses a 1.0 m arrival radius so the bot actually reaches the selected lane rather than stopping several metres short.
 - Added regression checks for distinct two- and three-bot lane angles. Final GitHub Actions run **50057775346** passed import/parse, match/AI regression, map/pause regression, and headless main-scene launch. No APK was built; Android playtesting remains open.
+
+
+## Progress update — 2026-12-17 (defuse utility safety regressions)
+- Expanded the bomb-defuse HE regression fixture to verify two negative cases before the valid throw: a teammate inside the blast-safety radius blocks the grenade without consuming it, and an opponent outside the bombsite contest radius does not trigger utility use.
+- The existing positive case still verifies that a visible, nearby bombsite contestant can be engaged when every teammate is outside the safety radius.
+- Test-only change; no gameplay behavior changed. Validation is pending for this commit. No APK was built.
