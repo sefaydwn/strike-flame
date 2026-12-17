@@ -403,6 +403,13 @@ func _run_match_tests() -> void:
 		next_carrier.global_position = defender_target_position
 		defender.set("_target", next_carrier)
 		support_defender.global_position = test_director.bomb_position + Vector3(0.0, 0.0, 12.0)
+		# The HE safety gate checks every defender teammate, not just the
+		# designated support bot. Move the remaining defenders outside the
+		# blast radius so this assertion tests the safe-throw path deterministically.
+		for ally_index in range(bravo_bots.size()):
+			var friendly_defender := bravo_bots[ally_index]
+			if friendly_defender != defender and friendly_defender != support_defender:
+				friendly_defender.global_position = test_director.bomb_position + Vector3(-12.0 - float(ally_index), 0.0, 14.0)
 		defender.call("_try_throw_he_grenade_at_bomb_contestant", 8.0)
 		var defuse_cover_grenade := current_scene.find_child("Thrown_he_grenade", true, false) as GrenadeProjectile
 		_check(defuse_cover_grenade != null and defuse_cover_grenade.throwing_actor == defender, "A defusing defender should throw HE at a nearby bomb-site contestant when the blast is ally-safe.")
