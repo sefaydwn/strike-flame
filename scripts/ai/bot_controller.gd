@@ -540,7 +540,11 @@ func _find_target() -> Node3D:
 		# opponent already covered by several squadmates.
 		var focus_penalty := float(focused_allies) * maxf(shoot_distance * 1.8, 24.0)
 		var objective_distance := candidate_node.global_position.distance_to(_get_tactical_objective())
-		var target_score := distance + focus_penalty + objective_distance * 0.32
+		# Prefer an enemy the bot can actually engage over a closer target
+		# hidden behind geometry or smoke. This prevents repeated target
+		# oscillation toward opponents that cannot currently be fought.
+		var visibility_bonus := shoot_distance * 2.0 if _has_line_of_sight_to(candidate_node) else 0.0
+		var target_score := distance + focus_penalty + objective_distance * 0.32 - visibility_bonus
 		if target_score < best_score:
 			best_score = target_score
 			best_target = candidate_node
@@ -567,10 +571,14 @@ func _combat_strafe(delta: float) -> void:
 	velocity.z = move_toward(velocity.z, lateral.z * strafe_speed, 8.0 * delta)
 
 func _has_line_of_sight_to_target() -> bool:
-	if not is_instance_valid(_target):
+	return _has_line_of_sight_to(_target)
+
+
+func _has_line_of_sight_to(candidate: Node3D) -> bool:
+	if not is_instance_valid(candidate):
 		return false
 	var origin := global_position + Vector3.UP * 1.48
-	var destination := _target.global_position + Vector3.UP * 1.15
+	var destination := candidate.global_position + Vector3.UP * 1.15
 	if _segment_blocked_by_smoke(origin, destination):
 		return false
 	var query := PhysicsRayQueryParameters3D.create(origin, destination)
@@ -581,7 +589,7 @@ func _has_line_of_sight_to_target() -> bool:
 		return false
 	var hit_node := hit.get("collider") as Node
 	while is_instance_valid(hit_node):
-		if hit_node == _target:
+		if hit_node == candidate:
 			return true
 		hit_node = hit_node.get_parent()
 	return false
