@@ -117,4 +117,5 @@ A milestone is not complete merely because scripts exist. It must pass automated
 - Added regression checks that a bot at lateral strafe speed is not firing-stable, that the brake window reduces its lateral speed below the firing threshold, and that the bot does not fire until the movement settles.
 - Target selection now applies a 3.5-point hysteresis margin to preserve an existing visible engagement when candidates are otherwise comparable. The protection is removed when the current target is hidden, allowing a newly visible threat to take priority.
 - Target-score regression coverage checks both visible-target stability and immediate preference for a newly visible opponent over a hidden current target.
+- GitHub Actions run **50054130720** passed on commit `c48693d`: Godot 4.5.1 import/parse, match and AI regression tests, map/pause regression tests, and headless main-scene launch all succeeded.
 - These changes improve bot firing discipline and target continuity, but are not a substitute for human-vs-bot balance testing or Android device profiling. Physical device acceptance and map/animation quality gates remain open. No APK was built.
