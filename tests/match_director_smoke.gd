@@ -242,6 +242,7 @@ func _run_match_tests() -> void:
 	objective_nav_bot.set("_cover_active", true)
 	objective_nav_bot.set("_cover_position", objective_nav_bot.global_position)
 	objective_nav_bot.set("_cover_hold_timer", 0.05)
+	objective_nav_bot.set("_cover_peek_cooldown", 2.0)
 	_check(bool(objective_nav_bot.call("_update_cover_tactics", 0.02)), "A bot at its cover point must enter the short hold state.")
 	_check(not bool(objective_nav_bot.call("_update_cover_tactics", 0.05)), "A bot must leave cover after its hold window expires.")
 	_check(not bool(objective_nav_bot.get("_cover_active")) and float(objective_nav_bot.get("_cover_search_cooldown")) > 0.0, "Leaving cover must clear the state and apply a recheck cooldown.")
