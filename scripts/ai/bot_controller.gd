@@ -256,6 +256,8 @@ func _update_bomb_objective(delta: float) -> bool:
 			_brake(delta)
 			if is_instance_valid(_target):
 				var enemy_distance := global_position.distance_to(_target.global_position)
+				if enemy_distance <= 11.5 and _has_line_of_sight_to_target():
+					_try_throw_he_grenade_at_bomb_contestant(enemy_distance)
 				if enemy_distance <= shoot_distance and _has_line_of_sight_to_target():
 					_try_fire_at_target(enemy_distance)
 			return true
@@ -1136,3 +1138,18 @@ func _add_mesh(node_name: String, at: Vector3, mesh: Mesh, material: Material) -
 	instance.material_override = material
 	add_child(instance)
 	return instance
+
+
+func _try_throw_he_grenade_at_bomb_contestant(enemy_distance: float) -> void:
+	if _he_grenades_remaining <= 0 or enemy_distance < 5.5 or enemy_distance > 11.5:
+		return
+	if not is_instance_valid(_target) or not is_instance_valid(_match_director):
+		return
+	# Save the grenade for an opponent contesting the planted objective; do
+	# not spend it on a distant fight while the defuse channel is active.
+	if _target.global_position.distance_to(_match_director.bomb_position) > 8.0:
+		return
+	var predicted_impact := _target.global_position
+	if _target is CharacterBody3D:
+		predicted_impact += (_target as CharacterBody3D).velocity * 0.12
+	_throw_he_grenade_toward(predicted_impact, enemy_distance)
