@@ -125,3 +125,9 @@ A milestone is not complete merely because scripts exist. It must pass automated
 - Target-score regression coverage checks both visible-target stability and immediate preference for a newly visible opponent over a hidden current target.
 - GitHub Actions run **50054130720** passed on commit `c48693d`: Godot 4.5.1 import/parse, match and AI regression tests, map/pause regression tests, and headless main-scene launch all succeeded.
 - These changes improve bot firing discipline and target continuity, but are not a substitute for human-vs-bot balance testing or Android device profiling. Physical device acceptance and map/animation quality gates remain open. No APK was built.
+
+## Progress update — 2026-12-17 (dynamic squad spacing)
+- Added a live ally-separation steering vector to navigation movement. Living teammates inside 2.6 m contribute a distance-weighted repulsion vector; it is blended with the navigation direction so bots do not converge on the same exact path point. Existing squad-slot formation offsets remain active.
+- Added regression coverage that places one teammate within range and checks the steering vector points away, then moves the teammate outside the radius and checks the vector returns to zero.
+- A parallel AI update adds weapon-specific recoil bloom and recovery: each fired round increases a bounded spread penalty based on the weapon recoil value, and the penalty recovers between shots. Regression coverage verifies both accumulation and recovery.
+- Combined GitHub Actions validation is running on commit `1169d988`; no APK was built. Android hardware playtesting remains outstanding.
