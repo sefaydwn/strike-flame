@@ -174,6 +174,21 @@ func _run_match_tests() -> void:
 	alpha_bots[0].call("_resolve_shot_result", {})
 	_check(int(alpha_bots[0].get_ammo_status().get("magazine", -1)) == 2, "A bot shot that misses all colliders must still consume ammunition.")
 	_check(float(alpha_bots[0].get("_shot_timer")) > 0.0, "A missed bot shot must still enforce the weapon fire interval.")
+
+	# Precision fire must wait for lateral movement to settle. The bot should
+	# brake its strafe, then become eligible to fire below the stability limit.
+	alpha_bots[0].velocity = Vector3(1.15, 0.0, 0.0)
+	alpha_bots[0].set("_counter_strafe_timer", 0.0)
+	alpha_bots[0].set("_counter_strafe_recovery", 0.0)
+	_check(not bool(alpha_bots[0].call("_is_weapon_platform_stable")), "A bot moving laterally at strafe speed must not be considered stable for precision fire.")
+	alpha_bots[0].call("_begin_counter_strafe")
+	_check(float(alpha_bots[0].get("_counter_strafe_timer")) > 0.0, "A moving bot must start a counter-strafe brake window before firing.")
+	alpha_bots[0].call("_combat_strafe", 0.05)
+	_check(bool(alpha_bots[0].call("_is_weapon_platform_stable")), "Counter-strafe braking must settle lateral speed below the precision-fire threshold.")
+	alpha_bots[0].velocity = Vector3.ZERO
+	alpha_bots[0].set("_counter_strafe_timer", 0.0)
+	alpha_bots[0].set("_counter_strafe_recovery", 0.0)
+
 	# Objective movement must drive the NavigationAgent inside the plant
 	# radius. The previous 9.75 m default was wider than bomb interaction range.
 	var objective_nav_bot := alpha_bots[0]
