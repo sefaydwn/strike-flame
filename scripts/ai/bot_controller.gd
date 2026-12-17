@@ -72,6 +72,8 @@ const COVER_HOLD_SECONDS := 2.25
 const COVER_RECHECK_SECONDS := 5.0
 const COVER_HEALTH_THRESHOLD := 0.72
 const TARGET_SWITCH_HYSTERESIS := 3.5
+const ALLY_SEPARATION_RADIUS := 2.6
+const ALLY_SEPARATION_STRENGTH := 0.85
 
 func _ready() -> void:
 	_apply_weapon_profile()
@@ -205,6 +207,9 @@ func _physics_process(delta: float) -> void:
 			direction.y = 0.0
 		if direction.length_squared() > 0.01:
 			direction = direction.normalized()
+			var separation := _get_ally_separation_vector()
+			if separation.length_squared() > 0.0001:
+				direction = (direction + separation * ALLY_SEPARATION_STRENGTH).normalized()
 		velocity.x = move_toward(velocity.x, direction.x * move_speed, 12.0 * delta)
 		velocity.z = move_toward(velocity.z, direction.z * move_speed, 12.0 * delta)
 	else:
@@ -904,6 +909,25 @@ func get_ammo_status() -> Dictionary:
 		"reserve": _reserve_ammo,
 		"reloading": _reload_timer > 0.0
 	}
+
+
+func _get_ally_separation_vector() -> Vector3:
+	var separation := Vector3.ZERO
+	for ally in get_tree().get_nodes_in_group(_team_group):
+		if ally == self or not ally is Node3D:
+			continue
+		if ally.has_method("is_alive") and not bool(ally.call("is_alive")):
+			continue
+		var offset := global_position - (ally as Node3D).global_position
+		offset.y = 0.0
+		var distance := offset.length()
+		if distance <= 0.001 or distance >= ALLY_SEPARATION_RADIUS:
+			continue
+		var influence := 1.0 - distance / ALLY_SEPARATION_RADIUS
+		separation += offset.normalized() * influence
+	if separation.length_squared() > 1.0:
+		separation = separation.normalized()
+	return separation
 
 
 func _brake(delta: float) -> void:
