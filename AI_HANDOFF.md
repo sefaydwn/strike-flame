@@ -10,7 +10,7 @@ Status: early foundation with integrated mobile input and procedural weapon prot
 
 ## Current status snapshot — 2026-12-17
 - Current branch: `main`; latest crossfire code commit: `946ec187500d8996038d8d07a6111adde5d3c55`; latest regression/test-fixture commit: `e76a454bfddd6285ed4c6ef0b2fe595d9e481a54`.
-- Latest Godot 4.5.1 CI run **50057775346** passed import/parse, match/AI regression, map/pause regression and headless main-scene launch.
+- Latest Godot 4.5.1 CI run **50061315534** passed import/parse, match/AI regression, map/pause regression and headless main-scene launch.
 - The latest AI correction ends last-seen pursuit at the memory timeout and disengages from a hidden opponent instead of steering toward that opponent's live position through cover.
 - Dust II currently loads an imported GLB with 34 visible/collision/textured mesh surfaces and a 365-polygon Recast bake in CI. Treat this as a playable integration baseline, not a final map quality sign-off.
 - Asset provenance warning: the GLB metadata records Sketchfab creator `vrchris` and CC BY 4.0, but rights to the underlying Counter-Strike / Valve IP remain unresolved. Do not claim release clearance; see `docs/ASSET_CREDITS.md`.
@@ -683,3 +683,9 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - `request_jump()` now sets `_jump_request_pending` only. `_physics_process()` consumes it, verifies standing-capsule clearance when crouched, performs the stand transition when safe, and starts `JUMP_BUFFER_SECONDS`. A blocked low-ceiling request clears the buffer; death and round reset clear pending, buffer and coyote timers.
 - Regression tests cover the public player request and MobileControls jump-button path, confirming that neither mutates the physics-owned buffer synchronously, touch release does not discard the queued request, and following physics ticks consume it into a buffered or grounded jump.
 - GitHub Actions run **50059227173** passed import/parse, match/AI regressions, map/pause regressions and headless main-scene launch. No APK was built. Android physical testing is still required to verify jump height, touch hit area and feel.
+
+## Progress update — 2026-12-17 (mobile focus-loss input reset)
+- `MobileControls._notification()` now releases every synthetic action on `NOTIFICATION_APPLICATION_FOCUS_OUT` and `NOTIFICATION_WM_WINDOW_FOCUS_OUT`. This covers Android app backgrounding and window focus changes that can interrupt the finger lifecycle before a matching screen-touch release arrives.
+- Regression coverage simulates held fire, aim, reload, crouch, use and grenade actions, plus active joystick/look touch ownership. It dispatches the app-focus-out notification and verifies all actions, touch IDs, action reference counts and joystick state are reset.
+- The test no longer assumes a 0.16 s jump buffer must remain positive after two headless frames; it verifies the queued request was consumed, without coupling the result to CI frame duration.
+- GitHub Actions run **50061315534** passed import/parse, match/AI regression, map/pause regression and headless main-scene launch. No APK was built; physical Android background/resume behavior remains untested.
