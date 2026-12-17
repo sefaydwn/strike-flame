@@ -192,6 +192,29 @@ func _run_match_tests() -> void:
 	# Objective movement must drive the NavigationAgent inside the plant
 	# radius. The previous 9.75 m default was wider than bomb interaction range.
 	var objective_nav_bot := alpha_bots[0]
+	# Target selection should not flick between equally visible opponents,
+	# but must abandon that protection when the current target is occluded.
+	var previous_score_target: Node3D = objective_nav_bot.get("_target") as Node3D
+	var current_score_target := Node3D.new()
+	var alternate_score_target := Node3D.new()
+	objective_nav_bot.set("_target", current_score_target)
+	var current_visible_score := float(objective_nav_bot.call(
+		"_calculate_target_score", current_score_target, 10.0, 0, 4.0, true, true
+	))
+	var alternative_visible_score := float(objective_nav_bot.call(
+		"_calculate_target_score", alternate_score_target, 11.0, 0, 4.0, true, true
+	))
+	_check(current_visible_score < alternative_visible_score, "Bot target hysteresis should preserve a current visible engagement when threats are otherwise comparable.")
+	var hidden_current_score := float(objective_nav_bot.call(
+		"_calculate_target_score", current_score_target, 10.0, 0, 4.0, false, false
+	))
+	var newly_visible_score := float(objective_nav_bot.call(
+		"_calculate_target_score", alternate_score_target, 11.0, 0, 4.0, true, false
+	))
+	_check(newly_visible_score < hidden_current_score, "A newly visible opponent must outrank a hidden current target without focus hysteresis.")
+	objective_nav_bot.set("_target", previous_score_target)
+	current_score_target.free()
+	alternate_score_target.free()
 	objective_nav_bot.call("_move_toward_tactical_objective", 0.016)
 	_check(
 		is_equal_approx(objective_nav_bot.navigation_agent.target_desired_distance, BotController.OBJECTIVE_ARRIVAL_DISTANCE),
