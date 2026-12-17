@@ -111,3 +111,10 @@ A milestone is not complete merely because scripts exist. It must pass automated
 - Strict GDScript typing and an outdated cover-lifecycle test expectation were caught by CI and corrected. Final Godot validation run **50050803260** (#591) passed import/parse, match/AI regression, map/pause regression and headless main-scene launch.
 - Commits: `5fe9dfc` (peek/fire state machine), `2c65f4e` (multi-distance edge sampling), `071f59d` (LOS regression assertions), `1322e39` (strict typing fix), `c2c33c6` (cover cooldown lifecycle test).
 - This is a basic peek cycle, not full competitive-grade counter-strafing, shoulder-specific animation, recoil-aware burst control, utility coordination or crossfire. Real Android playtesting and CPU profiling remain mandatory. No APK was built.
+
+## Progress update — 2026-12-17 (counter-strafe and target focus)
+- Bot combat firing now checks horizontal velocity before precision shots. Above 0.72 m/s, the bot initiates a 0.14 s counter-strafe brake window, then holds a 0.12 s recovery window; normal weapon ammo, burst and damage handling remains unchanged.
+- Added regression checks that a bot at lateral strafe speed is not firing-stable, that the brake window reduces its lateral speed below the firing threshold, and that the bot does not fire until the movement settles.
+- Target selection now applies a 3.5-point hysteresis margin to preserve an existing visible engagement when candidates are otherwise comparable. The protection is removed when the current target is hidden, allowing a newly visible threat to take priority.
+- Target-score regression coverage checks both visible-target stability and immediate preference for a newly visible opponent over a hidden current target.
+- These changes improve bot firing discipline and target continuity, but are not a substitute for human-vs-bot balance testing or Android device profiling. Physical device acceptance and map/animation quality gates remain open. No APK was built.
