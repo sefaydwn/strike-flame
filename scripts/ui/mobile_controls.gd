@@ -287,6 +287,14 @@ func _button_radius(normalized_radius: float, scale_factor: float) -> float:
 	# allowing the normalized layout to control spacing on compact screens.
 	return maxf(22.0, normalized_radius * scale_factor * float(_setting_value("button_scale", 1.0)))
 
+func _notification(what: int) -> void:
+	# Android can pause/background the app while fingers are still holding
+	# virtual controls. Some devices do not deliver a matching touch-release
+	# event after focus returns, so release every synthetic action immediately.
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_release_all_controls()
+
+
 func _exit_tree() -> void:
 	_release_all_controls()
 
