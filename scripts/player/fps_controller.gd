@@ -134,8 +134,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func request_jump() -> void:
-	if _is_spectating or _is_crouching or health <= 0:
+	if _is_spectating or health <= 0:
 		return
+	# Crouch-jump stands first when the full capsule fits; low ceilings
+	# still block standing, preventing the player clipping through geometry.
+	if _is_crouching:
+		if not _has_standing_clearance():
+			return
+		_toggle_crouch()
 	# Buffer touch requests across render/physics frame boundaries.
 	_jump_buffer_remaining = JUMP_BUFFER_SECONDS
 
@@ -200,7 +206,7 @@ func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed("crouch"):
 		_toggle_crouch()
 	if Input.is_action_just_pressed("jump"):
-		_jump_buffer_remaining = JUMP_BUFFER_SECONDS
+		request_jump()
 	if is_on_floor():
 		_coyote_time_remaining = COYOTE_TIME_SECONDS
 	else:
