@@ -138,3 +138,9 @@ A milestone is not complete merely because scripts exist. It must pass automated
 - The existing ally-blast safety gate remains authoritative; the grenade is not spent when a teammate is inside the safety radius. Defuse movement, firing cadence and bomb timing are otherwise unchanged.
 - Added a match regression that places an opponent on the bombsite approach, moves the support teammate outside the blast-safety radius, and verifies the defuser launches an attributed HE projectile.
 - Source and test changes were committed separately. CI/device validation is pending; no APK was built.
+
+## Progress update — 2026-12-17 (squad crossfire lanes)
+- Added a cached crossfire approach helper for bots sharing a visible target. Participating bots are ordered by stable squad slot and receive symmetric angular lanes (0.9 radian spacing) around the threat instead of all taking the same direct approach.
+- Candidate flank points are placed 8–11 m from the threat, snapped to the active navigation map, checked for smoke-free line of sight, and rejected when no route exists, the route exceeds 18 m, or the point crowds a living teammate. Valid lanes recalculate at most every 0.75 seconds.
+- Crossfire movement yields to bomb/objective priority and active cover behavior. It uses a 1.0 m arrival radius so the bot actually reaches the selected lane rather than stopping several metres short.
+- Added regression checks for distinct two- and three-bot lane angles. Godot Actions run **50057447744** is pending; do not mark the change validated until it completes. No APK was built.
