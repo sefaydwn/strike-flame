@@ -33,6 +33,8 @@ var _strafe_timer := 0.0
 var _strafe_sign := 1.0
 var _magazine_ammo := 30
 var _reserve_ammo := 90
+var _weapon_recoil := 3.0
+var _recoil_spread := 0.0
 var _reload_timer := 0.0
 var _burst_remaining := 0
 var _burst_pause_timer := 0.0
@@ -65,6 +67,8 @@ const COUNTER_STRAFE_TRIGGER_SPEED := 0.72
 const COUNTER_STRAFE_BRAKE_SECONDS := 0.14
 const COUNTER_STRAFE_RECOVERY_SECONDS := 0.12
 const MAX_MOVEMENT_SPREAD_BONUS := 0.08
+const MAX_RECOIL_SPREAD_BONUS := 0.16
+const RECOIL_RECOVERY_PER_SECOND := 0.11
 const LAST_SEEN_MEMORY_SECONDS := 3.5
 const LAST_SEEN_ARRIVAL_DISTANCE := 1.8
 const COVER_ARRIVAL_DISTANCE := 0.85
@@ -107,6 +111,7 @@ func _apply_weapon_profile() -> void:
 	fire_interval = float(data.get("rate", fire_interval))
 	magazine_capacity = int(data.get("mag", magazine_capacity))
 	_reserve_ammo = int(data.get("reserve", _reserve_ammo))
+	_weapon_recoil = float(data.get("recoil", _weapon_recoil))
 	reload_duration = float(data.get("reload", reload_duration))
 	weapon_range = minf(float(data.get("range", weapon_range)), 240.0)
 
@@ -136,6 +141,7 @@ func _physics_process(delta: float) -> void:
 	_shot_timer = maxf(_shot_timer - delta, 0.0)
 	_burst_pause_timer = maxf(_burst_pause_timer - delta, 0.0)
 	_advance_counter_strafe_state(delta)
+	_recover_recoil(delta)
 	if _reload_timer > 0.0:
 		_reload_timer = maxf(_reload_timer - delta, 0.0)
 		if _reload_timer == 0.0:
@@ -739,6 +745,15 @@ func _get_movement_spread_bonus() -> float:
 	return movement_ratio * MAX_MOVEMENT_SPREAD_BONUS
 
 
+
+func _get_recoil_spread_bonus() -> float:
+	return clampf(_recoil_spread, 0.0, MAX_RECOIL_SPREAD_BONUS)
+
+
+func _recover_recoil(delta: float) -> void:
+	_recoil_spread = move_toward(_recoil_spread, 0.0, RECOIL_RECOVERY_PER_SECOND * maxf(delta, 0.0))
+
+
 func _begin_counter_strafe() -> void:
 	if _counter_strafe_timer <= 0.0 and _counter_strafe_recovery <= 0.0:
 		_counter_strafe_timer = COUNTER_STRAFE_BRAKE_SECONDS
@@ -845,7 +860,7 @@ func _try_fire_at_target(distance: float) -> void:
 	var aim_point := _target.global_position + Vector3.UP * 1.15
 	# Spread is applied in the shot's local perpendicular plane, not the
 	# world's X/Y axes. This keeps accuracy symmetric while the bot turns.
-	var spread := clampf(distance / weapon_range, 0.0, 1.0) * 0.24 + _get_movement_spread_bonus()
+	var spread := clampf(distance / weapon_range, 0.0, 1.0) * 0.24 + _get_movement_spread_bonus() + _get_recoil_spread_bonus()
 	var shot_direction := (aim_point - origin).normalized()
 	var shot_right := shot_direction.cross(Vector3.UP).normalized()
 	if shot_right.length_squared() < 0.001:
@@ -875,6 +890,8 @@ func _resolve_shot_result(hit: Dictionary, distance: float = 0.0) -> void:
 			hit_node = hit_node.get_parent()
 
 	_magazine_ammo = maxi(_magazine_ammo - 1, 0)
+	# Consecutive rounds build weapon-specific inaccuracy; recoil settles between bursts.
+	_recoil_spread = minf(_recoil_spread + _weapon_recoil * 0.005, MAX_RECOIL_SPREAD_BONUS)
 	_shot_timer = fire_interval * randf_range(0.88, 1.16)
 	if _burst_remaining <= 0:
 		_burst_remaining = maxi(burst_size, 1)
