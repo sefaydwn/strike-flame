@@ -131,3 +131,10 @@ A milestone is not complete merely because scripts exist. It must pass automated
 - Added regression coverage that places one teammate within range and checks the steering vector points away, then moves the teammate outside the radius and checks the vector returns to zero.
 - A parallel AI update adds weapon-specific recoil bloom and recovery: each fired round increases a bounded spread penalty based on the weapon recoil value, and the penalty recovers between shots. Regression coverage verifies both accumulation and recovery.
 - GitHub Actions rerun **50056699414** passed on the combined source/test state through commit `c429d92`: Godot import/parse, match/AI regression, map/pause regression, and headless main-scene launch all succeeded. No APK was built. Android hardware playtesting remains outstanding.
+
+
+## Progress update — 2026-12-17 (bombsite defuse utility)
+- A defender actively channeling a planted-bomb defuse now considers an HE throw against a visible opponent contesting the objective, but only within the existing 5.5–11.5 m throw envelope and 8 m of the bomb.
+- The existing ally-blast safety gate remains authoritative; the grenade is not spent when a teammate is inside the safety radius. Defuse movement, firing cadence and bomb timing are otherwise unchanged.
+- Added a match regression that places an opponent on the bombsite approach, moves the support teammate outside the blast-safety radius, and verifies the defuser launches an attributed HE projectile.
+- Source and test changes were committed separately. CI/device validation is pending; no APK was built.
