@@ -505,10 +505,11 @@ func _find_cover_peek_position(cover_position: Vector3, threat: Node3D) -> Vecto
 		return Vector3.ZERO
 	var best_position := Vector3.ZERO
 	var best_distance := INF
-	for side in [-1.0, 1.0]:
+	for side_value in [-1.0, 1.0]:
+		var side := float(side_value)
 		for side_distance_value in [1.35, 1.8, 2.25]:
 			var side_distance := float(side_distance_value)
-			var desired_point := cover_position + lateral * side * side_distance + toward_threat * 0.2
+			var desired_point: Vector3 = cover_position + lateral * side * side_distance + toward_threat * 0.2
 			var nav_point := NavigationServer3D.map_get_closest_point(navigation_map, desired_point)
 			if nav_point.distance_to(desired_point) > 0.65:
 				continue
