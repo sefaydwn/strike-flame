@@ -8,9 +8,9 @@ Status: early foundation with integrated mobile input and procedural weapon prot
 
 
 
-## Current status snapshot — 2026-12-16
-- Current branch: `main`; current verified code commit: `c6c72ad5824432687de0ef29bfa211cc7bad450f`.
-- Latest Godot 4.5.1 CI run **49835976703** passed import/parse, match regression, map/pause regression and headless main-scene launch.
+## Current status snapshot — 2026-12-17
+- Current branch: `main`; current verified code commit: `c48693d7de4f7c7d36edc475bd4c5d0da6b2828b`.
+- Latest Godot 4.5.1 CI run **50054130720** passed import/parse, match/AI regression, map/pause regression and headless main-scene launch.
 - The latest AI correction ends last-seen pursuit at the memory timeout and disengages from a hidden opponent instead of steering toward that opponent's live position through cover.
 - Dust II currently loads an imported GLB with 34 visible/collision/textured mesh surfaces and a 365-polygon Recast bake in CI. Treat this as a playable integration baseline, not a final map quality sign-off.
 - Asset provenance warning: the GLB metadata records Sketchfab creator `vrchris` and CC BY 4.0, but rights to the underlying Counter-Strike / Valve IP remain unresolved. Do not claim release clearance; see `docs/ASSET_CREDITS.md`.
