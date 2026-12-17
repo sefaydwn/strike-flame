@@ -61,6 +61,10 @@ var _cover_peeking := false
 var _cover_peek_position := Vector3.ZERO
 var _cover_peek_timer := 0.0
 var _cover_peek_cooldown := 0.0
+var _crossfire_target: Node3D
+var _crossfire_refresh_timer := 0.0
+var _crossfire_approach_position := Vector3.ZERO
+var _crossfire_cache_valid := false
 var _counter_strafe_timer := 0.0
 var _counter_strafe_recovery := 0.0
 const COUNTER_STRAFE_TRIGGER_SPEED := 0.72
@@ -76,6 +80,11 @@ const COVER_HOLD_SECONDS := 2.25
 const COVER_RECHECK_SECONDS := 5.0
 const COVER_HEALTH_THRESHOLD := 0.72
 const TARGET_SWITCH_HYSTERESIS := 3.5
+const CROSSFIRE_LANE_ANGLE_STEP := 0.9
+const CROSSFIRE_APPROACH_RADIUS_MIN := 8.0
+const CROSSFIRE_APPROACH_RADIUS_MAX := 11.0
+const CROSSFIRE_RECALCULATE_SECONDS := 0.75
+const CROSSFIRE_ARRIVAL_DISTANCE := 5.5
 const ALLY_SEPARATION_RADIUS := 2.6
 const ALLY_SEPARATION_STRENGTH := 0.85
 
@@ -141,6 +150,7 @@ func _physics_process(delta: float) -> void:
 	_shot_timer = maxf(_shot_timer - delta, 0.0)
 	_burst_pause_timer = maxf(_burst_pause_timer - delta, 0.0)
 	_advance_counter_strafe_state(delta)
+	_crossfire_refresh_timer = maxf(_crossfire_refresh_timer - delta, 0.0)
 	_recover_recoil(delta)
 	if _reload_timer > 0.0:
 		_reload_timer = maxf(_reload_timer - delta, 0.0)
@@ -197,13 +207,15 @@ func _physics_process(delta: float) -> void:
 	# When combat is far from the assigned site, keep advancing toward the
 	# squad objective instead of dragging every defender across the whole map.
 	var prioritize_objective := objective_distance > 4.0 and distance > shoot_distance * 1.65
-	var approach_position := objective + _formation_offset if prioritize_objective else target_position + _formation_offset
+	var crossfire_position := Vector3.ZERO if prioritize_objective else _get_crossfire_approach_position(_target)
+	var has_crossfire_position := not crossfire_position.is_equal_approx(Vector3.ZERO)
+	var approach_position := objective + _formation_offset if prioritize_objective else (crossfire_position if has_crossfire_position else target_position + _formation_offset)
 	var direction := Vector3.ZERO
-	if prioritize_objective or distance > shoot_distance * 0.8 or not has_line_of_sight:
+	if prioritize_objective or has_crossfire_position or distance > shoot_distance * 0.8 or not has_line_of_sight:
 		# An objective carrier must reach plant/defuse range. Combat movement can
 		# stop farther out, but the site path must not inherit the 9–10 m combat
 		# stopping radius or the bot will never enter its interaction radius.
-		navigation_agent.target_desired_distance = OBJECTIVE_ARRIVAL_DISTANCE if prioritize_objective else maxf(shoot_distance * COMBAT_ENGAGEMENT_DISTANCE_FACTOR, 3.5)
+		navigation_agent.target_desired_distance = OBJECTIVE_ARRIVAL_DISTANCE if prioritize_objective else (CROSSFIRE_ARRIVAL_DISTANCE if has_crossfire_position else maxf(shoot_distance * COMBAT_ENGAGEMENT_DISTANCE_FACTOR, 3.5))
 		navigation_agent.target_position = approach_position
 		var next_position := navigation_agent.get_next_path_position()
 		direction = next_position - global_position
@@ -699,6 +711,86 @@ func _calculate_target_score(
 	# Hidden current targets never receive this protection.
 	var switch_penalty := TARGET_SWITCH_HYSTERESIS if current_target_visible and candidate != _target else 0.0
 	return distance + focus_penalty + objective_distance * 0.32 - visibility_bonus + switch_penalty
+
+func _crossfire_lane_angle(lane_index: int, participant_count: int) -> float:
+	var safe_count := maxi(participant_count, 1)
+	var centered_lane := float(lane_index) - float(safe_count - 1) * 0.5
+	return centered_lane * CROSSFIRE_LANE_ANGLE_STEP
+
+
+func _get_crossfire_approach_position(threat: Node3D) -> Vector3:
+	if not is_instance_valid(threat):
+		_crossfire_cache_valid = false
+		_crossfire_target = null
+		_crossfire_approach_position = Vector3.ZERO
+		return Vector3.ZERO
+	if _crossfire_cache_valid and _crossfire_target == threat and _crossfire_refresh_timer > 0.0:
+		return _crossfire_approach_position
+
+	_crossfire_target = threat
+	_crossfire_refresh_timer = CROSSFIRE_RECALCULATE_SECONDS
+	_crossfire_cache_valid = true
+	_crossfire_approach_position = Vector3.ZERO
+
+	var focused_allies: Array[BotController] = []
+	for ally in get_tree().get_nodes_in_group(_team_group):
+		if ally == self or not ally is BotController:
+			continue
+		var ally_bot := ally as BotController
+		if not ally_bot.is_alive() or ally_bot._target != threat:
+			continue
+		focused_allies.append(ally_bot)
+	if focused_allies.is_empty():
+		return Vector3.ZERO
+
+	# Order all bots sharing this threat by their stable squad slot. Each bot
+	# receives a distinct angular lane around the target instead of following
+	# the same direct approach vector.
+	var lane_index := 0
+	for ally_bot in focused_allies:
+		if ally_bot.squad_slot < squad_slot:
+			lane_index += 1
+	var participant_count := focused_allies.size() + 1
+	var lane_angle := _crossfire_lane_angle(lane_index, participant_count)
+	var radial := global_position - threat.global_position
+	radial.y = 0.0
+	if radial.length_squared() < 0.01:
+		return Vector3.ZERO
+	radial = radial.normalized().rotated(Vector3.UP, lane_angle)
+	var desired_radius := clampf(shoot_distance * 0.68, CROSSFIRE_APPROACH_RADIUS_MIN, CROSSFIRE_APPROACH_RADIUS_MAX)
+	var desired_point := threat.global_position + radial * desired_radius
+	var navigation_map := navigation_agent.get_navigation_map()
+	if not navigation_map.is_valid():
+		return Vector3.ZERO
+	var nav_point := NavigationServer3D.map_get_closest_point(navigation_map, desired_point)
+	if nav_point.distance_to(desired_point) > 1.0:
+		return Vector3.ZERO
+	if not _has_line_of_sight_from_position(nav_point, threat):
+		return Vector3.ZERO
+
+	var path := NavigationServer3D.map_get_path(navigation_map, global_position, nav_point, true)
+	if path.size() < 2:
+		return Vector3.ZERO
+	var path_length := 0.0
+	for path_index in range(1, path.size()):
+		path_length += path[path_index - 1].distance_to(path[path_index])
+	if path_length > 18.0:
+		return Vector3.ZERO
+
+	# Do not select a crossfire lane that collides with an existing teammate.
+	for ally in get_tree().get_nodes_in_group(_team_group):
+		if ally == self or not ally is Node3D:
+			continue
+		if ally.has_method("is_alive") and not bool(ally.call("is_alive")):
+			continue
+		var ally_position := (ally as Node3D).global_position
+		var ally_distance := Vector2(nav_point.x - ally_position.x, nav_point.z - ally_position.z).length()
+		if ally_distance < 2.4:
+			return Vector3.ZERO
+
+	_crossfire_approach_position = nav_point
+	return _crossfire_approach_position
+
 
 func _count_friendly_focus(candidate: Node3D) -> int:
 	var focus_count := 0
