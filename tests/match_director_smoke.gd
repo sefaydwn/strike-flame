@@ -410,6 +410,20 @@ func _run_match_tests() -> void:
 			var friendly_defender := bravo_bots[ally_index]
 			if friendly_defender != defender and friendly_defender != support_defender:
 				friendly_defender.global_position = test_director.bomb_position + Vector3(-12.0 - float(ally_index), 0.0, 14.0)
+		# A teammate inside the blast-safety radius must block the throw
+		# without consuming the defuser's only HE grenade.
+		support_defender.global_position = test_director.bomb_position + Vector3(5.0, 0.0, 0.0)
+		defender.call("_try_throw_he_grenade_at_bomb_contestant", 8.0)
+		var unsafe_defuse_grenade := current_scene.find_child("Thrown_he_grenade", true, false) as GrenadeProjectile
+		_check(unsafe_defuse_grenade == null, "A defuser must not throw HE when a teammate is inside the blast-safety radius.")
+		_check(int(defender.get("_he_grenades_remaining")) == 1, "A blocked friendly-fire throw must preserve the defuser's HE grenade.")
+		# Do not waste utility on a fight away from the planted objective.
+		support_defender.global_position = test_director.bomb_position + Vector3(0.0, 0.0, 12.0)
+		next_carrier.global_position = test_director.bomb_position + Vector3(9.5, 0.0, 0.0)
+		defender.call("_try_throw_he_grenade_at_bomb_contestant", 9.5)
+		_check(current_scene.find_child("Thrown_he_grenade", true, false) == null, "Defuse utility must be reserved for opponents contesting the bombsite.")
+		_check(int(defender.get("_he_grenades_remaining")) == 1, "An off-site opponent must not consume the defuser's HE grenade.")
+		next_carrier.global_position = defender_target_position
 		defender.call("_try_throw_he_grenade_at_bomb_contestant", 8.0)
 		var defuse_cover_grenade := current_scene.find_child("Thrown_he_grenade", true, false) as GrenadeProjectile
 		_check(defuse_cover_grenade != null and defuse_cover_grenade.throwing_actor == defender, "A defusing defender should throw HE at a nearby bomb-site contestant when the blast is ally-safe.")
