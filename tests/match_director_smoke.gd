@@ -148,6 +148,27 @@ func _run_match_tests() -> void:
 		if combatant is BotController:
 			bravo_bots.append(combatant as BotController)
 	_check(bravo_bots.size() == 5, "5v5 should spawn five Bravo bots.")
+
+	# Dynamic squad spacing must push a bot away from nearby living allies,
+	# while ignoring teammates outside the separation radius.
+	var alpha_team_nodes := get_nodes_in_group("team_alpha")
+	var saved_alpha_positions: Dictionary = {}
+	for ally_index in range(alpha_team_nodes.size()):
+		var ally_node := alpha_team_nodes[ally_index] as Node3D
+		if is_instance_valid(ally_node):
+			saved_alpha_positions[ally_node] = ally_node.global_position
+			ally_node.global_position = Vector3(100.0 + float(ally_index) * 10.0, 0.0, 0.0)
+	alpha_bots[0].global_position = Vector3.ZERO
+	alpha_bots[1].global_position = Vector3(1.0, 0.0, 0.0)
+	var close_ally_separation: Vector3 = alpha_bots[0].call("_get_ally_separation_vector")
+	_check(close_ally_separation.x < -0.5, "Bot navigation should steer away from a living teammate inside the separation radius.")
+	alpha_bots[1].global_position = Vector3(4.0, 0.0, 0.0)
+	var distant_ally_separation: Vector3 = alpha_bots[0].call("_get_ally_separation_vector")
+	_check(distant_ally_separation.length_squared() < 0.0001, "Bot navigation should ignore teammates outside the separation radius.")
+	for ally_node in saved_alpha_positions:
+		if is_instance_valid(ally_node):
+			(ally_node as Node3D).global_position = saved_alpha_positions[ally_node]
+
 	var expected_alpha_pistol := "glock_18" if test_director.get_attacking_team() == MatchDirector.Team.ALPHA else "usp_s"
 	var expected_bravo_pistol := "usp_s" if test_director.get_attacking_team() == MatchDirector.Team.ALPHA else "glock_18"
 	_check(alpha_bots[0].weapon_id == expected_alpha_pistol, "Alpha bots should receive the correct side-specific pistol-round weapon.")
