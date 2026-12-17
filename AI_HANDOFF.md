@@ -665,3 +665,9 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Target scoring now adds a 3.5-point switch penalty only while the current target remains visible. An occluded current target receives no hysteresis protection, so a newly visible opponent can be selected immediately.
 - Regression coverage checks both visible-engagement stability and hidden-target replacement.
 - GitHub Actions validation passed on commit `c48693d` (run **50054130720**): project import/parse, match and AI regression tests, map/pause regression tests, and headless main-scene launch all succeeded. No APK was built, and Android hardware acceptance remains outstanding.
+
+## Progress update — 2026-12-17 (dynamic squad spacing and recoil)
+- Added `_get_ally_separation_vector()` to `BotController`. It ignores self, invalid/non-3D nodes, and dead teammates; allies inside `ALLY_SEPARATION_RADIUS = 2.6` contribute a distance-weighted repulsion vector. The vector is blended into navigation movement, alongside existing per-slot formation offsets.
+- Regression test isolates two Alpha bots, verifies the nearby teammate produces a steering vector away from that ally, verifies a teammate beyond the radius produces no separation vector, and restores all original team positions.
+- Parallel weapon handling now imports recoil from the weapon profile, adds bounded recoil bloom on each shot, and recovers it over time. Regression coverage checks recoil accumulation and recovery.
+- GitHub Actions run **50056662570** on commit `1169d988` is in progress; do not treat this checkpoint as validated until it completes. No APK was built; Android hardware acceptance remains outstanding.
