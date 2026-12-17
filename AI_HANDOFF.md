@@ -57,6 +57,16 @@ Status: early foundation with integrated mobile input and procedural weapon prot
 - Commits: `ffc35b2` (cover behavior), `2ab0124` (initial regression), `d23880f` (strict typing), `1ec3915` (live navmesh cover selection test).
 - Remaining quality gate: tune trigger frequency, hold time and navigation overhead from real Android gameplay. Add deliberate peeking/crossfire tactics only after device profiling. No APK was built during this iteration.
 
+
+
+## Progress update — 2026-12-17 (bot cover peek-and-fire)
+- BotController now attempts a short peek after taking cover. It samples both lateral edges at 1.35/1.8/2.25 m, snaps each candidate to the active navmesh, requires a short route and validates that a smoke-free physics ray from the candidate reaches the threat.
+- At the peek position the bot faces the current target and calls its normal weapon-fire path; existing range, magazine, reload, burst, spread and damage handling are reused. It returns to cover after 0.7 s and applies a 2 s cooldown. If the target becomes invalid, it aborts the peek.
+- Regression tests verify that static cover blocks line of sight/fire and an exposed edge restores line of sight. Existing static-cover, reachable-navmesh and cover-state tests still run.
+- CI first caught a strict type inference error in the peek candidate loop and then an old lifecycle test that assumed immediate cover exit. Both were corrected; final run **50050803260** (#591) passed all steps: import/parse, match/AI regression, map/pause regression, and headless main-scene launch.
+- Implementation/test commits: `5fe9dfc`, `2c65f4e`, `071f59d`, `1322e39`, `c2c33c6`.
+- Remaining: validate firing cadence and peek visibility in a live match, tune side distances for Dust II geometry, add crouch/stand and counter-strafe animations, and profile AI/nav query cost on Android. No APK was built.
+
 ## Architecture
 - scenes/: entry, player, maps, UI, weapons.
 - scripts/player/: movement, camera, health.
