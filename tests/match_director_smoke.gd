@@ -74,6 +74,30 @@ func _run_match_tests() -> void:
 		)
 	local_player.set("_jump_buffer_remaining", 0.0)
 	local_player.set("_jump_request_pending", false)
+	# Simulate Android sending the app to the background while several
+	# virtual buttons and the movement stick are still held.
+	var held_mobile_actions := ["fire", "aim", "reload", "crouch", "use", "grenade_throw"]
+	var active_touch_map: Dictionary = {}
+	var active_action_counts: Dictionary = {}
+	for action_index in range(held_mobile_actions.size()):
+		var action_name: String = held_mobile_actions[action_index]
+		mobile_controls.call("_set_button_action", action_name, true)
+		active_touch_map[action_index] = action_name
+		active_action_counts[action_name] = 1
+	mobile_controls.set("_button_touches", active_touch_map)
+	mobile_controls.set("_button_action_counts", active_action_counts)
+	mobile_controls.call("_set_movement_actions", Vector2(0.7, -0.6))
+	mobile_controls.set("_joystick_touch", 20)
+	mobile_controls.set("_look_touch", 21)
+	_check(Input.is_action_pressed("fire") and Input.is_action_pressed("crouch"), "Mobile test setup must activate held combat actions.")
+	mobile_controls.call("_notification", Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	for action_name in held_mobile_actions:
+		_check(not Input.is_action_pressed(action_name), "App focus loss must release the held mobile action: %s." % action_name)
+	_check(not Input.is_action_pressed("move_right") and not Input.is_action_pressed("move_forward"), "App focus loss must release virtual joystick movement.")
+	_check(mobile_controls.get("_button_touches").is_empty(), "App focus loss must clear tracked button touch IDs.")
+	_check(mobile_controls.get("_button_action_counts").is_empty(), "App focus loss must clear held action reference counts.")
+	_check(int(mobile_controls.get("_joystick_touch")) == -1 and int(mobile_controls.get("_look_touch")) == -1, "App focus loss must clear joystick and look touch ownership.")
+	_check((mobile_controls.get("_stick_vector") as Vector2).is_zero_approx(), "App focus loss must reset the virtual joystick vector.")
 	_check(InputMap.has_action("weapon_switch"), "Weapon switch input action is missing.")
 	var starting_weapon := local_player.get("_active_weapon") as WeaponBase
 	_check(starting_weapon != null and starting_weapon.weapon_name == "Glock-18", "Glock-18 should be the default sidearm.")
