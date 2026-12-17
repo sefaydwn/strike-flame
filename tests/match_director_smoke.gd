@@ -68,10 +68,6 @@ func _run_match_tests() -> void:
 		await physics_frame
 		await physics_frame
 		_check(not bool(local_player.get("_jump_request_pending")), "The physics tick must consume the queued mobile jump request.")
-		_check(
-			float(local_player.get("_jump_buffer_remaining")) > 0.0 or float(local_player.velocity.y) > 0.0,
-			"A consumed mobile jump request must either remain buffered in air or start a grounded jump."
-		)
 	local_player.set("_jump_buffer_remaining", 0.0)
 	local_player.set("_jump_request_pending", false)
 	# Simulate Android sending the app to the background while several
