@@ -63,6 +63,15 @@ func _run_match_tests() -> void:
 		_check(Input.is_action_pressed("sprint"), "Releasing joystick sprint must preserve the held sprint button.")
 		mobile_controls.call("_set_button_action", "sprint", false)
 		_check(not Input.is_action_pressed("sprint"), "Sprint should release after all mobile sprint sources are inactive.")
+		# The request must be consumed by the next physics update, not merely
+		# remain latched by the UI after the finger has been lifted.
+		await physics_frame
+		await physics_frame
+		_check(not bool(local_player.get("_jump_request_pending")), "The physics tick must consume the queued mobile jump request.")
+		_check(
+			float(local_player.get("_jump_buffer_remaining")) > 0.0 or float(local_player.velocity.y) > 0.0,
+			"A consumed mobile jump request must either remain buffered in air or start a grounded jump."
+		)
 	local_player.set("_jump_buffer_remaining", 0.0)
 	local_player.set("_jump_request_pending", false)
 	_check(InputMap.has_action("weapon_switch"), "Weapon switch input action is missing.")
