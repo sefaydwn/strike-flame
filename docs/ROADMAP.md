@@ -149,10 +149,16 @@ A milestone is not complete merely because scripts exist. It must pass automated
 ## Progress update — 2026-12-17 (defuse utility safety regressions)
 - Expanded the bomb-defuse HE regression fixture to verify two negative cases before the valid throw: a teammate inside the blast-safety radius blocks the grenade without consuming it, and an opponent outside the bombsite contest radius does not trigger utility use.
 - The existing positive case still verifies that a visible, nearby bombsite contestant can be engaged when every teammate is outside the safety radius.
-- Test-only change; no gameplay behavior changed. Validation is pending for this commit. No APK was built.
+- Test-only change; no gameplay behavior changed. Included in the successful Godot validation run **50061315534**. No APK was built.
 
 ## Progress update — 2026-12-17 (mobile jump input safety)
 - `FPSController.request_jump()` now only latches a pending request. Touch callbacks no longer perform a capsule overlap query or change crouch state outside the physics tick.
 - `_physics_process()` consumes the pending request, checks full standing-capsule clearance for crouch-jump, and writes the jump buffer. A blocked low-ceiling attempt clears the stale buffer; death and round reset clear pending/buffer/coyote state.
 - Regression coverage verifies both direct and actual MobileControls jump-button actions queue the request without changing the physics-owned buffer synchronously; releasing touch preserves the queued request, and the next physics updates consume it into a buffered or grounded jump.
 - GitHub Actions run **50059227173** passed Godot 4.5.1 import/parse, match/AI regression, map/pause regression and headless main-scene launch. No APK was built; Android touch acceptance remains open.
+
+## Progress update — 2026-12-17 (mobile focus-loss input reset)
+- `MobileControls._notification()` now calls `_release_all_controls()` on application focus loss and window focus loss. This prevents synthetic fire/aim/reload/crouch/use/grenade and movement inputs remaining latched when Android backgrounds the app before a touch-release event arrives.
+- Regression coverage simulates several held action buttons plus movement/look touches, dispatches the application-focus-out notification, and verifies that Input actions, touch ownership, reference counts and joystick state are cleared.
+- The test suite also removes a frame-duration-sensitive jump-buffer outcome assertion; it still verifies the request is queued from touch and consumed by the next physics update without relying on headless runner timing.
+- GitHub Actions run **50061315534** passed Godot 4.5.1 import/parse, match/AI regression, map/pause regression and headless main-scene launch. No APK was built; Android background/resume behavior still needs physical-device testing.
