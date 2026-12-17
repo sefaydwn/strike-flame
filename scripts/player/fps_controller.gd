@@ -23,6 +23,7 @@ var health := 100
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _is_crouching := false
 var _jump_buffer_remaining := 0.0
+var _jump_request_pending := false
 var _coyote_time_remaining := 0.0
 const COYOTE_TIME_SECONDS := 0.12
 const JUMP_BUFFER_SECONDS := 0.16
@@ -136,14 +137,9 @@ func _unhandled_input(event: InputEvent) -> void:
 func request_jump() -> void:
 	if _is_spectating or health <= 0:
 		return
-	# Crouch-jump stands first when the full capsule fits; low ceilings
-	# still block standing, preventing the player clipping through geometry.
-	if _is_crouching:
-		if not _has_standing_clearance():
-			return
-		_toggle_crouch()
-	# Buffer touch requests across render/physics frame boundaries.
-	_jump_buffer_remaining = JUMP_BUFFER_SECONDS
+	# Touch callbacks can arrive between physics ticks. Queue the request here;
+	# capsule overlap checks and crouch-jump transitions run in _physics_process.
+	_jump_request_pending = true
 
 func apply_touch_look(relative_motion: Vector2) -> void:
 	if _is_spectating:
@@ -207,6 +203,18 @@ func _physics_process(delta: float) -> void:
 		_toggle_crouch()
 	if Input.is_action_just_pressed("jump"):
 		request_jump()
+	if _jump_request_pending:
+		_jump_request_pending = false
+		if _is_crouching:
+			# Crouch-jump stands only when the full capsule fits. A low ceiling
+			# consumes the request without leaving a stale buffered jump.
+			if _has_standing_clearance():
+				_toggle_crouch()
+				_jump_buffer_remaining = JUMP_BUFFER_SECONDS
+			else:
+				_jump_buffer_remaining = 0.0
+		else:
+			_jump_buffer_remaining = JUMP_BUFFER_SECONDS
 	if is_on_floor():
 		_coyote_time_remaining = COYOTE_TIME_SECONDS
 	else:
@@ -556,6 +564,8 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null) -
 	health = maxi(health - incoming_damage, 0)
 	health_changed.emit(health, max_health)
 	if health == 0:
+		_jump_request_pending = false
+		_jump_buffer_remaining = 0.0
 		if is_instance_valid(weapon):
 			weapon.cancel_reload()
 		if is_instance_valid(_pistol):
@@ -644,6 +654,9 @@ func _on_round_started(_round_number: int) -> void:
 	has_helmet = false
 	has_defuse_kit = false
 	_is_defusing = false
+	_jump_request_pending = false
+	_jump_buffer_remaining = 0.0
+	_coyote_time_remaining = 0.0
 	utility_inventory = {"flashbang":0, "smoke_grenade":0, "he_grenade":0, "molotov":0, "decoy":0, "zeus":0}
 	_selected_grenade = "he_grenade"
 	_update_utility_hud()
