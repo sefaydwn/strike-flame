@@ -185,6 +185,11 @@ func _run_match_tests() -> void:
 	_check(float(alpha_bots[0].get("_counter_strafe_timer")) > 0.0, "A moving bot must start a counter-strafe brake window before firing.")
 	alpha_bots[0].call("_combat_strafe", 0.05)
 	_check(bool(alpha_bots[0].call("_is_weapon_platform_stable")), "Counter-strafe braking must settle lateral speed below the precision-fire threshold.")
+	alpha_bots[0].call("_combat_strafe", 0.2)
+	_check(float(alpha_bots[0].get("_counter_strafe_recovery")) > 0.0, "Counter-strafe should enter a brief stabilization hold after the brake phase.")
+	alpha_bots[0].velocity = Vector3(0.5, 0.0, 0.0)
+	alpha_bots[0].call("_combat_strafe", 0.05)
+	_check(alpha_bots[0].velocity.x < 0.5, "The stabilization hold must continue braking instead of immediately resuming the strafe.")
 	alpha_bots[0].velocity = Vector3.ZERO
 	alpha_bots[0].set("_counter_strafe_timer", 0.0)
 	alpha_bots[0].set("_counter_strafe_recovery", 0.0)
