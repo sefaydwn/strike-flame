@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: android-debug-apk-${{ github.ref }}
@@ -77,11 +77,13 @@ jobs:
           mkdir -p build
           test -f "$RUNNER_TEMP/debug.keystore"
           GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$RUNNER_TEMP/debug.keystore" GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android godot --headless --verbose --path . --export-debug "Android" build/StrikeFlame-debug.apk
+          test -s build/StrikeFlame-debug.apk
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - name: Publish direct APK download
+        uses: softprops/action-gh-release@v2
         with:
-          name: StrikeFlame-Android-debug
-          path: build/StrikeFlame-debug.apk
-          if-no-files-found: error
-          retention-days: 14
+          tag_name: android-debug-${{ github.run_number }}
+          name: Strike Flame Android Debug ${{ github.run_number }}
+          prerelease: true
+          make_latest: false
+          files: build/StrikeFlame-debug.apk
