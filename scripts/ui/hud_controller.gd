@@ -16,6 +16,7 @@ var _interaction_label: Label
 var _buy_button: Button
 var _buy_panel: PanelContainer
 var _buy_list: VBoxContainer
+var _buy_market_scale := 1.0
 var _scoreboard_button: Button
 var _scoreboard_panel: PanelContainer
 var _scoreboard_label: RichTextLabel
@@ -314,6 +315,10 @@ func _update_scoreboard() -> void:
 	_scoreboard_label.text = scoreboard_text
 
 
+func _buy_ui_scale(safe_rect: Rect2) -> float:
+	# Scale the market against the usable landscape viewport, not desktop pixels.
+	return clampf(minf(safe_rect.size.x / 1280.0, safe_rect.size.y / 720.0), 0.78, 1.18)
+
 func _layout_buy_panel(safe_area_override: Rect2 = Rect2()) -> void:
 	if not is_instance_valid(_buy_panel):
 		return
@@ -322,12 +327,21 @@ func _layout_buy_panel(safe_area_override: Rect2 = Rect2()) -> void:
 		safe_rect = SAFE_AREA_LAYOUT.get_viewport_rect(get_viewport_rect().size)
 	if safe_rect.size.x <= 0.0 or safe_rect.size.y <= 0.0:
 		return
+	_buy_market_scale = _buy_ui_scale(safe_rect)
 	# The buy market should occupy most of the usable landscape screen and stay centered.
 	var panel_width := maxf(minf(safe_rect.size.x * 0.94, 1560.0), 1.0)
 	var panel_height := maxf(minf(safe_rect.size.y * 0.92, 980.0), 1.0)
 	var panel_size := Vector2(panel_width, panel_height)
 	_buy_panel.custom_minimum_size = panel_size
 	_set_control_rect(_buy_panel, Rect2(safe_rect.position + (safe_rect.size - panel_size) * 0.5, panel_size))
+	var panel_style := _buy_panel.get_theme_stylebox("panel").duplicate() as StyleBoxFlat
+	if is_instance_valid(panel_style):
+		var margin := 14.0 * _buy_market_scale
+		panel_style.content_margin_left = margin
+		panel_style.content_margin_right = margin
+		panel_style.content_margin_top = margin
+		panel_style.content_margin_bottom = margin
+		_buy_panel.add_theme_stylebox_override("panel", panel_style)
 
 func _build_weapon_buttons() -> void:
 	for child in _buy_list.get_children():
@@ -335,13 +349,14 @@ func _build_weapon_buttons() -> void:
 	for category in WeaponCatalog.get_categories():
 		var heading := Label.new()
 		heading.text = "— " + category + " —"
-		heading.add_theme_font_size_override("font_size", 19)
+		heading.add_theme_font_size_override("font_size", maxi(15, roundi(19.0 * _buy_market_scale)))
 		heading.add_theme_color_override("font_color", Color("#69d9e5"))
 		_buy_list.add_child(heading)
 		var grid := GridContainer.new()
-		grid.columns = 2
-		grid.add_theme_constant_override("h_separation", 8)
-		grid.add_theme_constant_override("v_separation", 6)
+		var safe_rect := SAFE_AREA_LAYOUT.get_viewport_rect(get_viewport_rect().size)
+		grid.columns = 3 if safe_rect.size.x >= 1400.0 else 2
+		grid.add_theme_constant_override("h_separation", maxi(5, roundi(8.0 * _buy_market_scale)))
+		grid.add_theme_constant_override("v_separation", maxi(4, roundi(6.0 * _buy_market_scale)))
 		_buy_list.add_child(grid)
 		for weapon_id in WeaponCatalog.WEAPONS:
 			var data: Dictionary = WeaponCatalog.WEAPONS[weapon_id]
@@ -349,9 +364,9 @@ func _build_weapon_buttons() -> void:
 				continue
 			var button := Button.new()
 			button.text = "%s   $%d" % [data.name, int(data.price)]
-			button.custom_minimum_size = Vector2(0, 54)
+			button.custom_minimum_size = Vector2(0, maxf(44.0, 54.0 * _buy_market_scale))
 			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			button.add_theme_font_size_override("font_size", 17)
+			button.add_theme_font_size_override("font_size", maxi(13, roundi(17.0 * _buy_market_scale)))
 			button.pressed.connect(_purchase_weapon.bind(str(weapon_id)))
 			grid.add_child(button)
 
