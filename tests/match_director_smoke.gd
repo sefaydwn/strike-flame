@@ -511,6 +511,9 @@ func _run_match_tests() -> void:
 	var spectator_button := game_hud.get("_spectator_button") as Button
 	var scoreboard_text := game_hud.get("_scoreboard_label") as RichTextLabel
 	_check(is_instance_valid(scoreboard_text) and not scoreboard_text.fit_content and scoreboard_text.scroll_active, "Scoreboard text must scroll inside a bounded responsive panel.")
+	_check(is_equal_approx(float(game_hud.call("_buy_ui_scale", Rect2(Vector2.ZERO, Vector2(1280.0, 720.0)))), 1.0), "Buy market should use its reference density at 720p landscape.")
+	_check(is_equal_approx(float(game_hud.call("_buy_ui_scale", Rect2(Vector2.ZERO, Vector2(720.0, 320.0)))), 0.78), "Buy market should enforce a readable minimum density on compact landscape screens.")
+	_check(is_equal_approx(float(game_hud.call("_buy_ui_scale", Rect2(Vector2.ZERO, Vector2(1920.0, 1080.0)))), 1.18), "Buy market should cap UI density on large tablets and high-resolution screens.")
 	var synthetic_safe_area := Rect2(Vector2(36.0, 24.0), Vector2(1848.0, 1032.0))
 	game_hud.call("_layout_hud", synthetic_safe_area)
 	for hud_control in [
