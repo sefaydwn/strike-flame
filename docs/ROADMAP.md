@@ -10,6 +10,7 @@
 - [x] Touch joystick and independent look region (automated layout and touch-action checks).
 - [x] Dedicated mobile sprint action with hold/toggle modes and left/right-handed mirroring (automated regression coverage).
 - [ ] Fire, reload, jump and crouch action acceptance on Android hardware.
+- [x] Responsive in-match buy market density, button sizing and wide-screen grid layout (automated viewport-density regression coverage added; CI/device verification pending).
 - [x] Safe-area-aware HUD and touch-control placement for display cutouts and system bars (synthetic inset regression coverage).
 - [x] Rifle/pistol switching with independent ammo, mobile touch action and first-person switch animation.
 - [x] First-person weapon model, recoil, hit confirmation and damage feedback.
@@ -162,3 +163,9 @@ A milestone is not complete merely because scripts exist. It must pass automated
 - Regression coverage simulates several held action buttons plus movement/look touches, dispatches the application-focus-out notification, and verifies that Input actions, touch ownership, reference counts and joystick state are cleared.
 - The test suite also removes a frame-duration-sensitive jump-buffer outcome assertion; it still verifies the request is queued from touch and consumed by the next physics update without relying on headless runner timing.
 - GitHub Actions run **50061315534** passed Godot 4.5.1 import/parse, match/AI regression, map/pause regression and headless main-scene launch. No APK was built; Android background/resume behavior still needs physical-device testing.
+
+
+## Progress update — 2026-12-18 (responsive buy market)
+- The in-match weapon market now scales panel padding, category headings, button height and button typography from the safe-area viewport. The grid uses two columns on phone-width layouts and three on wide landscape screens.
+- Regression checks cover compact, reference and large landscape safe-area sizes. Latest code/test commits: `f151fee` and `48e3b41`.
+- The new regression suite has not yet run in GitHub Actions; physical Android layout review remains outstanding. No APK was built.
