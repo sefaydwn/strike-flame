@@ -17,6 +17,14 @@ Status: early foundation with integrated mobile input and procedural weapon prot
 - CI is not Android-device acceptance. No APK build was triggered in this work session; the Android workflow remains intentionally manual.
 - Current high-priority queue: Android build/install, physical gameplay and performance tests; original/licensed Dust II and remaining production maps; rigged character and weapon art/animations; deeper coordinated utility and crossfire playtesting; audio/VFX/accessibility and final optimization.
 
+## Progress update — 2026-12-18 (responsive mobile buy market)
+- The in-match weapon market now derives a density scale from the usable safe-area viewport instead of relying on fixed desktop-sized typography and button heights.
+- Compact landscape layouts enforce a readable minimum density; large displays cap scaling to prevent oversized controls. Weapon buttons, category headings, grid spacing and panel padding scale together.
+- The weapon grid expands to three columns on wide landscape displays while retaining two columns on phone-sized widths, reducing unnecessary vertical scrolling without squeezing phone layouts.
+- Added regression assertions for compact 720×320, reference 1280×720 and large 1920×1080 safe-area sizes.
+- Code and regression-test commits: `f151fee` and `48e3b41`. Source was fetched after the edits and the responsive helper, scaled button sizing and grid breakpoints were confirmed present.
+- Godot CI has not yet run against these latest commits. No APK was rebuilt; Android device acceptance and visual confirmation on the S23 Ultra remain pending.
+
 ## Resume protocol
 1. Read this file first, then inspect the live repository tree and recent Actions runs.
 2. Read current source files before editing; this file is persistent context, not a substitute for source inspection.
