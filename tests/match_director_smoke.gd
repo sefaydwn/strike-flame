@@ -20,6 +20,18 @@ func _on_test_timeout() -> void:
 	quit(124)
 
 func _run_match_tests() -> void:
+	# Weapon damage should stay consistent up close, then taper toward long range.
+	var damage_probe := WeaponBase.new()
+	damage_probe.damage = 40
+	damage_probe.damage_falloff_start = 10.0
+	damage_probe.minimum_damage_multiplier = 0.5
+	damage_probe.max_range = 50.0
+	_check(damage_probe.get_damage_at_distance(5.0) == 40, "Weapon damage must remain full inside its falloff start.")
+	_check(damage_probe.get_damage_at_distance(30.0) == 30, "Weapon damage must interpolate through the configured falloff range.")
+	_check(damage_probe.get_damage_at_distance(50.0) == 20, "Weapon damage must reach its configured minimum at max range.")
+	_check(damage_probe.get_damage_at_distance(50.0, true) == 80, "Headshot multiplier must apply after range falloff.")
+	damage_probe.free()
+
 	# Exercise the exact menu button path that has failed on device.
 	var menu_packed := load("res://scenes/ui/main_menu.tscn") as PackedScene
 	_check(menu_packed != null, "Assertion failed at test line 14")
