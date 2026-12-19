@@ -697,3 +697,9 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Regression coverage simulates held fire, aim, reload, crouch, use and grenade actions, plus active joystick/look touch ownership. It dispatches the app-focus-out notification and verifies all actions, touch IDs, action reference counts and joystick state are reset.
 - The test no longer assumes a 0.16 s jump buffer must remain positive after two headless frames; it verifies the queued request was consumed, without coupling the result to CI frame duration.
 - GitHub Actions run **50061315534** passed import/parse, match/AI regression, map/pause regression and headless main-scene launch. No APK was built; physical Android background/resume behavior remains untested.
+
+## Progress update — 2026-12-19 (weapon range damage)
+- Added configurable hitscan damage falloff to `WeaponBase`: full damage is retained through a weapon's falloff-start distance, then linearly tapers to a configurable minimum multiplier at maximum range.
+- Headshot damage is now calculated after range falloff, so distant headshots retain the weapon's headshot multiplier without bypassing range balance.
+- Added deterministic regression assertions for close-range full damage, midpoint interpolation, minimum long-range damage and long-range headshot scaling.
+- Implementation commit: `bb96ae2`; regression commit: `f2a4c37`. Source and test files were fetched before editing; CI and Android device behavior have not yet been verified for these commits. No APK was built.
