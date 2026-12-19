@@ -169,3 +169,9 @@ A milestone is not complete merely because scripts exist. It must pass automated
 - The in-match weapon market now scales panel padding, category headings, button height and button typography from the safe-area viewport. The grid uses two columns on phone-width layouts and three on wide landscape screens.
 - Regression checks cover compact, reference and large landscape safe-area sizes. Latest code/test commits: `f151fee` and `48e3b41`.
 - The new regression suite has not yet run in GitHub Actions; physical Android layout review remains outstanding. No APK was built.
+
+## Progress update — 2026-12-19 (weapon range damage)
+- Added configurable hitscan damage falloff to `WeaponBase`: full damage is retained through a weapon's falloff-start distance, then linearly tapers to a configurable minimum multiplier at maximum range.
+- Headshot damage is now calculated after range falloff, so distant headshots retain the weapon's headshot multiplier without bypassing range balance.
+- Added deterministic regression assertions for close-range full damage, midpoint interpolation, minimum long-range damage and long-range headshot scaling.
+- Implementation commit: `bb96ae2`; regression commit: `f2a4c37`. Source and test files were fetched before editing; CI and Android device behavior have not yet been verified for these commits. No APK was built.
