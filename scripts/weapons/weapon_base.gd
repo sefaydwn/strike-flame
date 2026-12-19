@@ -12,6 +12,8 @@ signal headshot_confirmed(target: Node, dealt_damage: int)
 @export_range(0, 500) var reserve_ammo := 90
 @export_range(0.04, 1.0) var fire_rate := 0.095
 @export_range(1, 100) var damage := 27
+@export_range(0.0, 150.0, 0.5) var damage_falloff_start := 18.0
+@export_range(0.1, 1.0, 0.01) var minimum_damage_multiplier := 0.55
 @export_range(0.4, 6.0) var reload_seconds := 2.2
 @export_range(10.0, 500.0) var max_range := 180.0
 @export_range(0.0, 8.0) var recoil_degrees := 2.2
@@ -173,6 +175,15 @@ func try_fire() -> bool:
 	shot_fired.emit()
 	return true
 
+func get_damage_at_distance(distance: float, headshot: bool = false) -> int:
+	var safe_distance := maxf(distance, 0.0)
+	var falloff_span := maxf(max_range - damage_falloff_start, 0.001)
+	var falloff_progress := clampf((safe_distance - damage_falloff_start) / falloff_span, 0.0, 1.0)
+	var multiplier := lerpf(1.0, minimum_damage_multiplier, falloff_progress)
+	var result := maxi(roundi(float(damage) * multiplier), 1)
+	return result * 4 if headshot else result
+
+
 func _trace_shot() -> void:
 	if not is_instance_valid(_camera):
 		return
@@ -195,10 +206,9 @@ func _trace_shot() -> void:
 			# Competitive matches do not allow hitscan friendly fire.
 			if shooter_team >= 0 and target_team == shooter_team:
 				return
-			var dealt_damage := damage
-			var is_headshot := _is_headshot(damage_target, hit.get("position", origin))
-			if is_headshot:
-				dealt_damage = roundi(float(damage) * 4.0)
+			var hit_position: Vector3 = hit.get("position", origin)
+			var is_headshot := _is_headshot(damage_target, hit_position)
+			var dealt_damage := get_damage_at_distance(origin.distance_to(hit_position), is_headshot)
 			damage_target.apply_damage(dealt_damage, shooter_team, _get_shooter_node())
 			hit_confirmed.emit(damage_target)
 			if is_headshot:
