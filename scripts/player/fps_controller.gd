@@ -553,12 +553,15 @@ func _on_player_died() -> void:
 	if is_instance_valid(director):
 		director.register_player_eliminated(MatchDirector.Team.ALPHA)
 
-func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null) -> void:
+func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, is_headshot: bool = false) -> void:
 	if amount <= 0 or health <= 0:
 		return
 	var incoming_damage := amount
 	if armor_points > 0:
-		var absorbed := mini(armor_points, int(ceil(float(amount) * 0.65)))
+		# Body armor reduces torso damage; a purchased helmet adds stronger
+		# protection against headshots. Armor points are the finite absorption pool.
+		var armor_ratio := 0.65 if is_headshot and has_helmet else 0.50
+		var absorbed := mini(armor_points, int(ceil(float(amount) * armor_ratio)))
 		armor_points -= absorbed
 		incoming_damage = maxi(amount - absorbed, 1)
 	health = maxi(health - incoming_damage, 0)
