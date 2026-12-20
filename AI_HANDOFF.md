@@ -703,3 +703,11 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Headshot damage is now calculated after range falloff, so distant headshots retain the weapon's headshot multiplier without bypassing range balance.
 - Added deterministic regression assertions for close-range full damage, midpoint interpolation, minimum long-range damage and long-range headshot scaling.
 - Implementation commit: `bb96ae2`; regression commit: `f2a4c37`. Source and test files were fetched before editing; CI and Android device behavior have not yet been verified for these commits. No APK was built.
+
+
+## Progress update — 2026-12-20 (helmet-aware armor)
+- Player damage now distinguishes body hits from headshots when applying armor. Standard armor absorbs 50% of incoming damage; a purchased helmet absorbs 65% of headshot damage. Both consume the finite armor-point pool, and the minimum one-point health damage remains intact.
+- Hitscan weapon damage now passes the resolved headshot flag into the player damage handler. Existing bot damage callers remain compatible because the new argument is optional.
+- Added deterministic match regression assertions for torso armor and helmet-protected headshots.
+- Commits: `89e529c` (player damage), `9709736` (regression checks), `$(wh.result.commit_sha.slice(0,7))` (hitscan headshot propagation).
+- Godot CI has not yet validated this change; no APK was built. This is code-level progression, not device acceptance.
