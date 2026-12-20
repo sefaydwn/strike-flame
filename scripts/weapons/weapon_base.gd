@@ -209,7 +209,7 @@ func _trace_shot() -> void:
 			var hit_position: Vector3 = hit.get("position", origin)
 			var is_headshot := _is_headshot(damage_target, hit_position)
 			var dealt_damage := get_damage_at_distance(origin.distance_to(hit_position), is_headshot)
-			damage_target.apply_damage(dealt_damage, shooter_team, _get_shooter_node())
+			damage_target.apply_damage(dealt_damage, shooter_team, _get_shooter_node(), is_headshot)
 			hit_confirmed.emit(damage_target)
 			if is_headshot:
 				headshot_confirmed.emit(damage_target, dealt_damage)
