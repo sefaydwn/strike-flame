@@ -53,6 +53,20 @@ func _run_match_tests() -> void:
 	_check(local_player != null, "Local player was not created in the match scene.")
 	_check(local_player.walk_speed <= 2.5, "Tactical walk speed must remain controlled against the normalized Dust II scale.")
 	_check(local_player.walk_speed * 1.18 <= 2.9, "Sprint speed must remain below the tactical movement cap.")
+	# Armor absorbs a finite share of body damage; a helmet adds headshot protection.
+	local_player.health = 100
+	local_player.armor_points = 100
+	local_player.has_helmet = false
+	local_player.apply_damage(40)
+	_check(local_player.health == 80 and local_player.armor_points == 80, "Body armor should absorb half of torso damage.")
+	local_player.health = 100
+	local_player.armor_points = 100
+	local_player.has_helmet = true
+	local_player.apply_damage(40, -1, null, true)
+	_check(local_player.health == 74 and local_player.armor_points == 74, "Helmet armor should absorb 65 percent of headshot damage.")
+	local_player.health = 100
+	local_player.armor_points = 0
+	local_player.has_helmet = false
 	local_player.request_jump()
 	_check(bool(local_player.get("_jump_request_pending")), "A direct mobile jump tap must be queued without running physics queries from the input callback.")
 	_check(float(local_player.get("_jump_buffer_remaining")) == 0.0, "A jump tap must not mutate the physics-owned buffer before the next physics tick.")
