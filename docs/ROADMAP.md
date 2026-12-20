@@ -181,3 +181,9 @@ A milestone is not complete merely because scripts exist. It must pass automated
 - Implemented distinct armor absorption for body hits and helmet-protected headshots. Body armor absorbs 50%; a helmet raises headshot absorption to 65%, with armor points consumed by the absorbed amount.
 - Hitscan damage now forwards the resolved headshot state; optional parameter preserves compatibility with existing non-hitscan damage callers.
 - Regression checks cover both absorption paths. CI/device validation remains pending; no APK was rebuilt.
+
+
+## Progress update — 2026-12-20 (bot combat hit zones)
+- Bot shots now use the resolved physics hit position to distinguish head and body hits. Headshots use the same 4× multiplier as player weapons before target armor is applied.
+- Bot damage reception now supports finite Kevlar points and helmet-specific absorption, aligned with the player damage rules. Bots remain unarmored by default until their loadout/economy logic equips them.
+- Added deterministic match regressions for bot armor depletion and both outgoing head/body hit paths. CI validation is pending; no APK was built.

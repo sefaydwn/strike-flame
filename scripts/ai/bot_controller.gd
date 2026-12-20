@@ -23,6 +23,8 @@ const COMBAT_ENGAGEMENT_DISTANCE_FACTOR := 0.65
 @onready var navigation_agent: NavigationAgent3D = $NavigationAgent3D
 
 var health := 100
+var armor_points := 0
+var has_helmet := false
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _target: Node3D
 var _retarget_timer := 0.0
@@ -980,7 +982,12 @@ func _resolve_shot_result(hit: Dictionary, distance: float = 0.0) -> void:
 		while is_instance_valid(hit_node):
 			if hit_node == _target and hit_node.has_method("apply_damage"):
 				var damage_scale := clampf(1.0 - maxf(distance - shoot_distance, 0.0) / maxf(weapon_range - shoot_distance, 1.0) * 0.5, 0.5, 1.0)
-				hit_node.apply_damage(maxi(int(round(float(damage_per_shot) * damage_scale)), 1), team, self)
+				var shot_damage := maxi(int(round(float(damage_per_shot) * damage_scale)), 1)
+				var hit_position: Vector3 = hit.get("position", global_position)
+				var is_headshot := _is_headshot(hit_node, hit_position)
+				if is_headshot:
+					shot_damage *= 4
+				hit_node.apply_damage(shot_damage, team, self, is_headshot)
 				break
 			hit_node = hit_node.get_parent()
 
@@ -1046,10 +1053,25 @@ func _brake(delta: float) -> void:
 	velocity.x = move_toward(velocity.x, 0.0, 14.0 * delta)
 	velocity.z = move_toward(velocity.z, 0.0, 14.0 * delta)
 
-func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null) -> void:
+func _is_headshot(target: Node, world_hit_position: Vector3) -> bool:
+	if not target is Node3D:
+		return false
+	var local_hit_position := (target as Node3D).to_local(world_hit_position)
+	return local_hit_position.y >= 1.45
+
+
+func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, is_headshot: bool = false) -> void:
 	if amount <= 0 or health <= 0:
 		return
-	health = maxi(health - amount, 0)
+	var incoming_damage := amount
+	if armor_points > 0:
+		# Keep bot protection in step with the player: helmets only improve
+		# headshot absorption, and the finite armor pool pays the absorbed cost.
+		var armor_ratio := 0.65 if is_headshot and has_helmet else 0.50
+		var absorbed := mini(armor_points, int(ceil(float(amount) * armor_ratio)))
+		armor_points -= absorbed
+		incoming_damage = maxi(amount - absorbed, 1)
+	health = maxi(health - incoming_damage, 0)
 	if health == 0:
 		if _is_defusing_bomb and is_instance_valid(_match_director):
 			_match_director.cancel_defuse(_match_team())

@@ -63,7 +63,7 @@ func _run_match_tests() -> void:
 	local_player.armor_points = 100
 	local_player.has_helmet = true
 	local_player.apply_damage(40, -1, null, true)
-	_check(local_player.health == 74 and local_player.armor_points == 74, "Helmet armor should absorb 65 percent of headshot damage.")
+	_check(local_player.health == 86 and local_player.armor_points == 74, "Helmet armor should absorb 65 percent of headshot damage while health loses the unabsorbed 35 percent.")
 	local_player.health = 100
 	local_player.armor_points = 0
 	local_player.has_helmet = false
@@ -208,6 +208,50 @@ func _run_match_tests() -> void:
 		if combatant is BotController:
 			bravo_bots.append(combatant as BotController)
 	_check(bravo_bots.size() == 5, "5v5 should spawn five Bravo bots.")
+
+	# Bot damage must use the same finite armor pool and helmet headshot ratio as the player.
+	var armored_bot := alpha_bots[0]
+	armored_bot.health = 100
+	armored_bot.armor_points = 100
+	armored_bot.has_helmet = false
+	armored_bot.apply_damage(40)
+	_check(armored_bot.health == 80 and armored_bot.armor_points == 80, "Bot body armor should absorb half of torso damage.")
+	armored_bot.health = 100
+	armored_bot.armor_points = 100
+	armored_bot.has_helmet = true
+	armored_bot.apply_damage(40, -1, null, true)
+	_check(armored_bot.health == 86 and armored_bot.armor_points == 74, "Bot helmet should absorb 65 percent of headshot damage.")
+	armored_bot.health = 100
+	armored_bot.armor_points = 20
+	armored_bot.apply_damage(40, -1, null, true)
+	_check(armored_bot.health == 80 and armored_bot.armor_points == 0, "Bot armor must never absorb more damage than its remaining armor points.")
+	armored_bot.health = 100
+	armored_bot.armor_points = 0
+	armored_bot.has_helmet = false
+
+	# Bot fire resolves the actual hit location: headshots receive the same
+	# multiplier, then the player's helmet absorbs its configured share.
+	var saved_bot_target := armored_bot._target
+	var saved_bot_damage := armored_bot.damage_per_shot
+	var saved_bot_ammo := armored_bot._magazine_ammo
+	armored_bot._target = local_player
+	armored_bot.damage_per_shot = 12
+	armored_bot._magazine_ammo = 20
+	local_player.health = 100
+	local_player.armor_points = 100
+	local_player.has_helmet = true
+	armored_bot._resolve_shot_result({"collider": local_player, "position": local_player.global_position + Vector3.UP * 1.6}, 0.0)
+	_check(local_player.health == 84 and local_player.armor_points == 68, "Bot headshots should apply the four-times multiplier before helmet armor absorption.")
+	local_player.health = 100
+	local_player.armor_points = 100
+	armored_bot._resolve_shot_result({"collider": local_player, "position": local_player.global_position + Vector3.UP * 1.1}, 0.0)
+	_check(local_player.health == 94 and local_player.armor_points == 94, "Bot body shots should use standard 50-percent armor absorption.")
+	armored_bot._target = saved_bot_target
+	armored_bot.damage_per_shot = saved_bot_damage
+	armored_bot._magazine_ammo = saved_bot_ammo
+	local_player.health = 100
+	local_player.armor_points = 0
+	local_player.has_helmet = false
 
 	# Dynamic squad spacing must push a bot away from nearby living allies,
 	# while ignoring teammates outside the separation radius.

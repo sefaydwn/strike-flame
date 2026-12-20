@@ -709,5 +709,13 @@ Do not call a milestone playable until Godot import/parse and main-scene launch 
 - Player damage now distinguishes body hits from headshots when applying armor. Standard armor absorbs 50% of incoming damage; a purchased helmet absorbs 65% of headshot damage. Both consume the finite armor-point pool, and the minimum one-point health damage remains intact.
 - Hitscan weapon damage now passes the resolved headshot flag into the player damage handler. Existing bot damage callers remain compatible because the new argument is optional.
 - Added deterministic match regression assertions for torso armor and helmet-protected headshots.
-- Commits: `89e529c` (player damage), `9709736` (regression checks), `$(wh.result.commit_sha.slice(0,7))` (hitscan headshot propagation).
+- Commits: `89e529c` (player damage), `9709736` (regression checks), `e9e495a` (hitscan headshot propagation).
 - Godot CI has not yet validated this change; no APK was built. This is code-level progression, not device acceptance.
+
+
+## Progress update — 2026-12-20 (bot hit zones and armor parity)
+- Fixed the helmet regression expectation: a 40-damage headshot with 65% absorption removes 26 armor points and 14 health, so the correct resulting health is 86, not 74.
+- Bot hitscan resolution now classifies the actual collision point as a headshot and applies the same 4× headshot multiplier as the player's weapons. The result is passed to the target damage handler.
+- Bots now support finite armor points and helmet-aware absorption using the same 50% body / 65% helmet-headshot ratios as the player. Existing three-argument `apply_damage` callers remain compatible.
+- Added regression coverage for bot body armor, helmet headshots, depleted armor caps, bot-to-player headshots and bot body shots.
+- Godot validation is triggered by the single combined commit; results are pending. No APK was built, and Android device behavior remains unverified.
