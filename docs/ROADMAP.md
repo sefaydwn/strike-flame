@@ -175,3 +175,9 @@ A milestone is not complete merely because scripts exist. It must pass automated
 - Headshot damage is now calculated after range falloff, so distant headshots retain the weapon's headshot multiplier without bypassing range balance.
 - Added deterministic regression assertions for close-range full damage, midpoint interpolation, minimum long-range damage and long-range headshot scaling.
 - Implementation commit: `bb96ae2`; regression commit: `f2a4c37`. Source and test files were fetched before editing; CI and Android device behavior have not yet been verified for these commits. No APK was built.
+
+
+## Progress update — 2026-12-20 (helmet-aware armor)
+- Implemented distinct armor absorption for body hits and helmet-protected headshots. Body armor absorbs 50%; a helmet raises headshot absorption to 65%, with armor points consumed by the absorbed amount.
+- Hitscan damage now forwards the resolved headshot state; optional parameter preserves compatibility with existing non-hitscan damage callers.
+- Regression checks cover both absorption paths. CI/device validation remains pending; no APK was rebuilt.
