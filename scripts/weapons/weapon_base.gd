@@ -192,8 +192,17 @@ func _trace_shot() -> void:
 	var query := PhysicsRayQueryParameters3D.create(origin, destination)
 	query.collide_with_areas = true
 	var shooter := get_parent().get_parent().get_parent()
-	if shooter is CollisionObject3D:
-		query.exclude = [shooter.get_rid()]
+	# Exclude the complete shooter rig, not only its root CharacterBody3D.
+	# First-person rigs may contain child hurtboxes/areas; if one is hit by
+	# the camera ray it can otherwise absorb the shot or even damage its owner.
+	if is_instance_valid(shooter):
+		var excluded_rids: Array[RID] = []
+		if shooter is CollisionObject3D:
+			excluded_rids.append(shooter.get_rid())
+		for child in shooter.find_children("*", "CollisionObject3D", true, false):
+			if child is CollisionObject3D:
+				excluded_rids.append(child.get_rid())
+		query.exclude = excluded_rids
 	var hit := _camera.get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty():
 		return
