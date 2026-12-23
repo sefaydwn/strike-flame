@@ -191,10 +191,10 @@ func _trace_shot() -> void:
 	var destination := origin - _camera.global_basis.z * max_range
 	var query := PhysicsRayQueryParameters3D.create(origin, destination)
 	query.collide_with_areas = true
-	var shooter := get_parent().get_parent().get_parent()
+	var shooter := _find_shooter_rig()
 	# Exclude the complete shooter rig, not only its root CharacterBody3D.
-	# First-person rigs may contain child hurtboxes/areas; if one is hit by
-	# the camera ray it can otherwise absorb the shot or even damage its owner.
+	# Resolve it through the team actor first, then fall back to the nearest
+	# CharacterBody3D so harmless scene-hierarchy changes cannot break firing.
 	if is_instance_valid(shooter):
 		var excluded_rids: Array[RID] = []
 		if shooter is CollisionObject3D:
@@ -224,6 +224,18 @@ func _trace_shot() -> void:
 				headshot_confirmed.emit(damage_target, dealt_damage)
 			return
 		damage_target = damage_target.get_parent()
+
+
+func _find_shooter_rig() -> Node:
+	var team_actor := _get_shooter_node()
+	if is_instance_valid(team_actor):
+		return team_actor
+	var ancestor := get_parent() as Node
+	while is_instance_valid(ancestor):
+		if ancestor is CharacterBody3D:
+			return ancestor
+		ancestor = ancestor.get_parent()
+	return null
 
 
 func _is_headshot(target: Node, world_hit_position: Vector3) -> bool:
