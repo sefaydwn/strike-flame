@@ -224,6 +224,10 @@ func _build_rig() -> void:
 	_add_box(_torso, "CarrierBase", Vector3(0.0, 1.22, -0.155), Vector3(0.47, 0.48, 0.16), _mat("carrier"))
 	_add_box(_torso, "CarrierChestPanel", Vector3(0.0, 1.35, -0.245), Vector3(0.34, 0.20, 0.035), _mat("accent"))
 	_add_box(_torso, "CarrierLowerPanel", Vector3(0.0, 1.10, -0.245), Vector3(0.34, 0.16, 0.035), _mat("carrier"))
+	_track_mesh(_add_box(_torso, "CeramicPlateLeft", Vector3(-0.105, 1.22, -0.285), Vector3(0.17, 0.32, 0.07), _mat("metal")), _armor_meshes)
+	_track_mesh(_add_box(_torso, "CeramicPlateRight", Vector3(0.105, 1.22, -0.285), Vector3(0.17, 0.32, 0.07), _mat("metal")), _armor_meshes)
+	_track_mesh(_add_box(_torso, "ShoulderArmorLeft", Vector3(-0.34, 1.42, -0.07), Vector3(0.22, 0.15, 0.19), _mat("carrier")), _armor_meshes)
+	_track_mesh(_add_box(_torso, "ShoulderArmorRight", Vector3(0.34, 1.42, -0.07), Vector3(0.22, 0.15, 0.19), _mat("carrier")), _armor_meshes)
 	_add_box(_torso, "CarrierShoulderStrapL", Vector3(-0.16, 1.45, -0.12), Vector3(0.075, 0.27, 0.045), _mat("carrier"))
 	_add_box(_torso, "CarrierShoulderStrapR", Vector3(0.16, 1.45, -0.12), Vector3(0.075, 0.27, 0.045), _mat("carrier"))
 	_add_box(_torso, "Belt", Vector3(0.0, 0.84, -0.015), Vector3(0.49, 0.075, 0.31), _mat("dark"))
@@ -231,7 +235,10 @@ func _build_rig() -> void:
 	_add_box(_torso, "Backpack", Vector3(0.0, 1.18, 0.22), Vector3(0.37, 0.47, 0.20), _mat("pack"))
 	_add_box(_torso, "BackpackTop", Vector3(0.0, 1.44, 0.20), Vector3(0.27, 0.11, 0.18), _mat("carrier"))
 	_add_box(_torso, "Radio", Vector3(-0.25, 1.48, 0.08), Vector3(0.11, 0.19, 0.08), _mat("dark"))
-	_add_cylinder(_torso, "RadioAntenna", Vector3(-0.28, 1.61, 0.08), 0.009, 0.22, _mat("metal"))
+	_track_mesh(_add_cylinder(_torso, "RadioAntenna", Vector3(-0.28, 1.61, 0.08), 0.009, 0.22, _mat("metal")), _low_detail_meshes)
+	_add_box(_torso, "DefuseKitPouch", Vector3(0.255, 0.84, -0.015), Vector3(0.16, 0.22, 0.16), _mat("metal"))
+	_track_mesh(_add_box(_torso, "DefuseKitHandle", Vector3(0.255, 0.965, -0.015), Vector3(0.13, 0.045, 0.11), _mat("accent")), _defuse_kit_meshes)
+	_track_mesh(_add_box(_torso, "DefuseKitMarking", Vector3(0.255, 0.84, -0.105), Vector3(0.105, 0.08, 0.02), _mat("team")), _defuse_kit_meshes)
 	_add_box(_torso, "UtilityPouchLeft", Vector3(-0.27, 0.87, -0.01), Vector3(0.12, 0.17, 0.15), _mat("carrier"))
 	_add_box(_torso, "UtilityPouchRight", Vector3(0.27, 0.87, -0.01), Vector3(0.12, 0.17, 0.15), _mat("carrier"))
 	for index in range(4):
@@ -242,19 +249,22 @@ func _build_rig() -> void:
 	_add_box(_torso, "MedicalPatch", Vector3(0.0, 1.47, -0.19), Vector3(0.13, 0.075, 0.035), _mat("team"))
 	_add_box(_torso, "LeftShoulderPad", Vector3(-0.34, 1.40, 0.0), Vector3(0.22, 0.16, 0.22), _mat("carrier"))
 	_add_box(_torso, "RightShoulderPad", Vector3(0.34, 1.40, 0.0), Vector3(0.22, 0.16, 0.22), _mat("carrier"))
+	for detail_index in range(3):
+		var detail_x := -0.11 + float(detail_index) * 0.11
+		_track_mesh(_add_box(_torso, "CarrierStitch_%d" % detail_index, Vector3(detail_x, 1.01, -0.276), Vector3(0.018, 0.085, 0.012), _mat("accent")), _low_detail_meshes)
 
 	_head_pivot = Node3D.new()
 	_head_pivot.name = "HeadRig"
 	_head_pivot.position = Vector3(0.0, 1.60, 0.0)
 	_torso.add_child(_head_pivot)
 	_add_sphere(_head_pivot, "Head", Vector3(0.0, 0.17, 0.0), 0.17, _mat("skin"))
-	_add_sphere(_head_pivot, "HelmetShell", Vector3(0.0, 0.27, 0.01), 0.205, _mat("helmet"))
-	_add_box(_head_pivot, "HelmetBrim", Vector3(0.0, 0.23, -0.17), Vector3(0.37, 0.055, 0.13), _mat("helmet"))
-	_add_box(_head_pivot, "EyeShield", Vector3(0.0, 0.18, -0.154), Vector3(0.30, 0.075, 0.035), _mat("visor"))
+	_track_mesh(_add_sphere(_head_pivot, "HelmetShell", Vector3(0.0, 0.27, 0.01), 0.205, _mat("helmet")), _helmet_meshes)
+	_track_mesh(_add_box(_head_pivot, "HelmetBrim", Vector3(0.0, 0.23, -0.17), Vector3(0.37, 0.055, 0.13), _mat("helmet")), _helmet_meshes)
+	_track_mesh(_add_box(_head_pivot, "EyeShield", Vector3(0.0, 0.18, -0.154), Vector3(0.30, 0.075, 0.035), _mat("visor")), _helmet_meshes)
 	_add_box(_head_pivot, "FaceCover", Vector3(0.0, 0.065, -0.145), Vector3(0.25, 0.13, 0.055), _mat("dark"))
-	_add_cylinder(_head_pivot, "HelmetSideCupL", Vector3(-0.19, 0.17, 0.0), 0.062, 0.10, _mat("carrier"))
-	_add_cylinder(_head_pivot, "HelmetSideCupR", Vector3(0.19, 0.17, 0.0), 0.062, 0.10, _mat("carrier"))
-	_add_box(_head_pivot, "HelmetNVGMount", Vector3(0.0, 0.24, -0.235), Vector3(0.11, 0.065, 0.06), _mat("metal"))
+	_track_mesh(_add_cylinder(_head_pivot, "HelmetSideCupL", Vector3(-0.19, 0.17, 0.0), 0.062, 0.10, _mat("carrier")), _helmet_meshes)
+	_track_mesh(_add_cylinder(_head_pivot, "HelmetSideCupR", Vector3(0.19, 0.17, 0.0), 0.062, 0.10, _mat("carrier")), _helmet_meshes)
+	_track_mesh(_add_box(_head_pivot, "HelmetNVGMount", Vector3(0.0, 0.24, -0.235), Vector3(0.11, 0.065, 0.06), _mat("metal")), _helmet_meshes)
 	_add_box(_head_pivot, "TeamHeadMarker", Vector3(0.0, 0.36, 0.02), Vector3(0.12, 0.035, 0.13), _mat("team"))
 
 	_left_arm = _make_arm("LeftArm", Vector3(-0.32, 1.40, 0.0), true)
@@ -267,6 +277,7 @@ func _build_rig() -> void:
 	_torso.add_child(_weapon_pivot)
 	_build_world_weapon()
 	_built = true
+	_apply_equipment_visibility()
 
 func _make_arm(label: String, at: Vector3, left: bool) -> Node3D:
 	var pivot := Node3D.new()
@@ -347,6 +358,10 @@ func _rebuild_palette() -> void:
 	for child in get_children():
 		child.free()
 	_mesh_nodes.clear()
+	_helmet_meshes.clear()
+	_armor_meshes.clear()
+	_defuse_kit_meshes.clear()
+	_low_detail_meshes.clear()
 	_built = false
 	_build_rig()
 
@@ -375,6 +390,17 @@ func _build_world_weapon() -> void:
 		_add_box(_weapon_pivot, "WeaponStock", Vector3(0.0, 0.0, 0.31), Vector3(0.14, 0.12, 0.28), _mat("accent"))
 		if weapon_key in ["ak47", "m4a4", "m4a1_s", "aug", "sg553", "famas", "galil_ar"]:
 			_add_box(_weapon_pivot, "WeaponOptic", Vector3(0.0, 0.14, -0.05), Vector3(0.09, 0.08, 0.13), _mat("metal"))
+		if weapon_key in ["awp", "ssg08", "scar20", "g3sg1"]:
+			_add_box(_weapon_pivot, "WeaponScopeBody", Vector3(0.0, 0.19, -0.10), Vector3(0.105, 0.12, 0.34), _mat("dark"))
+			_add_cylinder(_weapon_pivot, "WeaponScopeObjective", Vector3(0.0, 0.19, -0.29), 0.073, 0.07, _mat("metal"))
+			_add_box(_weapon_pivot, "WeaponScopeRail", Vector3(0.0, 0.13, -0.09), Vector3(0.13, 0.04, 0.20), _mat("metal"))
+		if weapon_key in ["nova", "xm1014", "mag7", "sawed_off"]:
+			_add_cylinder(_weapon_pivot, "WeaponTubeMagazine", Vector3(0.0, -0.10, -0.30), 0.035, 0.48, _mat("metal"))
+			_add_box(_weapon_pivot, "WeaponPump", Vector3(0.0, -0.07, -0.34), Vector3(0.17, 0.10, 0.20), _mat("accent"))
+		if weapon_key in ["m249", "negev"]:
+			_add_box(_weapon_pivot, "WeaponAmmoBox", Vector3(0.0, -0.20, -0.06), Vector3(0.18, 0.22, 0.22), _mat("accent"))
+		if weapon_key == "p90":
+			_add_box(_weapon_pivot, "WeaponTopMagazine", Vector3(0.0, 0.12, -0.02), Vector3(0.12, 0.06, 0.35), _mat("accent"))
 
 func _material(color: Color, metallic: float = 0.0, roughness: float = 0.85) -> StandardMaterial3D:
 	var result := StandardMaterial3D.new()
