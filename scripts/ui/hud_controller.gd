@@ -637,7 +637,7 @@ func _draw_damage_indicators() -> void:
 		var remaining := clampf(float(indicator.get("timer", 0.0)) / duration, 0.0, 1.0)
 		var strength := clampf(float(indicator.get("strength", 0.5)), 0.0, 1.0)
 		var angle := float(indicator.get("angle", 0.0))
-		var direction := Vector2(sinf(angle), -cosf(angle))
+		var direction := Vector2(sin(angle), -cos(angle))
 		var tangent := Vector2(-direction.y, direction.x)
 		var tip := center + direction * radius
 		var width := 7.0 + strength * 7.0
@@ -653,7 +653,7 @@ func _draw_damage_indicators() -> void:
 			tip - tangent * width
 		])
 		draw_colored_polygon(arrow, tint)
-		draw_line(tip + tangent * (width + 3.0), tip - direction * (depth + 4.0), Color(tint, alpha), 2.0)
+		draw_line(tip + tangent * (width + 3.0), tip - direction * (depth + 4.0), tint, 2.0)
 
 
 func _draw() -> void:
