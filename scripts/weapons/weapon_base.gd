@@ -17,6 +17,14 @@ signal headshot_confirmed(target: Node, dealt_damage: int)
 @export_range(0.4, 6.0) var reload_seconds := 2.2
 @export_range(10.0, 500.0) var max_range := 180.0
 @export_range(0.0, 8.0) var recoil_degrees := 2.2
+@export_range(0.0, 2.0, 0.01) var base_spread_degrees := 0.12
+@export_range(0.0, 4.0, 0.05) var movement_spread_degrees := 1.0
+@export_range(0.0, 5.0, 0.05) var airborne_spread_degrees := 1.65
+@export_range(0.0, 0.5, 0.01) var shot_spread_increment := 0.11
+@export_range(0.0, 3.0, 0.05) var max_shot_spread_degrees := 1.05
+@export_range(0.1, 8.0, 0.1) var spread_recovery_degrees_per_second := 2.6
+@export_range(0.1, 1.0, 0.01) var aiming_spread_multiplier := 0.56
+@export_range(0.1, 1.0, 0.01) var crouch_spread_multiplier := 0.72
 
 var magazine_ammo := 30
 var cooldown := 0.0
@@ -33,6 +41,10 @@ var _reload_magazine_rotation := Vector3.ZERO
 var _reload_magazine_scale := Vector3.ONE
 var _reload_magazine_was_visible := true
 var _muzzle_flash: MeshInstance3D
+var _motion_pivot: Node3D
+var _bob_phase := 0.0
+var _aim_blend := 0.0
+var _shot_spread_accumulation := 0.0
 var _authored_model_instance: Node3D
 var _fallback_model_instance: Node3D
 
@@ -41,9 +53,23 @@ func _ready() -> void:
 	_camera = get_parent() as Camera3D
 	_base_position = position
 	_base_rotation = rotation
+	_motion_pivot = Node3D.new()
+	_motion_pivot.name = "ViewModelMotion"
+	add_child(_motion_pivot)
+	_adopt_visual_children()
 	_attach_authored_weapon_model()
 	_create_muzzle_flash()
 	ammo_changed.emit(magazine_ammo, reserve_ammo)
+
+
+func _adopt_visual_children() -> void:
+	# Keep procedural sway on a child pivot. Root transforms remain available
+	# to fire, reload and weapon-switch tweens without fighting the bob cycle.
+	if not is_instance_valid(_motion_pivot):
+		return
+	for child in get_children():
+		if child != _motion_pivot:
+			child.reparent(_motion_pivot)
 
 
 func set_weapon_identity(asset_key: String, display_name: String) -> void:
@@ -71,13 +97,15 @@ func _refresh_authored_weapon_model() -> void:
 		authored_model.name = "AuthoredWeaponModel"
 		_hide_default_weapon_meshes()
 		_authored_model_instance = authored_model
-		add_child(_authored_model_instance)
+		_motion_pivot.add_child(_authored_model_instance)
 		return
 	if not weapon_asset_key.is_empty():
 		_build_weapon_fallback()
 
 func _hide_default_weapon_meshes() -> void:
-	for child in get_children():
+	if not is_instance_valid(_motion_pivot):
+		return
+	for child in _motion_pivot.find_children("*", "MeshInstance3D", true, false):
 		if child is MeshInstance3D and child != _muzzle_flash:
 			child.visible = false
 
@@ -86,7 +114,7 @@ func _build_weapon_fallback() -> void:
 	var model := Node3D.new()
 	model.name = "WeaponSpecificFallback_" + weapon_asset_key
 	_fallback_model_instance = model
-	add_child(model)
+	_motion_pivot.add_child(model)
 	var dark := _weapon_material(Color("#11171b"), 0.82, 0.08)
 	var polymer := _weapon_material(Color("#252d31"), 0.78, 0.04)
 	var metal := _weapon_material(Color("#515b60"), 0.36, 0.72)
@@ -163,12 +191,103 @@ func _add_model_cylinder(parent: Node3D, label: String, at: Vector3, radius: flo
 
 func _process(delta: float) -> void:
 	cooldown = maxf(cooldown - delta, 0.0)
+	_shot_spread_accumulation = move_toward(
+		_shot_spread_accumulation,
+		0.0,
+		spread_recovery_degrees_per_second * delta
+	)
+	_update_viewmodel_motion(delta)
+
+
+func _get_shooter_motion_state() -> Dictionary:
+	var shooter := _find_shooter_rig()
+	if is_instance_valid(shooter) and shooter.has_method("get_weapon_motion_state"):
+		var state: Variant = shooter.call("get_weapon_motion_state")
+		if state is Dictionary:
+			return state
+	return {
+		"move_ratio": 0.0,
+		"grounded": true,
+		"crouched": false,
+		"sprinting": false,
+		"aiming": false,
+		"local_velocity": Vector3.ZERO
+	}
+
+
+func get_current_spread_degrees() -> float:
+	var state := _get_shooter_motion_state()
+	var move_ratio := clampf(float(state.get("move_ratio", 0.0)), 0.0, 1.0)
+	var spread := base_spread_degrees + _shot_spread_accumulation
+	spread += move_ratio * movement_spread_degrees
+	if not bool(state.get("grounded", true)):
+		spread += airborne_spread_degrees
+	if bool(state.get("sprinting", false)):
+		spread += movement_spread_degrees * 0.35
+	if bool(state.get("crouched", false)):
+		spread *= crouch_spread_multiplier
+	if bool(state.get("aiming", false)):
+		spread *= aiming_spread_multiplier
+	return maxf(spread, 0.0)
+
+
+func _register_shot_spread() -> void:
+	_shot_spread_accumulation = minf(
+		_shot_spread_accumulation + shot_spread_increment,
+		max_shot_spread_degrees
+	)
+
+
+func _update_viewmodel_motion(delta: float) -> void:
+	if not is_instance_valid(_motion_pivot):
+		return
+	var state := _get_shooter_motion_state()
+	var move_ratio := clampf(float(state.get("move_ratio", 0.0)), 0.0, 1.0)
+	var grounded := bool(state.get("grounded", true))
+	var crouched := bool(state.get("crouched", false))
+	var sprinting := bool(state.get("sprinting", false))
+	var aiming := bool(state.get("aiming", false))
+	var local_velocity: Vector3 = state.get("local_velocity", Vector3.ZERO)
+	_aim_blend = move_toward(_aim_blend, 1.0 if aiming else 0.0, delta * 9.0)
+
+	var bob_weight := move_ratio
+	if crouched:
+		bob_weight *= 0.48
+	if not grounded:
+		bob_weight *= 0.22
+	bob_weight *= lerpf(1.0, 0.28, _aim_blend)
+	if move_ratio > 0.015:
+		_bob_phase = fposmod(_bob_phase + delta * (7.5 if not sprinting else 10.5) * (0.55 + move_ratio), TAU)
+	var bob_offset := Vector3(
+		sin(_bob_phase) * 0.012,
+		absf(sin(_bob_phase * 2.0)) * 0.018,
+		0.0
+	) * bob_weight
+	var lateral_ratio := clampf(local_velocity.x / 2.8, -1.0, 1.0)
+	var forward_ratio := clampf(local_velocity.z / 3.0, -1.0, 1.0)
+	var movement_offset := Vector3(-lateral_ratio * 0.012, 0.0, forward_ratio * 0.008)
+	var sprint_offset := Vector3(0.0, -0.045, 0.018) if sprinting else Vector3.ZERO
+	var aim_offset := Vector3(-0.105, 0.065, 0.135)
+	if weapon_asset_key in ["glock_18", "usp_s", "p2000", "dual_berettas", "p250", "five_seven", "tec9", "cz75", "desert_eagle", "r8_revolver"]:
+		aim_offset = Vector3(-0.075, 0.052, 0.095)
+	var target_position := bob_offset + movement_offset + sprint_offset * (1.0 - _aim_blend) + aim_offset * _aim_blend
+	var target_rotation := Vector3(
+		deg_to_rad(-1.4) * move_ratio * (1.0 - _aim_blend),
+		deg_to_rad(-0.7) * lateral_ratio * (1.0 - _aim_blend),
+		deg_to_rad(-1.25) * lateral_ratio * (1.0 - _aim_blend)
+	)
+	if sprinting:
+		target_rotation.x -= deg_to_rad(1.2) * (1.0 - _aim_blend)
+	_motion_pivot.position = _motion_pivot.position.lerp(target_position, 1.0 - exp(-12.0 * delta))
+	_motion_pivot.rotation = _motion_pivot.rotation.lerp(target_rotation, 1.0 - exp(-12.0 * delta))
+
 
 func try_fire() -> bool:
 	if reloading or cooldown > 0.0 or magazine_ammo <= 0:
 		return false
 	magazine_ammo -= 1
 	cooldown = fire_rate
+	_register_shot_spread()
 	_trace_shot()
 	_play_fire_feedback()
 	ammo_changed.emit(magazine_ammo, reserve_ammo)
@@ -188,7 +307,14 @@ func _trace_shot() -> void:
 	if not is_instance_valid(_camera):
 		return
 	var origin := _camera.global_position
-	var destination := origin - _camera.global_basis.z * max_range
+	var spread_radius := tan(deg_to_rad(get_current_spread_degrees())) * sqrt(randf())
+	var spread_angle := randf() * TAU
+	var shot_direction := (
+		-_camera.global_basis.z
+		+ _camera.global_basis.x * cos(spread_angle) * spread_radius
+		+ _camera.global_basis.y * sin(spread_angle) * spread_radius
+	).normalized()
+	var destination := origin + shot_direction * max_range
 	var query := PhysicsRayQueryParameters3D.create(origin, destination)
 	query.collide_with_areas = true
 	var shooter := _find_shooter_rig()
@@ -304,7 +430,7 @@ func _create_muzzle_flash() -> void:
 	_muzzle_flash.material_override = material
 	_muzzle_flash.position = Vector3(0.0, 0.0, -0.84)
 	_muzzle_flash.scale = Vector3.ONE
-	add_child(_muzzle_flash)
+	_motion_pivot.add_child(_muzzle_flash)
 	_muzzle_flash.visible = false
 
 func _hide_muzzle_flash() -> void:

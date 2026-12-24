@@ -72,6 +72,42 @@ func _run_match_tests() -> void:
 	local_player.set("_look_pitch", base_pitch)
 	local_player.set("_camera_recoil_offset", 0.0)
 	local_player.call("_sync_view_pitch")
+
+	# Weapon handling: movement opens the spread, crouching/ADS tighten it,
+	# consecutive shots bloom, and the viewmodel animates on an isolated pivot.
+	var handling_weapon := local_player.get("_active_weapon") as WeaponBase
+	_check(handling_weapon != null, "The local player must have an active weapon for handling tests.")
+	local_player.velocity = Vector3.ZERO
+	local_player.set("_is_crouching", false)
+	Input.action_release("aim")
+	var standing_spread := handling_weapon.get_current_spread_degrees()
+	local_player.velocity = Vector3(0.0, 0.0, -local_player.walk_speed)
+	var moving_spread := handling_weapon.get_current_spread_degrees()
+	_check(moving_spread > standing_spread, "Moving while firing must increase weapon spread.")
+	local_player.velocity = Vector3.ZERO
+	local_player.set("_is_crouching", true)
+	var crouched_spread := handling_weapon.get_current_spread_degrees()
+	_check(crouched_spread < standing_spread, "Crouching must reduce weapon spread.")
+	local_player.set("_is_crouching", false)
+	Input.action_press("aim")
+	var aimed_spread := handling_weapon.get_current_spread_degrees()
+	_check(aimed_spread < standing_spread, "ADS must reduce weapon spread.")
+	Input.action_release("aim")
+	handling_weapon.call("_register_shot_spread")
+	var bloomed_spread := handling_weapon.get_current_spread_degrees()
+	_check(bloomed_spread > standing_spread, "Each fired round must add temporary accuracy bloom.")
+	handling_weapon.call("_process", 0.25)
+	_check(handling_weapon.get_current_spread_degrees() < bloomed_spread, "Weapon accuracy bloom must recover after firing.")
+	var viewmodel_pivot := handling_weapon.get_node_or_null("ViewModelMotion") as Node3D
+	_check(viewmodel_pivot != null, "Weapon visuals must be isolated under the procedural motion pivot.")
+	handling_weapon.call("_update_viewmodel_motion", 0.12)
+	Input.action_press("aim")
+	handling_weapon.call("_update_viewmodel_motion", 0.12)
+	_check(float(handling_weapon.get("_aim_blend")) > 0.0, "ADS must smoothly blend the weapon viewmodel toward its sight position.")
+	Input.action_release("aim")
+	local_player.velocity = Vector3.ZERO
+	local_player.set("_is_crouching", false)
+
 	# Armor absorbs a finite share of body damage; a helmet adds headshot protection.
 	local_player.health = 100
 	local_player.armor_points = 100

@@ -274,6 +274,9 @@ func _create_pistol() -> void:
 	_pistol.hit_confirmed.connect(_on_weapon_hit_confirmed)
 	_pistol.headshot_confirmed.connect(_on_weapon_headshot_confirmed)
 	_pistol.visible = false
+	# Pistol geometry is added after its Node3D _ready callback creates the
+	# motion pivot, so move those late-added meshes beneath the pivot as well.
+	_pistol.call_deferred("_adopt_visual_children")
 
 func _weapon_material(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
@@ -305,6 +308,43 @@ func _apply_catalog_weapon(target: WeaponBase, weapon_id: String) -> void:
 	target.reload_seconds = float(data.reload)
 	target.max_range = float(data.range)
 	target.recoil_degrees = float(data.recoil)
+	var accuracy_profiles := {
+		"TABANCA": {"base":0.13, "move":0.95, "air":1.55, "shot":0.12, "max":0.90, "recovery":2.9},
+		"HAFİF MAKİNELİ": {"base":0.20, "move":1.30, "air":1.75, "shot":0.075, "max":1.40, "recovery":3.5},
+		"POMPALI": {"base":0.42, "move":1.15, "air":1.65, "shot":0.06, "max":0.80, "recovery":4.0},
+		"TÜFEK": {"base":0.11, "move":1.05, "air":1.85, "shot":0.12, "max":1.05, "recovery":2.35},
+		"KESKİN NİŞANCI": {"base":0.055, "move":0.78, "air":2.10, "shot":0.18, "max":1.35, "recovery":1.8},
+		"AĞIR SİLAH": {"base":0.19, "move":1.30, "air":2.0, "shot":0.07, "max":1.50, "recovery":2.5}
+	}
+	var profile: Dictionary = accuracy_profiles.get(str(data.category), accuracy_profiles["TÜFEK"])
+	target.base_spread_degrees = float(profile.base)
+	target.movement_spread_degrees = float(profile.move)
+	target.airborne_spread_degrees = float(profile.air)
+	target.shot_spread_increment = float(profile.shot)
+	target.max_shot_spread_degrees = float(profile.max)
+	target.spread_recovery_degrees_per_second = float(profile.recovery)
+	target.aiming_spread_multiplier = 0.56
+	target.crouch_spread_multiplier = 0.72
+	target._shot_spread_accumulation = 0.0
+
+func get_weapon_motion_state() -> Dictionary:
+	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
+	var crouched := _is_crouching
+	var sprinting := Input.is_action_pressed("sprint") and horizontal_speed > 0.15 and not crouched
+	var maximum_speed := maxf(walk_speed * (1.18 if sprinting else 1.0), 0.01)
+	return {
+		"move_ratio": clampf(horizontal_speed / maximum_speed, 0.0, 1.0) if health > 0 and not _is_spectating else 0.0,
+		"grounded": is_on_floor(),
+		"crouched": crouched,
+		"sprinting": sprinting,
+		"aiming": Input.is_action_pressed("aim"),
+		"local_velocity": global_transform.basis.inverse() * velocity
+	}
+
+
+func get_current_weapon_spread_degrees() -> float:
+	return _active_weapon.get_current_spread_degrees() if is_instance_valid(_active_weapon) else 0.0
+
 
 func can_buy_at_spawn() -> bool:
 	var director := get_tree().get_first_node_in_group("match_director") as MatchDirector
@@ -687,6 +727,9 @@ func _on_round_started(_round_number: int) -> void:
 	utility_inventory = {"flashbang":0, "smoke_grenade":0, "he_grenade":0, "molotov":0, "decoy":0, "zeus":0}
 	_selected_grenade = "he_grenade"
 	_update_utility_hud()
+	_look_pitch = 0.0
+	_camera_recoil_offset = 0.0
+	head.rotation = Vector3.ZERO
 	velocity = Vector3.ZERO
 	_is_crouching = false
 	_place_local_player_at_team_spawn()

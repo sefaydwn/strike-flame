@@ -33,6 +33,7 @@ var _spectator_label: Label
 var _spectator_button: Button
 var _flash_overlay: ColorRect
 var _flash_tween: Tween
+var _crosshair_gap := 7.0
 
 func _ready() -> void:
 	add_to_group("game_hud")
@@ -404,6 +405,13 @@ func _process(delta: float) -> void:
 		_player = get_tree().get_first_node_in_group("local_player") as FPSController
 		_player_signals_connected = false
 	if is_instance_valid(_player):
+		var target_crosshair_gap := 7.0 + clampf(_player.get_current_weapon_spread_degrees() * 4.2, 0.0, 12.0)
+		if Input.is_action_pressed("aim"):
+			target_crosshair_gap *= 0.92
+		var previous_crosshair_gap := _crosshair_gap
+		_crosshair_gap = lerpf(_crosshair_gap, target_crosshair_gap, 1.0 - exp(-14.0 * delta))
+		if absf(_crosshair_gap - previous_crosshair_gap) > 0.08:
+			queue_redraw()
 		if not _player_signals_connected:
 			if not _player.player_died.is_connected(_on_local_player_died):
 				_player.player_died.connect(_on_local_player_died)
@@ -564,10 +572,11 @@ func _draw() -> void:
 	if show_crosshair:
 		var center := size * 0.5
 		var color := Color(0.88, 0.94, 0.92, 0.92)
-		draw_line(center + Vector2(-7, 0), center + Vector2(-3, 0), color, 2.0)
-		draw_line(center + Vector2(3, 0), center + Vector2(7, 0), color, 2.0)
-		draw_line(center + Vector2(0, -7), center + Vector2(0, -3), color, 2.0)
-		draw_line(center + Vector2(0, 3), center + Vector2(0, 7), color, 2.0)
+		var gap := _crosshair_gap
+		draw_line(center + Vector2(-gap - 4.0, 0), center + Vector2(-gap, 0), color, 2.0)
+		draw_line(center + Vector2(gap, 0), center + Vector2(gap + 4.0, 0), color, 2.0)
+		draw_line(center + Vector2(0, -gap - 4.0), center + Vector2(0, -gap), color, 2.0)
+		draw_line(center + Vector2(0, gap), center + Vector2(0, gap + 4.0), color, 2.0)
 	if _hit_marker_visible:
 		var center := size * 0.5
 		var hit_color := Color(1.0, 0.78, 0.24, 1.0)
