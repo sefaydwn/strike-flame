@@ -7,6 +7,7 @@ const SAFE_AREA_LAYOUT := preload("res://scripts/ui/safe_area_layout.gd")
 
 var _ammo_label: Label
 var _health_label: Label
+var _equipment_label: Label
 var _score_label: Label
 var _phase_label: Label
 var _context_label: Label
@@ -61,6 +62,12 @@ func _ready() -> void:
 	_health_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	_health_label.position = Vector2(28.0, -78.0)
 	_health_label.size = Vector2(150.0, 48.0)
+	_equipment_label = _make_label(13, HORIZONTAL_ALIGNMENT_LEFT)
+	_equipment_label.text = "NO ARMOR"
+	_equipment_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_equipment_label.position = Vector2(28.0, -34.0)
+	_equipment_label.size = Vector2(270.0, 24.0)
+	_equipment_label.add_theme_color_override("font_color", Color("#a8bac7"))
 	_ammo_label = _make_label(20, HORIZONTAL_ALIGNMENT_RIGHT)
 	_ammo_label.text = "GLOCK-18   20 / 120"
 	_ammo_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -138,6 +145,7 @@ func _layout_hud(safe_area_override: Rect2 = Rect2()) -> void:
 	_set_control_rect(_money_label, Rect2(Vector2(left, top + 31.0 * scale), Vector2(180.0 * scale, 30.0 * scale)))
 	_set_control_rect(_utility_label, Rect2(Vector2(left, top + 62.0 * scale), Vector2(minf(520.0 * scale, safe_rect.size.x * 0.46), 24.0 * scale)))
 	_set_control_rect(_health_label, Rect2(Vector2(left, bottom - 60.0 * scale), Vector2(150.0 * scale, 42.0 * scale)))
+	_set_control_rect(_equipment_label, Rect2(Vector2(left, bottom - 27.0 * scale), Vector2(280.0 * scale, 20.0 * scale)))
 	_set_control_rect(_ammo_label, Rect2(Vector2(right - 300.0 * scale, bottom - 60.0 * scale), Vector2(282.0 * scale, 42.0 * scale)))
 	_set_control_rect(_interaction_label, Rect2(Vector2(safe_rect.position.x + (safe_rect.size.x - 420.0 * scale) * 0.5, bottom - 190.0 * scale), Vector2(420.0, 28.0) * scale))
 	_set_control_rect(_headshot_label, Rect2(Vector2(safe_rect.position.x + (safe_rect.size.x - 360.0 * scale) * 0.5, top + 94.0 * scale), Vector2(360.0, 32.0) * scale))
@@ -418,6 +426,17 @@ func _process(delta: float) -> void:
 			_player_signals_connected = true
 		_refresh_spectator_ui()
 		_health_label.text = "%03d HP" % _player.health
+		var equipment_parts := PackedStringArray()
+		if _player.armor_points > 0:
+			equipment_parts.append("AP %03d" % _player.armor_points)
+		else:
+			equipment_parts.append("NO ARMOR")
+		if _player.has_helmet:
+			equipment_parts.append("HELMET")
+		if _player.has_defuse_kit:
+			equipment_parts.append("DEFUSE KIT")
+		_equipment_label.text = "  •  ".join(equipment_parts)
+		_equipment_label.add_theme_color_override("font_color", Color("#7ce6dd") if _player.armor_points > 0 else Color("#8e9ba5"))
 		var utility_status: Dictionary = _player.get_utility_status()
 		set_utility_info(str(utility_status.get("selected", "")), utility_status.get("inventory", {}))
 		var in_buy_zone := _player.can_buy_at_spawn()

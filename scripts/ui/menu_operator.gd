@@ -12,6 +12,8 @@ func _ready() -> void:
 	_operator.visual_scale = 1.0
 	_operator.enable_idle_breathing = true
 	add_child(_operator)
+	_operator.set_equipment(100, true, false)
+	_operator.set_quality_profile("Yüksek")
 	_operator.set_motion(Vector3.ZERO, false, false, true)
 
 	var camera := Camera3D.new()
