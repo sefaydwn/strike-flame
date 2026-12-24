@@ -83,12 +83,14 @@ mesh = SubResource("mesh_optic")
 surface_material_override/0 = SubResource("mat_receiver")
 
 [node name="RightGlove" type="MeshInstance3D" parent="."]
+visible = false
 position = Vector3(0.13, -0.19, -0.12)
 rotation = Vector3(1.2, 0, -0.3)
 mesh = SubResource("mesh_glove")
 surface_material_override/0 = SubResource("mat_glove")
 
 [node name="LeftGlove" type="MeshInstance3D" parent="."]
+visible = false
 position = Vector3(-0.12, -0.18, -0.3)
 rotation = Vector3(1.35, 0, 0.25)
 mesh = SubResource("mesh_glove")

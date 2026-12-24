@@ -42,6 +42,7 @@ var _reload_magazine_scale := Vector3.ONE
 var _reload_magazine_was_visible := true
 var _muzzle_flash: MeshInstance3D
 var _motion_pivot: Node3D
+var _hands_rig: WeaponHandsRig
 var _bob_phase := 0.0
 var _aim_blend := 0.0
 var _shot_spread_accumulation := 0.0
@@ -58,6 +59,10 @@ func _ready() -> void:
 	add_child(_motion_pivot)
 	_adopt_visual_children()
 	_attach_authored_weapon_model()
+	_hands_rig = WeaponHandsRig.new()
+	_hands_rig.name = "WeaponHandsRig"
+	_hands_rig.set_weapon_key(weapon_asset_key)
+	_motion_pivot.add_child(_hands_rig)
 	_create_muzzle_flash()
 	ammo_changed.emit(magazine_ammo, reserve_ammo)
 
@@ -80,6 +85,8 @@ func set_weapon_identity(asset_key: String, display_name: String) -> void:
 	weapon_asset_key = asset_key.strip_edges().to_lower()
 	weapon_name = display_name
 	_refresh_authored_weapon_model()
+	if is_instance_valid(_hands_rig):
+		_hands_rig.set_weapon_key(weapon_asset_key)
 
 func _attach_authored_weapon_model() -> void:
 	_refresh_authored_weapon_model()
@@ -249,6 +256,8 @@ func _update_viewmodel_motion(delta: float) -> void:
 	if not is_instance_valid(_motion_pivot):
 		return
 	var state := _get_shooter_motion_state()
+	if is_instance_valid(_hands_rig):
+		_hands_rig.set_motion_state(state)
 	var move_ratio := clampf(float(state.get("move_ratio", 0.0)), 0.0, 1.0)
 	var grounded := bool(state.get("grounded", true))
 	var crouched := bool(state.get("crouched", false))
@@ -410,6 +419,8 @@ func _play_fire_feedback() -> void:
 		_fire_tween.kill()
 	position = _base_position
 	rotation = _base_rotation
+	if is_instance_valid(_hands_rig):
+		_hands_rig.play_fire_impulse()
 	_fire_tween = create_tween()
 	_fire_tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_fire_tween.tween_property(self, "position", _base_position + Vector3(0.0, 0.012, 0.075), 0.045)
@@ -471,6 +482,8 @@ func _restore_reload_magazine(magazine: Node3D, start_position: Vector3, start_r
 func cancel_reload() -> void:
 	if not reloading:
 		return
+	if is_instance_valid(_hands_rig):
+		_hands_rig.cancel_reload()
 	# Switching weapons interrupts the reload. The coroutine checks this
 	# generation token after its timer so it cannot refill the magazine later.
 	_reload_generation += 1
@@ -498,6 +511,8 @@ func reload_weapon() -> void:
 	_reload_generation += 1
 	var reload_generation := _reload_generation
 	var duration := maxf(reload_seconds, 0.25)
+	if is_instance_valid(_hands_rig):
+		_hands_rig.play_reload(duration)
 	# Do not let a shot's recoil tween fight the reload pose.
 	if _fire_tween and _fire_tween.is_running():
 		_fire_tween.kill()

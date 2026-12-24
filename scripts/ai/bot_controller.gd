@@ -40,12 +40,7 @@ var _recoil_spread := 0.0
 var _reload_timer := 0.0
 var _burst_remaining := 0
 var _burst_pause_timer := 0.0
-var _fallback_character_root: Node3D
-var _left_arm_pivot: Node3D
-var _right_arm_pivot: Node3D
-var _left_leg_pivot: Node3D
-var _right_leg_pivot: Node3D
-var _gait_phase := 0.0
+var _operator_visual: OperatorVisual
 var _authored_animation_player: AnimationPlayer
 var _current_character_animation := ""
 var _match_director: MatchDirector
@@ -130,23 +125,11 @@ func _apply_weapon_profile() -> void:
 func _process(delta: float) -> void:
 	_animate_fallback_character(delta)
 
-func _animate_fallback_character(delta: float) -> void:
-	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
-	if is_instance_valid(_authored_animation_player):
-		var moving := horizontal_speed > 0.2
-		_play_authored_character_animation("run" if moving else "idle")
-	if not is_instance_valid(_fallback_character_root):
-		return
-	if horizontal_speed > 0.12:
-		_gait_phase += delta * lerpf(5.5, 10.0, clampf(horizontal_speed / move_speed, 0.0, 1.0))
-	else:
-		_gait_phase = lerpf(_gait_phase, 0.0, delta * 5.0)
-	var stride := sin(_gait_phase) * clampf(horizontal_speed / move_speed, 0.0, 1.0)
-	_left_leg_pivot.rotation.x = stride * 0.48
-	_right_leg_pivot.rotation.x = -stride * 0.48
-	_left_arm_pivot.rotation.x = -stride * 0.28 - 0.18
-	_right_arm_pivot.rotation.x = stride * 0.28 - 0.24
-	_fallback_character_root.position.y = 0.035 * absf(stride)
+func _animate_fallback_character(_delta: float) -> void:
+	if is_instance_valid(_operator_visual):
+		var local_velocity := global_transform.basis.inverse() * velocity
+		_operator_visual.set_motion(local_velocity, false, local_velocity.length() > move_speed * 0.78, is_instance_valid(_target))
+
 
 func _physics_process(delta: float) -> void:
 	_shot_timer = maxf(_shot_timer - delta, 0.0)
@@ -992,6 +975,8 @@ func _resolve_shot_result(hit: Dictionary, distance: float = 0.0) -> void:
 			hit_node = hit_node.get_parent()
 
 	_magazine_ammo = maxi(_magazine_ammo - 1, 0)
+	if is_instance_valid(_operator_visual):
+		_operator_visual.play_action("fire")
 	# Consecutive rounds build weapon-specific inaccuracy; recoil settles between bursts.
 	_recoil_spread = minf(_recoil_spread + _weapon_recoil * 0.005, MAX_RECOIL_SPREAD_BONUS)
 	_shot_timer = fire_interval * randf_range(0.88, 1.16)
@@ -1008,6 +993,8 @@ func _start_reload() -> void:
 	if _reload_timer > 0.0 or _magazine_ammo >= magazine_capacity or _reserve_ammo <= 0:
 		return
 	_reload_timer = maxf(reload_duration, 0.1)
+	if is_instance_valid(_operator_visual):
+		_operator_visual.play_action("reload")
 	_burst_remaining = 0
 	_burst_pause_timer = 0.0
 
@@ -1100,8 +1087,8 @@ func _play_authored_character_animation(state: String) -> void:
 			return
 
 func _build_character_visual() -> void:
-	# Authored team scenes take priority. The fallback is a rounded, animated
-	# modular tactical silhouette rather than the old stack of box primitives.
+	# Prefer authored team scenes when they have actually been installed.
+	# The shared procedural operator rig is the complete offline fallback.
 	var asset_pipeline := get_node_or_null("/root/AssetPipeline")
 	if is_instance_valid(asset_pipeline) and asset_pipeline.has_method("instantiate_character"):
 		var team_asset := "alpha" if team == 0 else "bravo"
@@ -1116,144 +1103,12 @@ func _build_character_visual() -> void:
 				_play_authored_character_animation("idle")
 			return
 
-	_fallback_character_root = Node3D.new()
-	_fallback_character_root.name = "FallbackTacticalCharacter"
-	_fallback_character_root.scale = Vector3.ONE * CHARACTER_VISUAL_SCALE
-	add_child(_fallback_character_root)
-
-	var armor := StandardMaterial3D.new()
-	armor.albedo_color = Color("#263f43") if team == 0 else Color("#55513a")
-	armor.roughness = 0.82
-	armor.metallic = 0.08
-	var fabric := StandardMaterial3D.new()
-	fabric.albedo_color = Color("#172329") if team == 0 else Color("#292b20")
-	fabric.roughness = 0.96
-	var helmet_material := StandardMaterial3D.new()
-	helmet_material.albedo_color = Color("#34494b") if team == 0 else Color("#6a6244")
-	helmet_material.roughness = 0.68
-	var trim := StandardMaterial3D.new()
-	trim.albedo_color = Color("#a8a08a") if team == 0 else Color("#b29a68")
-	trim.metallic = 0.38
-	trim.roughness = 0.48
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color("#101619")
-	dark.roughness = 0.88
-
-	_add_mesh_to(_fallback_character_root, "Torso", Vector3(0, 1.08, 0), _capsule_mesh(0.29, 0.76), armor)
-	_add_mesh_to(_fallback_character_root, "Pelvis", Vector3(0, 0.68, 0.015), _capsule_mesh(0.245, 0.34), fabric)
-	_add_mesh_to(_fallback_character_root, "Neck", Vector3(0, 1.49, 0), _cylinder_mesh(0.09, 0.12), dark)
-	_add_mesh_to(_fallback_character_root, "Head", Vector3(0, 1.68, -0.015), _sphere_mesh(0.175), helmet_material)
-	_add_mesh_to(_fallback_character_root, "HelmetShell", Vector3(0, 1.79, 0.005), _sphere_mesh(0.205), armor)
-	_add_mesh_to(_fallback_character_root, "HelmetVisor", Vector3(0, 1.73, -0.17), _box_mesh(Vector3(0.25, 0.055, 0.055)), dark)
-	_add_mesh_to(_fallback_character_root, "ChestPlate", Vector3(0, 1.13, -0.205), _box_mesh(Vector3(0.37, 0.32, 0.075)), trim)
-	_add_mesh_to(_fallback_character_root, "ChestRig", Vector3(0, 1.12, -0.252), _box_mesh(Vector3(0.31, 0.24, 0.045)), dark)
-	for pouch_index in range(3):
-		_add_mesh_to(_fallback_character_root, "MagazinePouch_%d" % pouch_index, Vector3(-0.105 + pouch_index * 0.105, 1.10, -0.29), _box_mesh(Vector3(0.075, 0.13, 0.065)), armor)
-	_add_mesh_to(_fallback_character_root, "Backpack", Vector3(0, 1.12, 0.245), _box_mesh(Vector3(0.34, 0.48, 0.19)), fabric)
-	_add_mesh_to(_fallback_character_root, "Belt", Vector3(0, 0.82, -0.02), _box_mesh(Vector3(0.43, 0.075, 0.31)), dark)
-
-	_left_arm_pivot = _make_limb_pivot("LeftArmPivot", Vector3(-0.34, 1.34, 0.0))
-	_right_arm_pivot = _make_limb_pivot("RightArmPivot", Vector3(0.34, 1.34, 0.0))
-	_left_leg_pivot = _make_limb_pivot("LeftLegPivot", Vector3(-0.145, 0.68, 0.0))
-	_right_leg_pivot = _make_limb_pivot("RightLegPivot", Vector3(0.145, 0.68, 0.0))
-	for arm in [_left_arm_pivot, _right_arm_pivot]:
-		_add_mesh_to(arm, "UpperArm", Vector3(0, -0.19, 0), _capsule_mesh(0.105, 0.43), fabric)
-		_add_mesh_to(arm, "Forearm", Vector3(0, -0.48, -0.045), _capsule_mesh(0.085, 0.32), armor)
-		_add_mesh_to(arm, "Glove", Vector3(0, -0.66, -0.08), _sphere_mesh(0.09), dark)
-	for leg in [_left_leg_pivot, _right_leg_pivot]:
-		_add_mesh_to(leg, "Thigh", Vector3(0, -0.18, 0), _capsule_mesh(0.135, 0.43), fabric)
-		_add_mesh_to(leg, "KneePad", Vector3(0, -0.39, -0.055), _sphere_mesh(0.105), armor)
-		_add_mesh_to(leg, "Boot", Vector3(0, -0.61, -0.075), _box_mesh(Vector3(0.19, 0.13, 0.32)), dark)
-	_add_mesh_to(_fallback_character_root, "ShoulderPad_L", Vector3(-0.36, 1.31, -0.01), _sphere_mesh(0.135), armor)
-	_add_mesh_to(_fallback_character_root, "ShoulderPad_R", Vector3(0.36, 1.31, -0.01), _sphere_mesh(0.135), armor)
-	_add_mesh_to(_fallback_character_root, "RifleReceiver", Vector3(0.24, 1.14, -0.34), _box_mesh(Vector3(0.11, 0.12, 0.36)), dark)
-	_add_mesh_to(_fallback_character_root, "RifleHandguard", Vector3(0.24, 1.14, -0.57), _box_mesh(Vector3(0.095, 0.10, 0.20)), armor)
-	_add_mesh_to(_fallback_character_root, "RifleBarrel", Vector3(0.24, 1.14, -0.76), _cylinder_mesh(0.022, 0.25), trim)
-
-func _make_limb_pivot(label: String, at: Vector3) -> Node3D:
-	var pivot := Node3D.new()
-	pivot.name = label
-	pivot.position = at
-	_fallback_character_root.add_child(pivot)
-	return pivot
-
-func _capsule_mesh(radius: float, height: float) -> CapsuleMesh:
-	var mesh := CapsuleMesh.new()
-	mesh.radius = radius
-	mesh.height = height
-	mesh.radial_segments = 16
-	mesh.rings = 6
-	return mesh
-
-func _sphere_mesh(radius: float) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = radius
-	mesh.height = radius * 2.0
-	mesh.radial_segments = 20
-	mesh.rings = 10
-	return mesh
-
-func _box_mesh(dimensions: Vector3) -> BoxMesh:
-	var mesh := BoxMesh.new()
-	mesh.size = dimensions
-	return mesh
-
-func _cylinder_mesh(radius: float, height: float) -> CylinderMesh:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = radius
-	mesh.bottom_radius = radius
-	mesh.height = height
-	mesh.radial_segments = 16
-	return mesh
-
-func _add_mesh_to(parent: Node3D, node_name: String, at: Vector3, mesh: Mesh, material: Material) -> MeshInstance3D:
-	var instance := MeshInstance3D.new()
-	instance.name = node_name
-	instance.position = at
-	instance.mesh = mesh
-	instance.material_override = material
-	parent.add_child(instance)
-	return instance
-
-func _add_capsule(node_name: String, at: Vector3, radius: float, height: float, material: Material) -> void:
-	var mesh := CapsuleMesh.new()
-	mesh.radius = radius
-	mesh.height = height
-	mesh.radial_segments = 12
-	mesh.rings = 4
-	_add_mesh(node_name, at, mesh, material)
-
-func _add_sphere(node_name: String, at: Vector3, radius: float, material: Material) -> void:
-	var mesh := SphereMesh.new()
-	mesh.radius = radius
-	mesh.height = radius * 2.0
-	mesh.radial_segments = 16
-	mesh.rings = 8
-	_add_mesh(node_name, at, mesh, material)
-
-func _add_box(node_name: String, at: Vector3, box_size: Vector3, material: Material) -> void:
-	var mesh := BoxMesh.new()
-	mesh.size = box_size
-	_add_mesh(node_name, at, mesh, material)
-
-func _add_cylinder(node_name: String, at: Vector3, radius: float, height: float, material: Material) -> void:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = radius
-	mesh.bottom_radius = radius
-	mesh.height = height
-	mesh.radial_segments = 10
-	var instance := _add_mesh(node_name, at, mesh, material)
-	instance.rotation.x = deg_to_rad(90.0)
-
-func _add_mesh(node_name: String, at: Vector3, mesh: Mesh, material: Material) -> MeshInstance3D:
-	var instance := MeshInstance3D.new()
-	instance.name = node_name
-	instance.position = at
-	instance.mesh = mesh
-	instance.material_override = material
-	add_child(instance)
-	return instance
-
+	_operator_visual = OperatorVisual.new()
+	_operator_visual.name = "OperatorVisual"
+	_operator_visual.team = team
+	_operator_visual.weapon_key = weapon_id
+	_operator_visual.visual_scale = CHARACTER_VISUAL_SCALE
+	add_child(_operator_visual)
 
 func _try_throw_he_grenade_at_bomb_contestant(enemy_distance: float) -> void:
 	if _he_grenades_remaining <= 0 or enemy_distance < 5.5 or enemy_distance > 11.5:

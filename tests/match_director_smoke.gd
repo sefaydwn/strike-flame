@@ -51,6 +51,10 @@ func _run_match_tests() -> void:
 	_check(not loaded_map.get_team_spawn_points(1, 1).is_empty(), "Assertion failed at test line 27")
 	var local_player := get_first_node_in_group("local_player") as FPSController
 	_check(local_player != null, "Local player was not created in the match scene.")
+	var player_operator := local_player.get_node_or_null("BodyVisual") as OperatorVisual
+	_check(player_operator != null and player_operator.is_built(), "The local player must own a shared third-person operator rig.")
+	_check(player_operator.get_mesh_count() >= 45, "The local operator rig must contain a complete layered character silhouette.")
+	_check(not player_operator.visible, "The local body must stay hidden in first person to avoid camera clipping.")
 	_check(local_player.walk_speed <= 2.5, "Tactical walk speed must remain controlled against the normalized Dust II scale.")
 	_check(local_player.walk_speed * 1.18 <= 2.9, "Sprint speed must remain below the tactical movement cap.")
 	# Camera recoil is a temporary offset layered over deliberate look input.
@@ -200,7 +204,14 @@ func _run_match_tests() -> void:
 	_check((mobile_controls.get("_stick_vector") as Vector2).is_zero_approx(), "App focus loss must reset the virtual joystick vector.")
 	_check(InputMap.has_action("weapon_switch"), "Weapon switch input action is missing.")
 	var starting_weapon := local_player.get("_active_weapon") as WeaponBase
-	_check(starting_weapon != null and starting_weapon.weapon_name == "Glock-18", "Glock-18 should be the default sidearm.")
+	_check(starting_weapon != null, "The player must start with a valid sidearm.")
+	var hands_rig := starting_weapon.get_node_or_null("ViewModelMotion/WeaponHandsRig") as WeaponHandsRig
+	_check(hands_rig != null and hands_rig.get_mesh_count() >= 28, "First-person weapon viewmodels must include articulated arms and gloves.")
+	hands_rig.set_motion_state({"move_ratio":0.8,"sprinting":true,"crouched":false,"aiming":false})
+	hands_rig.play_fire_impulse()
+	hands_rig.play_reload(1.5)
+	_check(hands_rig.is_reloading_pose(), "Reload must animate the first-person support hand.")
+	_check(starting_weapon.weapon_name == "Glock-18", "Glock-18 should be the default sidearm.")
 	_check(starting_weapon.magazine_size == 20, "Default Glock-18 magazine should contain 20 rounds.")
 	# The reload path must visibly remove/reinsert a detachable magazine and
 	# prevent firing until ammunition has been transferred from reserve.
@@ -300,6 +311,17 @@ func _run_match_tests() -> void:
 		if combatant is BotController:
 			bravo_bots.append(combatant as BotController)
 	_check(bravo_bots.size() == 5, "5v5 should spawn five Bravo bots.")
+	var alpha_visual := alpha_bots[0].get_node_or_null("OperatorVisual") as OperatorVisual
+	var bravo_visual := bravo_bots[0].get_node_or_null("OperatorVisual") as OperatorVisual
+	_check(alpha_visual != null and alpha_visual.is_built(), "Alpha bots must use the shared tactical operator rig.")
+	_check(bravo_visual != null and bravo_visual.is_built(), "Bravo bots must use the shared tactical operator rig.")
+	_check(alpha_visual.get_mesh_count() >= 45 and bravo_visual.get_mesh_count() >= 45, "Both teams must have complete character gear and world-weapon geometry.")
+	_check(alpha_visual.team != bravo_visual.team, "Opposing teams must retain distinct visual palettes.")
+	alpha_visual.set_motion(Vector3(0.0, 0.0, -3.2), false, true, false)
+	alpha_visual.call("_process", 0.18)
+	_check(alpha_visual.get_motion_blend() > 0.0, "Operator movement animation must respond to live bot velocity.")
+	alpha_visual.play_action("fire")
+	alpha_visual.play_action("reload")
 
 	# Bot damage must use the same finite armor pool and helmet headshot ratio as the player.
 	var armored_bot := alpha_bots[0]

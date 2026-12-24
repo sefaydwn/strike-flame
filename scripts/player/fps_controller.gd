@@ -18,6 +18,7 @@ signal player_died
 @onready var camera: Camera3D = $Head/Camera3D
 @onready var weapon: WeaponBase = $Head/Camera3D/WeaponViewModel
 @onready var collision_shape: CollisionShape3D = $CollisionShape3D
+@onready var body_visual: OperatorVisual = $BodyVisual
 
 var health := 100
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
@@ -52,6 +53,9 @@ func _ready() -> void:
 	add_to_group("team_alpha")
 	health = max_health
 	_look_pitch = head.rotation.x
+	body_visual.set_team(0)
+	body_visual.set_weapon_key("ak47")
+	body_visual.visible = false
 	var settings := get_node_or_null("/root/GameSettings")
 	if is_instance_valid(settings):
 		camera.fov = clampf(float(settings.get("camera_fov")), 70.0, 110.0)
@@ -179,6 +183,9 @@ func _sync_view_pitch() -> void:
 	head.rotation.x = clampf(_look_pitch - _camera_recoil_offset, deg_to_rad(-85), deg_to_rad(85))
 
 func _process(delta: float) -> void:
+	if is_instance_valid(body_visual):
+		var body_local_velocity := global_transform.basis.inverse() * velocity
+		body_visual.set_motion(body_local_velocity, _is_crouching, Input.is_action_pressed("sprint"), Input.is_action_pressed("aim"))
 	if _camera_recoil_offset > 0.0:
 		_camera_recoil_offset = move_toward(
 			_camera_recoil_offset,
@@ -567,6 +574,8 @@ func _has_standing_clearance() -> bool:
 	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
 func _on_weapon_shot_fired() -> void:
+	if is_instance_valid(body_visual):
+		body_visual.play_action("fire")
 	# Camera kick follows the equipped weapon's recoil stat instead of using
 	# one identical impulse for every pistol, SMG, rifle and sniper.
 	var weapon_recoil := 1.4
@@ -634,6 +643,9 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, i
 			director.record_elimination(attacker_team, MatchDirector.Team.ALPHA, attacker, self)
 		_is_spectating = true
 		_spectator_target = _find_spectator_target()
+		velocity = Vector3.ZERO
+		body_visual.visible = true
+		body_visual.play_action("death")
 		camera.top_level = true
 		camera.current = true
 		weapon.visible = false
@@ -709,6 +721,8 @@ func _on_round_started(_round_number: int) -> void:
 	_is_spectating = false
 	_spectator_target = null
 	health = max_health
+	body_visual.visible = false
+	body_visual.play_action("respawn")
 	armor_points = 0
 	has_helmet = false
 	has_defuse_kit = false
