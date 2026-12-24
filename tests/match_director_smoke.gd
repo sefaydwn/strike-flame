@@ -96,17 +96,40 @@ func _run_match_tests() -> void:
 	handling_weapon.call("_register_shot_spread")
 	var bloomed_spread := handling_weapon.get_current_spread_degrees()
 	_check(bloomed_spread > standing_spread, "Each fired round must add temporary accuracy bloom.")
-	handling_weapon.call("_process", 0.25)
-	_check(handling_weapon.get_current_spread_degrees() < bloomed_spread, "Weapon accuracy bloom must recover after firing.")
+	handling_weapon.call("_process", 0.05)
+	var recovered_spread := handling_weapon.get_current_spread_degrees()
+	_check(recovered_spread < bloomed_spread and recovered_spread > standing_spread, "Weapon accuracy bloom must recover gradually rather than disappear in one frame.")
+	for _burst_shot in range(3):
+		handling_weapon.call("_register_shot_spread")
+	_check(handling_weapon.get_current_spread_degrees() > recovered_spread, "A sustained burst must build additional accuracy bloom.")
+	handling_weapon.set("_shot_spread_accumulation", 0.0)
+
 	var viewmodel_pivot := handling_weapon.get_node_or_null("ViewModelMotion") as Node3D
 	_check(viewmodel_pivot != null, "Weapon visuals must be isolated under the procedural motion pivot.")
-	handling_weapon.call("_update_viewmodel_motion", 0.12)
+	local_player.velocity = Vector3(0.0, 0.0, -local_player.walk_speed)
+	handling_weapon.call("_update_viewmodel_motion", 0.25)
+	var moving_viewmodel_position := viewmodel_pivot.position
+	_check(moving_viewmodel_position.length() > 0.003, "Moving must animate the first-person weapon viewmodel.")
+	local_player.velocity = Vector3.ZERO
+	handling_weapon.call("_update_viewmodel_motion", 0.50)
+	_check(viewmodel_pivot.position.length() < moving_viewmodel_position.length(), "The weapon viewmodel must recenter after movement stops.")
 	Input.action_press("aim")
 	handling_weapon.call("_update_viewmodel_motion", 0.12)
 	_check(float(handling_weapon.get("_aim_blend")) > 0.0, "ADS must smoothly blend the weapon viewmodel toward its sight position.")
 	Input.action_release("aim")
+	handling_weapon.call("_update_viewmodel_motion", 0.12)
 	local_player.velocity = Vector3.ZERO
 	local_player.set("_is_crouching", false)
+
+	var crosshair_hud := get_first_node_in_group("game_hud") as HUDController
+	if is_instance_valid(crosshair_hud):
+		crosshair_hud.call("_process", 0.10)
+		var stationary_crosshair_gap := float(crosshair_hud.get("_crosshair_gap"))
+		local_player.velocity = Vector3(0.0, 0.0, -local_player.walk_speed)
+		crosshair_hud.call("_process", 0.10)
+		var moving_crosshair_gap := float(crosshair_hud.get("_crosshair_gap"))
+		_check(moving_crosshair_gap > stationary_crosshair_gap, "HUD crosshair should expand as movement lowers weapon accuracy.")
+		local_player.velocity = Vector3.ZERO
 
 	# Armor absorbs a finite share of body damage; a helmet adds headshot protection.
 	local_player.health = 100
