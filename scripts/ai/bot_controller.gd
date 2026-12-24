@@ -25,6 +25,7 @@ const COMBAT_ENGAGEMENT_DISTANCE_FACTOR := 0.65
 var health := 100
 var armor_points := 0
 var has_helmet := false
+var has_defuse_kit := false
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _target: Node3D
 var _retarget_timer := 0.0
@@ -92,6 +93,8 @@ func _ready() -> void:
 	_team_group = "team_alpha" if team == 0 else "team_bravo"
 	_match_director = get_tree().get_first_node_in_group("match_director") as MatchDirector
 	_tactical_map = get_tree().get_first_node_in_group("tactical_map") as TacticalMap
+	if is_instance_valid(_match_director):
+		has_defuse_kit = int(team) == int(_match_director.get_defending_team()) and squad_slot == 0
 	var selected_mode := str(get_tree().get_meta("selected_game_mode", "5v5 Rekabetçi"))
 	var single_site_mode := selected_mode.begins_with("1v1") or selected_mode.begins_with("2v2")
 	_assigned_site = "A" if single_site_mode or squad_slot % 2 == 0 else "B"
@@ -129,6 +132,7 @@ func _animate_fallback_character(_delta: float) -> void:
 	if is_instance_valid(_operator_visual):
 		var local_velocity := global_transform.basis.inverse() * velocity
 		_operator_visual.set_motion(local_velocity, false, local_velocity.length() > move_speed * 0.78, is_instance_valid(_target))
+		_operator_visual.set_equipment(armor_points, has_helmet, has_defuse_kit)
 
 
 func _physics_process(delta: float) -> void:
@@ -262,7 +266,7 @@ func _update_bomb_objective(delta: float) -> bool:
 		if bomb_distance <= 2.6:
 			# The lead defender carries a defuse kit. Do not begin an impossible
 			# defuse when the remaining fuse is shorter than the required channel.
-			var has_kit := squad_slot == 0
+			var has_kit := has_defuse_kit
 			var required_defuse_time := _match_director.defuse_kit_seconds if has_kit else _match_director.defuse_seconds
 			if _match_director.bomb_time_left <= required_defuse_time + 0.35:
 				return false

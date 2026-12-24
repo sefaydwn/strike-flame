@@ -56,6 +56,7 @@ func _ready() -> void:
 	body_visual.set_team(0)
 	body_visual.set_weapon_key("ak47")
 	body_visual.visible = false
+	_sync_operator_equipment()
 	var settings := get_node_or_null("/root/GameSettings")
 	if is_instance_valid(settings):
 		camera.fov = clampf(float(settings.get("camera_fov")), 70.0, 110.0)
@@ -215,6 +216,11 @@ func _process(delta: float) -> void:
 		if is_instance_valid(director):
 			director.cancel_defuse(MatchDirector.Team.ALPHA)
 		_is_defusing = false
+
+func _sync_operator_equipment() -> void:
+	if is_instance_valid(body_visual):
+		body_visual.set_equipment(armor_points, has_helmet, has_defuse_kit)
+
 
 func _update_aim_zoom(delta: float) -> void:
 	var settings := get_node_or_null("/root/GameSettings")
@@ -419,6 +425,7 @@ func _apply_purchased_gear(gear_id: String) -> void:
 			if GRENADE_ORDER.has(gear_id):
 				_selected_grenade = gear_id
 	_update_utility_hud()
+	_sync_operator_equipment()
 
 func _switch_weapon() -> void:
 	if not is_instance_valid(_pistol) or _is_spectating or _is_switching_weapon:
@@ -429,6 +436,8 @@ func _switch_weapon() -> void:
 		return
 	if previous_weapon.reloading:
 		previous_weapon.cancel_reload()
+	previous_weapon.play_holster_pose()
+	next_weapon.play_equip_pose()
 	_is_switching_weapon = true
 	_active_weapon = next_weapon
 	var previous_position := previous_weapon.position
@@ -629,6 +638,7 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, i
 		var absorbed := mini(armor_points, int(ceil(float(amount) * armor_ratio)))
 		armor_points -= absorbed
 		incoming_damage = maxi(amount - absorbed, 1)
+	_sync_operator_equipment()
 	health = maxi(health - incoming_damage, 0)
 	health_changed.emit(health, max_health)
 	if health == 0:
@@ -636,8 +646,10 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, i
 		_jump_buffer_remaining = 0.0
 		if is_instance_valid(weapon):
 			weapon.cancel_reload()
+		weapon.play_hit_reaction()
 		if is_instance_valid(_pistol):
 			_pistol.cancel_reload()
+			_pistol.play_hit_reaction()
 		var director := get_tree().get_first_node_in_group("match_director") as MatchDirector
 		if is_instance_valid(director):
 			director.record_elimination(attacker_team, MatchDirector.Team.ALPHA, attacker, self)
@@ -733,6 +745,7 @@ func _on_round_started(_round_number: int) -> void:
 	utility_inventory = {"flashbang":0, "smoke_grenade":0, "he_grenade":0, "molotov":0, "decoy":0, "zeus":0}
 	_selected_grenade = "he_grenade"
 	_update_utility_hud()
+	_sync_operator_equipment()
 	_look_pitch = 0.0
 	_camera_recoil_offset = 0.0
 	head.rotation = Vector3.ZERO

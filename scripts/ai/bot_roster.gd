@@ -80,6 +80,7 @@ func _spawn_bot(bot_team: MatchDirector.Team, spawn_position: Vector3, squad_slo
 	bot.squad_slot = squad_slot
 	bot.squad_size = squad_size
 	bot.weapon_id = _select_bot_weapon(bot_team, squad_slot)
+	_apply_bot_equipment_loadout(bot, bot_team, squad_slot)
 	bot.position = spawn_position
 	get_parent().add_child(bot)
 	_director.register_combatant(bot, int(bot_team))
@@ -87,6 +88,16 @@ func _spawn_bot(bot_team: MatchDirector.Team, spawn_position: Vector3, squad_slo
 	if OS.is_debug_build():
 		var side_label := "T" if bot_team == _director.get_attacking_team() else "CT"
 		print("Bot spawn assigned: team=%d side=%s squad_slot=%d position=%s" % [int(bot_team), side_label, squad_slot, str(bot.global_position)])
+
+func _apply_bot_equipment_loadout(bot: BotController, bot_team: MatchDirector.Team, squad_slot: int) -> void:
+	var team_money := _director.alpha_money if bot_team == MatchDirector.Team.ALPHA else _director.bravo_money
+	var per_player_share := float(team_money) / float(maxi(_director.players_per_team, 1))
+	# Bots model an individual share of the team wallet; the full squad is not
+	# charged sequentially for identical armor buys.
+	bot.armor_points = 100 if per_player_share >= 650.0 else 0
+	bot.has_helmet = per_player_share >= 1000.0
+	bot.has_defuse_kit = bot_team == _director.get_defending_team() and squad_slot == 0
+
 
 func _select_bot_weapon(bot_team: MatchDirector.Team, squad_slot: int) -> String:
 	if _director.is_pistol_round():
