@@ -53,6 +53,25 @@ func _run_match_tests() -> void:
 	_check(local_player != null, "Local player was not created in the match scene.")
 	_check(local_player.walk_speed <= 2.5, "Tactical walk speed must remain controlled against the normalized Dust II scale.")
 	_check(local_player.walk_speed * 1.18 <= 2.9, "Sprint speed must remain below the tactical movement cap.")
+	# Camera recoil is a temporary offset layered over deliberate look input.
+	var base_pitch := float(local_player.get("_look_pitch"))
+	local_player.call("_on_weapon_shot_fired")
+	var initial_recoil := float(local_player.get("_camera_recoil_offset"))
+	_check(initial_recoil > 0.0, "Weapon fire must add a camera recoil offset.")
+	_check(is_equal_approx(local_player.head.rotation.x, base_pitch - initial_recoil), "Camera pitch must compose player look and recoil separately.")
+	local_player.apply_touch_look(Vector2(0.0, -10.0))
+	var adjusted_look_pitch := float(local_player.get("_look_pitch"))
+	_check(adjusted_look_pitch > base_pitch, "Touch look must remain independent while recoil is active.")
+	local_player.call("_process", 0.05)
+	var recovered_recoil := float(local_player.get("_camera_recoil_offset"))
+	_check(recovered_recoil < initial_recoil, "Camera recoil must recover when firing stops.")
+	_check(is_equal_approx(local_player.head.rotation.x, adjusted_look_pitch - recovered_recoil), "Recoil recovery must preserve intentional look pitch.")
+	for _shot_index in range(20):
+		local_player.call("_on_weapon_shot_fired")
+	_check(float(local_player.get("_camera_recoil_offset")) <= deg_to_rad(9.0) + 0.0001, "Repeated fire must respect the camera recoil ceiling.")
+	local_player.set("_look_pitch", base_pitch)
+	local_player.set("_camera_recoil_offset", 0.0)
+	local_player.call("_sync_view_pitch")
 	# Armor absorbs a finite share of body damage; a helmet adds headshot protection.
 	local_player.health = 100
 	local_player.armor_points = 100

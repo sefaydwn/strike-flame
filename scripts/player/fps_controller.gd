@@ -27,6 +27,10 @@ var _jump_request_pending := false
 var _coyote_time_remaining := 0.0
 const COYOTE_TIME_SECONDS := 0.12
 const JUMP_BUFFER_SECONDS := 0.16
+const CAMERA_RECOIL_RECOVERY_DEGREES_PER_SECOND := 8.5
+const MAX_CAMERA_RECOIL_DEGREES := 9.0
+var _look_pitch := 0.0
+var _camera_recoil_offset := 0.0
 var _camera_tween: Tween
 var _weapon_switch_tween: Tween
 var _is_switching_weapon := false
@@ -47,6 +51,7 @@ func _ready() -> void:
 	add_to_group("local_player")
 	add_to_group("team_alpha")
 	health = max_health
+	_look_pitch = head.rotation.x
 	var settings := get_node_or_null("/root/GameSettings")
 	if is_instance_valid(settings):
 		camera.fov = clampf(float(settings.get("camera_fov")), 70.0, 110.0)
@@ -156,7 +161,8 @@ func apply_gyro_look(angular_velocity: Vector3, delta: float, sensitivity: float
 	var pitch_delta := angular_velocity.x * delta * sensitivity * vertical_sensitivity
 	var pitch_direction := 1.0 if invert_vertical else -1.0
 	rotate_y(-yaw_delta)
-	head.rotation.x = clampf(head.rotation.x + pitch_delta * pitch_direction, deg_to_rad(-85), deg_to_rad(85))
+	_look_pitch = clampf(_look_pitch + pitch_delta * pitch_direction, deg_to_rad(-85), deg_to_rad(85))
+	_sync_view_pitch()
 
 func _apply_spectator_look(delta: Vector2) -> void:
 	camera.rotate_y(-delta.x * look_sensitivity)
@@ -164,9 +170,23 @@ func _apply_spectator_look(delta: Vector2) -> void:
 
 func _apply_look(delta: Vector2) -> void:
 	rotate_y(-delta.x * look_sensitivity)
-	head.rotation.x = clampf(head.rotation.x - delta.y * look_sensitivity, deg_to_rad(-85), deg_to_rad(85))
+	_look_pitch = clampf(_look_pitch - delta.y * look_sensitivity, deg_to_rad(-85), deg_to_rad(85))
+	_sync_view_pitch()
+
+func _sync_view_pitch() -> void:
+	# Keep player input and weapon recoil separate so recoil can settle without
+	# pulling the player's intentional aim back toward the horizon.
+	head.rotation.x = clampf(_look_pitch - _camera_recoil_offset, deg_to_rad(-85), deg_to_rad(85))
 
 func _process(delta: float) -> void:
+	if _camera_recoil_offset > 0.0:
+		_camera_recoil_offset = move_toward(
+			_camera_recoil_offset,
+			0.0,
+			deg_to_rad(CAMERA_RECOIL_RECOVERY_DEGREES_PER_SECOND) * delta
+		)
+		if not _is_spectating:
+			_sync_view_pitch()
 	if _is_spectating:
 		_update_spectator_camera()
 		return
@@ -521,7 +541,11 @@ func _on_weapon_shot_fired() -> void:
 	if is_instance_valid(_active_weapon):
 		weapon_recoil = _active_weapon.recoil_degrees
 	var camera_kick := deg_to_rad(clampf(weapon_recoil * 0.55, 0.35, 3.8))
-	head.rotation.x = clampf(head.rotation.x - camera_kick, deg_to_rad(-85), deg_to_rad(85))
+	_camera_recoil_offset = minf(
+		_camera_recoil_offset + camera_kick,
+		deg_to_rad(MAX_CAMERA_RECOIL_DEGREES)
+	)
+	_sync_view_pitch()
 
 func _on_ammo_changed(current: int, reserve: int) -> void:
 	var hud := get_tree().get_first_node_in_group("game_hud")
