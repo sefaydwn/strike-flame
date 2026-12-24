@@ -11,6 +11,14 @@ class_name OperatorVisual
 
 var _materials: Dictionary = {}
 var _mesh_nodes: Array[MeshInstance3D] = []
+var _helmet_meshes: Array[MeshInstance3D] = []
+var _armor_meshes: Array[MeshInstance3D] = []
+var _defuse_kit_meshes: Array[MeshInstance3D] = []
+var _low_detail_meshes: Array[MeshInstance3D] = []
+var _armor_points := 0
+var _has_helmet := false
+var _has_defuse_kit := false
+var _low_detail_enabled := true
 var _left_arm: Node3D
 var _right_arm: Node3D
 var _left_leg: Node3D
@@ -38,6 +46,10 @@ func _ready() -> void:
 	if not _built:
 		_build_rig()
 	add_to_group("operator_visuals")
+	var settings := get_node_or_null("/root/GameSettings")
+	if is_instance_valid(settings):
+		set_quality_profile(str(settings.get("graphics_quality")))
+	_apply_equipment_visibility()
 	set_process(true)
 
 func set_team(team_index: int) -> void:
@@ -61,6 +73,65 @@ func set_motion(local_velocity: Vector3, crouched: bool = false, sprinting: bool
 	_crouched = crouched
 	_sprinting = sprinting
 	_aiming = aiming
+
+
+func set_equipment(armor: int, helmet: bool, defuse_kit: bool) -> void:
+	var next_armor := clampi(armor, 0, 100)
+	if _armor_points == next_armor and _has_helmet == helmet and _has_defuse_kit == defuse_kit:
+		return
+	_armor_points = next_armor
+	_has_helmet = helmet
+	_has_defuse_kit = defuse_kit
+	_apply_equipment_visibility()
+
+
+func set_quality_profile(quality: String) -> void:
+	var normalized := quality.strip_edges().to_lower()
+	_low_detail_enabled = not (normalized.contains("düşük") or normalized.contains("low") or normalized.contains("performans"))
+	_apply_equipment_visibility()
+
+
+func get_equipment_state() -> Dictionary:
+	return {
+		"armor_points": _armor_points,
+		"has_helmet": _has_helmet,
+		"has_defuse_kit": _has_defuse_kit,
+		"low_detail_enabled": _low_detail_enabled
+	}
+
+
+func is_helmet_visible() -> bool:
+	return not _helmet_meshes.is_empty() and _helmet_meshes[0].visible
+
+
+func is_armor_visible() -> bool:
+	return not _armor_meshes.is_empty() and _armor_meshes[0].visible
+
+
+func is_defuse_kit_visible() -> bool:
+	return not _defuse_kit_meshes.is_empty() and _defuse_kit_meshes[0].visible
+
+
+func _apply_equipment_visibility() -> void:
+	for mesh in _helmet_meshes:
+		if is_instance_valid(mesh):
+			mesh.visible = _has_helmet
+	for mesh in _armor_meshes:
+		if is_instance_valid(mesh):
+			mesh.visible = _armor_points > 0
+	for mesh in _defuse_kit_meshes:
+		if is_instance_valid(mesh):
+			mesh.visible = _has_defuse_kit
+	for mesh in _low_detail_meshes:
+		if is_instance_valid(mesh):
+			mesh.visible = _low_detail_enabled
+
+
+func _track_mesh(mesh: MeshInstance3D, target: Array[MeshInstance3D]) -> MeshInstance3D:
+	if is_instance_valid(mesh):
+		target.append(mesh)
+	return mesh
+
 
 func play_action(action: String) -> void:
 	match action.to_lower():
