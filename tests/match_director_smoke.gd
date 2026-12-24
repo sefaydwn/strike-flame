@@ -298,6 +298,7 @@ func _run_match_tests() -> void:
 	_check(root.get_node("Game/MatchDirector").alpha_money == 500, "P250 purchase should deduct its price from team economy.")
 	_check(local_player.purchase_weapon("defusekit"), "Player should be able to purchase a defuse kit during buy phase.")
 	_check(local_player.has_defuse_kit, "Purchased defuse kit was not equipped.")
+	_check(player_operator.is_defuse_kit_visible(), "The purchased defuse kit must appear on the live player operator.")
 	_check(root.get_node("Game/MatchDirector").alpha_money == 100, "Defuse kit purchase should deduct its price from team economy.")
 	var test_director := root.get_node("Game/MatchDirector") as MatchDirector
 	test_director.alpha_money = 1000
@@ -312,6 +313,10 @@ func _run_match_tests() -> void:
 	local_player.call("_cycle_grenade")
 	utility_status = local_player.get_utility_status()
 	_check(str(utility_status.get("selected", "")) == "smoke_grenade", "Grenade cycling order should advance to smoke after flash.")
+	test_director.alpha_money = 1000
+	_check(local_player.purchase_weapon("vesthelm"), "A player should be able to buy the combined armor and helmet package.")
+	_check(local_player.armor_points == 100 and local_player.has_helmet, "Vesthelm purchase must set both armor and helmet gameplay state.")
+	_check(player_operator.is_armor_visible() and player_operator.is_helmet_visible(), "The player operator must render the vest and helmet immediately after purchase.")
 	local_player.call("_switch_weapon")
 	_check(local_player.get("_active_weapon") == rifle_weapon, "Weapon switch did not return to the primary weapon.")
 
@@ -580,6 +585,22 @@ func _run_match_tests() -> void:
 	var bot_roster := root.get_node("Game/BotRoster")
 	test_director.round_number = 2
 	test_director.alpha_money = 5000
+	test_director.bravo_money = 5000
+	var defense_team := test_director.get_defending_team()
+	var attack_team := test_director.get_attacking_team()
+	var defense_bot := alpha_bots[0] if defense_team == MatchDirector.Team.ALPHA else bravo_bots[0]
+	var attack_bot := bravo_bots[0] if attack_team == MatchDirector.Team.BRAVO else alpha_bots[0]
+	bot_roster.call("_apply_bot_equipment_loadout", defense_bot, defense_team, 0)
+	_check(defense_bot.armor_points == 100 and defense_bot.has_helmet, "A full economy should equip the defending AI with armor and a helmet.")
+	_check(defense_bot.has_defuse_kit, "The primary defender should receive the defuse kit.")
+	bot_roster.call("_apply_bot_equipment_loadout", defense_bot, defense_team, 1)
+	_check(not defense_bot.has_defuse_kit, "Only the designated primary defender should carry the kit.")
+	bot_roster.call("_apply_bot_equipment_loadout", attack_bot, attack_team, 0)
+	_check(not attack_bot.has_defuse_kit, "Attackers must never receive a defuse kit as part of their loadout.")
+	test_director.bravo_money = 3000
+	var low_budget_bot := bravo_bots[1] if attack_team == MatchDirector.Team.ALPHA else alpha_bots[1]
+	bot_roster.call("_apply_bot_equipment_loadout", low_budget_bot, MatchDirector.Team.BRAVO if attack_team == MatchDirector.Team.ALPHA else MatchDirector.Team.ALPHA, 1)
+	_check(low_budget_bot.armor_points == 0 and not low_budget_bot.has_helmet, "A low-budget AI should not receive premium armor beyond the economy thresholds.")
 	test_director.bravo_money = 5000
 	_check(str(bot_roster.call("_select_bot_weapon", MatchDirector.Team.ALPHA, 0)) == "awp", "A well-funded team should assign one AWP role.")
 	var expected_alpha_rifle := "ak47" if test_director.get_attacking_team() == MatchDirector.Team.ALPHA else "m4a4"
