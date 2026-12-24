@@ -2,6 +2,7 @@ extends CharacterBody3D
 class_name FPSController
 
 signal health_changed(current: int, maximum: int)
+signal damage_feedback(world_direction: Vector3, damage_amount: int, headshot: bool)
 signal player_died
 
 @export var walk_speed := 2.45
@@ -641,6 +642,10 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, i
 	_sync_operator_equipment()
 	health = maxi(health - incoming_damage, 0)
 	health_changed.emit(health, max_health)
+	var incoming_direction := Vector3.ZERO
+	if attacker is Node3D:
+		incoming_direction = global_position.direction_to((attacker as Node3D).global_position)
+	damage_feedback.emit(incoming_direction, incoming_damage, is_headshot)
 	if health == 0:
 		_jump_request_pending = false
 		_jump_buffer_remaining = 0.0

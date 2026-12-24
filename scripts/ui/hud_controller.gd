@@ -35,6 +35,9 @@ var _spectator_button: Button
 var _flash_overlay: ColorRect
 var _flash_tween: Tween
 var _crosshair_gap := 7.0
+var _damage_indicators: Array[Dictionary] = []
+const DAMAGE_INDICATOR_LIFETIME := 0.92
+const MAX_DAMAGE_INDICATORS := 5
 
 func _ready() -> void:
 	add_to_group("game_hud")
@@ -423,6 +426,8 @@ func _process(delta: float) -> void:
 		if not _player_signals_connected:
 			if not _player.player_died.is_connected(_on_local_player_died):
 				_player.player_died.connect(_on_local_player_died)
+			if not _player.damage_feedback.is_connected(_on_player_damage_feedback):
+				_player.damage_feedback.connect(_on_player_damage_feedback)
 			_player_signals_connected = true
 		_refresh_spectator_ui()
 		_health_label.text = "%03d HP" % _player.health
@@ -454,6 +459,18 @@ func _process(delta: float) -> void:
 			_phase_label.text = "ROUND LIVE  •  " + timer_text
 		if _match_director.bomb_planted:
 			_phase_label.text = "BOMB PLANTED  •  %02d" % int(ceil(_match_director.bomb_time_left))
+	var damage_indicators_changed := false
+	for indicator_index in range(_damage_indicators.size() - 1, -1, -1):
+		var indicator: Dictionary = _damage_indicators[indicator_index]
+		var remaining := maxf(float(indicator.get("timer", 0.0)) - delta, 0.0)
+		indicator["timer"] = remaining
+		if remaining <= 0.0:
+			_damage_indicators.remove_at(indicator_index)
+		else:
+			_damage_indicators[indicator_index] = indicator
+		damage_indicators_changed = true
+	if damage_indicators_changed:
+		queue_redraw()
 	if _hit_marker_visible:
 		_hit_marker_timer -= delta
 		if _hit_marker_timer <= 0.0:
@@ -465,6 +482,29 @@ func _process(delta: float) -> void:
 	if _kill_feed_timer > 0.0:
 		_kill_feed_timer = maxf(_kill_feed_timer - delta, 0.0)
 		_kill_feed_label.visible = _kill_feed_timer > 0.0
+
+func _on_player_damage_feedback(world_direction: Vector3, damage_amount: int, headshot: bool) -> void:
+	if damage_amount <= 0:
+		return
+	var angle := 0.0
+	if world_direction.length_squared() > 0.0001 and is_instance_valid(_player):
+		var local_direction := _player.global_transform.basis.inverse() * world_direction.normalized()
+		angle = atan2(local_direction.x, -local_direction.z)
+	_damage_indicators.append({
+		"angle": angle,
+		"strength": clampf(float(damage_amount) / 80.0, 0.18, 1.0),
+		"timer": DAMAGE_INDICATOR_LIFETIME,
+		"duration": DAMAGE_INDICATOR_LIFETIME,
+		"headshot": headshot
+	})
+	while _damage_indicators.size() > MAX_DAMAGE_INDICATORS:
+		_damage_indicators.pop_front()
+	queue_redraw()
+
+
+func get_damage_indicator_count() -> int:
+	return _damage_indicators.size()
+
 
 func _on_local_player_died() -> void:
 	_buy_button.visible = false
@@ -587,7 +627,37 @@ func _on_match_ended(winning_team: String) -> void:
 	_buy_button.visible = false
 	_buy_panel.visible = false
 
+func _draw_damage_indicators() -> void:
+	if _damage_indicators.is_empty():
+		return
+	var center := size * 0.5
+	var radius := minf(size.x, size.y) * 0.385
+	for indicator in _damage_indicators:
+		var duration := maxf(float(indicator.get("duration", DAMAGE_INDICATOR_LIFETIME)), 0.001)
+		var remaining := clampf(float(indicator.get("timer", 0.0)) / duration, 0.0, 1.0)
+		var strength := clampf(float(indicator.get("strength", 0.5)), 0.0, 1.0)
+		var angle := float(indicator.get("angle", 0.0))
+		var direction := Vector2(sinf(angle), -cosf(angle))
+		var tangent := Vector2(-direction.y, direction.x)
+		var tip := center + direction * radius
+		var width := 7.0 + strength * 7.0
+		var depth := 18.0 + strength * 10.0
+		var alpha := (0.22 + strength * 0.58) * remaining
+		var headshot := bool(indicator.get("headshot", false))
+		var tint := Color(1.0, 0.24, 0.18, alpha)
+		if headshot:
+			tint = Color(1.0, 0.72, 0.24, alpha)
+		var arrow := PackedVector2Array([
+			tip + tangent * width,
+			tip - direction * depth,
+			tip - tangent * width
+		])
+		draw_colored_polygon(arrow, tint)
+		draw_line(tip + tangent * (width + 3.0), tip - direction * (depth + 4.0), Color(tint, alpha), 2.0)
+
+
 func _draw() -> void:
+	_draw_damage_indicators()
 	if show_crosshair:
 		var center := size * 0.5
 		var color := Color(0.88, 0.94, 0.92, 0.92)
