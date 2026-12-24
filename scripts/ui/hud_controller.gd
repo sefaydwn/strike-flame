@@ -117,6 +117,26 @@ func _ready() -> void:
 	add_child(_flash_overlay)
 	_layout_hud()
 	queue_redraw()
+	call_deferred("_bind_local_player")
+
+func _bind_local_player() -> void:
+	var candidate := get_tree().get_first_node_in_group("local_player") as FPSController
+	if candidate == _player and _player_signals_connected:
+		return
+	if is_instance_valid(_player):
+		if _player.player_died.is_connected(_on_local_player_died):
+			_player.player_died.disconnect(_on_local_player_died)
+		if _player.damage_feedback.is_connected(_on_player_damage_feedback):
+			_player.damage_feedback.disconnect(_on_player_damage_feedback)
+	_player = candidate
+	_player_signals_connected = false
+	if not is_instance_valid(_player):
+		return
+	if not _player.player_died.is_connected(_on_local_player_died):
+		_player.player_died.connect(_on_local_player_died)
+	if not _player.damage_feedback.is_connected(_on_player_damage_feedback):
+		_player.damage_feedback.connect(_on_player_damage_feedback)
+	_player_signals_connected = true
 
 func _on_viewport_size_changed() -> void:
 	_layout_hud()
@@ -412,9 +432,8 @@ func _process(delta: float) -> void:
 			if not _match_director.round_started.is_connected(_on_round_started):
 				_match_director.round_started.connect(_on_round_started)
 			_on_score_changed(_match_director.alpha_score, _match_director.bravo_score)
-	if not is_instance_valid(_player):
-		_player = get_tree().get_first_node_in_group("local_player") as FPSController
-		_player_signals_connected = false
+	if not is_instance_valid(_player) or not _player_signals_connected:
+		_bind_local_player()
 	if is_instance_valid(_player):
 		var target_crosshair_gap := 7.0 + clampf(_player.get_current_weapon_spread_degrees() * 4.2, 0.0, 12.0)
 		if Input.is_action_pressed("aim"):
