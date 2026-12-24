@@ -159,6 +159,8 @@ func _run_match_tests() -> void:
 	_check(local_player.health == 86 and local_player.armor_points == 74, "Helmet armor should absorb 65 percent of headshot damage while health loses the unabsorbed 35 percent.")
 	var damage_hud := get_first_node_in_group("game_hud") as HUDController
 	_check(damage_hud != null, "The live match must create a HUD for incoming damage feedback.")
+	damage_hud.call("_bind_local_player")
+	_check(local_player.damage_feedback.is_connected(Callable(damage_hud, "_on_player_damage_feedback")), "HUD must bind to the active player's damage signal before damage can arrive.")
 	damage_hud.call("_process", 0.016)
 	local_player.damage_feedback.emit(Vector3(1.0, 0.0, 0.0), 22, false)
 	_check(damage_hud.get_damage_indicator_count() == 1, "Incoming damage must create a directional screen indicator.")
