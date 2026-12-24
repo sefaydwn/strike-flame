@@ -308,15 +308,7 @@ func _apply_catalog_weapon(target: WeaponBase, weapon_id: String) -> void:
 	target.reload_seconds = float(data.reload)
 	target.max_range = float(data.range)
 	target.recoil_degrees = float(data.recoil)
-	var accuracy_profiles := {
-		"TABANCA": {"base":0.13, "move":0.95, "air":1.55, "shot":0.12, "max":0.90, "recovery":2.9},
-		"HAFİF MAKİNELİ": {"base":0.20, "move":1.30, "air":1.75, "shot":0.075, "max":1.40, "recovery":3.5},
-		"POMPALI": {"base":0.42, "move":1.15, "air":1.65, "shot":0.06, "max":0.80, "recovery":4.0},
-		"TÜFEK": {"base":0.11, "move":1.05, "air":1.85, "shot":0.12, "max":1.05, "recovery":2.35},
-		"KESKİN NİŞANCI": {"base":0.055, "move":0.78, "air":2.10, "shot":0.18, "max":1.35, "recovery":1.8},
-		"AĞIR SİLAH": {"base":0.19, "move":1.30, "air":2.0, "shot":0.07, "max":1.50, "recovery":2.5}
-	}
-	var profile: Dictionary = accuracy_profiles.get(str(data.category), accuracy_profiles["TÜFEK"])
+	var profile := WeaponCatalog.get_accuracy_profile(weapon_id)
 	target.base_spread_degrees = float(profile.base)
 	target.movement_spread_degrees = float(profile.move)
 	target.airborne_spread_degrees = float(profile.air)

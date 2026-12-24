@@ -225,6 +225,20 @@ func _run_match_tests() -> void:
 	await create_timer(0.30).timeout
 	_check(local_player.get("_active_weapon") == rifle_weapon, "Player should be able to re-equip the rifle after cancelling its reload.")
 	_check(WeaponCatalog.WEAPONS.size() >= 34, "Full CS2-inspired weapon catalog is missing entries.")
+	var expected_accuracy_categories := ["TABANCA", "HAFİF MAKİNELİ", "POMPALI", "TÜFEK", "KESKİN NİŞANCI", "AĞIR SİLAH"]
+	for category in expected_accuracy_categories:
+		_check(WeaponCatalog.ACCURACY_PROFILES.has(category), "Weapon accuracy profile is missing category: " + category)
+	for weapon_id in WeaponCatalog.WEAPONS:
+		var weapon_data: Dictionary = WeaponCatalog.WEAPONS[weapon_id]
+		if str(weapon_data.get("slot", "")) == "gear":
+			continue
+		var accuracy_profile := WeaponCatalog.get_accuracy_profile(str(weapon_id))
+		_check(float(accuracy_profile.get("base", -1.0)) >= 0.0, "Weapon has no valid base accuracy: " + str(weapon_id))
+		_check(float(accuracy_profile.get("move", -1.0)) >= 0.0, "Weapon has no movement accuracy profile: " + str(weapon_id))
+		_check(float(accuracy_profile.get("air", -1.0)) > 0.0, "Weapon has no airborne accuracy penalty: " + str(weapon_id))
+		_check(float(accuracy_profile.get("recovery", 0.0)) > 0.0, "Weapon has no accuracy recovery rate: " + str(weapon_id))
+	_check(WeaponCatalog.get_accuracy_profile("awp").base < WeaponCatalog.get_accuracy_profile("mp9").base, "Precision rifles should start with tighter spread than SMGs.")
+	_check(WeaponCatalog.get_accuracy_profile("mp9").move > WeaponCatalog.get_accuracy_profile("ak47").move, "SMGs should carry a stronger movement spread profile than rifles.")
 	_check(local_player.can_buy_at_spawn(), "Player should be able to buy from the spawn area during buy phase.")
 	_check(not local_player.purchase_weapon("ak47"), "Primary weapons must be blocked during pistol rounds.")
 	_check(local_player.purchase_weapon("p250"), "Player should be able to purchase an affordable pistol during buy phase.")

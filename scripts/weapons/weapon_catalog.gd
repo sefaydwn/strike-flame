@@ -48,8 +48,25 @@ const WEAPONS := {
 	"decoy": {"name":"Sahte Bomba","category":"EKİPMAN","slot":"gear","price":50}
 }
 
+const ACCURACY_PROFILES := {
+	"TABANCA": {"base":0.13, "move":0.95, "air":1.55, "shot":0.12, "max":0.90, "recovery":2.9},
+	"HAFİF MAKİNELİ": {"base":0.20, "move":1.30, "air":1.75, "shot":0.075, "max":1.40, "recovery":3.5},
+	"POMPALI": {"base":0.42, "move":1.15, "air":1.65, "shot":0.06, "max":0.80, "recovery":4.0},
+	"TÜFEK": {"base":0.11, "move":1.05, "air":1.85, "shot":0.12, "max":1.05, "recovery":2.35},
+	"KESKİN NİŞANCI": {"base":0.055, "move":0.78, "air":2.10, "shot":0.18, "max":1.35, "recovery":1.8},
+	"AĞIR SİLAH": {"base":0.19, "move":1.30, "air":2.0, "shot":0.07, "max":1.50, "recovery":2.5}
+}
+
+
 static func get_weapon(weapon_id: String) -> Dictionary:
 	return WEAPONS.get(weapon_id, {}).duplicate(true)
+
+
+static func get_accuracy_profile(weapon_id: String) -> Dictionary:
+	var weapon: Dictionary = WEAPONS.get(weapon_id, {})
+	var category := str(weapon.get("category", "TÜFEK"))
+	var profile: Dictionary = ACCURACY_PROFILES.get(category, ACCURACY_PROFILES["TÜFEK"])
+	return profile.duplicate(true)
 
 static func get_categories() -> Array[String]:
 	return ["TABANCA", "HAFİF MAKİNELİ", "POMPALI", "TÜFEK", "KESKİN NİŞANCI", "AĞIR SİLAH", "EKİPMAN"]
