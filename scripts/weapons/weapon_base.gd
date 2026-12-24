@@ -109,7 +109,10 @@ func _refresh_authored_weapon_model() -> void:
 func _hide_default_weapon_meshes() -> void:
 	if not is_instance_valid(_motion_pivot):
 		return
-	for child in _motion_pivot.find_children("*", "MeshInstance3D", true, false):
+	# Only hide the original direct primitive meshes. Authored/fallback models
+	# are nested Node3D roots and their child meshes (magazines, optics, etc.)
+	# must remain visible.
+	for child in _motion_pivot.get_children():
 		if child is MeshInstance3D and child != _muzzle_flash:
 			child.visible = false
 
