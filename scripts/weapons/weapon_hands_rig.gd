@@ -21,6 +21,11 @@ var _gait_phase := 0.0
 var _fire_impulse := 0.0
 var _reload_duration := 0.0
 var _reload_elapsed := 0.0
+var _equip_duration := 0.24
+var _equip_elapsed := 0.24
+var _holster_duration := 0.18
+var _holster_elapsed := 0.18
+var _damage_impulse := 0.0
 var _mesh_count := 0
 
 func _ready() -> void:
@@ -29,9 +34,33 @@ func _ready() -> void:
 
 func set_weapon_key(value: String) -> void:
 	_weapon_key = value.strip_edges().to_lower()
-	var pistol := _is_pistol()
-	_base_left_position = Vector3(-0.27, -0.04, -0.015) if pistol else Vector3(-0.34, -0.025, 0.04)
-	_base_right_position = Vector3(0.19, -0.10, 0.11) if pistol else Vector3(0.23, -0.08, 0.10)
+	if _is_pistol():
+		_base_left_position = Vector3(-0.27, -0.04, -0.015)
+		_base_right_position = Vector3(0.19, -0.10, 0.11)
+	elif _is_sniper():
+		_base_left_position = Vector3(-0.365, -0.035, 0.075)
+		_base_right_position = Vector3(0.235, -0.075, 0.105)
+	elif _is_shotgun():
+		_base_left_position = Vector3(-0.37, -0.04, 0.075)
+		_base_right_position = Vector3(0.245, -0.085, 0.105)
+	elif _is_heavy():
+		_base_left_position = Vector3(-0.38, -0.045, 0.105)
+		_base_right_position = Vector3(0.255, -0.095, 0.12)
+	else:
+		_base_left_position = Vector3(-0.34, -0.025, 0.04)
+		_base_right_position = Vector3(0.23, -0.08, 0.10)
+
+
+func _is_sniper() -> bool:
+	return _weapon_key in ["awp", "ssg08", "scar20", "g3sg1"]
+
+
+func _is_shotgun() -> bool:
+	return _weapon_key in ["nova", "xm1014", "mag7", "sawed_off"]
+
+
+func _is_heavy() -> bool:
+	return _weapon_key in ["m249", "negev", "p90", "pp_bizon"]
 
 func _is_pistol() -> bool:
 	return _weapon_key in ["glock_18", "usp_s", "p2000", "dual_berettas", "p250", "five_seven", "tec9", "cz75", "desert_eagle", "r8_revolver"]
@@ -53,6 +82,38 @@ func cancel_reload() -> void:
 	_reload_elapsed = _reload_duration
 	_reload_duration = 0.0
 
+
+func play_equip() -> void:
+	_holster_elapsed = _holster_duration
+	_equip_elapsed = 0.0
+
+
+func play_holster() -> void:
+	_equip_elapsed = _equip_duration
+	_holster_elapsed = 0.0
+
+
+func play_hit_reaction() -> void:
+	_damage_impulse = minf(_damage_impulse + 1.0, 2.0)
+
+
+func get_reload_phase() -> String:
+	if not is_reloading_pose():
+		return "idle"
+	var progress := clampf(_reload_elapsed / maxf(_reload_duration, 0.01), 0.0, 1.0)
+	if progress < 0.18:
+		return "reach"
+	if progress < 0.38:
+		return "remove"
+	if progress < 0.56:
+		return "hold"
+	if progress < 0.80:
+		return "insert"
+	if progress < 0.94:
+		return "chamber"
+	return "settle"
+
+
 func get_mesh_count() -> int:
 	return _mesh_count
 
@@ -61,10 +122,14 @@ func is_reloading_pose() -> bool:
 
 func _process(delta: float) -> void:
 	_fire_impulse = move_toward(_fire_impulse, 0.0, delta * 7.0)
+	_damage_impulse = move_toward(_damage_impulse, 0.0, delta * 3.8)
 	if _reload_duration > 0.0:
 		_reload_elapsed = minf(_reload_elapsed + delta, _reload_duration)
 		if _reload_elapsed >= _reload_duration:
 			_reload_duration = 0.0
+	_equip_elapsed = minf(_equip_elapsed + delta, _equip_duration)
+	_holster_elapsed = minf(_holster_elapsed + delta, _holster_duration)
+
 	if _move_ratio > 0.025:
 		var cadence := 10.2 if _sprinting else 7.4
 		_gait_phase = fposmod(_gait_phase + delta * cadence * (0.55 + _move_ratio), TAU)
@@ -87,24 +152,48 @@ func _process(delta: float) -> void:
 	if aim_weight > 0.0:
 		target_left += Vector3(0.055, 0.018, -0.035)
 		target_right += Vector3(-0.018, 0.025, -0.025)
-		target_left_rotation.x -= 0.08
-		target_right_rotation.x -= 0.06
+
+	# Reload uses separated reach, removal, hold, insertion and chamber phases.
+	var reload_progress := clampf(_reload_elapsed / maxf(_reload_duration, 0.01), 0.0, 1.0) if _reload_duration > 0.0 else 0.0
+	var reach := _phase_envelope(reload_progress, 0.0, 0.13, 0.20, 0.34)
+	var remove_mag := _phase_envelope(reload_progress, 0.14, 0.30, 0.39, 0.52)
+	var hold_mag := _phase_envelope(reload_progress, 0.35, 0.49, 0.54, 0.60)
+	var insert_mag := _phase_envelope(reload_progress, 0.56, 0.70, 0.82, 0.90)
+	var chamber := _phase_envelope(reload_progress, 0.82, 0.92, 0.97, 1.0)
+	var reload_weight := maxf(maxf(reach, remove_mag), maxf(insert_mag, chamber))
+	target_left += Vector3(0.055 * reach + 0.095 * remove_mag - 0.025 * insert_mag, -0.11 * reach - 0.22 * remove_mag - 0.20 * hold_mag - 0.12 * insert_mag + 0.02 * chamber, 0.08 * reach + 0.20 * remove_mag + 0.18 * hold_mag + 0.14 * insert_mag)
+	target_left_rotation += Vector3(-0.22 * reach - 0.40 * remove_mag - 0.32 * hold_mag - 0.25 * insert_mag - 0.12 * chamber, 0.10 * remove_mag - 0.12 * insert_mag, -0.12 * reach - 0.26 * remove_mag + 0.24 * insert_mag)
+	target_right += Vector3(0.015 * chamber, -0.035 * chamber, 0.018 * chamber)
+	target_right_rotation.x -= 0.15 * chamber
+
+	var equip_blend := 1.0 - _ease01(clampf(_equip_elapsed / maxf(_equip_duration, 0.01), 0.0, 1.0))
+	var holster_blend := 1.0 - _ease01(clampf(_holster_elapsed / maxf(_holster_duration, 0.01), 0.0, 1.0))
+	var transition_blend := maxf(equip_blend, holster_blend)
+	var transition_offset := Vector3(0.0, -0.25 * transition_blend, 0.10 * transition_blend)
+	target_left += transition_offset
+	target_right += transition_offset
+	target_left_rotation.x += deg_to_rad(10.0) * transition_blend
+	target_right_rotation.x += deg_to_rad(9.0) * transition_blend
 	target_left_rotation.x -= _fire_impulse * 0.035
 	target_right_rotation.x -= _fire_impulse * 0.05
-
-	var reload_weight := 0.0
-	if _reload_duration > 0.0:
-		var phase := clampf(_reload_elapsed / _reload_duration, 0.0, 1.0)
-		reload_weight = sin(phase * PI)
-		target_left += Vector3(0.055, -0.18 * reload_weight, 0.20 * reload_weight)
-		target_left_rotation += Vector3(-0.45 * reload_weight, 0.16 * reload_weight, -0.26 * reload_weight)
-		target_right += Vector3(0.0, -0.035 * reload_weight, 0.025 * reload_weight)
+	target_left_rotation.x += _damage_impulse * 0.055
+	target_right_rotation.x += _damage_impulse * 0.07
 
 	var smoothing := 1.0 - exp(-delta * (15.0 if reload_weight <= 0.0 else 11.0))
 	_left_arm.position = _left_arm.position.lerp(target_left, smoothing)
 	_right_arm.position = _right_arm.position.lerp(target_right, smoothing)
 	_left_arm.rotation = _left_arm.rotation.lerp(target_left_rotation, smoothing)
 	_right_arm.rotation = _right_arm.rotation.lerp(target_right_rotation, smoothing)
+
+
+func _phase_envelope(value: float, rise_start: float, rise_end: float, fall_start: float, fall_end: float) -> float:
+	var rise := _ease01(clampf((value - rise_start) / maxf(rise_end - rise_start, 0.001), 0.0, 1.0))
+	var fall := 1.0 - _ease01(clampf((value - fall_start) / maxf(fall_end - fall_start, 0.001), 0.0, 1.0))
+	return rise * fall
+
+
+func _ease01(value: float) -> float:
+	return value * value * (3.0 - 2.0 * value)
 
 func _build_rig() -> void:
 	var sleeve_material := _material(arm_color, 0.0, 0.92)

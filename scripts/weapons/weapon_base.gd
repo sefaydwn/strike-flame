@@ -88,6 +88,22 @@ func set_weapon_identity(asset_key: String, display_name: String) -> void:
 	if is_instance_valid(_hands_rig):
 		_hands_rig.set_weapon_key(weapon_asset_key)
 
+
+func play_equip_pose() -> void:
+	if is_instance_valid(_hands_rig):
+		_hands_rig.play_equip()
+
+
+func play_holster_pose() -> void:
+	if is_instance_valid(_hands_rig):
+		_hands_rig.play_holster()
+
+
+func play_hit_reaction() -> void:
+	if is_instance_valid(_hands_rig):
+		_hands_rig.play_hit_reaction()
+
+
 func _attach_authored_weapon_model() -> void:
 	_refresh_authored_weapon_model()
 
