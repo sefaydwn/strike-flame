@@ -70,6 +70,10 @@ func _adopt_visual_children() -> void:
 	for child in get_children():
 		if child != _motion_pivot:
 			child.reparent(_motion_pivot)
+	# Runtime-created pistol meshes are appended after _ready. Once adopted,
+	# hide those generic primitives whenever a catalog-specific model exists.
+	if is_instance_valid(_authored_model_instance) or is_instance_valid(_fallback_model_instance):
+		_hide_default_weapon_meshes()
 
 
 func set_weapon_identity(asset_key: String, display_name: String) -> void:
