@@ -610,23 +610,38 @@ func _switch_tab(tab: String) -> void:
 	_refresh_showcase_weapon()
 
 func _refresh_selection_styles() -> void:
+	var mode_colors: Dictionary = {
+		"5v5": Color("#3cd3e6"),
+		"2v2": Color("#9f7aea"),
+		"tdm": Color("#ff5c5c"),
+		"range": Color("#3de89a"),
+	}
 	for k in _mode_btns:
-		var sel: bool = (str(k) == ProfileData.selected_mode)
+		var mk: String = str(k)
+		var sel: bool = (mk == ProfileData.selected_mode)
+		var ac: Color = mode_colors.get(mk, UITheme.CYAN)
 		UITheme.style_button(
 			_mode_btns[k],
-			Color(0.09, 0.28, 0.36, 0.76) if sel else Color(0.07, 0.11, 0.16, 0.46),
-			UITheme.CYAN if sel else Color(1, 1, 1, 0.14),
-			Color(0.14, 0.36, 0.46, 0.88),
-			12, 13, Color.WHITE if sel else UITheme.TEXT_MID
+			Color(ac.r * 0.34, ac.g * 0.34, ac.b * 0.34, 0.88) if sel else Color(0.08, 0.11, 0.16, 0.56),
+			ac if sel else Color(ac.r, ac.g, ac.b, 0.30),
+			Color(ac.r * 0.44, ac.g * 0.44, ac.b * 0.44, 0.94),
+			14, 14, Color.WHITE if sel else UITheme.TEXT_MID
 		)
+	var map_colors: Dictionary = {
+		"dust2": Color("#ffab38"),
+		"inferno": Color("#ff6b4a"),
+		"vertigo": Color("#4aa8ff"),
+	}
 	for k in _map_btns:
-		var sel: bool = (str(k) == ProfileData.selected_map)
+		var mp: String = str(k)
+		var sel: bool = (mp == ProfileData.selected_map)
+		var ac: Color = map_colors.get(mp, UITheme.AMBER)
 		UITheme.style_button(
 			_map_btns[k],
-			Color(0.28, 0.18, 0.06, 0.76) if sel else Color(0.07, 0.11, 0.16, 0.46),
-			UITheme.AMBER if sel else Color(1, 1, 1, 0.14),
-			Color(0.36, 0.24, 0.09, 0.88),
-			12, 13, Color.WHITE if sel else UITheme.TEXT_MID
+			Color(ac.r * 0.36, ac.g * 0.30, ac.b * 0.22, 0.90) if sel else Color(0.08, 0.11, 0.16, 0.56),
+			ac if sel else Color(ac.r, ac.g, ac.b, 0.32),
+			Color(ac.r * 0.48, ac.g * 0.40, ac.b * 0.28, 0.96),
+			14, 13, Color.WHITE if sel else UITheme.TEXT_MID
 		)
 
 func _refresh_profile_bar() -> void:

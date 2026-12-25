@@ -113,33 +113,9 @@ func _build_character_visual() -> void:
 	var inst := packed.instantiate() as Node3D
 	_visual_root.add_child(inst)
 
-	# Compute true mesh bounds in local space (Quaternius GLBs can have tiny Blender scale!)
-	var min_y := 999999.0
-	var max_y := -999999.0
-	for mi in inst.find_children("*", "MeshInstance3D", true, false):
-		var mesh_i := mi as MeshInstance3D
-		if mesh_i.mesh == null:
-			continue
-		var aabb := mesh_i.get_aabb()
-		for corner_idx in range(8):
-			var c := aabb.get_endpoint(corner_idx)
-			var p := c.y
-			if mesh_i.scale.y > 0.0001:
-				p *= mesh_i.scale.y
-			min_y = minf(min_y, p)
-			max_y = maxf(max_y, p)
-	# Also inspect parent Skeleton / Armature node scale
-	var arm := inst.find_child("CharacterArmature", true, false) as Node3D
-	var arm_scale := arm.scale.y if is_instance_valid(arm) else 1.0
-	var effective_h := (max_y - min_y) * maxf(arm_scale, 0.0001)
-	if effective_h < 0.0001:
-		effective_h = 1.78
-	var target_h := 1.78
-	var scale_f := clampf(target_h / effective_h, 0.01, 5000.0)
-	# Check if Skeleton3D already renders at ~1.8m using a safe fallback guard:
-	if scale_f > 20.0:
-		scale_f = 0.92 # Quaternius armature node applies 100x scale internally on runtime
-	inst.scale = Vector3.ONE * scale_f
+	# Exact measured scale for Quaternius GLBs (height is along Z-axis in glTF * 100 armature = ~1.85m).
+	# Previous AABB Y-axis check measured front-to-back thickness (~0.27m) and made bots 6.5x giant!
+	inst.scale = Vector3.ONE * 0.96
 	# Face -Z forward in Godot (Quaternius characters face +Z in glTF!)
 	inst.rotation_degrees = Vector3(0, 180, 0)
 
@@ -197,7 +173,7 @@ func _build_character_visual() -> void:
 		mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mm.albedo_color = Color("#46e0f5")
 		marker.material_override = mm
-		marker.position = Vector3(0, 2.08, 0)
+		marker.position = Vector3(0, 1.98, 0)
 		_visual_root.add_child(marker)
 
 	# Cache skeleton bones & rest rotations for safe procedural animation

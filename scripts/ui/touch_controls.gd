@@ -168,41 +168,43 @@ func _handle_btn(key: String, down: bool) -> void:
 			player.try_bomb_action(down)
 
 func _draw() -> void:
-	var sr := SAFE.get_rect(get_viewport_rect().size)
+	var sr: Rect2 = SAFE.get_rect(get_viewport_rect().size)
 	if sr.size.x <= 0.0:
 		return
-	var s := minf(sr.size.x, sr.size.y)
-	# Subtle Standoff 2 glassmorphic joystick
-	var j_center := _joy_origin if _joy_touch != -1 else sr.position + Vector2(sr.size.x * (0.82 if GameSettings.left_handed else 0.17), sr.size.y * 0.74)
-	var j_rad := s * 0.115
-	draw_circle(j_center, j_rad, Color(0.04, 0.065, 0.10, 0.22))
-	draw_arc(j_center, j_rad, 0.0, TAU, 48, Color(0.88, 0.95, 1.0, 0.22), 1.8)
-	draw_arc(j_center, j_rad - 2.0, -PI * 0.85, -PI * 0.15, 24, Color(1.0, 1.0, 1.0, 0.18), 1.4)
-	var thumb := j_center + _joy_vec * j_rad
-	draw_circle(thumb, j_rad * 0.36, Color(0.90, 0.96, 1.0, 0.36 if _joy_touch != -1 else 0.20))
-	draw_arc(thumb, j_rad * 0.36, 0.0, TAU, 32, Color(1.0, 1.0, 1.0, 0.58), 1.6)
+	var s: float = minf(sr.size.x, sr.size.y)
+	# Sleek Standoff 2 glassmorphic movement joystick
+	var j_center: Vector2 = _joy_origin if _joy_touch != -1 else sr.position + Vector2(sr.size.x * (0.82 if GameSettings.left_handed else 0.16), sr.size.y * 0.72)
+	var j_rad: float = s * 0.125
+	draw_circle(j_center, j_rad, Color(0.03, 0.055, 0.09, 0.30))
+	draw_arc(j_center, j_rad, 0.0, TAU, 48, Color(0.88, 0.95, 1.0, 0.34), 2.2)
+	draw_arc(j_center, j_rad - 2.0, -PI * 0.85, -PI * 0.15, 24, Color(1.0, 1.0, 1.0, 0.28), 1.6)
+	var thumb: Vector2 = j_center + _joy_vec * j_rad
+	draw_circle(thumb, j_rad * 0.38, Color(0.92, 0.97, 1.0, 0.44 if _joy_touch != -1 else 0.26))
+	draw_arc(thumb, j_rad * 0.38, 0.0, TAU, 32, Color(1.0, 1.0, 1.0, 0.72), 2.0)
 
-	var show_use := is_instance_valid(player) and (player._can_plant_here or player._can_defuse_here)
-	var show_nade := is_instance_valid(player) and player.total_grenades() > 0
+	var show_use: bool = is_instance_valid(player) and (player._can_plant_here or player._can_defuse_here)
+	var show_nade: bool = is_instance_valid(player) and player.total_grenades() > 0
 
-	for key in BTN_DEFS:
+	for raw_key in BTN_DEFS:
+		var key: String = str(raw_key)
 		if key == "use" and not show_use:
 			continue
 		if key == "grenade" and not show_nade:
 			continue
-		var c := _btn_center(key, sr)
-		var r := _btn_rad(key, sr)
-		var active := _btn_touches.values().has(key)
-		var accent: Color = BTN_DEFS[key]["accent"]
-		var is_fire := key == "fire" or key == "fire_l"
-		var bg_a := 0.52 if active else (0.30 if is_fire else 0.22)
+		var c: Vector2 = _btn_center(key, sr)
+		var r: float = _btn_rad(key, sr)
+		var active: bool = _btn_touches.values().has(key)
+		var def: Dictionary = BTN_DEFS[key]
+		var accent: Color = def["accent"]
+		var is_fire: bool = (key == "fire" or key == "fire_l")
+		var bg_a: float = 0.58 if active else (0.36 if is_fire else 0.28)
 		# Soft outer shadow ring for depth
-		draw_circle(c, r + 2.5, Color(0.0, 0.0, 0.0, 0.18))
-		draw_circle(c, r, Color(0.045, 0.07, 0.11, bg_a))
+		draw_circle(c, r + 2.5, Color(0.0, 0.0, 0.0, 0.22))
+		draw_circle(c, r, Color(0.04, 0.068, 0.11, bg_a))
 		# Top specular glass crescent highlight
-		draw_arc(c, r - 2.0, -PI * 0.84, -PI * 0.16, 22, Color(1.0, 1.0, 1.0, 0.28 if not active else 0.48), 1.6)
-		draw_arc(c, r, 0.0, TAU, 40, Color(accent, 0.92 if (active or is_fire or key == "use") else 0.34), 2.4 if (active or is_fire) else 1.5)
+		draw_arc(c, r - 2.0, -PI * 0.84, -PI * 0.16, 22, Color(1.0, 1.0, 1.0, 0.34 if not active else 0.54), 1.8)
+		draw_arc(c, r, 0.0, TAU, 40, Color(accent, 0.94 if (active or is_fire or key == "use") else 0.42), 2.6 if (active or is_fire) else 1.8)
 		var tex: Texture2D = _icons.get(key)
 		if tex != null:
-			var isz := r * 1.12
-			draw_texture_rect(tex, Rect2(c - Vector2(isz, isz) * 0.5, Vector2(isz, isz)), false, Color(accent if (active or key == "use") else Color.WHITE, 0.96 if active else 0.90))
+			var isz: float = r * 1.16
+			draw_texture_rect(tex, Rect2(c - Vector2(isz, isz) * 0.5, Vector2(isz, isz)), false, Color(accent if (active or key == "use") else Color.WHITE, 0.98 if active else 0.94))

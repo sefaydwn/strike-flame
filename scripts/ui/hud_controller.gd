@@ -85,38 +85,45 @@ func _ready() -> void:
 	_build_flash()
 
 	# Quick top-right frosted-glass action buttons (Market, Score, Pause)
-	var pause_btn: Button = _make_top_icon_btn("pause", Vector2(-60, 14), func(): _toggle_pause())
+	var pause_btn: Button = _make_top_icon_btn("pause", -60.0, -14.0, 12.0, 56.0, func(): _toggle_pause())
 	add_child(pause_btn)
-	var sb_btn: Button = _make_top_icon_btn("scoreboard", Vector2(-112, 14), func(): _toggle_scoreboard())
+	var sb_btn: Button = _make_top_icon_btn("scoreboard", -114.0, -68.0, 12.0, 56.0, func(): _toggle_scoreboard())
 	add_child(sb_btn)
 	_buy_btn = Button.new()
 	_buy_btn.text = "MARKET"
 	_buy_btn.icon = UITheme.load_icon("buy")
 	_buy_btn.expand_icon = true
-	UITheme.style_button(_buy_btn, Color(0.14, 0.12, 0.06, 0.68), UITheme.AMBER, Color(0.24, 0.19, 0.09, 0.88), 11, 13, UITheme.AMBER)
-	_buy_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_buy_btn.position = Vector2(-246, 14)
-	_buy_btn.size = Vector2(126, 42)
+	UITheme.style_button(_buy_btn, Color(0.18, 0.14, 0.06, 0.80), UITheme.AMBER, Color(0.28, 0.21, 0.09, 0.94), 11, 13, UITheme.AMBER)
+	_buy_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_buy_btn.offset_left = -252.0
+	_buy_btn.offset_right = -122.0
+	_buy_btn.offset_top = 12.0
+	_buy_btn.offset_bottom = 56.0
 	_buy_btn.pressed.connect(_toggle_buy)
 	add_child(_buy_btn)
 
 func _build_radar_bg() -> void:
 	var rbg := PanelContainer.new()
-	rbg.position = Vector2(16, 12)
-	rbg.size = Vector2(146, 146)
+	rbg.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	rbg.offset_left = 14.0
+	rbg.offset_top = 12.0
+	rbg.offset_right = 156.0
+	rbg.offset_bottom = 154.0
 	rbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_lite_glass(rbg, Color(0.032, 0.056, 0.088, 0.62), Color(0.24, 0.83, 0.90, 0.44), 12, 1, 0)
+	UITheme.apply_lite_glass(rbg, Color(0.032, 0.056, 0.088, 0.68), Color(0.24, 0.83, 0.90, 0.50), 12, 1, 0)
 	add_child(rbg)
 
-func _make_top_icon_btn(icon_key: String, off: Vector2, cb: Callable) -> Button:
+func _make_top_icon_btn(icon_key: String, l: float, r: float, t: float, bt: float, cb: Callable) -> Button:
 	var b := Button.new()
 	b.icon = UITheme.load_icon(icon_key)
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.expand_icon = true
-	UITheme.style_button(b, Color(0.055, 0.085, 0.125, 0.58), UITheme.BORDER_GLASS, Color(0.14, 0.24, 0.34, 0.84), 11, 12)
-	b.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	b.position = off
-	b.size = Vector2(44, 42)
+	UITheme.style_button(b, Color(0.055, 0.085, 0.125, 0.68), UITheme.BORDER_GLASS, Color(0.14, 0.24, 0.34, 0.90), 11, 12)
+	b.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	b.offset_left = l
+	b.offset_right = r
+	b.offset_top = t
+	b.offset_bottom = bt
 	b.pressed.connect(cb)
 	return b
 
@@ -715,7 +722,7 @@ func _process(delta: float) -> void:
 			_banner_panel.visible = false
 	_hit_timer = maxf(_hit_timer - delta, 0.0)
 	_dmg_arc_timer = maxf(_dmg_arc_timer - delta, 0.0)
-	if is_instance_valid(player):
+	if is_instance_valid(_flash_rect) and is_instance_valid(player):
 		_flash_rect.color = Color(1, 1, 1, clampf(player._flash_alpha, 0.0, 1.0))
 	queue_redraw()
 
