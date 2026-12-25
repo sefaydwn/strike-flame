@@ -4,19 +4,22 @@ class_name TouchControls
 ## - Dynamic floating movement joystick
 ## - Right-screen smooth swipe-to-look + optional gyroscope
 ## - Dual ergonomic fire buttons (right button supports drag-to-aim while firing!)
-## - Translucent dark-glass SVG icon buttons (zero clutter, zero ugly cyan wireframes!)
+## - HUD safe-zone touch guards + modal input blocking
+## - Live active grenade icon & ADS/Scope button highlight
 
 const SAFE := preload("res://scripts/ui/safe_area.gd")
 
 var player: PlayerController
+var input_blocked: bool = false
+var _was_blocked: bool = false
 var _icons: Dictionary = {}
-var _joy_touch := -1
-var _joy_origin := Vector2.ZERO
-var _joy_vec := Vector2.ZERO
-var _look_touch := -1
+var _nade_icons: Dictionary = {}
+var _joy_touch: int = -1
+var _joy_origin: Vector2 = Vector2.ZERO
+var _joy_vec: Vector2 = Vector2.ZERO
+var _look_touch: int = -1
 var _btn_touches: Dictionary = {} # touch_idx -> action_name
-var _fire_drag_touch := -1
-var _desktop_dragging := false
+var _fire_drag_touch: int = -1
 
 # Normalized inside SafeArea rect (x, y, radius fraction of short edge, icon key)
 const BTN_DEFS := {
@@ -35,9 +38,14 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = true
-	for key in BTN_DEFS:
-		var icon_name: String = BTN_DEFS[key]["icon"]
+	for raw_key in BTN_DEFS:
+		var key: String = str(raw_key)
+		var def: Dictionary = BTN_DEFS[key]
+		var icon_name: String = str(def["icon"])
 		_icons[key] = UITheme.load_icon(icon_name)
+	_nade_icons["he_grenade"] = UITheme.load_icon("w_he")
+	_nade_icons["flashbang"] = UITheme.load_icon("w_flash")
+	_nade_icons["smoke_grenade"] = UITheme.load_icon("w_smoke")
 	queue_redraw()
 
 func _notification(what: int) -> void:
@@ -55,15 +63,21 @@ func _release_all() -> void:
 	queue_redraw()
 
 func _process(delta: float) -> void:
+	if input_blocked:
+		if not _was_blocked:
+			_was_blocked = true
+			_release_all()
+		return
+	_was_blocked = false
 	if not is_instance_valid(player):
 		return
 	if OS.has_feature("mobile") and is_instance_valid(GameSettings) and GameSettings.gyro_enabled:
-		var g := Input.get_gyroscope()
+		var g: Vector3 = Input.get_gyroscope()
 		if g.length_squared() > 0.0004:
 			player.apply_gyro(g, delta)
 
 func _input(event: InputEvent) -> void:
-	if not visible or not is_instance_valid(player):
+	if not visible or input_blocked or not is_instance_valid(player):
 		return
 	if event is InputEventScreenTouch:
 		if event.pressed:
@@ -81,17 +95,27 @@ func _input(event: InputEvent) -> void:
 		player.apply_look_delta(event.relative, false)
 
 func _btn_center(key: String, sr: Rect2) -> Vector2:
-	var p: Vector2 = BTN_DEFS[key]["pos"]
+	var def: Dictionary = BTN_DEFS[key]
+	var p: Vector2 = def["pos"]
 	if is_instance_valid(GameSettings) and GameSettings.left_handed:
 		p.x = 1.0 - p.x
 	return sr.position + p * sr.size
 
 func _btn_rad(key: String, sr: Rect2) -> float:
-	return float(BTN_DEFS[key]["r"]) * minf(sr.size.x, sr.size.y)
+	var def: Dictionary = BTN_DEFS[key]
+	return float(def["r"]) * minf(sr.size.x, sr.size.y)
 
 func _on_touch_down(idx: int, pos: Vector2) -> void:
-	var sr := SAFE.get_rect(get_viewport_rect().size)
-	for key in BTN_DEFS:
+	var vp: Vector2 = get_viewport_rect().size
+	# Ignore touches inside top-right HUD button strip or bottom-center weapon/grenade strip
+	if pos.y < 64.0 and pos.x > vp.x - 270.0:
+		return
+	if pos.y > vp.y - 72.0 and pos.x > vp.x * 0.5 - 245.0 and pos.x < vp.x * 0.5 + 245.0:
+		return
+
+	var sr: Rect2 = SAFE.get_rect(vp)
+	for raw_key in BTN_DEFS:
+		var key: String = str(raw_key)
 		if key == "use" and not (player._can_plant_here or player._can_defuse_here):
 			continue
 		if key == "grenade" and player.total_grenades() <= 0:
@@ -103,11 +127,11 @@ func _on_touch_down(idx: int, pos: Vector2) -> void:
 			_handle_btn(key, true)
 			queue_redraw()
 			return
-	var norm := (pos - sr.position) / sr.size
-	var left_zone := norm.x < 0.44 if not GameSettings.left_handed else norm.x > 0.56
+	var norm: Vector2 = (pos - sr.position) / sr.size
+	var left_zone: bool = (norm.x < 0.44) if not GameSettings.left_handed else (norm.x > 0.56)
 	if left_zone and norm.y > 0.40 and _joy_touch == -1:
 		_joy_touch = idx
-		_joy_origin = pos if GameSettings.dynamic_joystick else sr.position + Vector2(sr.size.x * (0.82 if GameSettings.left_handed else 0.17), sr.size.y * 0.74)
+		_joy_origin = pos if GameSettings.dynamic_joystick else sr.position + Vector2(sr.size.x * (0.82 if GameSettings.left_handed else 0.16), sr.size.y * 0.72)
 		_update_joy(pos)
 	elif _look_touch == -1:
 		_look_touch = idx
@@ -124,14 +148,14 @@ func _on_touch_up(idx: int) -> void:
 	if idx == _fire_drag_touch:
 		_fire_drag_touch = -1
 	if _btn_touches.has(idx):
-		var key: String = _btn_touches[idx]
+		var key: String = str(_btn_touches[idx])
 		_btn_touches.erase(idx)
 		_handle_btn(key, false)
 		queue_redraw()
 
 func _update_joy(pos: Vector2) -> void:
-	var sr := SAFE.get_rect(get_viewport_rect().size)
-	var r := minf(sr.size.x, sr.size.y) * 0.115
+	var sr: Rect2 = SAFE.get_rect(get_viewport_rect().size)
+	var r: float = minf(sr.size.x, sr.size.y) * 0.125
 	_joy_vec = (pos - _joy_origin).limit_length(r) / r
 	_set_move_action("move_left", maxf(-_joy_vec.x, 0.0))
 	_set_move_action("move_right", maxf(_joy_vec.x, 0.0))
@@ -148,22 +172,29 @@ func _set_move_action(a: String, s: float) -> void:
 func _handle_btn(key: String, down: bool) -> void:
 	match key:
 		"fire", "fire_l":
-			if down: Input.action_press("fire")
+			if down:
+				Input.action_press("fire")
 			else:
 				if not _btn_touches.values().has("fire") and not _btn_touches.values().has("fire_l"):
 					Input.action_release("fire")
 		"aim":
-			if down: player.toggle_scope()
+			if down:
+				player.toggle_scope()
 		"jump":
-			if down: player.request_jump()
+			if down:
+				player.request_jump()
 		"crouch":
-			if down: player.toggle_crouch()
+			if down:
+				player.toggle_crouch()
 		"reload":
-			if down: player.start_reload()
+			if down:
+				player.start_reload()
 		"grenade":
-			if down: player.throw_grenade()
+			if down:
+				player.throw_grenade()
 		"inspect":
-			if down: player.start_inspect()
+			if down:
+				player.start_inspect()
 		"use":
 			player.try_bomb_action(down)
 
@@ -184,6 +215,7 @@ func _draw() -> void:
 
 	var show_use: bool = is_instance_valid(player) and (player._can_plant_here or player._can_defuse_here)
 	var show_nade: bool = is_instance_valid(player) and player.total_grenades() > 0
+	var ads_on: bool = is_instance_valid(player) and (player._ads_active or player._scope_level > 0)
 
 	for raw_key in BTN_DEFS:
 		var key: String = str(raw_key)
@@ -193,18 +225,23 @@ func _draw() -> void:
 			continue
 		var c: Vector2 = _btn_center(key, sr)
 		var r: float = _btn_rad(key, sr)
-		var active: bool = _btn_touches.values().has(key)
+		var pressed_now: bool = _btn_touches.values().has(key)
+		var active: bool = pressed_now or (key == "aim" and ads_on)
 		var def: Dictionary = BTN_DEFS[key]
 		var accent: Color = def["accent"]
 		var is_fire: bool = (key == "fire" or key == "fire_l")
 		var bg_a: float = 0.58 if active else (0.36 if is_fire else 0.28)
 		# Soft outer shadow ring for depth
 		draw_circle(c, r + 2.5, Color(0.0, 0.0, 0.0, 0.22))
-		draw_circle(c, r, Color(0.04, 0.068, 0.11, bg_a))
+		draw_circle(c, r, Color(0.06, 0.16, 0.22, 0.52) if (key == "aim" and ads_on) else Color(0.04, 0.068, 0.11, bg_a))
 		# Top specular glass crescent highlight
-		draw_arc(c, r - 2.0, -PI * 0.84, -PI * 0.16, 22, Color(1.0, 1.0, 1.0, 0.34 if not active else 0.54), 1.8)
-		draw_arc(c, r, 0.0, TAU, 40, Color(accent, 0.94 if (active or is_fire or key == "use") else 0.42), 2.6 if (active or is_fire) else 1.8)
+		draw_arc(c, r - 2.0, -PI * 0.84, -PI * 0.16, 22, Color(1.0, 1.0, 1.0, 0.34 if not active else 0.58), 1.8)
+		draw_arc(c, r, 0.0, TAU, 40, Color(accent, 0.96 if (active or is_fire or key == "use") else 0.42), 2.8 if (active or is_fire) else 1.8)
 		var tex: Texture2D = _icons.get(key)
+		if key == "grenade" and is_instance_valid(player):
+			var ntex: Texture2D = _nade_icons.get(player.selected_grenade)
+			if ntex != null:
+				tex = ntex
 		if tex != null:
 			var isz: float = r * 1.16
 			draw_texture_rect(tex, Rect2(c - Vector2(isz, isz) * 0.5, Vector2(isz, isz)), false, Color(accent if (active or key == "use") else Color.WHITE, 0.98 if active else 0.94))

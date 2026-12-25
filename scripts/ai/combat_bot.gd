@@ -25,6 +25,7 @@ var _visual_root: Node3D
 var _skeleton: Skeleton3D
 var _bone_ids: Dictionary = {}
 var _bone_rest_rots: Dictionary = {}
+var _bone_global_rest_rots: Dictionary = {}
 var _weapon_node: Node3D
 var _muzzle_flash: MeshInstance3D
 var _flash_timer := 0.0
@@ -176,23 +177,25 @@ func _build_character_visual() -> void:
 		marker.position = Vector3(0, 1.98, 0)
 		_visual_root.add_child(marker)
 
-	# Cache skeleton bones & rest rotations for safe procedural animation
+	# Cache skeleton bones & rest rotations for axis-independent procedural animation
 	for child in inst.find_children("*", "Skeleton3D", true, false):
 		_skeleton = child as Skeleton3D
 		break
 	if is_instance_valid(_skeleton):
 		for bname in ["UpperArm.R", "UpperArm.L", "LowerArm.R", "LowerArm.L", "UpperLeg.R", "UpperLeg.L", "LowerLeg.R", "LowerLeg.L", "Torso", "Head"]:
-			var idx := _skeleton.find_bone(bname)
+			var idx: int = _skeleton.find_bone(bname)
 			if idx >= 0:
 				_bone_ids[bname] = idx
 				_bone_rest_rots[bname] = _skeleton.get_bone_rest(idx).basis.get_rotation_quaternion()
+				_bone_global_rest_rots[bname] = _skeleton.get_bone_global_rest(idx).basis.get_rotation_quaternion()
+		_animate_skeleton(0.0)
 
 func _equip_weapon_visual(w_id: String) -> void:
 	if is_instance_valid(_weapon_node):
 		_weapon_node.queue_free()
 		_weapon_node = null
 	var w := WeaponDB.get_weapon(w_id)
-	var path: String = w.get("model", "")
+	var path: String = str(w.get("model", ""))
 	if path.is_empty() or not ResourceLoader.exists(path):
 		return
 	var packed: PackedScene = ResourceLoader.load(path)
@@ -200,13 +203,14 @@ func _equip_weapon_visual(w_id: String) -> void:
 		return
 	var inst := packed.instantiate() as Node3D
 	inst.name = "BotWeapon"
-	# Hide FPS gloved hands on third-person bot weapon!
+	# Hide FPS gloved hands & sleeves on third-person bot weapon
 	for mi in inst.find_children("*", "MeshInstance3D", true, false):
-		var n := mi.name.to_lower()
-		if n.contains("hand") or n.contains("finger") or n.contains("wrist") or n.contains("forearm") or n.contains("thumb"):
+		var n: String = mi.name.to_lower()
+		if n.contains("hand") or n.contains("finger") or n.contains("wrist") or n.contains("forearm") or n.contains("thumb") or n.contains("glove") or n.contains("sleeve") or n.contains("knuckle"):
 			mi.visible = false
-	inst.position = Vector3(0.24, 1.24, -0.32)
-	inst.scale = Vector3.ONE * 0.92
+	inst.position = Vector3(0.10, 1.16, -0.42)
+	inst.rotation_degrees = Vector3(0.0, 12.0, 0.0)
+	inst.scale = Vector3.ONE * 0.94
 	_visual_root.add_child(inst)
 	_weapon_node = inst
 
@@ -221,7 +225,7 @@ func _equip_weapon_visual(w_id: String) -> void:
 	fm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	fm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	_muzzle_flash.material_override = fm
-	_muzzle_flash.position = Vector3(0.24, 1.25, -0.95)
+	_muzzle_flash.position = Vector3(0.0, 1.20, -1.02)
 	_muzzle_flash.visible = false
 	_visual_root.add_child(_muzzle_flash)
 
@@ -235,25 +239,35 @@ func _process(delta: float) -> void:
 		return
 	_animate_skeleton(delta)
 
+func _pose_bone(bname: String, world_delta_q: Quaternion) -> void:
+	if not _bone_ids.has(bname):
+		return
+	var idx: int = int(_bone_ids[bname])
+	var rest_q: Quaternion = _bone_rest_rots[bname]
+	var g_rest_q: Quaternion = _bone_global_rest_rots[bname]
+	# Convert rotation in skeleton space (+X=Left, -Y=Forward, +Z=Up) into bone-local space
+	var local_q: Quaternion = g_rest_q.inverse() * world_delta_q * g_rest_q
+	_skeleton.set_bone_pose_rotation(idx, rest_q * local_q)
+
 func _animate_skeleton(delta: float) -> void:
 	if not is_instance_valid(_skeleton):
 		return
-	var hspd := Vector2(velocity.x, velocity.z).length()
-	var m := clampf(hspd / 4.2, 0.0, 1.0)
+	var hspd: float = Vector2(velocity.x, velocity.z).length()
+	var m: float = clampf(hspd / 4.2, 0.0, 1.0)
 	_gait += delta * lerpf(1.5, 9.5, m)
-	var swing := sin(_gait) * m * 0.42
-	if _bone_ids.has("UpperLeg.L"):
-		var r: Quaternion = _bone_rest_rots["UpperLeg.L"]
-		_skeleton.set_bone_pose_rotation(_bone_ids["UpperLeg.L"], r * Quaternion.from_euler(Vector3(swing, 0, 0)))
-	if _bone_ids.has("UpperLeg.R"):
-		var r: Quaternion = _bone_rest_rots["UpperLeg.R"]
-		_skeleton.set_bone_pose_rotation(_bone_ids["UpperLeg.R"], r * Quaternion.from_euler(Vector3(-swing, 0, 0)))
-	if _bone_ids.has("UpperArm.R"):
-		var r: Quaternion = _bone_rest_rots["UpperArm.R"]
-		_skeleton.set_bone_pose_rotation(_bone_ids["UpperArm.R"], r * Quaternion.from_euler(Vector3(-0.35, 0.0, 0.0)))
-	if _bone_ids.has("UpperArm.L"):
-		var r: Quaternion = _bone_rest_rots["UpperArm.L"]
-		_skeleton.set_bone_pose_rotation(_bone_ids["UpperArm.L"], r * Quaternion.from_euler(Vector3(-0.30, 0.15, 0.0)))
+	var swing: float = sin(_gait) * m * 0.45
+	# Stride legs strictly forward/back around skeleton +X axis (verified across SWAT & Soldier rigs)
+	_pose_bone("UpperLeg.L", Quaternion(Vector3(1.0, 0.0, 0.0), swing))
+	_pose_bone("UpperLeg.R", Quaternion(Vector3(1.0, 0.0, 0.0), -swing))
+	# Verified downward+forward tactical rifle-holding pose (hands at ~1.12m height, 0.35m forward)
+	var q_arm_r: Quaternion = Quaternion(Vector3(0.0, 0.0, 1.0), 0.92) * Quaternion(Vector3(0.0, -1.0, 0.0), 0.85)
+	var q_fore_r: Quaternion = Quaternion(Vector3(0.0, 0.0, 1.0), 0.65) * Quaternion(Vector3(1.0, 0.0, 0.0), -0.35)
+	var q_arm_l: Quaternion = Quaternion(Vector3(0.0, 0.0, 1.0), -1.08) * Quaternion(Vector3(0.0, -1.0, 0.0), -0.78)
+	var q_fore_l: Quaternion = Quaternion(Vector3(0.0, 0.0, 1.0), -0.58) * Quaternion(Vector3(1.0, 0.0, 0.0), -0.35)
+	_pose_bone("UpperArm.R", q_arm_r)
+	_pose_bone("LowerArm.R", q_fore_r)
+	_pose_bone("UpperArm.L", q_arm_l)
+	_pose_bone("LowerArm.L", q_fore_l)
 
 func _physics_process(delta: float) -> void:
 	if not _alive:

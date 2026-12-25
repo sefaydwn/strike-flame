@@ -44,6 +44,10 @@ func load_profile() -> void:
 	matches_played = int(cfg.get_value("stats", "matches", matches_played))
 	selected_mode = str(cfg.get_value("selection", "mode", selected_mode))
 	selected_map = str(cfg.get_value("selection", "map", selected_map))
+	if not (selected_mode in ["5v5", "2v2", "tdm"]):
+		selected_mode = "5v5"
+	if not (selected_map in ["dust2", "inferno", "vertigo"]):
+		selected_map = "dust2"
 	showcase_weapon = str(cfg.get_value("selection", "showcase_weapon", showcase_weapon))
 	var saved_unlocked: Variant = cfg.get_value("skins", "unlocked", unlocked_skins)
 	if saved_unlocked is Array:

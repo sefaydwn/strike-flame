@@ -31,9 +31,14 @@ var _reloading := false
 var _model_cache: Dictionary = {}
 var _anim_offset_pos := Vector3.ZERO
 var _anim_offset_rot := Vector3.ZERO
+var _ads_factor: float = 0.0
+var _ads_target: float = 0.0
 
 func _ready() -> void:
 	_build_muzzle_flash()
+
+func set_ads(active: bool) -> void:
+	_ads_target = 1.0 if active else 0.0
 
 func equip(new_weapon_id: String, new_skin_id: String = "") -> void:
 	weapon_id = new_weapon_id
@@ -44,6 +49,7 @@ func equip(new_weapon_id: String, new_skin_id: String = "") -> void:
 	_cancel_anim()
 	_reloading = false
 	_inspecting = false
+	_ads_target = 0.0
 	if is_instance_valid(model_root):
 		model_root.queue_free()
 		model_root = null
@@ -95,11 +101,8 @@ func _apply_viewmodel_materials(root: Node3D, s_id: String) -> void:
 		if mi.mesh == null:
 			continue
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var n := mi.name.to_lower()
-		var is_hand: bool = n.contains("hand") or n.contains("finger") or n.contains("wrist") or n.contains("forearm") or n.contains("thumb")
-		if is_hand:
-			mi.visible = false
-			continue
+		var n: String = mi.name.to_lower()
+		var is_hand: bool = n.contains("hand") or n.contains("finger") or n.contains("wrist") or n.contains("forearm") or n.contains("thumb") or n.contains("glove") or n.contains("sleeve") or n.contains("knuckle") or n.contains("cuff")
 		var is_body: bool = n.contains("receiver") or n.contains("dustcover") or n.contains("handguard") or n.contains("stock") or n.contains("chassis") or n.contains("frame") or n.contains("slide") or n.contains("blade")
 		var is_accent: bool = n.contains("mag") or n.contains("suppressor") or n.contains("grip") or n.contains("scope")
 		for si in range(mi.mesh.get_surface_count()):
@@ -109,10 +112,10 @@ func _apply_viewmodel_materials(root: Node3D, s_id: String) -> void:
 				mat = (src as StandardMaterial3D).duplicate() as StandardMaterial3D
 			else:
 				mat = StandardMaterial3D.new()
-			# Godot 4.5 Z-clip prevents weapons from poking through walls!
+			# Godot 4.5 Z-clip prevents weapons & tactical arms from poking through walls
 			mat.use_z_clip_scale = true
 			mat.z_clip_scale = 0.08
-			if use_skin:
+			if use_skin and not is_hand:
 				if is_body:
 					mat.albedo_color = skin.get("tint", mat.albedo_color)
 					if float(skin.get("metallic", -1.0)) >= 0.0:
@@ -269,29 +272,33 @@ func update_motion(delta: float, horiz_speed: float, strafe_input: float, ground
 			flash_root.visible = false
 
 	# Smooth spring decay
-	var decay := 1.0 - exp(-14.0 * delta)
+	var decay: float = 1.0 - exp(-14.0 * delta)
 	_sway = _sway.lerp(Vector2.ZERO, 1.0 - exp(-10.0 * delta))
 	_recoil_kick = lerpf(_recoil_kick, 0.0, decay)
 	_recoil_roll = lerpf(_recoil_roll, 0.0, decay)
 	_slide_kick = lerpf(_slide_kick, 0.0, 1.0 - exp(-22.0 * delta))
 	_dip_y = lerpf(_dip_y, 0.0, 1.0 - exp(-9.0 * delta))
+	_ads_factor = lerpf(_ads_factor, _ads_target, 1.0 - exp(-14.0 * delta))
 
-	# Idle breathing + crisp CS2 velocity walk bob
-	var t := Time.get_ticks_msec() * 0.001
-	var move_amt := clampf(horiz_speed / 6.2, 0.0, 1.0) if grounded else 0.1
+	# Blowback slide / bolt kick on every shot!
+	if is_instance_valid(slide_node) and not _reloading:
+		slide_node.position = _slide_base + Vector3(0.0, 0.0, _slide_kick)
+
+	# Idle breathing + crisp CS2 velocity walk bob (dampened when ADS)
+	var bob_mult: float = lerpf(1.0, 0.42, _ads_factor)
+	var move_amt: float = (clampf(horiz_speed / 6.2, 0.0, 1.0) if grounded else 0.1) * bob_mult
 	_bob_phase += delta * lerpf(1.6, 11.2, move_amt)
-	var bob_x := sin(_bob_phase * 0.5) * lerpf(0.002, 0.014, move_amt)
-	var bob_y := absf(cos(_bob_phase * 0.5)) * lerpf(0.003, 0.013, move_amt)
+	var bob_x: float = sin(_bob_phase * 0.5) * lerpf(0.002 * bob_mult, 0.014, move_amt)
+	var bob_y: float = absf(cos(_bob_phase * 0.5)) * lerpf(0.003 * bob_mult, 0.013, move_amt)
+	var ads_off := Vector3(-0.075, 0.035, 0.03) * _ads_factor
 
-	position = _base_pos + _anim_offset_pos + Vector3(
-		bob_x - _sway.x * 0.55,
-		bob_y - _sway.y * 0.45 + _dip_y,
+	position = _base_pos + ads_off + _anim_offset_pos + Vector3(
+		bob_x - _sway.x * 0.55 * bob_mult,
+		bob_y - _sway.y * 0.45 * bob_mult + _dip_y,
 		_recoil_kick
 	)
 	rotation = _anim_offset_rot + Vector3(
-		_recoil_kick * 1.45 - _sway.y * 0.85,
-		-_sway.x * 0.95,
-		-strafe_input * 0.042 + _recoil_roll
+		_recoil_kick * 1.45 - _sway.y * 0.85 * bob_mult,
+		-_sway.x * 0.95 * bob_mult,
+		-strafe_input * 0.042 * bob_mult + _recoil_roll
 	)
-	if is_instance_valid(slide_node) and not _reloading:
-		slide_node.position = _slide_base + Vector3(0, 0, _slide_kick)

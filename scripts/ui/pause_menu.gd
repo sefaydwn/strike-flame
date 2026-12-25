@@ -1,6 +1,6 @@
 extends Control
 class_name PauseMenu
-## Frosted-glass Standoff 2 / CS2 pause menu with live sensitivity/audio sliders.
+## Lightweight frosted-glass Standoff 2 / CS2 pause menu with single-pass backdrop blur.
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -8,24 +8,26 @@ func _ready() -> void:
 	visible = false
 	z_index = 80
 
-	# Full-screen lightweight frosted blur backdrop
-	var dim := UITheme.make_fullscreen_blur(Color(0.02, 0.035, 0.058, 0.60), 1.9)
+	# Single lightweight fullscreen frosted blur backdrop (zero double-blur GPU overhead)
+	var dim: ColorRect = UITheme.make_fullscreen_blur(Color(0.02, 0.035, 0.058, 0.62), 1.7)
 	add_child(dim)
 
 	var card := PanelContainer.new()
-	card.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	card.position = Vector2(-220, -218)
-	card.size = Vector2(440, 436)
-	UITheme.apply_glass_panel(card, Color(0.055, 0.085, 0.125, 0.72), Color(0.24, 0.83, 0.90, 0.42), 16, 2, 24, 1.5, 0.06)
+	card.set_anchors_preset(Control.PRESET_CENTER)
+	card.offset_left = -220.0
+	card.offset_right = 220.0
+	card.offset_top = -220.0
+	card.offset_bottom = 220.0
+	UITheme.apply_lite_glass(card, Color(0.055, 0.085, 0.125, 0.84), Color(0.24, 0.83, 0.90, 0.50), 16, 2, 24)
 	add_child(card)
 
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 13)
 	card.add_child(v)
 
-	var header := UITheme.make_label("DURAKLATILDI", 28, UITheme.CYAN, HORIZONTAL_ALIGNMENT_CENTER)
+	var header: Label = UITheme.make_label("DURAKLATILDI", 28, UITheme.CYAN, HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(header)
-	var sub := UITheme.make_label("STRIKE FLAME  •  AYARLAR", 11, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	var sub: Label = UITheme.make_label("STRIKE FLAME  •  AYARLAR", 11, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(sub)
 
 	var sep := ColorRect.new()
@@ -59,8 +61,8 @@ func _ready() -> void:
 
 	var resume := Button.new()
 	resume.text = "DEVAM ET"
-	resume.custom_minimum_size = Vector2(0, 50)
-	UITheme.style_button(resume, Color(0.10, 0.42, 0.52, 0.85), UITheme.CYAN, Color(0.14, 0.54, 0.66, 0.96), 10, 17, Color.WHITE)
+	resume.custom_minimum_size = Vector2(0, 52)
+	UITheme.style_button(resume, Color(0.10, 0.42, 0.52, 0.90), UITheme.CYAN, Color(0.14, 0.54, 0.66, 0.98), 11, 17, Color.WHITE)
 	resume.pressed.connect(func():
 		AudioManager.play_ui("ui_click")
 		visible = false
@@ -73,7 +75,7 @@ func _ready() -> void:
 	var restart := Button.new()
 	restart.text = "MAÇI YENİDEN BAŞLAT"
 	restart.custom_minimum_size = Vector2(0, 44)
-	UITheme.style_button(restart, Color(0.12, 0.16, 0.22, 0.66), UITheme.BORDER_GLASS, Color(0.18, 0.25, 0.34, 0.86), 10, 14)
+	UITheme.style_button(restart, Color(0.12, 0.16, 0.22, 0.72), UITheme.BORDER_GLASS, Color(0.18, 0.25, 0.34, 0.90), 11, 14)
 	restart.pressed.connect(func():
 		get_tree().paused = false
 		get_tree().reload_current_scene()
@@ -83,7 +85,7 @@ func _ready() -> void:
 	var lobby := Button.new()
 	lobby.text = "ANA MENÜYE DÖN"
 	lobby.custom_minimum_size = Vector2(0, 44)
-	UITheme.style_button(lobby, Color(0.24, 0.08, 0.09, 0.68), Color(1.0, 0.3, 0.24, 0.55), Color(0.38, 0.12, 0.12, 0.88), 10, 14, Color("#ffd4cf"))
+	UITheme.style_button(lobby, Color(0.24, 0.08, 0.09, 0.74), Color(1.0, 0.3, 0.24, 0.55), Color(0.38, 0.12, 0.12, 0.92), 11, 14, Color("#ffd4cf"))
 	lobby.pressed.connect(func():
 		get_tree().paused = false
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -94,7 +96,7 @@ func _ready() -> void:
 func _slider_row(label: String, min_v: float, max_v: float, cur: float, cb: Callable) -> Control:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
-	var l := UITheme.make_label(label, 14, UITheme.TEXT_MID)
+	var l: Label = UITheme.make_label(label, 14, UITheme.TEXT_MID)
 	l.custom_minimum_size = Vector2(124, 24)
 	h.add_child(l)
 	var s := HSlider.new()

@@ -36,7 +36,10 @@ var ammo_map := {} # weapon_id -> [mag, reserve]
 var _cooldown := 0.0
 var _reloading := false
 var _reload_token := 0
+var _reload_elapsed: float = 0.0
+var _reload_duration: float = 0.0
 var _scope_level := 0 # 0, 1 (2.2x), 2 (4.5x)
+var _ads_active: bool = false
 var _spray_index := 0
 var _spray_reset_timer := 0.0
 var _view_punch := Vector2.ZERO # x=pitch deg, y=yaw deg
@@ -115,6 +118,7 @@ func reset_for_round(spawn_pos: Vector3, yaw: float, keep_gear: bool, starter_pi
 	_spectating = false
 	_spec_target = null
 	_scope_level = 0
+	_ads_active = false
 	_spray_index = 0
 	_view_punch = Vector2.ZERO
 	_bloom = 0.0
@@ -147,6 +151,7 @@ func reset_for_round(spawn_pos: Vector3, yaw: float, keep_gear: bool, starter_pi
 	camera.rotation = Vector3.ZERO
 	camera.current = true
 	weapon_rig.visible = true
+	weapon_rig.set_ads(false)
 	global_position = spawn_pos
 	velocity = Vector3.ZERO
 	rotation = Vector3(0, yaw, 0)
@@ -160,11 +165,13 @@ func _equip_slot(slot: String) -> void:
 		return
 	_cancel_reload()
 	_scope_level = 0
+	_ads_active = false
 	_spray_index = 0
 	active_slot = slot
 	if not ammo_map.has(w_id):
 		_init_ammo(w_id)
 	weapon_rig.equip(w_id)
+	weapon_rig.set_ads(false)
 	var a: Array = ammo_map[w_id]
 	weapon_state_changed.emit(w_id, int(a[0]), int(a[1]), _scope_level, false)
 
@@ -237,18 +244,46 @@ func _has_standing_clearance() -> bool:
 	q.exclude = [get_rid()]
 	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
 
+func get_reload_progress() -> float:
+	if not _reloading or _reload_duration <= 0.01:
+		return 0.0
+	return clampf(_reload_elapsed / _reload_duration, 0.0, 1.0)
+
+func cycle_grenade() -> String:
+	var order: Array[String] = ["he_grenade", "flashbang", "smoke_grenade"]
+	var cur_idx: int = order.find(selected_grenade)
+	if cur_idx < 0:
+		cur_idx = 0
+	for i in range(1, 4):
+		var cand: String = order[(cur_idx + i) % 3]
+		if int(grenades.get(cand, 0)) > 0:
+			selected_grenade = cand
+			AudioManager.play_2d("ui_click", -6.0, 0.05)
+			return selected_grenade
+	return selected_grenade
+
 func toggle_scope() -> void:
-	var w := WeaponDB.get_weapon(active_weapon_id())
-	if not bool(w.get("scope", false)):
+	var w_id: String = active_weapon_id()
+	if w_id == "knife" or _reloading:
 		return
-	_scope_level = (_scope_level + 1) % 3
-	AudioManager.play_2d("ui_click", -5.0, 0.06)
-	var a: Array = ammo_map.get(active_weapon_id(), [0, 0])
-	weapon_state_changed.emit(active_weapon_id(), int(a[0]), int(a[1]), _scope_level, _reloading)
+	var w := WeaponDB.get_weapon(w_id)
+	if bool(w.get("scope", false)):
+		_scope_level = (_scope_level + 1) % 3
+		_ads_active = false
+		weapon_rig.set_ads(false)
+		AudioManager.play_2d("ui_click", -5.0, 0.06)
+		var a: Array = ammo_map.get(w_id, [0, 0])
+		weapon_state_changed.emit(w_id, int(a[0]), int(a[1]), _scope_level, _reloading)
+	else:
+		_ads_active = not _ads_active
+		weapon_rig.set_ads(_ads_active)
+		AudioManager.play_2d("ui_click", -7.0, 0.05)
 
 func start_inspect() -> void:
 	if not _spectating and not _reloading:
 		_scope_level = 0
+		_ads_active = false
+		weapon_rig.set_ads(false)
 		weapon_rig.play_inspect()
 
 func start_reload() -> void:
@@ -261,10 +296,14 @@ func start_reload() -> void:
 	if int(a[0]) >= mag_size or int(a[1]) <= 0:
 		return
 	_scope_level = 0
+	_ads_active = false
+	weapon_rig.set_ads(false)
 	_reloading = true
+	_reload_elapsed = 0.0
+	_reload_duration = float(w.get("reload", 2.2))
 	_reload_token += 1
 	var tok := _reload_token
-	var dur := float(w.get("reload", 2.2))
+	var dur := _reload_duration
 	weapon_rig.play_reload(dur, w_id)
 	weapon_state_changed.emit(w_id, int(a[0]), int(a[1]), 0, true)
 	await get_tree().create_timer(dur).timeout
@@ -275,11 +314,13 @@ func start_reload() -> void:
 	var load_n := mini(need, int(cur[1]))
 	ammo_map[w_id] = [int(cur[0]) + load_n, int(cur[1]) - load_n]
 	_reloading = false
+	_reload_elapsed = 0.0
 	weapon_state_changed.emit(w_id, int(ammo_map[w_id][0]), int(ammo_map[w_id][1]), 0, false)
 
 func _cancel_reload() -> void:
 	_reload_token += 1
 	_reloading = false
+	_reload_elapsed = 0.0
 	if is_instance_valid(weapon_rig):
 		weapon_rig.cancel_reload()
 
@@ -289,6 +330,8 @@ func apply_look_delta(delta_px: Vector2, is_touch: bool = true) -> void:
 	var sens := GameSettings.look_sensitivity if is_instance_valid(GameSettings) else 1.0
 	if _scope_level > 0:
 		sens *= (GameSettings.scope_sensitivity if is_instance_valid(GameSettings) else 0.55) * (0.62 if _scope_level == 2 else 1.0)
+	elif _ads_active:
+		sens *= 0.78
 	var mult := (0.0044 if is_touch else 0.0024) * sens
 	var dy := delta_px.y * (-1.0 if (is_instance_valid(GameSettings) and GameSettings.invert_y) else 1.0)
 
@@ -381,6 +424,8 @@ func _process(delta: float) -> void:
 		_update_spectator()
 		return
 	_cooldown = maxf(_cooldown - delta, 0.0)
+	if _reloading:
+		_reload_elapsed += delta
 	_spray_reset_timer = maxf(_spray_reset_timer - delta, 0.0)
 	if _spray_reset_timer <= 0.0:
 		_spray_index = maxi(_spray_index - 1, 0)
@@ -390,9 +435,9 @@ func _process(delta: float) -> void:
 	_view_punch = _view_punch.lerp(Vector2.ZERO, 1.0 - exp(-11.0 * delta))
 	camera.rotation = Vector3(deg_to_rad(_view_punch.x), deg_to_rad(_view_punch.y), 0.0)
 
-	# Smooth FOV for sniper scope
+	# Smooth FOV for sniper scope and tactical ADS
 	var base_fov := GameSettings.fov if is_instance_valid(GameSettings) else 82.0
-	var target_fov := base_fov if _scope_level == 0 else (38.0 if _scope_level == 1 else 18.0)
+	var target_fov: float = base_fov if (_scope_level == 0 and not _ads_active) else (38.0 if _scope_level == 1 else (18.0 if _scope_level == 2 else base_fov * 0.78))
 	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-16.0 * delta))
 
 	# Flash decay
@@ -545,6 +590,8 @@ func _try_fire() -> void:
 		spread += float(w.get("move_spread", 0.04)) * clampf(hspeed / 6.0, 0.2, 1.0)
 	if _crouching:
 		spread *= float(w.get("crouch_spread_mult", 0.6))
+	if _ads_active:
+		spread *= 0.65
 
 	var fx := get_tree().get_first_node_in_group("fx_pool") as FXPool
 	var muzzle_pos := weapon_rig.get_muzzle_world_pos()
@@ -664,6 +711,8 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, i
 	if health == 0:
 		_cancel_reload()
 		_scope_level = 0
+		_ads_active = false
+		weapon_rig.set_ads(false)
 		var mm := get_tree().get_first_node_in_group("match_manager") as MatchManager
 		if is_instance_valid(mm):
 			mm.on_elimination(attacker, self, is_headshot, w_id)

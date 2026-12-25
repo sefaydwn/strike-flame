@@ -33,7 +33,6 @@ func _ready() -> void:
 	var wood_crate: StandardMaterial3D = make_pbr("wood_crate", Color("#8c6c4a"), 0.42, 0.86)
 	var tunnel: StandardMaterial3D = make_pbr("concrete_wall", Color("#5f6870"), 0.30, 0.90)
 	var site_tile: StandardMaterial3D = make_pbr("tile_floor", Color("#8c7c63"), 0.35, 0.86)
-	var paint_a: StandardMaterial3D = make_solid(Color("#e2a036"), 0.82)
 
 	# Ground + Mid road + A/B site pads
 	add_box("FloorMain", Vector3(0, -0.5, 0), Vector3(68, 1.0, 68), sand_floor, true, false, false)
@@ -41,9 +40,9 @@ func _ready() -> void:
 	add_box("SiteA_Pad", Vector3(-20.0, 0.08, -15.5), Vector3(13.0, 0.16, 13.0), site_tile, true, false, false)
 	add_box("SiteB_Pad", Vector3(20.0, 0.08, -15.5), Vector3(13.0, 0.16, 13.0), site_tile, true, false, false)
 
-	# Painted site stripes
-	add_box("SiteA_Line", Vector3(-20.0, 0.17, -15.5), Vector3(2.2, 0.02, 0.35), paint_a, false, false, false)
-	add_box("SiteB_Line", Vector3(20.0, 0.17, -15.5), Vector3(2.2, 0.02, 0.35), paint_a, false, false, false)
+	# Bold CS2 site decals + floating beacons (sitting cleanly on top of 0.16m site pads)
+	add_site_decal("A", site_a + Vector3(0.0, 0.16, 0.0), Color("#ffab38"))
+	add_site_decal("B", site_b + Vector3(0.0, 0.16, 0.0), Color("#3cd3e6"))
 
 	# Outer perimeter walls
 	add_wall("Perim_N", -33.5, -33.5, 33.5, -32.5, 7.6, wall_sand, trim)
@@ -56,36 +55,59 @@ func _ready() -> void:
 	add_box("Sky_Block_NE", Vector3(40, 6.5, -20), Vector3(12, 13, 14), wall_sand, false, false, true)
 	add_box("Sky_Mosque_N", Vector3(0, 9.0, -40), Vector3(20, 18, 10), wall_stucco, false, false, true)
 
-	# MID — Double Doors, Suicide divider, Xbox crate & Catwalk wall
+	# MID — Double Doors, Suicide divider, Xbox crate & Catwalk archway
 	add_wall("Mid_Div_L", -12.5, 16.0, -11.2, -16.0, 4.6, wall_sand, trim)
 	add_wall("Mid_Div_R", 11.2, 16.0, 12.5, -16.0, 4.6, wall_sand, trim)
-	# Double Doors (signature tight peek angle!)
 	add_box("Mid_Door_L", Vector3(-2.6, 1.9, -6.5), Vector3(3.4, 3.8, 0.35), wood_door, true, true, true)
 	add_box("Mid_Door_R", Vector3(2.6, 1.9, -6.5), Vector3(3.4, 3.8, 0.35), wood_door, true, true, true)
 	add_box("Mid_Door_Top", Vector3(0.0, 4.3, -6.5), Vector3(12.0, 1.2, 0.5), wall_sand, true, false, true)
-	# Xbox center crate
+	add_archway("Catwalk_Arch", Vector3(-11.8, 0.0, -19.5), 4.6, 1.4, 3.8, wall_sand, trim, true)
 	add_crate_cover("Mid_Xbox", Vector3(-3.4, 0.0, 3.2), Vector3(2.0, 1.45, 2.0), wood_crate)
-	# Suicide cover block near T-Spawn
 	add_crate_cover("Mid_Suicide_L", Vector3(-6.2, 0.0, 19.5), Vector3(2.6, 1.5, 1.4), wall_brick)
 	add_crate_cover("Mid_Suicide_R", Vector3(6.2, 0.0, 19.5), Vector3(2.6, 1.5, 1.4), wall_brick)
 
-	# LONG A (West) — Long Doors, Pit cover, A Ramp & Goose crates
+	# LONG A (West) — Long Doors archway, Pit cover, A Ramp & Goose crates
 	add_wall("Long_Doors_L", -32.5, 11.0, -23.0, 11.0, 4.8, wall_brick, trim)
 	add_wall("Long_Doors_R", -18.5, 11.0, -12.5, 11.0, 4.8, wall_brick, trim)
+	add_archway("Long_Entry_Arch", Vector3(-20.8, 0.0, 11.0), 4.4, 1.2, 3.8, wall_brick, trim, false)
 	add_box("Long_Door_Panel", Vector3(-21.6, 1.9, 10.6), Vector3(1.6, 3.8, 0.35), wood_door, true, true, true)
 	add_crate_cover("Long_Pit_Cover", Vector3(-28.5, 0.0, 2.0), Vector3(2.4, 1.2, 3.2), wall_brick)
 	add_crate_cover("SiteA_Boxes_1", Vector3(-19.5, 0.0, -15.5), Vector3(2.4, 1.55, 2.4), wood_crate)
 	add_crate_cover("SiteA_Boxes_2", Vector3(-24.2, 0.0, -19.5), Vector3(2.2, 1.35, 1.8), wood_crate)
 	add_wall("SiteA_Goose", -30.5, -26.0, -24.5, -26.0, 3.2, wall_stucco, trim)
 
-	# B TUNNELS (East) — Dark concrete tunnel wall, B Window, Platform & Site crates
+	# B TUNNELS (East) — Dark concrete tunnel + warm interior lamps + Site crates
 	add_wall("B_Tun_Outer", 12.5, 12.0, 24.0, 12.0, 4.8, tunnel, trim)
 	add_wall("B_Tun_Inner", 12.5, -2.5, 21.0, -2.5, 4.6, tunnel, trim)
 	add_box("B_Tun_Roof", Vector3(21.5, 4.6, 4.8), Vector3(18.0, 0.6, 14.5), tunnel, true, false, true)
+	add_lamp("B_Tun_Lamp1", Vector3(17.5, 3.85, 5.0), Color("#ffbe78"), 1.9, 10.0, true)
+	add_lamp("B_Tun_Lamp2", Vector3(25.5, 3.85, 2.0), Color("#ffbe78"), 1.8, 9.5, true)
 	add_wall("B_Door_L", 12.5, -16.5, 12.5, -22.5, 4.6, wall_sand, trim)
 	add_crate_cover("SiteB_Triple", Vector3(20.5, 0.0, -15.0), Vector3(2.5, 1.65, 2.2), wood_crate)
 	add_crate_cover("SiteB_BackPlat", Vector3(26.2, 0.0, -21.0), Vector3(2.8, 1.3, 2.0), wall_brick)
 	add_crate_cover("SiteB_Car", Vector3(15.5, 0.0, -9.5), Vector3(2.2, 1.15, 3.4), tunnel)
+
+	# Colorful Mediterranean market fabric awnings for depth & vibrant contrast
+	add_awning("Awning_Long", Vector3(-25.8, 3.6, 8.8), Vector3(5.2, 0.14, 2.6), Color("#c26438"), 0.24)
+	add_awning("Awning_Mid", Vector3(-9.8, 3.7, 2.0), Vector3(2.8, 0.14, 6.2), Color("#3c7d86"), 0.18)
+	add_awning("Awning_B", Vector3(27.0, 3.6, -15.5), Vector3(4.6, 0.14, 3.2), Color("#b88e3e"), -0.22)
+
+	# Directional tactical callout signs
+	for sign_info in [
+		["← A LONG", Vector3(-7.0, 3.1, 19.0), 0.0, Color("#ffab38")],
+		["MID", Vector3(0.0, 3.4, 15.0), 0.0, Color("#f2f7fb")],
+		["B TÜNEL →", Vector3(7.0, 3.1, 19.0), 0.0, Color("#3cd3e6")],
+	]:
+		var sl := Label3D.new()
+		sl.text = str(sign_info[0])
+		sl.font_size = 56
+		sl.pixel_size = 0.008
+		sl.modulate = sign_info[3]
+		sl.outline_size = 12
+		sl.outline_modulate = Color(0.04, 0.05, 0.07, 0.9)
+		sl.position = sign_info[1]
+		sl.rotation_degrees = Vector3(0.0, float(sign_info[2]), 0.0)
+		decor_root.add_child(sl)
 
 	# CC0 Poly Haven tactical props (low-poly decimated)
 	place_prop("barrel_03", Vector3(-27.0, 0.0, -15.0), 15.0, 1.05)
