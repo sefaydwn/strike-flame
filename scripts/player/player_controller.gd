@@ -1,0 +1,693 @@
+extends CharacterBody3D
+class_name PlayerController
+## Silky-smooth CS2 / Standoff 2 FPS controller:
+## - Separate spring-damped viewpunch (no permanent skyward camera drag!)
+## - Real spray patterns, movement/air inaccuracy, counter-strafe responsiveness
+## - Dynamic crosshair bloom, AWP 2-stage scope, mobile aim assist, weapon inspect, knife combat
+## - Footsteps, landing thud, coyote time + jump buffer, crouch clearance check, spectator orbit
+
+signal health_changed(hp: int, armor: int, has_helmet: bool)
+signal weapon_state_changed(weapon_id: String, ammo: int, reserve: int, scope_level: int, reloading: bool)
+signal hit_event(is_headshot: bool, is_kill: bool, damage: int, victim_pos: Vector3)
+signal damaged_event(attacker_pos: Vector3, amount: int)
+signal crosshair_bloom_changed(bloom: float)
+signal player_died
+
+const STAND_HEIGHT := 1.72
+const CROUCH_HEIGHT := 1.05
+const STAND_EYE := 1.54
+const CROUCH_EYE := 0.90
+const GRAVITY := 20.0
+const JUMP_VEL := 6.8
+const COYOTE_TIME := 0.12
+const JUMP_BUFFER := 0.14
+
+var team := 0 # 0=Alpha (CT), 1=Bravo (T)
+var health := 100
+var armor := 0
+var has_helmet := false
+var has_defuse_kit := false
+var grenades := {"he_grenade": 0, "flashbang": 0, "smoke_grenade": 0}
+var selected_grenade := "he_grenade"
+
+var owned_slots := {"primary": "", "secondary": "usp_s", "knife": "knife"}
+var active_slot := "secondary"
+var ammo_map := {} # weapon_id -> [mag, reserve]
+var _cooldown := 0.0
+var _reloading := false
+var _reload_token := 0
+var _scope_level := 0 # 0, 1 (2.2x), 2 (4.5x)
+var _spray_index := 0
+var _spray_reset_timer := 0.0
+var _view_punch := Vector2.ZERO # x=pitch deg, y=yaw deg
+var _bloom := 0.0
+
+var _crouching := false
+var _coyote := 0.0
+var _jump_buf := 0.0
+var _jump_queued := false
+var _was_grounded := true
+var _step_timer := 0.0
+var _spectating := false
+var _spec_target: Node3D
+var _flash_alpha := 0.0
+var _defusing := false
+var _can_plant_here := false
+var _can_defuse_here := false
+var _trigger_held_last := false
+
+var head: Node3D
+var camera: Camera3D
+var weapon_rig: WeaponRig
+var col_shape: CollisionShape3D
+
+func _ready() -> void:
+	add_to_group("local_player")
+	add_to_group("combatants")
+	add_to_group("team_alpha")
+	collision_layer = 2
+	collision_mask = 1
+
+	col_shape = CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.34
+	cap.height = STAND_HEIGHT
+	col_shape.shape = cap
+	col_shape.position = Vector3(0, STAND_HEIGHT * 0.5, 0)
+	add_child(col_shape)
+
+	head = Node3D.new()
+	head.name = "Head"
+	head.position = Vector3(0, STAND_EYE, 0)
+	add_child(head)
+
+	camera = Camera3D.new()
+	camera.name = "Camera3D"
+	camera.near = 0.04
+	camera.far = 180.0
+	camera.fov = GameSettings.fov if is_instance_valid(GameSettings) else 82.0
+	camera.current = true
+	head.add_child(camera)
+
+	weapon_rig = WeaponRig.new()
+	weapon_rig.name = "WeaponRig"
+	camera.add_child(weapon_rig)
+
+	_init_ammo("usp_s")
+	_init_ammo("glock_18")
+	_init_ammo("knife")
+	_equip_slot("secondary")
+	health_changed.emit(health, armor, has_helmet)
+
+func _init_ammo(w_id: String) -> void:
+	var w := WeaponDB.get_weapon(w_id)
+	if not w.is_empty():
+		ammo_map[w_id] = [int(w.get("mag", 0)), int(w.get("reserve", 0))]
+
+func active_weapon_id() -> String:
+	return str(owned_slots.get(active_slot, "knife"))
+
+func is_alive() -> bool:
+	return health > 0 and not _spectating
+
+func reset_for_round(spawn_pos: Vector3, yaw: float, keep_gear: bool, starter_pistol: String = "usp_s", grant_rifle: String = "") -> void:
+	_cancel_reload()
+	_spectating = false
+	_spec_target = null
+	_scope_level = 0
+	_spray_index = 0
+	_view_punch = Vector2.ZERO
+	_bloom = 0.0
+	_flash_alpha = 0.0
+	_defusing = false
+	_crouching = false
+	health = 100
+	if not keep_gear:
+		armor = 0
+		has_helmet = false
+		has_defuse_kit = false
+		owned_slots["primary"] = ""
+		owned_slots["secondary"] = starter_pistol
+		grenades = {"he_grenade": 0, "flashbang": 0, "smoke_grenade": 0}
+	if not grant_rifle.is_empty():
+		owned_slots["primary"] = grant_rifle
+		_init_ammo(grant_rifle)
+	_init_ammo(str(owned_slots["secondary"]))
+	if str(owned_slots["primary"]) != "":
+		_init_ammo(str(owned_slots["primary"]))
+		_equip_slot("primary")
+	else:
+		_equip_slot("secondary")
+	var cap := col_shape.shape as CapsuleShape3D
+	cap.height = STAND_HEIGHT
+	col_shape.position.y = STAND_HEIGHT * 0.5
+	head.position.y = STAND_EYE
+	camera.top_level = false
+	camera.position = Vector3.ZERO
+	camera.rotation = Vector3.ZERO
+	camera.current = true
+	weapon_rig.visible = true
+	global_position = spawn_pos
+	velocity = Vector3.ZERO
+	rotation = Vector3(0, yaw, 0)
+	head.rotation = Vector3.ZERO
+	set_physics_process(true)
+	health_changed.emit(health, armor, has_helmet)
+
+func _equip_slot(slot: String) -> void:
+	var w_id := str(owned_slots.get(slot, ""))
+	if w_id.is_empty():
+		return
+	_cancel_reload()
+	_scope_level = 0
+	_spray_index = 0
+	active_slot = slot
+	if not ammo_map.has(w_id):
+		_init_ammo(w_id)
+	weapon_rig.equip(w_id)
+	var a: Array = ammo_map[w_id]
+	weapon_state_changed.emit(w_id, int(a[0]), int(a[1]), _scope_level, false)
+
+func switch_to_slot(slot: String) -> void:
+	if _spectating or slot == active_slot:
+		return
+	if str(owned_slots.get(slot, "")).is_empty():
+		return
+	_equip_slot(slot)
+	AudioManager.play_2d("ui_switch", -8.0, 0.05)
+
+func grant_weapon(w_id: String) -> void:
+	var w := WeaponDB.get_weapon(w_id)
+	if w.is_empty():
+		return
+	var slot := str(w.get("slot", "primary"))
+	owned_slots[slot] = w_id
+	_init_ammo(w_id)
+	_equip_slot(slot)
+
+func grant_gear(gear_id: String) -> bool:
+	match gear_id:
+		"kevlar":
+			if armor >= 100: return false
+			armor = 100
+		"vesthelm":
+			if armor >= 100 and has_helmet: return false
+			armor = 100
+			has_helmet = true
+		"defusekit":
+			if has_defuse_kit: return false
+			has_defuse_kit = true
+		"he_grenade", "flashbang", "smoke_grenade":
+			if int(grenades.get(gear_id, 0)) >= 1: return false
+			grenades[gear_id] = 1
+			selected_grenade = gear_id
+		_:
+			return false
+	health_changed.emit(health, armor, has_helmet)
+	return true
+
+func total_grenades() -> int:
+	return int(grenades["he_grenade"]) + int(grenades["flashbang"]) + int(grenades["smoke_grenade"])
+
+func request_jump() -> void:
+	if not _spectating and health > 0:
+		_jump_queued = true
+
+func toggle_crouch() -> void:
+	if _spectating or health <= 0:
+		return
+	if _crouching and not _has_standing_clearance():
+		return
+	_crouching = not _crouching
+	var cap := col_shape.shape as CapsuleShape3D
+	cap.height = CROUCH_HEIGHT if _crouching else STAND_HEIGHT
+	col_shape.position.y = cap.height * 0.5
+	var tw := create_tween()
+	tw.tween_property(head, "position:y", CROUCH_EYE if _crouching else STAND_EYE, 0.11)
+
+func _has_standing_clearance() -> bool:
+	var cur := col_shape.shape as CapsuleShape3D
+	var stand := CapsuleShape3D.new()
+	stand.radius = cur.radius
+	stand.height = STAND_HEIGHT
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = stand
+	q.transform = Transform3D(Basis.IDENTITY, global_position + Vector3(0, STAND_HEIGHT * 0.5, 0))
+	q.collision_mask = 1
+	q.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+func toggle_scope() -> void:
+	var w := WeaponDB.get_weapon(active_weapon_id())
+	if not bool(w.get("scope", false)):
+		return
+	_scope_level = (_scope_level + 1) % 3
+	AudioManager.play_2d("ui_click", -5.0, 0.06)
+	var a: Array = ammo_map.get(active_weapon_id(), [0, 0])
+	weapon_state_changed.emit(active_weapon_id(), int(a[0]), int(a[1]), _scope_level, _reloading)
+
+func start_inspect() -> void:
+	if not _spectating and not _reloading:
+		_scope_level = 0
+		weapon_rig.play_inspect()
+
+func start_reload() -> void:
+	if _spectating or _reloading or active_slot == "knife":
+		return
+	var w_id := active_weapon_id()
+	var w := WeaponDB.get_weapon(w_id)
+	var a: Array = ammo_map.get(w_id, [0, 0])
+	var mag_size := int(w.get("mag", 0))
+	if int(a[0]) >= mag_size or int(a[1]) <= 0:
+		return
+	_scope_level = 0
+	_reloading = true
+	_reload_token += 1
+	var tok := _reload_token
+	var dur := float(w.get("reload", 2.2))
+	weapon_rig.play_reload(dur, w_id)
+	weapon_state_changed.emit(w_id, int(a[0]), int(a[1]), 0, true)
+	await get_tree().create_timer(dur).timeout
+	if not is_inside_tree() or tok != _reload_token or not _reloading:
+		return
+	var cur: Array = ammo_map[w_id]
+	var need := mag_size - int(cur[0])
+	var load_n := mini(need, int(cur[1]))
+	ammo_map[w_id] = [int(cur[0]) + load_n, int(cur[1]) - load_n]
+	_reloading = false
+	weapon_state_changed.emit(w_id, int(ammo_map[w_id][0]), int(ammo_map[w_id][1]), 0, false)
+
+func _cancel_reload() -> void:
+	_reload_token += 1
+	_reloading = false
+	if is_instance_valid(weapon_rig):
+		weapon_rig.cancel_reload()
+
+func apply_look_delta(delta_px: Vector2, is_touch: bool = true) -> void:
+	if health <= 0 and not _spectating:
+		return
+	var sens := GameSettings.look_sensitivity if is_instance_valid(GameSettings) else 1.0
+	if _scope_level > 0:
+		sens *= (GameSettings.scope_sensitivity if is_instance_valid(GameSettings) else 0.55) * (0.62 if _scope_level == 2 else 1.0)
+	var mult := (0.0044 if is_touch else 0.0024) * sens
+	var dy := delta_px.y * (-1.0 if (is_instance_valid(GameSettings) and GameSettings.invert_y) else 1.0)
+
+	# Subtle Standoff 2-style touch aim slowdown when tracking across an enemy silhouette
+	if is_touch and not _spectating and is_instance_valid(GameSettings) and GameSettings.aim_assist:
+		var assist := _find_aim_assist_factor()
+		mult *= assist.x
+		if assist.y > 0.0:
+			_apply_gentle_magnet(assist.y)
+
+	if _spectating:
+		camera.rotate_y(-delta_px.x * mult)
+		camera.rotation.x = clampf(camera.rotation.x - dy * mult, deg_to_rad(-70), deg_to_rad(70))
+		return
+
+	rotate_y(-delta_px.x * mult)
+	head.rotation.x = clampf(head.rotation.x - dy * mult, deg_to_rad(-84), deg_to_rad(84))
+	weapon_rig.add_sway(Vector2(delta_px.x * sens * 0.5, dy * sens * 0.5))
+
+func _find_aim_assist_factor() -> Vector2:
+	# Returns Vector2(slowdown_mult, pull_strength)
+	var cam_pos := camera.global_position
+	var fwd := -camera.global_basis.z
+	for b in get_tree().get_nodes_in_group("bots"):
+		if not is_instance_valid(b) or not b.has_method("is_alive") or not b.is_alive():
+			continue
+		if b.team == team:
+			continue
+		var target_pt: Vector3 = b.global_position + Vector3.UP * 1.25
+		var to_t := target_pt - cam_pos
+		var d := to_t.length()
+		if d > 42.0 or d < 1.0:
+			continue
+		var dot := fwd.dot(to_t / d)
+		if dot > 0.985: # ~10 deg cone
+			return Vector2(0.72, 0.0)
+	return Vector2(1.0, 0.0)
+
+func _apply_gentle_magnet(_s: float) -> void:
+	pass
+
+func apply_gyro(ang_vel: Vector3, delta: float) -> void:
+	if _spectating or not is_instance_valid(GameSettings) or not GameSettings.gyro_enabled:
+		return
+	var s := GameSettings.gyro_sensitivity * (0.55 if _scope_level > 0 else 1.0)
+	rotate_y(-ang_vel.y * delta * s)
+	head.rotation.x = clampf(head.rotation.x - ang_vel.x * delta * s, deg_to_rad(-84), deg_to_rad(84))
+
+func throw_grenade() -> void:
+	if _spectating:
+		return
+	if int(grenades.get(selected_grenade, 0)) <= 0:
+		for k in ["he_grenade", "flashbang", "smoke_grenade"]:
+			if int(grenades.get(k, 0)) > 0:
+				selected_grenade = k
+				break
+	if int(grenades.get(selected_grenade, 0)) <= 0:
+		return
+	var g := GrenadeEntity.new()
+	g.kind = selected_grenade
+	g.owner_actor = self
+	g.owner_team = team
+	get_tree().current_scene.add_child(g)
+	g.global_position = camera.global_position - camera.global_basis.z * 0.6
+	g.linear_velocity = -camera.global_basis.z * 14.5 + Vector3.UP * 4.0 + velocity * 0.25
+	grenades[selected_grenade] = 0
+	AudioManager.play_2d("grenade_pin", -4.0, 0.04)
+	health_changed.emit(health, armor, has_helmet)
+
+func try_bomb_action(pressed: bool) -> void:
+	var mm := get_tree().get_first_node_in_group("match_manager") as MatchManager
+	if not is_instance_valid(mm):
+		return
+	if pressed:
+		if mm.can_player_plant(global_position):
+			if mm.plant_bomb(team, global_position):
+				return
+		if mm.can_player_defuse(global_position):
+			_defusing = mm.begin_defuse(team, has_defuse_kit)
+	else:
+		if _defusing:
+			mm.cancel_defuse(team)
+			_defusing = false
+
+func apply_flash(seconds: float) -> void:
+	_flash_alpha = clampf(_flash_alpha + seconds * 0.72, 0.0, 1.0)
+
+func _process(delta: float) -> void:
+	if _spectating:
+		_update_spectator()
+		return
+	_cooldown = maxf(_cooldown - delta, 0.0)
+	_spray_reset_timer = maxf(_spray_reset_timer - delta, 0.0)
+	if _spray_reset_timer <= 0.0:
+		_spray_index = maxi(_spray_index - 1, 0)
+		_spray_reset_timer = 0.075
+
+	# Smooth spring-damped viewpunch recovery (so gun kicks hard then recovers naturally!)
+	_view_punch = _view_punch.lerp(Vector2.ZERO, 1.0 - exp(-11.0 * delta))
+	camera.rotation = Vector3(deg_to_rad(_view_punch.x), deg_to_rad(_view_punch.y), 0.0)
+
+	# Smooth FOV for sniper scope
+	var base_fov := GameSettings.fov if is_instance_valid(GameSettings) else 82.0
+	var target_fov := base_fov if _scope_level == 0 else (38.0 if _scope_level == 1 else 18.0)
+	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-16.0 * delta))
+
+	# Flash decay
+	_flash_alpha = maxf(_flash_alpha - delta * 0.42, 0.0)
+
+	# Firing logic (supports tap semi-auto AND hold full-auto!)
+	var mm := get_tree().get_first_node_in_group("match_manager") as MatchManager
+	var buy_open := is_instance_valid(mm) and mm.is_buy_frozen()
+	var fire_down := Input.is_action_pressed("fire") and not buy_open
+	if fire_down:
+		var w := WeaponDB.get_weapon(active_weapon_id())
+		if bool(w.get("auto", false)) or not _trigger_held_last:
+			_try_fire()
+	_trigger_held_last = fire_down
+
+	# Bloom calculation for dynamic crosshair
+	var hspeed := Vector2(velocity.x, velocity.z).length()
+	var move_bloom := clampf(hspeed / 6.2, 0.0, 1.0) * 1.15
+	if not is_on_floor():
+		move_bloom = 2.0
+	elif _crouching:
+		move_bloom *= 0.45
+	_bloom = lerpf(_bloom, move_bloom, 1.0 - exp(-10.0 * delta))
+	crosshair_bloom_changed.emit(_bloom)
+
+	# Update procedural weapon motion
+	var strafe_in := Input.get_axis("move_left", "move_right")
+	weapon_rig.update_motion(delta, hspeed, strafe_in, is_on_floor(), _scope_level > 0)
+
+	# Objective hint state
+	if is_instance_valid(mm):
+		_can_plant_here = mm.can_player_plant(global_position)
+		_can_defuse_here = mm.can_player_defuse(global_position)
+
+func _physics_process(delta: float) -> void:
+	if _spectating:
+		return
+	var mm := get_tree().get_first_node_in_group("match_manager") as MatchManager
+	var frozen := is_instance_valid(mm) and mm.is_buy_frozen()
+
+	if Input.is_action_just_pressed("crouch"):
+		toggle_crouch()
+	if Input.is_action_just_pressed("jump"):
+		request_jump()
+	if Input.is_action_just_pressed("reload"):
+		start_reload()
+	if Input.is_action_just_pressed("inspect"):
+		start_inspect()
+	if Input.is_action_just_pressed("slot_primary"):
+		switch_to_slot("primary")
+	if Input.is_action_just_pressed("slot_secondary"):
+		switch_to_slot("secondary")
+	if Input.is_action_just_pressed("slot_knife"):
+		switch_to_slot("knife")
+	if Input.is_action_just_pressed("grenade_throw"):
+		throw_grenade()
+	if Input.is_action_just_pressed("aim"):
+		toggle_scope()
+	if Input.is_action_just_pressed("use"):
+		try_bomb_action(true)
+	if Input.is_action_just_released("use"):
+		try_bomb_action(false)
+
+	if _jump_queued:
+		_jump_queued = false
+		if _crouching and _has_standing_clearance():
+			toggle_crouch()
+		_jump_buf = JUMP_BUFFER
+
+	var grounded := is_on_floor()
+	if grounded and not _was_grounded:
+		weapon_rig.add_land_dip(0.048)
+		AudioManager.play_2d("land_thud", -9.0, 0.08)
+	_was_grounded = grounded
+
+	if grounded:
+		_coyote = COYOTE_TIME
+	else:
+		_coyote = maxf(0.0, _coyote - delta)
+		velocity.y -= GRAVITY * delta
+
+	if _jump_buf > 0.0 and _coyote > 0.0 and not frozen:
+		velocity.y = JUMP_VEL
+		_jump_buf = 0.0
+		_coyote = 0.0
+	else:
+		_jump_buf = maxf(0.0, _jump_buf - delta)
+
+	var in_vec := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	if frozen or _defusing:
+		in_vec = Vector2.ZERO
+	var dir := (global_basis * Vector3(in_vec.x, 0, in_vec.y)).normalized()
+	var w := WeaponDB.get_weapon(active_weapon_id())
+	var max_spd := float(w.get("move_speed", 6.2))
+	if Input.is_action_pressed("walk"):
+		max_spd *= 0.56
+	if _crouching:
+		max_spd *= 0.52
+	if _scope_level > 0:
+		max_spd *= 0.58
+
+	var accel := 42.0 if grounded else 9.0 # crisp CS2 counter-strafe acceleration!
+	velocity.x = move_toward(velocity.x, dir.x * max_spd, accel * delta)
+	velocity.z = move_toward(velocity.z, dir.z * max_spd, accel * delta)
+	move_and_slide()
+
+	# Crisp footsteps when moving on ground (silent when shift-walking or crouching!)
+	var hspd := Vector2(velocity.x, velocity.z).length()
+	if grounded and hspd > 2.2 and not Input.is_action_pressed("walk") and not _crouching:
+		_step_timer -= delta
+		if _step_timer <= 0.0:
+			_step_timer = clampf(0.46 - hspd * 0.024, 0.28, 0.44)
+			AudioManager.play_footstep(global_position, true, _crouching)
+	else:
+		_step_timer = 0.12
+
+func _try_fire() -> void:
+	if _reloading or _cooldown > 0.0:
+		return
+	var w_id := active_weapon_id()
+	var w := WeaponDB.get_weapon(w_id)
+	if w.is_empty():
+		return
+	var is_knife := w_id == "knife"
+	var a: Array = ammo_map.get(w_id, [1, 0])
+	if not is_knife and int(a[0]) <= 0:
+		AudioManager.play_2d("dry_fire", -4.0, 0.04)
+		_cooldown = 0.22
+		if int(a[1]) > 0:
+			start_reload()
+		return
+
+	if not is_knife:
+		ammo_map[w_id] = [int(a[0]) - 1, int(a[1])]
+	_cooldown = float(w.get("fire_rate", 0.12))
+	_spray_reset_timer = 0.34
+
+	# Play distinct weapon sound + crisp animation
+	AudioManager.play_2d(str(w.get("sfx", "ak47")), -1.5 if bool(w.get("suppressed", false)) else 0.0, 0.032)
+	weapon_rig.play_fire(bool(w.get("suppressed", false)), is_knife)
+
+	var pellets := int(w.get("pellets", 1))
+	var spray := WeaponDB.get_spray_offset(w_id, _spray_index)
+	_spray_index += 1
+	var hspeed := Vector2(velocity.x, velocity.z).length()
+	var spread := float(w.get("scoped_spread", w.get("base_spread", 0.003))) if _scope_level > 0 else float(w.get("base_spread", 0.003))
+	if not is_on_floor():
+		spread += float(w.get("air_spread", 0.08))
+	elif hspeed > 1.2:
+		spread += float(w.get("move_spread", 0.04)) * clampf(hspeed / 6.0, 0.2, 1.0)
+	if _crouching:
+		spread *= float(w.get("crouch_spread_mult", 0.6))
+
+	var fx := get_tree().get_first_node_in_group("fx_pool") as FXPool
+	var muzzle_pos := weapon_rig.get_muzzle_world_pos()
+	if not is_knife and is_instance_valid(fx):
+		fx.spawn_shell_casing(muzzle_pos - camera.global_basis.z * -0.45 + camera.global_basis.x * 0.12, camera.global_basis.x, camera.global_basis.y)
+
+	for _p in range(pellets):
+		_fire_ray(w_id, w, spray, spread, muzzle_pos, fx, is_knife)
+
+	# Snappy spring viewpunch + bloom
+	_view_punch.x = clampf(_view_punch.x + float(w.get("kick_pitch", 1.5)), -8.0, 10.0)
+	_view_punch.y = clampf(_view_punch.y + randf_range(-1.0, 1.0) * float(w.get("kick_yaw", 0.5)), -4.0, 4.0)
+	_bloom = minf(_bloom + 0.72, 2.4)
+
+	# AWP auto-unscopes briefly to play satisfying bolt cycle
+	if w_id == "awp":
+		_scope_level = 0
+		get_tree().create_timer(0.28).timeout.connect(func():
+			if is_instance_valid(self) and active_weapon_id() == "awp" and is_alive():
+				AudioManager.play_2d("awp_bolt", -4.0, 0.03)
+		)
+	elif w_id == "nova":
+		get_tree().create_timer(0.22).timeout.connect(func():
+			if is_instance_valid(self) and active_weapon_id() == "nova" and is_alive():
+				AudioManager.play_2d("shotgun_pump", -4.0, 0.03)
+		)
+
+	var updated: Array = ammo_map.get(w_id, [1, 0])
+	weapon_state_changed.emit(w_id, int(updated[0]), int(updated[1]), _scope_level, false)
+
+func _fire_ray(w_id: String, w: Dictionary, spray_deg: Vector2, spread: float, muzzle_pos: Vector3, fx: FXPool, is_knife: bool) -> void:
+	var origin := camera.global_position
+	var basis := camera.global_basis
+	var yaw_off := deg_to_rad(spray_deg.x * 0.45) + randf_range(-spread, spread)
+	var pitch_off := deg_to_rad(spray_deg.y * 0.45) + randf_range(-spread, spread)
+	var dir := (-basis.z + basis.x * tan(yaw_off) + basis.y * tan(pitch_off)).normalized()
+	var max_r := float(w.get("range", 180.0))
+	var dest := origin + dir * max_r
+
+	var q := PhysicsRayQueryParameters3D.create(origin, dest)
+	q.exclude = [get_rid()]
+	q.collision_mask = 1 | 2
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		if not is_knife and is_instance_valid(fx):
+			fx.spawn_tracer(muzzle_pos, dest)
+		return
+
+	var hit_pos: Vector3 = hit.get("position", dest)
+	var hit_nrm: Vector3 = hit.get("normal", Vector3.UP)
+	var collider: Node = hit.get("collider") as Node
+	if not is_knife and is_instance_valid(fx):
+		fx.spawn_tracer(muzzle_pos, hit_pos)
+
+	var actor := _find_damageable(collider)
+	if actor != null:
+		if actor == self or (actor.get("team") != null and int(actor.team) == team):
+			return
+		var local_y := (actor as Node3D).to_local(hit_pos).y
+		var is_hs := local_y >= 1.38
+		var dist := origin.distance_to(hit_pos)
+		var dmg := _calc_damage(w, dist, is_hs)
+		var was_alive: bool = actor.has_method("is_alive") and actor.is_alive()
+		actor.apply_damage(dmg, team, self, is_hs, w_id)
+		var killed: bool = was_alive and actor.has_method("is_alive") and not actor.is_alive()
+		if is_knife:
+			AudioManager.play_2d("knife_hit", -1.0, 0.05)
+		elif is_hs:
+			AudioManager.play_2d("headshot_dink", 0.5, 0.03)
+		else:
+			AudioManager.play_2d("hit_body", -2.5, 0.05)
+		if killed:
+			AudioManager.play_2d("kill_confirm", -2.5, 0.02)
+		if is_instance_valid(fx):
+			fx.spawn_impact_sparks(hit_pos, hit_nrm, true, is_hs)
+		hit_event.emit(is_hs, killed, dmg, hit_pos)
+	else:
+		if not is_knife and is_instance_valid(fx):
+			fx.spawn_bullet_hole(hit_pos, hit_nrm)
+			fx.spawn_impact_sparks(hit_pos, hit_nrm, false, false)
+
+func _calc_damage(w: Dictionary, dist: float, is_hs: bool) -> int:
+	var base := float(w.get("damage", 25))
+	var fstart := float(w.get("falloff_start", 20.0))
+	var rmax := float(w.get("range", 180.0))
+	var min_m := float(w.get("min_falloff", 0.5))
+	var t := clampf((dist - fstart) / maxf(rmax - fstart, 0.01), 0.0, 1.0)
+	var d := base * lerpf(1.0, min_m, t)
+	if is_hs:
+		d *= float(w.get("headshot_mult", 3.5))
+	return maxi(roundi(d), 1)
+
+func _find_damageable(n: Node) -> Node:
+	var cur := n
+	while is_instance_valid(cur):
+		if cur.has_method("apply_damage"):
+			return cur
+		cur = cur.get_parent()
+	return null
+
+func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, is_headshot: bool = false, w_id: String = "ak47") -> void:
+	if amount <= 0 or not is_alive() or attacker_team == team:
+		return
+	var incoming := amount
+	if armor > 0:
+		var ratio := 0.62 if (is_headshot and has_helmet) else 0.48
+		var absorbed := mini(armor, int(ceil(float(amount) * ratio)))
+		armor -= absorbed
+		incoming = maxi(amount - absorbed, 1)
+	health = maxi(health - incoming, 0)
+	AudioManager.play_2d("player_hurt", -3.0, 0.06)
+	var apos: Vector3 = (attacker as Node3D).global_position if (is_instance_valid(attacker) and attacker is Node3D) else global_position
+	damaged_event.emit(apos, incoming)
+	_view_punch.x -= randf_range(0.8, 1.8)
+	_view_punch.y += randf_range(-1.2, 1.2)
+	health_changed.emit(health, armor, has_helmet)
+	if health == 0:
+		_cancel_reload()
+		_scope_level = 0
+		var mm := get_tree().get_first_node_in_group("match_manager") as MatchManager
+		if is_instance_valid(mm):
+			mm.on_elimination(attacker, self, is_headshot, w_id)
+		_enter_spectator()
+		player_died.emit()
+
+func _enter_spectator() -> void:
+	_spectating = true
+	weapon_rig.visible = false
+	camera.top_level = true
+	camera.current = true
+	_spec_target = _pick_spectator_target()
+
+func _pick_spectator_target() -> Node3D:
+	for grp in ["team_alpha", "team_bravo"]:
+		for c in get_tree().get_nodes_in_group(grp):
+			if c != self and c is Node3D and c.has_method("is_alive") and c.is_alive():
+				return c as Node3D
+	return null
+
+func _update_spectator() -> void:
+	if not is_instance_valid(_spec_target) or not _spec_target.is_alive():
+		_spec_target = _pick_spectator_target()
+	if is_instance_valid(_spec_target):
+		var back := _spec_target.global_basis.z.normalized()
+		camera.global_position = _spec_target.global_position + back * 3.8 + Vector3.UP * 2.2
+		camera.look_at(_spec_target.global_position + Vector3.UP * 1.25, Vector3.UP)

@@ -1,577 +1,708 @@
 extends Control
 class_name HUDController
+## Full CS2 / Standoff 2 Mobile combat HUD:
+## - Live top-left radar minimap (walls, A/B sites, player cone, allies, spotted enemies, C4)
+## - Top-center match scorebar with alive team pips + pulsing bomb timer
+## - Top-right fading killfeed with weapon icons & headshot badges
+## - Dynamic customizable crosshair + hitmarker X + headshot skull banner + directional damage arc
+## - Full-screen AWP dual-stage sniper scope overlay
+## - Bottom-left HP/Armor/Helmet segmented bars + money badge
+## - Bottom-right weapon slot strip + ammo readout
+## - CS2-style tabbed Buy Market overlay + Scoreboard + Round/Match End banners
 
-@export var show_crosshair := true
+var mm: MatchManager
+var player: PlayerController
+var touch_controls: TouchControls
 
-const SAFE_AREA_LAYOUT := preload("res://scripts/ui/safe_area_layout.gd")
-
-var _ammo_label: Label
-var _health_label: Label
-var _score_label: Label
-var _phase_label: Label
-var _context_label: Label
-var _money_label: Label
-var _utility_label: Label
-var _interaction_label: Label
-var _buy_button: Button
+var _radar_data: Dictionary = {}
+var _score_a_lbl: Label
+var _score_b_lbl: Label
+var _timer_lbl: Label
+var _hp_lbl: Label
+var _armor_lbl: Label
+var _hp_bar: ProgressBar
+var _armor_bar: ProgressBar
+var _money_lbl: Label
+var _ammo_mag_lbl: Label
+var _ammo_res_lbl: Label
+var _wpn_name_lbl: Label
+var _slot_btns: Dictionary = {}
+var _killfeed_box: VBoxContainer
+var _banner_panel: PanelContainer
+var _banner_title: Label
+var _banner_sub: Label
+var _banner_timer := 0.0
+var _hit_timer := 0.0
+var _hit_is_hs := false
+var _hit_is_kill := false
+var _dmg_arc_timer := 0.0
+var _dmg_angle := 0.0
+var _bloom := 0.0
+var _scope_level := 0
+var _buy_btn: Button
 var _buy_panel: PanelContainer
-var _buy_list: VBoxContainer
-var _buy_market_scale := 1.0
-var _scoreboard_button: Button
-var _scoreboard_panel: PanelContainer
-var _scoreboard_label: RichTextLabel
-var _hit_marker_timer := 0.0
-var _hit_marker_visible := false
-var _headshot_timer := 0.0
-var _kill_feed_timer := 0.0
-var _headshot_label: Label
-var _kill_feed_label: Label
-var _match_director: MatchDirector
-var _player: FPSController
-var _player_signals_connected := false
-var _spectator_label: Label
-var _spectator_button: Button
-var _flash_overlay: ColorRect
-var _flash_tween: Tween
+var _buy_grid: GridContainer
+var _buy_cat := "TÜFEK"
+var _score_panel: PanelContainer
+var _score_text: RichTextLabel
+var _defuse_bar: ProgressBar
+var _defuse_lbl: Label
+var _flash_rect: ColorRect
+var _end_panel: PanelContainer
+var _end_title: Label
+var _end_score: Label
+var _alive_a: Array = []
+var _alive_b: Array = []
+var _bomb_planted := false
+var _pause_menu: Control
+var _cur_weapon_id := "usp_s"
 
 func _ready() -> void:
-	add_to_group("game_hud")
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_score_label = _make_label(22, HORIZONTAL_ALIGNMENT_CENTER)
-	_score_label.text = "ALPHA   0 : 0   BRAVO"
-	_score_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_score_label.position = Vector2(-190.0, 14.0)
-	_score_label.size = Vector2(380.0, 42.0)
-	_phase_label = _make_label(15, HORIZONTAL_ALIGNMENT_CENTER)
-	_phase_label.text = "BUY PHASE"
-	_phase_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_phase_label.position = Vector2(-150.0, 56.0)
-	_phase_label.size = Vector2(300.0, 28.0)
-	_context_label = _make_label(13, HORIZONTAL_ALIGNMENT_LEFT)
-	_context_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	_context_label.position = Vector2(24.0, 18.0)
-	_context_label.size = Vector2(280.0, 28.0)
-	var selected_mode := str(get_tree().get_meta("selected_game_mode", "5v5 Rekabetçi"))
-	var selected_map := str(get_tree().get_meta("selected_map", "Dust II"))
-	_context_label.text = "%s  /  %s" % [selected_mode.to_upper(), selected_map.to_upper()]
-	_context_label.add_theme_color_override("font_color", Color("#69d9e5"))
-	_health_label = _make_label(22, HORIZONTAL_ALIGNMENT_LEFT)
-	_health_label.text = "100 HP"
-	_health_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	_health_label.position = Vector2(28.0, -78.0)
-	_health_label.size = Vector2(150.0, 48.0)
-	_ammo_label = _make_label(20, HORIZONTAL_ALIGNMENT_RIGHT)
-	_ammo_label.text = "GLOCK-18   20 / 120"
-	_ammo_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_ammo_label.position = Vector2(-310.0, -78.0)
-	_ammo_label.size = Vector2(285.0, 48.0)
-	_money_label = _make_label(18, HORIZONTAL_ALIGNMENT_LEFT)
-	_money_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	_money_label.position = Vector2(24.0, 48.0)
-	_money_label.size = Vector2(180.0, 32.0)
-	_utility_label = _make_label(13, HORIZONTAL_ALIGNMENT_LEFT)
-	_utility_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	_utility_label.position = Vector2(24.0, 82.0)
-	_utility_label.size = Vector2(520.0, 24.0)
-	_utility_label.add_theme_color_override("font_color", Color("#a8bac7"))
-	_interaction_label = _make_label(15, HORIZONTAL_ALIGNMENT_CENTER)
-	_interaction_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_interaction_label.position = Vector2(-210.0, -205.0)
-	_interaction_label.size = Vector2(420.0, 30.0)
-	_interaction_label.visible = false
-	_interaction_label.add_theme_color_override("font_color", Color("#f4c76b"))
 
-	_headshot_label = _make_label(20, HORIZONTAL_ALIGNMENT_CENTER)
-	_headshot_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_headshot_label.position = Vector2(-170.0, 108.0)
-	_headshot_label.size = Vector2(340.0, 34.0)
-	_headshot_label.text = "KAFA VURUŞU"
-	_headshot_label.add_theme_color_override("font_color", Color("#ffd166"))
-	_headshot_label.visible = false
-	_kill_feed_label = _make_label(17, HORIZONTAL_ALIGNMENT_RIGHT)
-	_kill_feed_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_kill_feed_label.position = Vector2(-330.0, 24.0)
-	_kill_feed_label.size = Vector2(300.0, 34.0)
-	_kill_feed_label.visible = false
-	_create_buy_ui()
-	_create_scoreboard_ui()
-	_create_spectator_ui()
-	get_viewport().size_changed.connect(_on_viewport_size_changed)
-	_flash_overlay = ColorRect.new()
-	_flash_overlay.name = "FlashOverlay"
-	_flash_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_flash_overlay.color = Color(1.0, 1.0, 1.0, 0.0)
-	_flash_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_flash_overlay.z_index = 100
-	add_child(_flash_overlay)
-	_layout_hud()
-	queue_redraw()
+	touch_controls = TouchControls.new()
+	add_child(touch_controls)
 
-func _on_viewport_size_changed() -> void:
-	_layout_hud()
+	_build_top_bar()
+	_build_bottom_left()
+	_build_bottom_right()
+	_build_killfeed()
+	_build_banner()
+	_build_defuse_ui()
+	_build_buy_panel()
+	_build_scoreboard()
+	_build_end_panel()
+	_build_flash()
 
-func _set_control_rect(control: Control, rect: Rect2) -> void:
-	if not is_instance_valid(control):
-		return
-	control.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	control.position = rect.position
-	control.size = rect.size
+	# Quick top-right action buttons (Buy, Score, Pause)
+	var pause_btn := _make_top_icon_btn("pause", Vector2(-60, 14), func(): _toggle_pause())
+	add_child(pause_btn)
+	var sb_btn := _make_top_icon_btn("scoreboard", Vector2(-114, 14), func(): _toggle_scoreboard())
+	add_child(sb_btn)
+	_buy_btn = Button.new()
+	_buy_btn.text = "MARKET"
+	_buy_btn.icon = UITheme.load_icon("buy")
+	_buy_btn.expand_icon = true
+	UITheme.style_button(_buy_btn, Color(0.08, 0.14, 0.18, 0.88), UITheme.AMBER, Color(0.18, 0.22, 0.14, 0.96), 8, 13, UITheme.AMBER)
+	_buy_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_buy_btn.position = Vector2(-248, 14)
+	_buy_btn.size = Vector2(124, 42)
+	_buy_btn.pressed.connect(_toggle_buy)
+	add_child(_buy_btn)
 
-func _layout_hud(safe_area_override: Rect2 = Rect2()) -> void:
-	var viewport_size := get_viewport_rect().size
-	var safe_rect := safe_area_override
-	if safe_rect.size.x <= 0.0 or safe_rect.size.y <= 0.0:
-		safe_rect = SAFE_AREA_LAYOUT.get_viewport_rect(viewport_size)
-	if safe_rect.size.x <= 0.0 or safe_rect.size.y <= 0.0:
-		return
+func _make_top_icon_btn(icon_key: String, off: Vector2, cb: Callable) -> Button:
+	var b := Button.new()
+	b.icon = UITheme.load_icon(icon_key)
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.expand_icon = true
+	UITheme.style_button(b, UITheme.BG_GLASS, Color(1, 1, 1, 0.16), Color(0.14, 0.22, 0.3, 0.9), 8, 12)
+	b.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	b.position = off
+	b.size = Vector2(44, 42)
+	b.pressed.connect(cb)
+	return b
 
-	var scale := clampf(minf(safe_rect.size.x / 1280.0, safe_rect.size.y / 720.0), 0.65, 1.2)
-	var left := safe_rect.position.x + 18.0 * scale
-	var top := safe_rect.position.y + 12.0 * scale
-	var right := safe_rect.position.x + safe_rect.size.x - 18.0 * scale
-	var bottom := safe_rect.position.y + safe_rect.size.y
-
-	_set_control_rect(_score_label, Rect2(Vector2(safe_rect.position.x + (safe_rect.size.x - 420.0 * scale) * 0.5, top), Vector2(420.0, 38.0) * scale))
-	_set_control_rect(_phase_label, Rect2(Vector2(safe_rect.position.x + (safe_rect.size.x - 340.0 * scale) * 0.5, top + 40.0 * scale), Vector2(340.0, 27.0) * scale))
-	_set_control_rect(_context_label, Rect2(Vector2(left, top), Vector2(minf(340.0 * scale, safe_rect.size.x * 0.34), 28.0 * scale)))
-	_set_control_rect(_money_label, Rect2(Vector2(left, top + 31.0 * scale), Vector2(180.0 * scale, 30.0 * scale)))
-	_set_control_rect(_utility_label, Rect2(Vector2(left, top + 62.0 * scale), Vector2(minf(520.0 * scale, safe_rect.size.x * 0.46), 24.0 * scale)))
-	_set_control_rect(_health_label, Rect2(Vector2(left, bottom - 60.0 * scale), Vector2(150.0 * scale, 42.0 * scale)))
-	_set_control_rect(_ammo_label, Rect2(Vector2(right - 300.0 * scale, bottom - 60.0 * scale), Vector2(282.0 * scale, 42.0 * scale)))
-	_set_control_rect(_interaction_label, Rect2(Vector2(safe_rect.position.x + (safe_rect.size.x - 420.0 * scale) * 0.5, bottom - 190.0 * scale), Vector2(420.0, 28.0) * scale))
-	_set_control_rect(_headshot_label, Rect2(Vector2(safe_rect.position.x + (safe_rect.size.x - 360.0 * scale) * 0.5, top + 94.0 * scale), Vector2(360.0, 32.0) * scale))
-	_set_control_rect(_kill_feed_label, Rect2(Vector2(right - 310.0 * scale, top + 16.0 * scale), Vector2(292.0, 32.0) * scale))
-	_set_control_rect(_buy_button, Rect2(Vector2(safe_rect.position.x + (safe_rect.size.x - 194.0 * scale) * 0.5, bottom - 126.0 * scale), Vector2(194.0, 54.0) * scale))
-	_set_control_rect(_scoreboard_button, Rect2(Vector2(right - 146.0 * scale, top + 58.0 * scale), Vector2(128.0, 38.0) * scale))
-	_set_control_rect(_spectator_label, Rect2(Vector2(safe_rect.position.x + (safe_rect.size.x - 560.0 * scale) * 0.5, top + 104.0 * scale), Vector2(560.0, 38.0) * scale))
-	_set_control_rect(_spectator_button, Rect2(Vector2(safe_rect.position.x + (safe_rect.size.x - 300.0 * scale) * 0.5, bottom - 112.0 * scale), Vector2(300.0, 52.0) * scale))
-
-	if is_instance_valid(_scoreboard_panel):
-		var scoreboard_size := Vector2(minf(470.0 * scale, safe_rect.size.x - 24.0 * scale), minf(410.0 * scale, safe_rect.size.y - 24.0 * scale))
-		_set_control_rect(_scoreboard_panel, Rect2(safe_rect.position + (safe_rect.size - scoreboard_size) * 0.5, scoreboard_size))
-	_layout_buy_panel(safe_rect)
-
-func _create_spectator_ui() -> void:
-	_spectator_label = _make_label(21, HORIZONTAL_ALIGNMENT_CENTER)
-	_spectator_label.text = "ELENDİN  •  TAKIMINI İZLİYORSUN"
-	_spectator_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_spectator_label.position = Vector2(-280.0, 112.0)
-	_spectator_label.size = Vector2(560.0, 42.0)
-	_spectator_label.add_theme_color_override("font_color", Color("#ffd166"))
-	_spectator_label.visible = false
-	_spectator_label.z_index = 30
-
-	_spectator_button = Button.new()
-	_spectator_button.name = "SpectatorNextButton"
-	_spectator_button.text = "SONRAKİ OYUNCU"
-	_spectator_button.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_spectator_button.position = Vector2(-160.0, -142.0)
-	_spectator_button.size = Vector2(320.0, 56.0)
-	_spectator_button.custom_minimum_size = Vector2(280.0, 54.0)
-	_spectator_button.add_theme_font_size_override("font_size", 17)
-	_spectator_button.add_theme_color_override("font_color", Color("#f4f7fa"))
-	_spectator_button.pressed.connect(_cycle_spectator_target)
-	_spectator_button.visible = false
-	_spectator_button.z_index = 31
-	add_child(_spectator_button)
-
-func _make_label(font_size: int, alignment: int) -> Label:
-	var label := Label.new()
-	label.horizontal_alignment = alignment
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", Color(0.93, 0.96, 0.98, 1.0))
-	add_child(label)
-	return label
-
-func _create_buy_ui() -> void:
-	_buy_button = Button.new()
-	_buy_button.text = "SATIN AL  [B]"
-	_buy_button.custom_minimum_size = Vector2(190, 54)
-	_buy_button.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_buy_button.position = Vector2(-95, -145)
-	_buy_button.add_theme_font_size_override("font_size", 19)
-	_buy_button.pressed.connect(_toggle_buy_menu)
-	add_child(_buy_button)
-
-	_buy_panel = PanelContainer.new()
-	_buy_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_buy_panel.visible = false
-	_buy_panel.z_index = 40
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#101923", 0.97)
-	style.border_color = Color("#69d9e5")
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(10)
-	style.content_margin_left = 18
-	style.content_margin_right = 18
-	style.content_margin_top = 14
-	style.content_margin_bottom = 14
-	_buy_panel.add_theme_stylebox_override("panel", style)
-	add_child(_buy_panel)
-
-	var layout := VBoxContainer.new()
-	layout.add_theme_constant_override("separation", 10)
-	_buy_panel.add_child(layout)
-	var header := HBoxContainer.new()
-	layout.add_child(header)
-	var title := Label.new()
-	title.text = "SİLAH PAZARI"
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.add_theme_font_size_override("font_size", 24)
-	title.add_theme_color_override("font_color", Color("#69d9e5"))
-	header.add_child(title)
-	var close := Button.new()
-	close.text = "KAPAT  ✕"
-	close.pressed.connect(func(): _buy_panel.visible = false)
-	header.add_child(close)
-	var info := Label.new()
-	info.text = "Yalnızca doğma alanında ve satın alma süresince kullanılabilir."
-	info.add_theme_font_size_override("font_size", 16)
-	info.add_theme_color_override("font_color", Color("#aab8c4"))
-	layout.add_child(info)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	layout.add_child(scroll)
-	_buy_list = VBoxContainer.new()
-	_buy_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_buy_list.add_theme_constant_override("separation", 8)
-	scroll.add_child(_buy_list)
-	_build_weapon_buttons()
-	_layout_buy_panel()
-
-func _create_scoreboard_ui() -> void:
-	_scoreboard_button = Button.new()
-	_scoreboard_button.text = "SKOR  [TAB]"
-	_scoreboard_button.custom_minimum_size = Vector2(126.0, 38.0)
-	_scoreboard_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_scoreboard_button.position = Vector2(-150.0, 70.0)
-	_scoreboard_button.pressed.connect(_toggle_scoreboard)
-	add_child(_scoreboard_button)
-
-	_scoreboard_panel = PanelContainer.new()
-	_scoreboard_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_scoreboard_panel.position = Vector2(-235.0, -205.0)
-	_scoreboard_panel.size = Vector2(470.0, 410.0)
-	_scoreboard_panel.visible = false
-	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Color("#101923", 0.97)
-	panel_style.border_color = Color("#69d9e5")
-	panel_style.set_border_width_all(2)
-	panel_style.set_corner_radius_all(10)
-	panel_style.content_margin_left = 18
-	panel_style.content_margin_right = 18
-	panel_style.content_margin_top = 16
-	panel_style.content_margin_bottom = 16
-	_scoreboard_panel.add_theme_stylebox_override("panel", panel_style)
-	add_child(_scoreboard_panel)
-
-	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 12)
-	_scoreboard_panel.add_child(content)
-	var header := HBoxContainer.new()
-	content.add_child(header)
-	var title := Label.new()
-	title.text = "MAÇ SKOR TABLOSU"
-	title.add_theme_font_size_override("font_size", 21)
-	title.add_theme_color_override("font_color", Color("#69d9e5"))
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(title)
-	var close := Button.new()
-	close.text = "KAPAT  ✕"
-	close.pressed.connect(func(): _scoreboard_panel.visible = false)
-	header.add_child(close)
-	_scoreboard_label = RichTextLabel.new()
-	_scoreboard_label.fit_content = false
-	_scoreboard_label.scroll_active = true
-	_scoreboard_label.custom_minimum_size = Vector2(0.0, 120.0)
-	_scoreboard_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_scoreboard_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_scoreboard_label.add_theme_font_size_override("normal_font_size", 14)
-	_scoreboard_label.add_theme_color_override("default_color", Color("#edf3f7"))
-	_scoreboard_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	content.add_child(_scoreboard_label)
-
-
-func _toggle_scoreboard() -> void:
-	if is_instance_valid(_buy_panel) and _buy_panel.visible:
-		_buy_panel.visible = false
-	_scoreboard_panel.visible = not _scoreboard_panel.visible
-	_update_scoreboard()
-
-
-func _update_scoreboard() -> void:
-	if not is_instance_valid(_scoreboard_label) or not is_instance_valid(_match_director):
-		return
-	var state_name := "SATIN ALMA" if _match_director.state == MatchDirector.MatchState.BUY_PHASE else ("CANLI" if _match_director.state == MatchDirector.MatchState.LIVE else "RAUND ARASI")
-	var overtime_text := "UZATMA %d" % _match_director.overtime_set if _match_director.overtime else "MR12"
-	var scoreboard_text := "%s  ·  %s\nALPHA %d : %d BRAVO\n\nOYUNCU                         TAKIM     ÖLD/ÖL\n" % [overtime_text, _context_label.text, _match_director.alpha_score, _match_director.bravo_score]
-	var rows := _match_director.get_player_scoreboard_rows()
-	for row in rows:
-		var team_name := "ALPHA" if int(row.get("team", 0)) == MatchDirector.Team.ALPHA else "BRAVO"
-		var player_name := str(row.get("name", "OYUNCU")).left(18)
-		scoreboard_text += "%-18s   %-5s    %2d / %-2d\n" % [player_name, team_name, int(row.get("kills", 0)), int(row.get("deaths", 0))]
-	scoreboard_text += "\nTAKIM CANLI: A %d  /  B %d\nPARA: A $%d  /  B $%d\nRAUND %d  ·  %s  ·  %s" % [_match_director.alpha_alive, _match_director.bravo_alive, _match_director.alpha_money, _match_director.bravo_money, _match_director.round_number, overtime_text, state_name]
-	_scoreboard_label.text = scoreboard_text
-
-
-func _buy_ui_scale(safe_rect: Rect2) -> float:
-	# Scale the market against the usable landscape viewport, not desktop pixels.
-	return clampf(minf(safe_rect.size.x / 1280.0, safe_rect.size.y / 720.0), 0.78, 1.18)
-
-func _layout_buy_panel(safe_area_override: Rect2 = Rect2()) -> void:
-	if not is_instance_valid(_buy_panel):
-		return
-	var safe_rect := safe_area_override
-	if safe_rect.size.x <= 0.0 or safe_rect.size.y <= 0.0:
-		safe_rect = SAFE_AREA_LAYOUT.get_viewport_rect(get_viewport_rect().size)
-	if safe_rect.size.x <= 0.0 or safe_rect.size.y <= 0.0:
-		return
-	_buy_market_scale = _buy_ui_scale(safe_rect)
-	# The buy market should occupy most of the usable landscape screen and stay centered.
-	var panel_width := maxf(minf(safe_rect.size.x * 0.94, 1560.0), 1.0)
-	var panel_height := maxf(minf(safe_rect.size.y * 0.92, 980.0), 1.0)
-	var panel_size := Vector2(panel_width, panel_height)
-	_buy_panel.custom_minimum_size = panel_size
-	_set_control_rect(_buy_panel, Rect2(safe_rect.position + (safe_rect.size - panel_size) * 0.5, panel_size))
-	var panel_style := _buy_panel.get_theme_stylebox("panel").duplicate() as StyleBoxFlat
-	if is_instance_valid(panel_style):
-		var margin := 14.0 * _buy_market_scale
-		panel_style.content_margin_left = margin
-		panel_style.content_margin_right = margin
-		panel_style.content_margin_top = margin
-		panel_style.content_margin_bottom = margin
-		_buy_panel.add_theme_stylebox_override("panel", panel_style)
-
-func _build_weapon_buttons() -> void:
-	for child in _buy_list.get_children():
-		child.queue_free()
-	for category in WeaponCatalog.get_categories():
-		var heading := Label.new()
-		heading.text = "— " + category + " —"
-		heading.add_theme_font_size_override("font_size", maxi(15, roundi(19.0 * _buy_market_scale)))
-		heading.add_theme_color_override("font_color", Color("#69d9e5"))
-		_buy_list.add_child(heading)
-		var grid := GridContainer.new()
-		var safe_rect := SAFE_AREA_LAYOUT.get_viewport_rect(get_viewport_rect().size)
-		grid.columns = 3 if safe_rect.size.x >= 1400.0 else 2
-		grid.add_theme_constant_override("h_separation", maxi(5, roundi(8.0 * _buy_market_scale)))
-		grid.add_theme_constant_override("v_separation", maxi(4, roundi(6.0 * _buy_market_scale)))
-		_buy_list.add_child(grid)
-		for weapon_id in WeaponCatalog.WEAPONS:
-			var data: Dictionary = WeaponCatalog.WEAPONS[weapon_id]
-			if str(data.category) != category:
-				continue
-			var button := Button.new()
-			button.text = "%s   $%d" % [data.name, int(data.price)]
-			button.custom_minimum_size = Vector2(0, maxf(44.0, 54.0 * _buy_market_scale))
-			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			button.add_theme_font_size_override("font_size", maxi(13, roundi(17.0 * _buy_market_scale)))
-			button.pressed.connect(_purchase_weapon.bind(str(weapon_id)))
-			grid.add_child(button)
-
-func handle_back_button() -> bool:
-	if is_instance_valid(_scoreboard_panel) and _scoreboard_panel.visible:
-		_scoreboard_panel.visible = false
-		return true
-	if is_instance_valid(_buy_panel) and _buy_panel.visible:
-		_buy_panel.visible = false
-		return true
-	return false
+func bind_match(match_mgr: MatchManager, p: PlayerController, pause_ctrl: Control) -> void:
+	mm = match_mgr
+	player = p
+	_pause_menu = pause_ctrl
+	touch_controls.player = p
+	mm.hud_updated.connect(_on_hud_updated)
+	mm.killfeed_event.connect(_on_killfeed)
+	mm.round_banner.connect(_on_banner)
+	mm.match_over.connect(_on_match_over)
+	p.health_changed.connect(_on_health)
+	p.weapon_state_changed.connect(_on_weapon_state)
+	p.hit_event.connect(_on_hit)
+	p.damaged_event.connect(_on_damaged)
+	p.crosshair_bloom_changed.connect(func(bl: float): _bloom = bl)
+	if is_instance_valid(mm.map_node):
+		_radar_data = mm.map_node.get_radar_data()
+	_rebuild_buy_grid()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_TAB:
-			_toggle_scoreboard()
-			get_viewport().set_input_as_handled()
-		elif event.keycode == KEY_ESCAPE:
-			if handle_back_button():
-				get_viewport().set_input_as_handled()
+	if event.is_action_pressed("buy_menu"):
+		_toggle_buy()
+	elif event.is_action_pressed("scoreboard"):
+		_toggle_scoreboard()
+	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		if _buy_panel.visible:
+			_buy_panel.visible = false
+			if not OS.has_feature("mobile"): Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		else:
+			_toggle_pause()
+
+func _build_top_bar() -> void:
+	var bar := PanelContainer.new()
+	bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	bar.position = Vector2(-132, 10)
+	bar.size = Vector2(264, 52)
+	bar.add_theme_stylebox_override("panel", UITheme.panel(UITheme.BG_GLASS, Color(1, 1, 1, 0.16), 10, 1, 6))
+	add_child(bar)
+
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 12)
+	bar.add_child(h)
+
+	_score_a_lbl = UITheme.make_label("0", 24, UITheme.CYAN, HORIZONTAL_ALIGNMENT_CENTER)
+	_score_a_lbl.custom_minimum_size = Vector2(44, 34)
+	h.add_child(_score_a_lbl)
+
+	var mid := VBoxContainer.new()
+	mid.alignment = BoxContainer.ALIGNMENT_CENTER
+	_timer_lbl = UITheme.make_label("1:55", 18, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	_timer_lbl.custom_minimum_size = Vector2(88, 26)
+	mid.add_child(_timer_lbl)
+	h.add_child(mid)
+
+	_score_b_lbl = UITheme.make_label("0", 24, UITheme.AMBER, HORIZONTAL_ALIGNMENT_CENTER)
+	_score_b_lbl.custom_minimum_size = Vector2(44, 34)
+	h.add_child(_score_b_lbl)
+
+func _build_bottom_left() -> void:
+	var box := PanelContainer.new()
+	box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	box.position = Vector2(18, -94)
+	box.size = Vector2(236, 78)
+	box.add_theme_stylebox_override("panel", UITheme.panel(UITheme.BG_GLASS, Color(1, 1, 1, 0.15), 10, 1, 10))
+	add_child(box)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	box.add_child(v)
+
+	var row1 := HBoxContainer.new()
+	row1.add_theme_constant_override("separation", 10)
+	v.add_child(row1)
+	_hp_lbl = UITheme.make_label("100", 22, UITheme.GREEN)
+	row1.add_child(_hp_lbl)
+	_hp_bar = _make_bar(UITheme.GREEN, 100)
+	row1.add_child(_hp_bar)
+
+	var row2 := HBoxContainer.new()
+	row2.add_theme_constant_override("separation", 10)
+	v.add_child(row2)
+	_armor_lbl = UITheme.make_label("0", 14, UITheme.CYAN)
+	_armor_lbl.custom_minimum_size = Vector2(36, 16)
+	row2.add_child(_armor_lbl)
+	_armor_bar = _make_bar(UITheme.CYAN, 100)
+	_armor_bar.custom_minimum_size = Vector2(100, 6)
+	row2.add_child(_armor_bar)
+
+	_money_lbl = UITheme.make_label("$800", 16, UITheme.AMBER)
+	_money_lbl.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_money_lbl.position = Vector2(174, 14)
+	_money_lbl.size = Vector2(120, 28)
+	add_child(_money_lbl)
+
+func _make_bar(col: Color, max_v: float) -> ProgressBar:
+	var pb := ProgressBar.new()
+	pb.max_value = max_v
+	pb.value = max_v
+	pb.show_percentage = false
+	pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pb.custom_minimum_size = Vector2(110, 8)
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.0, 0.0, 0.0, 0.5)
+	bg.set_corner_radius_all(4)
+	var fg := StyleBoxFlat.new()
+	fg.bg_color = col
+	fg.set_corner_radius_all(4)
+	pb.add_theme_stylebox_override("background", bg)
+	pb.add_theme_stylebox_override("fill", fg)
+	return pb
+
+func _build_bottom_right() -> void:
+	var panel := PanelContainer.new()
+	panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	panel.position = Vector2(-248, -94)
+	panel.size = Vector2(230, 78)
+	panel.add_theme_stylebox_override("panel", UITheme.panel(UITheme.BG_GLASS, Color(1, 1, 1, 0.15), 10, 1, 8))
+	add_child(panel)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	panel.add_child(v)
+	_wpn_name_lbl = UITheme.make_label("USP-S", 13, UITheme.CYAN, HORIZONTAL_ALIGNMENT_RIGHT)
+	v.add_child(_wpn_name_lbl)
+	var ammo_row := HBoxContainer.new()
+	ammo_row.alignment = BoxContainer.ALIGNMENT_END
+	ammo_row.add_theme_constant_override("separation", 6)
+	v.add_child(ammo_row)
+	_ammo_mag_lbl = UITheme.make_label("12", 26, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT)
+	_ammo_res_lbl = UITheme.make_label("/ 36", 15, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_RIGHT)
+	ammo_row.add_child(_ammo_mag_lbl)
+	ammo_row.add_child(_ammo_res_lbl)
+
+	# Bottom-center Standoff 2 quick weapon slot pills (tap to switch!)
+	var strip := HBoxContainer.new()
+	strip.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	strip.position = Vector2(-180, -68)
+	strip.size = Vector2(360, 52)
+	strip.alignment = BoxContainer.ALIGNMENT_CENTER
+	strip.add_theme_constant_override("separation", 8)
+	add_child(strip)
+
+	for slot in ["primary", "secondary", "knife"]:
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(110, 48)
+		b.expand_icon = true
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		UITheme.style_button(b, UITheme.BG_GLASS, Color(1, 1, 1, 0.14), Color(0.14, 0.24, 0.3, 0.9), 8, 12)
+		b.pressed.connect(func():
+			if is_instance_valid(player):
+				player.switch_to_slot(slot)
+		)
+		strip.add_child(b)
+		_slot_btns[slot] = b
+
+func _build_killfeed() -> void:
+	_killfeed_box = VBoxContainer.new()
+	_killfeed_box.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_killfeed_box.position = Vector2(-330, 70)
+	_killfeed_box.size = Vector2(314, 170)
+	_killfeed_box.add_theme_constant_override("separation", 5)
+	_killfeed_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_killfeed_box)
+
+func _build_banner() -> void:
+	_banner_panel = PanelContainer.new()
+	_banner_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_banner_panel.position = Vector2(-210, 96)
+	_banner_panel.size = Vector2(420, 72)
+	_banner_panel.visible = false
+	_banner_panel.add_theme_stylebox_override("panel", UITheme.panel(Color(0.03, 0.05, 0.08, 0.86), UITheme.CYAN, 10, 2, 10))
+	add_child(_banner_panel)
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	_banner_title = UITheme.make_label("", 22, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	_banner_sub = UITheme.make_label("", 13, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_CENTER)
+	v.add_child(_banner_title)
+	v.add_child(_banner_sub)
+	_banner_panel.add_child(v)
+
+func _build_defuse_ui() -> void:
+	_defuse_lbl = UITheme.make_label("BOMBA İMHA EDİLİYOR...", 15, UITheme.CYAN, HORIZONTAL_ALIGNMENT_CENTER)
+	_defuse_lbl.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_defuse_lbl.position = Vector2(-130, 62)
+	_defuse_lbl.size = Vector2(260, 24)
+	_defuse_lbl.visible = false
+	add_child(_defuse_lbl)
+	_defuse_bar = _make_bar(UITheme.CYAN, 1.0)
+	_defuse_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_defuse_bar.position = Vector2(-120, 90)
+	_defuse_bar.size = Vector2(240, 12)
+	_defuse_bar.visible = false
+	add_child(_defuse_bar)
+
+func _build_buy_panel() -> void:
+	_buy_panel = PanelContainer.new()
+	_buy_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_buy_panel.position = Vector2(-410, -240)
+	_buy_panel.size = Vector2(820, 480)
+	_buy_panel.visible = false
+	_buy_panel.z_index = 40
+	_buy_panel.add_theme_stylebox_override("panel", UITheme.panel(UITheme.BG_PANEL, UITheme.CYAN, 14, 2, 16))
+	add_child(_buy_panel)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	_buy_panel.add_child(v)
+
+	var hdr := HBoxContainer.new()
+	v.add_child(hdr)
+	var title := UITheme.make_label("SİLAH & EKİPMAN PAZARI", 22, UITheme.CYAN)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hdr.add_child(title)
+	var close := Button.new()
+	close.text = "KAPAT ✕"
+	UITheme.style_button(close, UITheme.BG_CARD, Color(1, 1, 1, 0.2), Color(0.35, 0.12, 0.12, 0.9), 8, 14)
+	close.pressed.connect(_toggle_buy)
+	hdr.add_child(close)
+
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 6)
+	v.add_child(tabs)
+	for cat in WeaponDB.CATEGORIES:
+		var tb := Button.new()
+		tb.text = cat
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		UITheme.style_button(tb, UITheme.BG_CARD, Color(1, 1, 1, 0.14), Color(0.12, 0.26, 0.34, 0.95), 7, 13)
+		tb.pressed.connect(func():
+			AudioManager.play_ui("ui_select")
+			_buy_cat = cat
+			_rebuild_buy_grid()
+		)
+		tabs.add_child(tb)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(scroll)
+	_buy_grid = GridContainer.new()
+	_buy_grid.columns = 3
+	_buy_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_buy_grid.add_theme_constant_override("h_separation", 10)
+	_buy_grid.add_theme_constant_override("v_separation", 10)
+	scroll.add_child(_buy_grid)
+
+func _rebuild_buy_grid() -> void:
+	for c in _buy_grid.get_children():
+		c.queue_free()
+	var items: Array = []
+	if _buy_cat == "EKİPMAN":
+		for gid in WeaponDB.GEAR:
+			var g := WeaponDB.get_gear(gid)
+			items.append({"id": gid, "gear": true, "name": g["name"], "price": g["price"], "icon": g["icon"], "dmg": 0})
+	else:
+		for wid in WeaponDB.BUY_ORDER:
+			var w := WeaponDB.get_weapon(wid)
+			if str(w.get("category", "")) == _buy_cat:
+				items.append({"id": wid, "gear": false, "name": w["name"], "price": w["price"], "icon": w["icon"], "dmg": w["damage"]})
+	for it in items:
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(236, 114)
+		UITheme.style_button(btn, UITheme.BG_CARD, Color(1, 1, 1, 0.14), Color(0.11, 0.23, 0.3, 0.96), 10, 14)
+		var lay := VBoxContainer.new()
+		lay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		lay.add_theme_constant_override("separation", 4)
+		lay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.add_child(lay)
+		var ico := TextureRect.new()
+		ico.texture = ResourceLoader.load(str(it["icon"])) if ResourceLoader.exists(str(it["icon"])) else null
+		ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ico.custom_minimum_size = Vector2(120, 48)
+		ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lay.add_child(ico)
+		var nm := UITheme.make_label(str(it["name"]), 16, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lay.add_child(nm)
+		var pr := UITheme.make_label("$%d" % int(it["price"]), 15, UITheme.AMBER, HORIZONTAL_ALIGNMENT_CENTER)
+		pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lay.add_child(pr)
+		var captured: Dictionary = it
+		btn.pressed.connect(func():
+			if not is_instance_valid(mm): return
+			if captured["gear"]:
+				mm.buy_gear(str(captured["id"]))
+			else:
+				mm.buy_weapon(str(captured["id"]))
+		)
+		_buy_grid.add_child(btn)
+
+func _build_scoreboard() -> void:
+	_score_panel = PanelContainer.new()
+	_score_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_score_panel.position = Vector2(-260, -210)
+	_score_panel.size = Vector2(520, 420)
+	_score_panel.visible = false
+	_score_panel.z_index = 45
+	_score_panel.add_theme_stylebox_override("panel", UITheme.panel(UITheme.BG_PANEL, Color(1, 1, 1, 0.2), 12, 2, 16))
+	add_child(_score_panel)
+	_score_text = RichTextLabel.new()
+	_score_text.bbcode_enabled = true
+	_score_panel.add_child(_score_text)
+
+func _build_end_panel() -> void:
+	_end_panel = PanelContainer.new()
+	_end_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_end_panel.position = Vector2(-230, -150)
+	_end_panel.size = Vector2(460, 300)
+	_end_panel.visible = false
+	_end_panel.z_index = 60
+	_end_panel.add_theme_stylebox_override("panel", UITheme.panel(UITheme.BG_PANEL, UITheme.AMBER, 16, 2, 22))
+	add_child(_end_panel)
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 14)
+	_end_panel.add_child(v)
+	_end_title = UITheme.make_label("ZAFER!", 38, UITheme.CYAN, HORIZONTAL_ALIGNMENT_CENTER)
+	_end_score = UITheme.make_label("7 : 3", 28, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	v.add_child(_end_title)
+	v.add_child(_end_score)
+	var btn_row := HBoxContainer.new()
+	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	btn_row.add_theme_constant_override("separation", 12)
+	v.add_child(btn_row)
+	var again := Button.new()
+	again.text = "TEKRAR OYNA"
+	again.custom_minimum_size = Vector2(180, 48)
+	UITheme.style_button(again, Color("#153a45"), UITheme.CYAN, Color("#1f5463"), 10, 16)
+	again.pressed.connect(func(): get_tree().reload_current_scene())
+	btn_row.add_child(again)
+	var menu := Button.new()
+	menu.text = "ANA MENÜ"
+	menu.custom_minimum_size = Vector2(160, 48)
+	UITheme.style_button(menu, UITheme.BG_CARD, Color(1, 1, 1, 0.2), Color("#253445"), 10, 16)
+	menu.pressed.connect(func():
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+	)
+	btn_row.add_child(menu)
+
+func _build_flash() -> void:
+	_flash_rect = ColorRect.new()
+	_flash_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_flash_rect.color = Color(1, 1, 1, 0)
+	_flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_flash_rect.z_index = 90
+	add_child(_flash_rect)
+
+func _toggle_buy() -> void:
+	if not is_instance_valid(mm) or not mm.can_buy_now():
+		return
+	_buy_panel.visible = not _buy_panel.visible
+	AudioManager.play_ui("ui_click")
+	if not OS.has_feature("mobile"):
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _buy_panel.visible else Input.MOUSE_MODE_CAPTURED
+	if _buy_panel.visible:
+		_rebuild_buy_grid()
+
+func _toggle_scoreboard() -> void:
+	_score_panel.visible = not _score_panel.visible
+	AudioManager.play_ui("ui_click")
+
+func _toggle_pause() -> void:
+	if is_instance_valid(_pause_menu):
+		var show := not _pause_menu.visible
+		_pause_menu.visible = show
+		get_tree().paused = show
+		if not OS.has_feature("mobile"):
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if show else Input.MOUSE_MODE_CAPTURED
+
+func _on_hud_updated(st: Dictionary) -> void:
+	_score_a_lbl.text = str(st["score_a"])
+	_score_b_lbl.text = str(st["score_b"])
+	_bomb_planted = bool(st["bomb_planted"])
+	var t := int(ceil(maxf(float(st["timer"]), 0.0)))
+	_timer_lbl.text = "%d:%02d" % [t / 60, t % 60]
+	_timer_lbl.add_theme_color_override("font_color", UITheme.RED if _bomb_planted else (UITheme.AMBER if st["state"] == "BUY" else Color.WHITE))
+	_money_lbl.text = "$%d" % int(st["money"])
+	_buy_btn.visible = bool(st["can_buy"])
+	_alive_a = st["a_alive"]
+	_alive_b = st["b_alive"]
+	_defuse_bar.visible = bool(st["defusing"])
+	_defuse_lbl.visible = bool(st["defusing"])
+	_defuse_bar.value = float(st["defuse_progress"])
+
+	# Refresh weapon slot strip icons
+	if is_instance_valid(player):
+		for slot in ["primary", "secondary", "knife"]:
+			var b: Button = _slot_btns[slot]
+			var wid := str(player.owned_slots.get(slot, ""))
+			b.visible = not wid.is_empty()
+			if not wid.is_empty():
+				var w := WeaponDB.get_weapon(wid)
+				b.icon = ResourceLoader.load(str(w["icon"])) if ResourceLoader.exists(str(w["icon"])) else null
+				var active: bool = (player.active_slot == slot)
+				UITheme.style_button(b, Color(0.10, 0.22, 0.28, 0.9) if active else UITheme.BG_GLASS, UITheme.CYAN if active else Color(1, 1, 1, 0.14), Color(0.16, 0.3, 0.36, 0.95), 8, 11)
+
+	if _score_panel.visible:
+		var lines := "[b][color=#3cd3e6]ALPHA (%d)[/color]  vs  [color=#ffab38]BRAVO (%d)[/color][/b]\n\n" % [st["score_a"], st["score_b"]]
+		lines += "[color=#9fb3c4]OYUNCU             K   D   HS[/color]\n"
+		for nm in st["stats"]:
+			var r: Dictionary = st["stats"][nm]
+			var c := "#3cd3e6" if int(r["team"]) == 0 else "#ffab38"
+			lines += "[color=%s]%-16s[/color]  %2d  %2d  %2d\n" % [c, nm, int(r["kills"]), int(r["deaths"]), int(r["hs"])]
+		_score_text.text = lines
+
+func _on_health(hp: int, arm: int, helm: bool) -> void:
+	_hp_lbl.text = str(hp)
+	_hp_bar.value = hp
+	var hc := UITheme.GREEN if hp > 55 else (UITheme.AMBER if hp > 28 else UITheme.RED)
+	_hp_lbl.add_theme_color_override("font_color", hc)
+	_armor_lbl.text = ("%d%s" % [arm, "H" if helm else ""]) if arm > 0 else "0"
+	_armor_bar.value = arm
+
+func _on_weapon_state(w_id: String, mag: int, res: int, scope_lv: int, reloading: bool) -> void:
+	_cur_weapon_id = w_id
+	_scope_level = scope_lv
+	var w := WeaponDB.get_weapon(w_id)
+	_wpn_name_lbl.text = str(w.get("name", w_id.to_upper())) + ("  [DOLDUR]" if reloading else "")
+	_ammo_mag_lbl.text = "∞" if w_id == "knife" else str(mag)
+	_ammo_res_lbl.text = "" if w_id == "knife" else "/ %d" % res
+	touch_controls.visible = true
+
+func _on_hit(is_hs: bool, is_kill: bool, _dmg: int, _pos: Vector3) -> void:
+	_hit_timer = 0.24 if is_kill else 0.16
+	_hit_is_hs = is_hs
+	_hit_is_kill = is_kill
+
+func _on_damaged(attacker_pos: Vector3, _amt: int) -> void:
+	if not is_instance_valid(player):
+		return
+	var to_a := attacker_pos - player.global_position
+	to_a.y = 0.0
+	var local_dir := player.global_basis.inverse() * to_a
+	_dmg_angle = atan2(local_dir.x, -local_dir.z)
+	_dmg_arc_timer = 0.65
+
+func _on_killfeed(k_name: String, k_team: int, v_name: String, v_team: int, w_id: String, is_hs: bool) -> void:
+	var pill := PanelContainer.new()
+	var border := UITheme.AMBER if is_hs else Color(1, 1, 1, 0.16)
+	pill.add_theme_stylebox_override("panel", UITheme.panel(Color(0.03, 0.05, 0.08, 0.82), border, 6, 1, 5))
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_END
+	h.add_theme_constant_override("separation", 6)
+	pill.add_child(h)
+	h.add_child(UITheme.make_label(k_name, 13, UITheme.CYAN if k_team == 0 else UITheme.AMBER))
+	var w := WeaponDB.get_weapon(w_id)
+	var ico_path := str(w.get("icon", "res://assets/icons/w_he.svg"))
+	if ResourceLoader.exists(ico_path):
+		var tr := TextureRect.new()
+		tr.texture = ResourceLoader.load(ico_path)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.custom_minimum_size = Vector2(36, 16)
+		h.add_child(tr)
+	if is_hs:
+		var hs_tr := TextureRect.new()
+		hs_tr.texture = UITheme.load_icon("headshot")
+		hs_tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		hs_tr.custom_minimum_size = Vector2(16, 16)
+		h.add_child(hs_tr)
+	h.add_child(UITheme.make_label(v_name, 13, UITheme.CYAN if v_team == 0 else UITheme.AMBER))
+	_killfeed_box.add_child(pill)
+	while _killfeed_box.get_child_count() > 4:
+		_killfeed_box.get_child(0).queue_free()
+	get_tree().create_timer(5.5).timeout.connect(func():
+		if is_instance_valid(pill): pill.queue_free()
+	)
+
+func _on_banner(title: String, sub: String, col: Color) -> void:
+	_banner_title.text = title
+	_banner_title.add_theme_color_override("font_color", col)
+	_banner_sub.text = sub
+	_banner_panel.add_theme_stylebox_override("panel", UITheme.panel(Color(0.03, 0.05, 0.08, 0.88), col, 10, 2, 10))
+	_banner_panel.visible = true
+	_banner_timer = 2.6
+
+func _on_match_over(won: bool, sa: int, sb: int) -> void:
+	_end_title.text = "ZAFER!" if won else "MAĞLUBİYET"
+	_end_title.add_theme_color_override("font_color", UITheme.CYAN if won else UITheme.RED)
+	_end_score.text = "%d  :  %d" % [sa, sb]
+	_end_panel.visible = true
+	if not OS.has_feature("mobile"):
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _process(delta: float) -> void:
-	if not is_instance_valid(_match_director):
-		_match_director = get_tree().get_first_node_in_group("match_director") as MatchDirector
-		if is_instance_valid(_match_director):
-			_match_director.score_changed.connect(_on_score_changed)
-			_match_director.buy_phase_started.connect(_on_buy_phase_started)
-			_match_director.live_phase_started.connect(_on_live_phase_started)
-			_match_director.match_ended.connect(_on_match_ended)
-			_match_director.kill_awarded.connect(_on_kill_awarded)
-			if not _match_director.round_started.is_connected(_on_round_started):
-				_match_director.round_started.connect(_on_round_started)
-			_on_score_changed(_match_director.alpha_score, _match_director.bravo_score)
-	if not is_instance_valid(_player):
-		_player = get_tree().get_first_node_in_group("local_player") as FPSController
-		_player_signals_connected = false
-	if is_instance_valid(_player):
-		if not _player_signals_connected:
-			if not _player.player_died.is_connected(_on_local_player_died):
-				_player.player_died.connect(_on_local_player_died)
-			_player_signals_connected = true
-		_refresh_spectator_ui()
-		_health_label.text = "%03d HP" % _player.health
-		var utility_status: Dictionary = _player.get_utility_status()
-		set_utility_info(str(utility_status.get("selected", "")), utility_status.get("inventory", {}))
-		var in_buy_zone := _player.can_buy_at_spawn()
-		_buy_button.visible = in_buy_zone
-		if not in_buy_zone:
-			_buy_panel.visible = false
-	if is_instance_valid(_match_director):
-		_update_scoreboard()
-		var seconds := int(ceil(_match_director.time_left))
-		var timer_text := "%02d:%02d" % [seconds / 60, seconds % 60]
-		_money_label.text = "$%d" % _match_director.alpha_money
-		if _match_director.state == MatchDirector.MatchState.BUY_PHASE:
-			_phase_label.text = "BUY PHASE  •  " + timer_text
-		elif _match_director.state == MatchDirector.MatchState.LIVE:
-			_phase_label.text = "ROUND LIVE  •  " + timer_text
-		if _match_director.bomb_planted:
-			_phase_label.text = "BOMB PLANTED  •  %02d" % int(ceil(_match_director.bomb_time_left))
-	if _hit_marker_visible:
-		_hit_marker_timer -= delta
-		if _hit_marker_timer <= 0.0:
-			_hit_marker_visible = false
-			queue_redraw()
-	if _headshot_timer > 0.0:
-		_headshot_timer = maxf(_headshot_timer - delta, 0.0)
-		_headshot_label.visible = _headshot_timer > 0.0
-	if _kill_feed_timer > 0.0:
-		_kill_feed_timer = maxf(_kill_feed_timer - delta, 0.0)
-		_kill_feed_label.visible = _kill_feed_timer > 0.0
-
-func _on_local_player_died() -> void:
-	_buy_button.visible = false
-	_buy_panel.visible = false
-	_refresh_spectator_ui()
-
-func _on_round_started(_round_number: int) -> void:
-	_refresh_spectator_ui()
-
-func _refresh_spectator_ui() -> void:
-	if not is_instance_valid(_player) or not _player.is_spectating():
-		_spectator_label.visible = false
-		_spectator_button.visible = false
-		return
-	_spectator_label.visible = true
-	_spectator_label.text = "ELENDİN  •  İZLENİYOR: " + _player.get_spectator_target_name()
-	_spectator_button.visible = _player.can_cycle_spectator_target()
-	_spectator_button.text = "SONRAKİ OYUNCU  ›"
-
-func _cycle_spectator_target() -> void:
-	if not is_instance_valid(_player):
-		return
-	_player.cycle_spectator_target()
-	_refresh_spectator_ui()
-
-func _toggle_buy_menu() -> void:
-	if not is_instance_valid(_player) or not _player.can_buy_at_spawn():
-		return
-	_build_weapon_buttons()
-	_buy_panel.visible = not _buy_panel.visible
-
-func _purchase_weapon(weapon_id: String) -> void:
-	if not is_instance_valid(_player):
-		return
-	if _player.purchase_weapon(weapon_id):
-		_money_label.text = "$%d" % _match_director.alpha_money
-		_buy_panel.visible = false
-	else:
-		_phase_label.text = "YETERSİZ BAKİYE / SATIN ALMA KAPALI"
-
-func flash_screen(strength: float) -> void:
-	if not is_instance_valid(_flash_overlay):
-		return
-	if is_instance_valid(_flash_tween) and _flash_tween.is_running():
-		_flash_tween.kill()
-	_flash_overlay.visible = true
-	_flash_overlay.color = Color(1.0, 1.0, 1.0, 0.0)
-	_flash_tween = create_tween()
-	var peak := clampf(strength, 0.0, 1.0) * 0.92
-	_flash_tween.tween_property(_flash_overlay, "color:a", peak, 0.07)
-	_flash_tween.tween_property(_flash_overlay, "color:a", 0.0, 0.65 + peak * 1.45)
-	_flash_tween.tween_callback(func(): _flash_overlay.visible = false)
-
-func set_interaction_hint(message: String) -> void:
-	if is_instance_valid(_interaction_label):
-		_interaction_label.text = message
-		_interaction_label.visible = true
-
-func set_ammo(current: int, reserve: int) -> void:
-	if is_instance_valid(_ammo_label):
-		_ammo_label.text = "%02d / %02d" % [current, reserve]
-
-func set_weapon_info(weapon_name: String, current: int, reserve: int) -> void:
-	if is_instance_valid(_ammo_label):
-		_ammo_label.text = "%s   %02d / %02d" % [weapon_name, current, reserve]
-
-func set_utility_info(selected: String, inventory: Dictionary) -> void:
-	if not is_instance_valid(_utility_label):
-		return
-	var grenade_names := {
-		"he_grenade": "HE",
-		"flashbang": "FLASH",
-		"smoke_grenade": "SMOKE",
-		"molotov": "MOLOTOV",
-		"decoy": "DECOY"
-	}
-	var parts := PackedStringArray()
-	for grenade_id in ["he_grenade", "flashbang", "smoke_grenade", "molotov", "decoy"]:
-		var amount := int(inventory.get(grenade_id, 0))
-		if amount <= 0:
-			continue
-		var marker := "▶" if grenade_id == selected else ""
-		parts.append("%s%s %d" % [marker, grenade_names[grenade_id], amount])
-	_utility_label.text = "UTILITY  —" if parts.is_empty() else "UTILITY  " + "   ".join(parts)
-
-func show_hit_marker() -> void:
-	_hit_marker_visible = true
-	_hit_marker_timer = 0.12
+	if _banner_timer > 0.0:
+		_banner_timer -= delta
+		if _banner_timer <= 0.0:
+			_banner_panel.visible = false
+	_hit_timer = maxf(_hit_timer - delta, 0.0)
+	_dmg_arc_timer = maxf(_dmg_arc_timer - delta, 0.0)
+	if is_instance_valid(player):
+		_flash_rect.color = Color(1, 1, 1, clampf(player._flash_alpha, 0.0, 1.0))
 	queue_redraw()
 
-func show_headshot_marker(dealt_damage: int) -> void:
-	show_hit_marker()
-	_headshot_label.text = "KAFA VURUŞU  ·  %d HASAR" % dealt_damage
-	_headshot_label.visible = true
-	_headshot_timer = 0.85
-
-
-func _on_kill_awarded(team: int, reward: int) -> void:
-	var team_name := "ALPHA" if team == MatchDirector.Team.ALPHA else "BRAVO"
-	_kill_feed_label.text = "%s  ·  ELİMİNASYON  +$%d" % [team_name, reward]
-	_kill_feed_label.add_theme_color_override("font_color", Color("#69d9e5") if team == MatchDirector.Team.ALPHA else Color("#ff8a80"))
-	_kill_feed_label.visible = true
-	_kill_feed_timer = 2.4
-
-
-func _on_score_changed(alpha: int, bravo: int) -> void:
-	_score_label.text = "ALPHA   %d : %d   BRAVO" % [alpha, bravo]
-
-func _on_buy_phase_started(_round: int, _duration: float, pistol_round: bool) -> void:
-	_phase_label.text = "PISTOL ROUND" if pistol_round else "BUY PHASE"
-	if is_instance_valid(_buy_panel):
-		_buy_panel.visible = false
-
-func _on_live_phase_started(_round: int, _duration: float) -> void:
-	_phase_label.text = "ROUND LIVE"
-	_buy_panel.visible = false
-
-func _on_match_ended(winning_team: String) -> void:
-	_phase_label.text = "MATCH WON  •  " + winning_team.to_upper()
-	_buy_button.visible = false
-	_buy_panel.visible = false
-
 func _draw() -> void:
-	if show_crosshair:
-		var center := size * 0.5
-		var color := Color(0.88, 0.94, 0.92, 0.92)
-		draw_line(center + Vector2(-7, 0), center + Vector2(-3, 0), color, 2.0)
-		draw_line(center + Vector2(3, 0), center + Vector2(7, 0), color, 2.0)
-		draw_line(center + Vector2(0, -7), center + Vector2(0, -3), color, 2.0)
-		draw_line(center + Vector2(0, 3), center + Vector2(0, 7), color, 2.0)
-	if _hit_marker_visible:
-		var center := size * 0.5
-		var hit_color := Color(1.0, 0.78, 0.24, 1.0)
-		draw_line(center + Vector2(-10, -10), center + Vector2(-4, -4), hit_color, 2.5)
-		draw_line(center + Vector2(10, -10), center + Vector2(4, -4), hit_color, 2.5)
-		draw_line(center + Vector2(-10, 10), center + Vector2(-4, 4), hit_color, 2.5)
-		draw_line(center + Vector2(10, 10), center + Vector2(4, 4), hit_color, 2.5)
+	var vs := get_viewport_rect().size
+	var center := vs * 0.5
+
+	# 1. AWP Full-Screen Sniper Scope Overlay
+	if _scope_level > 0:
+		var r := minf(vs.x, vs.y) * 0.44
+		# Thick outer black vignette mask
+		draw_rect(Rect2(0, 0, vs.x, center.y - r), Color.BLACK)
+		draw_rect(Rect2(0, center.y + r, vs.x, vs.y - (center.y + r)), Color.BLACK)
+		draw_rect(Rect2(0, 0, center.x - r, vs.y), Color.BLACK)
+		draw_rect(Rect2(center.x + r, 0, vs.x - (center.x + r), vs.y), Color.BLACK)
+		draw_arc(center, r, 0, TAU, 72, Color.BLACK, 24.0)
+		draw_arc(center, r, 0, TAU, 72, Color(0.2, 0.9, 1.0, 0.35), 2.0)
+		draw_line(Vector2(center.x - r, center.y), Vector2(center.x + r, center.y), Color(0, 0, 0, 0.9), 2.0)
+		draw_line(Vector2(center.x, center.y - r), Vector2(center.x, center.y + r), Color(0, 0, 0, 0.9), 2.0)
+		for i in range(-4, 5):
+			if i == 0: continue
+			var off := float(i) * (r * 0.16)
+			draw_line(Vector2(center.x + off, center.y - 6), Vector2(center.x + off, center.y + 6), Color(0, 0, 0, 0.85), 1.5)
+			draw_line(Vector2(center.x - 6, center.y + off), Vector2(center.x + 6, center.y + off), Color(0, 0, 0, 0.85), 1.5)
+		draw_circle(center, 3.0, Color("#ff3b30"))
+	else:
+		# 2. Crisp Customizable Dynamic Crosshair
+		var c_col := GameSettings.crosshair_color if is_instance_valid(GameSettings) else Color("#3de89a")
+		var c_sz := GameSettings.crosshair_size if is_instance_valid(GameSettings) else 7.0
+		var c_gap := (GameSettings.crosshair_gap if is_instance_valid(GameSettings) else 4.5) + (_bloom * 7.5 if GameSettings.crosshair_dynamic else 0.0)
+		var c_th := GameSettings.crosshair_thickness if is_instance_valid(GameSettings) else 2.0
+		for d in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
+			draw_line(center + d * c_gap, center + d * (c_gap + c_sz), Color(0, 0, 0, 0.7), c_th + 1.8)
+			draw_line(center + d * c_gap, center + d * (c_gap + c_sz), c_col, c_th)
+		if GameSettings.crosshair_dot:
+			draw_circle(center, 2.2, Color(0, 0, 0, 0.75))
+			draw_circle(center, 1.3, c_col)
+
+	# 3. Crisp Hitmarker X (red/gold on headshot or kill!)
+	if _hit_timer > 0.0:
+		var ha := clampf(_hit_timer / 0.16, 0.0, 1.0)
+		var hcol := Color("#ffcf56", ha) if _hit_is_hs else (Color("#ff4d3d", ha) if _hit_is_kill else Color(1, 1, 1, ha))
+		var g := 6.0
+		var l := 13.0 if (_hit_is_hs or _hit_is_kill) else 9.0
+		for sx in [-1.0, 1.0]:
+			for sy in [-1.0, 1.0]:
+				var dir := Vector2(sx, sy).normalized()
+				draw_line(center + dir * g, center + dir * (g + l), hcol, 2.6)
+
+	# 4. Directional Damage Arc
+	if _dmg_arc_timer > 0.0:
+		var da := clampf(_dmg_arc_timer / 0.65, 0.0, 1.0)
+		var ang := _dmg_angle - PI * 0.5
+		draw_arc(center, 78.0, ang - 0.42, ang + 0.42, 18, Color(1.0, 0.24, 0.18, da * 0.85), 5.0)
+
+	# 5. Live Top-Left Tactical Radar Minimap
+	_draw_radar(Rect2(16, 12, 146, 146))
+
+	# 6. Alive team pips flanking top scorebar
+	for i in range(_alive_a.size()):
+		var px := center.x - 154 - i * 16
+		draw_rect(Rect2(px, 28, 10, 14), UITheme.CYAN if _alive_a[i] else Color(0.25, 0.32, 0.38, 0.45))
+	for i in range(_alive_b.size()):
+		var px := center.x + 144 + i * 16
+		draw_rect(Rect2(px, 28, 10, 14), UITheme.AMBER if _alive_b[i] else Color(0.32, 0.28, 0.25, 0.45))
+
+func _draw_radar(rect: Rect2) -> void:
+	draw_rect(rect, Color(0.03, 0.055, 0.08, 0.78), true)
+	draw_rect(rect, Color(0.24, 0.82, 0.90, 0.42), false, 1.6)
+	if _radar_data.is_empty():
+		return
+	var b: Rect2 = _radar_data["bounds"]
+	var map_to_ui := func(wp: Vector3) -> Vector2:
+		var nx := (wp.x - b.position.x) / b.size.x
+		var nz := (wp.z - b.position.y) / b.size.y
+		return rect.position + Vector2(clampf(nx, 0.0, 1.0), clampf(nz, 0.0, 1.0)) * rect.size
+
+	# Walls
+	for wr in _radar_data["walls"]:
+		var r: Rect2 = wr
+		var p1 := rect.position + Vector2((r.position.x - b.position.x) / b.size.x, (r.position.y - b.position.y) / b.size.y) * rect.size
+		var sz := Vector2(r.size.x / b.size.x, r.size.y / b.size.y) * rect.size
+		draw_rect(Rect2(p1, sz).intersection(rect), Color(0.55, 0.65, 0.74, 0.55), true)
+
+	# A / B site badges
+	var sites: Dictionary = _radar_data["sites"]
+	for sk in sites:
+		var sp: Vector2 = map_to_ui.call(sites[sk])
+		var sc := UITheme.AMBER if sk == "A" else UITheme.CYAN
+		draw_circle(sp, 6.5, Color(sc, 0.35))
+		draw_string(ThemeDB.fallback_font, sp + Vector2(-4, 4), sk, HORIZONTAL_ALIGNMENT_CENTER, -1, 11, sc)
+
+	# Teammates & spotted enemies
+	if is_instance_valid(mm):
+		for bot in mm.bots:
+			if not is_instance_valid(bot) or not bot.is_alive(): continue
+			if bot.team == 0:
+				draw_circle(map_to_ui.call(bot.global_position), 3.6, UITheme.CYAN)
+			elif bot.is_spotted():
+				draw_circle(map_to_ui.call(bot.global_position), 3.8, UITheme.RED)
+		if mm.bomb_planted:
+			draw_circle(map_to_ui.call(mm.bomb_pos), 4.5, Color("#ff3b30"))
+
+	# Player position + facing cone
+	if is_instance_valid(player) and player.is_alive():
+		var pp: Vector2 = map_to_ui.call(player.global_position)
+		var fwd := -player.global_basis.z
+		var f2 := Vector2(fwd.x, fwd.z).normalized()
+		draw_line(pp, pp + f2 * 12.0, Color(0.24, 0.91, 0.60, 0.85), 2.0)
+		draw_circle(pp, 4.2, UITheme.GREEN)

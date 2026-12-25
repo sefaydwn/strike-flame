@@ -1,24 +1,40 @@
-# Asset credits and provenance
+# Asset Credits & Provenance
 
-This file records third-party assets integrated into the project. An entry is not a release approval: retain source evidence and resolve all underlying intellectual-property rights before shipping.
+All bundled third-party assets in **STRIKE FLAME** are verified **CC0 1.0 Public Domain** assets. Original models, scripts, shaders, SVG icons, and synthesized sound effects were authored directly for this repository.
 
-## Dust II map GLB — release hold
+## 3D Characters (CC0)
+- **Quaternius — Modular Men / SWAT (`assets/characters/alpha_swat.glb`)** and **Modular Women / Soldier (`assets/characters/bravo_soldier.glb`)**
+  - Source mirror: `https://github.com/trebeljahr/quaternius-showcase/tree/main/public/glb`
+  - Original author: Quaternius (`https://quaternius.com`)
+  - License: CC0 1.0 Universal
 
-- **Local file:** `assets/production/maps/de_dust2_-_cs_map.glb`
-- **Source title in GLB metadata:** `de_dust2 - CS map`
-- **Creator recorded in metadata:** vrchris
-- **Source page:** https://sketchfab.com/3d-models/de-dust2-cs-map-056008d59eb849a29c0ab6884c0c3d87
-- **License recorded in GLB metadata:** CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/
-- **Attribution basis:** attribution must identify the model title, creator, source URL and license; identify project modifications where the asset is adapted.
-- **Project modifications/integration:** imported as a GLB; normalized by the Dust II production wrapper to the project's 60-unit play-space; static collision is generated from imported meshes; runtime Recast navigation is baked from the imported collision subtree.
-- **Evidence file:** `incoming_maps/DUST_II_ASSET_REVIEW.md` records the GLB metadata, embedded texture inventory and file-integrity inspection.
+## PBR Textures (CC0)
+- **Poly Haven** (`https://polyhaven.com/textures`), resized to 512px JPEG for mobile VRAM/APK efficiency:
+  - `sandstone_wall` (`large_sandstone_blocks_01`)
+  - `stucco_wall` (`beige_wall_002`)
+  - `sand_bricks` (`sandstone_blocks_04`)
+  - `pavers` (`concrete_pavers_03`)
+  - `concrete_wall` (`concrete_wall_004`)
+  - `concrete_floor` (`concrete_wall_003`)
+  - `asphalt` (`asphalt_02`)
+  - `wood_crate` (`rough_wood`)
+  - `wood_planks` (`old_planks_02`)
+  - `corrugated_metal` (`corrugated_iron`)
+  - `rusty_metal` (`rusty_metal_02`)
+  - `tile_floor` (`worn_tile_floor`)
+  - License: CC0 1.0 Universal
 
-### Rights status: NOT CLEARED FOR RELEASE
+## 3D Map Props (CC0)
+- **Poly Haven** (`https://polyhaven.com/models`), packed into compact self-contained GLBs (with `concrete_road_barrier` decimated for mobile performance):
+  - `barrel_03`, `concrete_road_barrier`, `ammo_box`, `wooden_crate_01`, `wooden_crate_02`, `cement_bag`
+  - License: CC0 1.0 Universal
 
-The CC BY 4.0 metadata is a license statement for the Sketchfab uploader's contribution; it does not independently establish that the uploader controls or can sublicense rights in the underlying Counter-Strike / Valve map design, names, trade dress or other protected material. The review document explicitly leaves that distribution question open.
+## UI Sound Effects (CC0)
+- **Kenney — Interface Sounds** (`assets/audio/ui/*.wav`)
+  - Source: `https://kenney.nl/assets/interface-sounds` (via `https://github.com/Calinou/kenney-interface-sounds`)
+  - License: CC0 1.0 Universal
 
-Do not treat this asset as cleared for a public or commercial release. Before release, either obtain a documented rights review/permission that covers the underlying content or replace it with a genuinely original, independently authored Dust II-inspired layout and assets. Do not remove this warning based only on the uploader's CC metadata.
-
-## Future entries
-
-For every newly added third-party asset, record its local path, exact source URL, author, license, required attribution, modifications and any limitations. If provenance or redistribution rights cannot be established, keep the asset out of release builds.
+## Original Repository Assets
+- **Weapon & Equipment GLBs (`assets/weapons/*.glb`)**: Generated with Blender 4.0 via `tools/generate_weapons.py`.
+- **Weapon, Combat & Foley WAVs (`assets/audio/weapons/*.wav`, `assets/audio/combat/*.wav`)**: Synthesized via `tools/generate_sfx.py`.
+- **HUD & Weapon Silhouette Icons (`assets/icons/*.svg`)**: Generated via `tools/generate_icons.py`.

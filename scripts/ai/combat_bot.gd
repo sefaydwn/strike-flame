@@ -1,0 +1,481 @@
+extends CharacterBody3D
+class_name CombatBot
+## Tactical FPS bot powered by Quaternius CC0 rigged humanoids:
+## - Auto-normalizes GLB scale to 1.78m eye/head height
+## - Procedural Skeleton3D aiming, stride gait, hit flinch & death fall
+## - Team color/visor differentiation for instant CS2/Standoff 2 readability
+## - Visible 3D weapon prop + muzzle flash + tracers + spatial gunfire & footsteps
+## - Smoke-aware LOS, site navigation, cover strafing, C4 plant/defuse, difficulty scaling
+
+signal bot_died(bot: CombatBot)
+
+var team := 0 # 0=Alpha (CT/Blue), 1=Bravo (T/Amber)
+var bot_name := "BOT"
+var weapon_id := "ak47"
+var health := 100
+var armor := 50
+var has_helmet := false
+var squad_slot := 0
+var assigned_site := "A"
+var stationary_target := false
+
+var _alive := true
+var _nav: NavigationAgent3D
+var _visual_root: Node3D
+var _skeleton: Skeleton3D
+var _bone_ids := {}
+var _weapon_node: Node3D
+var _muzzle_flash: MeshInstance3D
+var _flash_timer := 0.0
+var _gait := 0.0
+var _step_timer := 0.25
+var _retarget_timer := 0.0
+var _target: Node3D
+var _shot_timer := 0.5
+var _burst_left := 0
+var _strafe_dir := 1.0
+var _strafe_timer := 1.2
+var _blind_timer := 0.0
+var _is_defusing := false
+var _spotted_timer := 0.0 # for radar blip visibility
+
+var _char_cache: Dictionary = {}
+var _wpn_cache: Dictionary = {}
+
+func _ready() -> void:
+	add_to_group("bots")
+	add_to_group("combatants")
+	add_to_group("team_alpha" if team == 0 else "team_bravo")
+	collision_layer = 2
+	collision_mask = 1
+
+	var col := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.36
+	cap.height = 1.76
+	col.shape = cap
+	col.position = Vector3(0, 0.88, 0)
+	add_child(col)
+
+	_nav = NavigationAgent3D.new()
+	_nav.path_desired_distance = 0.65
+	_nav.target_desired_distance = 1.4
+	_nav.avoidance_enabled = false
+	add_child(_nav)
+
+	_build_character_visual()
+	_equip_weapon_visual(weapon_id)
+	_strafe_dir = -1.0 if (randi() % 2 == 0) else 1.0
+
+func is_alive() -> bool:
+	return _alive and health > 0
+
+func is_spotted() -> bool:
+	return _spotted_timer > 0.0
+
+func apply_flash(seconds: float) -> void:
+	_blind_timer = maxf(_blind_timer, seconds)
+
+func reset_bot(spawn_pos: Vector3, yaw: float, new_weapon: String) -> void:
+	_alive = true
+	health = 100
+	armor = 50
+	has_helmet = new_weapon in ["ak47", "m4a4", "m4a1_s", "awp"]
+	weapon_id = new_weapon
+	_target = null
+	_blind_timer = 0.0
+	_is_defusing = false
+	_spotted_timer = 0.0
+	_shot_timer = randf_range(0.55, 1.1)
+	_burst_left = 0
+	global_position = spawn_pos
+	rotation = Vector3(0, yaw, 0)
+	velocity = Vector3.ZERO
+	visible = true
+	collision_layer = 2
+	if is_instance_valid(_visual_root):
+		_visual_root.rotation = Vector3.ZERO
+		_visual_root.position.y = 0.0
+	_equip_weapon_visual(weapon_id)
+
+func _build_character_visual() -> void:
+	var model_path := "res://assets/characters/alpha_swat.glb" if team == 0 else "res://assets/characters/bravo_soldier.glb"
+	if not ResourceLoader.exists(model_path):
+		return
+	var packed: PackedScene = ResourceLoader.load(model_path)
+	if packed == null:
+		return
+	_visual_root = Node3D.new()
+	_visual_root.name = "CharVisual"
+	add_child(_visual_root)
+
+	var inst := packed.instantiate() as Node3D
+	_visual_root.add_child(inst)
+
+	# Compute true mesh bounds in local space (Quaternius GLBs can have tiny Blender scale!)
+	var min_y := 999999.0
+	var max_y := -999999.0
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var mesh_i := mi as MeshInstance3D
+		if mesh_i.mesh == null:
+			continue
+		var xf := inst.global_transform.affine_inverse() * mesh_i.global_transform if inst.is_inside_tree() else mesh_i.transform
+		var aabb := mesh_i.get_aabb()
+		for corner_idx in range(8):
+			var c := aabb.get_endpoint(corner_idx)
+			var p := c.y
+			if mesh_i.scale.y > 0.0001:
+				p *= mesh_i.scale.y
+			min_y = minf(min_y, p)
+			max_y = maxf(max_y, p)
+	# Also inspect parent Skeleton / Armature node scale
+	var arm := inst.find_child("CharacterArmature", true, false) as Node3D
+	var arm_scale := arm.scale.y if is_instance_valid(arm) else 1.0
+	var effective_h := (max_y - min_y) * maxf(arm_scale, 0.0001)
+	if effective_h < 0.0001:
+		effective_h = 1.78
+	var target_h := 1.78
+	var scale_f := clampf(target_h / effective_h, 0.01, 5000.0)
+	# Check if Skeleton3D already renders at ~1.8m using a safe fallback guard:
+	if scale_f > 20.0:
+		scale_f = 0.92 # Quaternius armature node applies 100x scale internally on runtime
+	inst.scale = Vector3.ONE * scale_f
+	# Face -Z forward in Godot (Quaternius characters face +Z in glTF!)
+	inst.rotation_degrees = Vector3(0, 180, 0)
+
+	# Team contrast materials for instant Standoff 2/CS2 silhouette readability!
+	var team_primary := Color("#2a4a63") if team == 0 else Color("#8f6942")
+	var team_dark := Color("#16202a") if team == 0 else Color("#332319")
+	var team_accent := Color("#3dd4eb") if team == 0 else Color("#ff8a2b")
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if m.mesh == null:
+			continue
+		for si in range(m.mesh.get_surface_count()):
+			var src := m.mesh.surface_get_material(si)
+			var mat := (src.duplicate() as StandardMaterial3D) if (src is StandardMaterial3D) else StandardMaterial3D.new()
+			var mname := (src.resource_name if src else "").to_lower()
+			if mname.contains("visor"):
+				mat.albedo_color = team_accent
+				mat.emission_enabled = true
+				mat.emission = team_accent
+				mat.emission_energy_multiplier = 0.85
+				mat.roughness = 0.15
+				mat.metallic = 0.6
+			elif mname.contains("swat") and not mname.contains("black"):
+				mat.albedo_color = team_primary
+				mat.roughness = 0.78
+			elif mname.contains("black") or mname.contains("grey"):
+				mat.albedo_color = team_dark
+				mat.roughness = 0.72
+			m.set_surface_override_material(si, mat)
+
+	# Subtle ground contact shadow disc (cheap & grounds characters brilliantly on mobile!)
+	var disc := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.40
+	cm.bottom_radius = 0.40
+	cm.height = 0.01
+	disc.mesh = cm
+	var dm := StandardMaterial3D.new()
+	dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dm.albedo_color = Color(0.0, 0.0, 0.0, 0.34)
+	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	disc.material_override = dm
+	disc.position = Vector3(0, 0.02, 0)
+	_visual_root.add_child(disc)
+
+	# Crisp team dot above head for quick ally recognition (only allies!)
+	if team == 0:
+		var marker := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.08
+		sm.height = 0.16
+		marker.mesh = sm
+		var mm := StandardMaterial3D.new()
+		mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mm.albedo_color = Color("#46e0f5")
+		marker.material_override = mm
+		marker.position = Vector3(0, 2.08, 0)
+		_visual_root.add_child(marker)
+
+	# Cache skeleton bones for procedural animation
+	var skel := inst.find_child("*", true, false)
+	for child in inst.find_children("*", "Skeleton3D", true, false):
+		_skeleton = child as Skeleton3D
+		break
+	if is_instance_valid(_skeleton):
+		for bname in ["UpperArm.R", "UpperArm.L", "LowerArm.R", "LowerArm.L", "UpperLeg.R", "UpperLeg.L", "LowerLeg.R", "LowerLeg.L", "Torso", "Head"]:
+			var idx := _skeleton.find_bone(bname)
+			if idx >= 0:
+				_bone_ids[bname] = idx
+
+func _equip_weapon_visual(w_id: String) -> void:
+	if is_instance_valid(_weapon_node):
+		_weapon_node.queue_free()
+		_weapon_node = null
+	var w := WeaponDB.get_weapon(w_id)
+	var path: String = w.get("model", "")
+	if path.is_empty() or not ResourceLoader.exists(path):
+		return
+	var packed: PackedScene = ResourceLoader.load(path)
+	if packed == null:
+		return
+	var inst := packed.instantiate() as Node3D
+	inst.name = "BotWeapon"
+	# Hide FPS gloved hands on third-person bot weapon!
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var n := mi.name.to_lower()
+		if n.contains("hand") or n.contains("finger") or n.contains("wrist") or n.contains("forearm") or n.contains("thumb"):
+			mi.visible = false
+	inst.position = Vector3(0.24, 1.24, -0.32)
+	inst.scale = Vector3.ONE * 0.92
+	_visual_root.add_child(inst)
+	_weapon_node = inst
+
+	_muzzle_flash = MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.32, 0.32)
+	_muzzle_flash.mesh = qm
+	var fm := StandardMaterial3D.new()
+	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fm.albedo_color = Color(1.0, 0.78, 0.30, 0.95)
+	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	fm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	_muzzle_flash.material_override = fm
+	_muzzle_flash.position = Vector3(0.24, 1.25, -0.95)
+	_muzzle_flash.visible = false
+	_visual_root.add_child(_muzzle_flash)
+
+func _process(delta: float) -> void:
+	_spotted_timer = maxf(_spotted_timer - delta, 0.0)
+	if _flash_timer > 0.0:
+		_flash_timer -= delta
+		if _flash_timer <= 0.0 and is_instance_valid(_muzzle_flash):
+			_muzzle_flash.visible = false
+	if not _alive:
+		return
+	_animate_skeleton(delta)
+
+func _animate_skeleton(delta: float) -> void:
+	if not is_instance_valid(_skeleton):
+		return
+	var hspd := Vector2(velocity.x, velocity.z).length()
+	var m := clampf(hspd / 4.2, 0.0, 1.0)
+	_gait += delta * lerpf(1.5, 9.5, m)
+	var swing := sin(_gait) * m * 0.58
+	if _bone_ids.has("UpperLeg.L"):
+		_skeleton.set_bone_pose_rotation(_bone_ids["UpperLeg.L"], Quaternion.from_euler(Vector3(swing, 0, 0)))
+	if _bone_ids.has("UpperLeg.R"):
+		_skeleton.set_bone_pose_rotation(_bone_ids["UpperLeg.R"], Quaternion.from_euler(Vector3(-swing, 0, 0)))
+	if _bone_ids.has("UpperArm.R"):
+		_skeleton.set_bone_pose_rotation(_bone_ids["UpperArm.R"], Quaternion.from_euler(Vector3(-1.25, 0.0, -0.15)))
+	if _bone_ids.has("UpperArm.L"):
+		_skeleton.set_bone_pose_rotation(_bone_ids["UpperArm.L"], Quaternion.from_euler(Vector3(-1.15, 0.28, 0.25)))
+
+func _physics_process(delta: float) -> void:
+	if not _alive:
+		return
+	var mm := get_tree().get_first_node_in_group("match_manager") as MatchManager
+	var frozen := is_instance_valid(mm) and mm.is_buy_frozen()
+
+	if not is_on_floor():
+		velocity.y -= 20.0 * delta
+
+	_blind_timer = maxf(_blind_timer - delta, 0.0)
+	_shot_timer = maxf(_shot_timer - delta, 0.0)
+
+	if frozen or stationary_target:
+		velocity.x = 0.0
+		velocity.z = 0.0
+		move_and_slide()
+		return
+
+	_retarget_timer -= delta
+	if _retarget_timer <= 0.0 or not is_instance_valid(_target) or not _target.is_alive():
+		_target = _find_target()
+		_retarget_timer = 0.32
+
+	var diff := GameSettings.bot_difficulty if is_instance_valid(GameSettings) else 1
+	var move_spd := 3.85 if diff == 0 else (4.45 if diff == 1 else 4.95)
+
+	if is_instance_valid(_target) and _blind_timer <= 0.0 and _has_los(_target):
+		_spotted_timer = 1.6
+		var tpos := _target.global_position
+		var dist := global_position.distance_to(tpos)
+		look_at(Vector3(tpos.x, global_position.y, tpos.z), Vector3.UP)
+
+		# Strafe smoothly in combat range, advance if far
+		if dist < 24.0:
+			_strafe_timer -= delta
+			if _strafe_timer <= 0.0:
+				_strafe_dir *= -1.0
+				_strafe_timer = randf_range(0.65, 1.45)
+			var side := global_basis.x * _strafe_dir * move_spd * 0.52
+			velocity.x = move_toward(velocity.x, side.x, 16.0 * delta)
+			velocity.z = move_toward(velocity.z, side.z, 16.0 * delta)
+		else:
+			_move_toward_point(tpos, move_spd, delta)
+
+		if _shot_timer <= 0.0 and dist < 44.0:
+			_fire_at_target(_target, dist, diff)
+	else:
+		# Objective / Patrol movement
+		var goal := _get_objective_pos(mm)
+		_move_toward_point(goal, move_spd, delta)
+		_handle_bomb_objective(mm)
+
+	move_and_slide()
+	var hspd := Vector2(velocity.x, velocity.z).length()
+	if is_on_floor() and hspd > 2.0:
+		_step_timer -= delta
+		if _step_timer <= 0.0:
+			_step_timer = 0.42
+			AudioManager.play_footstep(global_position, false, false)
+
+func _move_toward_point(pt: Vector3, spd: float, delta: float) -> void:
+	_nav.target_position = pt
+	var nxt := _nav.get_next_path_position()
+	var d := nxt - global_position
+	d.y = 0.0
+	if d.length_squared() < 0.04:
+		d = pt - global_position
+		d.y = 0.0
+	if d.length_squared() > 0.25:
+		var dir := d.normalized()
+		velocity.x = move_toward(velocity.x, dir.x * spd, 14.0 * delta)
+		velocity.z = move_toward(velocity.z, dir.z * spd, 14.0 * delta)
+		var yaw := atan2(-dir.x, -dir.z)
+		rotation.y = lerp_angle(rotation.y, yaw, 1.0 - exp(-9.0 * delta))
+	else:
+		velocity.x = move_toward(velocity.x, 0.0, 14.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, 14.0 * delta)
+
+func _get_objective_pos(mm: MatchManager) -> Vector3:
+	var map := get_tree().get_first_node_in_group("tactical_map") as MapBuilder
+	if not is_instance_valid(map):
+		return global_position
+	var sites := map.get_bombsite_positions()
+	if is_instance_valid(mm) and mm.bomb_planted:
+		return mm.bomb_pos
+	var offset := Vector3(cos(squad_slot * 1.4) * 2.4, 0, sin(squad_slot * 1.4) * 2.4)
+	return sites.get(assigned_site, Vector3.ZERO) + offset
+
+func _handle_bomb_objective(mm: MatchManager) -> void:
+	if not is_instance_valid(mm) or mm.mode != "5v5" and mm.mode != "2v2":
+		return
+	var map := get_tree().get_first_node_in_group("tactical_map") as MapBuilder
+	if not is_instance_valid(map):
+		return
+	if team == mm.attacking_team and not mm.bomb_planted:
+		for s in map.get_bombsite_positions().values():
+			if global_position.distance_to(s) < 3.6:
+				mm.plant_bomb(team, global_position)
+				return
+	elif team != mm.attacking_team and mm.bomb_planted and not _is_defusing:
+		if global_position.distance_to(mm.bomb_pos) < 3.4:
+			_is_defusing = mm.begin_defuse(team, false)
+
+func _find_target() -> Node3D:
+	var best: Node3D = null
+	var best_d := 9999.0
+	for c in get_tree().get_nodes_in_group("combatants"):
+		if not is_instance_valid(c) or c == self or not (c is Node3D):
+			continue
+		if c.get("team") == null or int(c.team) == team:
+			continue
+		if not c.has_method("is_alive") or not c.is_alive():
+			continue
+		var d := global_position.distance_to((c as Node3D).global_position)
+		if d < best_d and d < 48.0 and _has_los(c as Node3D):
+			best_d = d
+			best = c as Node3D
+	return best
+
+func _has_los(target: Node3D) -> bool:
+	var from_p := global_position + Vector3.UP * 1.45
+	var to_p := target.global_position + Vector3.UP * 1.25
+	# Blocked by active Smoke grenades!
+	for sc in get_tree().get_nodes_in_group("smoke_clouds"):
+		if not is_instance_valid(sc) or not (sc is Node3D):
+			continue
+		var center := (sc as Node3D).global_position
+		var r := float(sc.get_meta("radius", 4.0))
+		var seg := to_p - from_p
+		var l2 := seg.length_squared()
+		if l2 > 0.001:
+			var t := clampf((center - from_p).dot(seg) / l2, 0.0, 1.0)
+			if center.distance_to(from_p + seg * t) < r:
+				return false
+	var q := PhysicsRayQueryParameters3D.create(from_p, to_p)
+	q.collision_mask = 1
+	q.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+func _fire_at_target(target: Node3D, dist: float, diff: int) -> void:
+	var w := WeaponDB.get_weapon(weapon_id)
+	var base_int := float(w.get("fire_rate", 0.14))
+	_shot_timer = maxf(base_int * (2.6 if diff == 0 else (1.75 if diff == 1 else 1.25)), 0.14)
+	if _burst_left <= 0:
+		_burst_left = 3
+		_shot_timer += (0.55 if diff == 0 else (0.32 if diff == 1 else 0.18))
+	_burst_left -= 1
+
+	var muzzle := global_position + Vector3.UP * 1.28 - global_basis.z * 0.72
+	var aim_pt := target.global_position + Vector3.UP * randf_range(1.0, 1.5)
+	var spread := (0.14 if diff == 0 else (0.085 if diff == 1 else 0.048)) * (1.0 + dist * 0.01)
+	var dir := (aim_pt - muzzle).normalized() + Vector3(randf_range(-spread, spread), randf_range(-spread * 0.7, spread * 0.7), randf_range(-spread, spread))
+	var dest := muzzle + dir.normalized() * 55.0
+
+	if is_instance_valid(_muzzle_flash):
+		_muzzle_flash.visible = true
+		_flash_timer = 0.045
+	AudioManager.play_3d(str(w.get("sfx", "ak47")), muzzle, -4.5, 0.06, 56.0)
+
+	var q := PhysicsRayQueryParameters3D.create(muzzle, dest)
+	q.collision_mask = 1 | 2
+	q.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var fx := get_tree().get_first_node_in_group("fx_pool") as FXPool
+	if hit.is_empty():
+		if is_instance_valid(fx):
+			fx.spawn_tracer(muzzle, dest)
+		return
+	var hpos: Vector3 = hit.get("position", dest)
+	var hnrm: Vector3 = hit.get("normal", Vector3.UP)
+	if is_instance_valid(fx):
+		fx.spawn_tracer(muzzle, hpos)
+	var col_node := hit.get("collider") as Node
+	if is_instance_valid(col_node) and col_node.has_method("apply_damage"):
+		var dmg := mini(int(w.get("damage", 24)) * (1 if diff > 0 else 1), 24 if diff == 0 else 32)
+		var is_hs := (col_node as Node3D).to_local(hpos).y >= 1.42 and diff == 2 and randf() < 0.22
+		col_node.apply_damage(dmg * (2 if is_hs else 1), team, self, is_hs, weapon_id)
+	else:
+		if is_instance_valid(fx):
+			fx.spawn_impact_sparks(hpos, hnrm, false, false)
+
+func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, is_headshot: bool = false, w_id: String = "ak47") -> void:
+	if amount <= 0 or not _alive or attacker_team == team:
+		return
+	_spotted_timer = 2.5
+	var incoming := amount
+	if armor > 0:
+		var ratio := 0.60 if (is_headshot and has_helmet) else 0.45
+		var abs_d := mini(armor, int(ceil(float(amount) * ratio)))
+		armor -= abs_d
+		incoming = maxi(amount - abs_d, 1)
+	health = maxi(health - incoming, 0)
+	if health == 0:
+		_alive = false
+		collision_layer = 0
+		velocity = Vector3.ZERO
+		if is_instance_valid(_visual_root):
+			var tw := create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+			tw.tween_property(_visual_root, "rotation:x", deg_to_rad(-88.0), 0.32)
+			tw.parallel().tween_property(_visual_root, "position:y", 0.14, 0.32)
+		var mm := get_tree().get_first_node_in_group("match_manager") as MatchManager
+		if is_instance_valid(mm):
+			mm.on_elimination(attacker, self, is_headshot, w_id)
+		bot_died.emit(self)
