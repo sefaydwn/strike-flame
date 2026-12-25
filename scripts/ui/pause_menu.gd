@@ -77,6 +77,8 @@ func _ready() -> void:
 	restart.custom_minimum_size = Vector2(0, 44)
 	UITheme.style_button(restart, Color(0.12, 0.16, 0.22, 0.72), UITheme.BORDER_GLASS, Color(0.18, 0.25, 0.34, 0.90), 11, 14)
 	restart.pressed.connect(func():
+		AudioManager.stop_all_3d()
+		AudioManager.play_ui("ui_confirm")
 		get_tree().paused = false
 		get_tree().reload_current_scene()
 	)
@@ -87,6 +89,8 @@ func _ready() -> void:
 	lobby.custom_minimum_size = Vector2(0, 44)
 	UITheme.style_button(lobby, Color(0.24, 0.08, 0.09, 0.74), Color(1.0, 0.3, 0.24, 0.55), Color(0.38, 0.12, 0.12, 0.92), 11, 14, Color("#ffd4cf"))
 	lobby.pressed.connect(func():
+		AudioManager.stop_all_3d()
+		AudioManager.play_ui("ui_back")
 		get_tree().paused = false
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")

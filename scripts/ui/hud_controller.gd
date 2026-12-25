@@ -67,6 +67,8 @@ var _bomb_planted: bool = false
 var _pause_menu: Control
 var _cur_weapon_id: String = "usp_s"
 var _cur_money: int = 800
+var _last_slot_sig: String = ""
+var _last_nade_sig: String = ""
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -338,6 +340,10 @@ func _refresh_nade_pill() -> void:
 	if not is_instance_valid(_nade_btn) or not is_instance_valid(player):
 		return
 	var total: int = player.total_grenades()
+	var sig: String = "%d|%s" % [total, player.selected_grenade]
+	if sig == _last_nade_sig:
+		return
+	_last_nade_sig = sig
 	_nade_btn.visible = total > 0
 	if total > 0:
 		var ico_map: Dictionary = {"he_grenade": "w_he", "flashbang": "w_flash", "smoke_grenade": "w_smoke"}
@@ -658,13 +664,19 @@ func _build_end_panel() -> void:
 	again.text = "TEKRAR OYNA"
 	again.custom_minimum_size = Vector2(186, 50)
 	UITheme.style_button(again, Color(0.10, 0.42, 0.52, 0.90), UITheme.CYAN, Color(0.14, 0.54, 0.66, 0.98), 12, 16, Color.WHITE)
-	again.pressed.connect(func(): get_tree().reload_current_scene())
+	again.pressed.connect(func():
+		AudioManager.stop_all_3d()
+		AudioManager.play_ui("ui_confirm")
+		get_tree().reload_current_scene()
+	)
 	btn_row.add_child(again)
 	var menu := Button.new()
 	menu.text = "ANA MENÜ"
 	menu.custom_minimum_size = Vector2(166, 50)
 	UITheme.style_button(menu, Color(0.10, 0.14, 0.20, 0.72), UITheme.BORDER_GLASS, Color(0.16, 0.24, 0.34, 0.90), 12, 16)
 	menu.pressed.connect(func():
+		AudioManager.stop_all_3d()
+		AudioManager.play_ui("ui_back")
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 	)
@@ -723,26 +735,8 @@ func _on_hud_updated(st: Dictionary) -> void:
 	_defuse_panel.visible = defusing
 	_defuse_bar.value = float(st["defuse_progress"])
 
-	# Refresh weapon slot strip icons + grenade pill
-	if is_instance_valid(player):
-		for slot in ["primary", "secondary", "knife"]:
-			var s_key: String = str(slot)
-			var b: Button = _slot_btns[s_key]
-			var wid: String = str(player.owned_slots.get(s_key, ""))
-			b.visible = not wid.is_empty()
-			if not wid.is_empty():
-				var w: Dictionary = WeaponDB.get_weapon(wid)
-				var ico_path: String = str(w["icon"])
-				b.icon = ResourceLoader.load(ico_path) if ResourceLoader.exists(ico_path) else null
-				var active: bool = (player.active_slot == s_key)
-				UITheme.style_button(
-					b,
-					Color(0.10, 0.28, 0.38, 0.84) if active else Color(0.055, 0.085, 0.125, 0.52),
-					UITheme.CYAN if active else UITheme.BORDER_GLASS,
-					Color(0.16, 0.34, 0.44, 0.92),
-					11, 11
-				)
-		_refresh_nade_pill()
+	# Refresh weapon slot strip icons + grenade pill (cached to skip redundant StyleBox allocations)
+	_refresh_slot_strip()
 
 	if _score_overlay.visible:
 		var lines: String = "[b][color=#3cd3e6]ALPHA (%d)[/color]    vs    [color=#ffab38]BRAVO (%d)[/color][/b]\n\n" % [int(st["score_a"]), int(st["score_b"])]
@@ -763,6 +757,34 @@ func _on_hud_updated(st: Dictionary) -> void:
 				lines += "[color=#ffe0b0]%-16s[/color]  %2d  %2d  %2d\n" % [str(nm), int(r["kills"]), int(r["deaths"]), int(r["hs"])]
 		_score_text.text = lines
 
+func _refresh_slot_strip() -> void:
+	if not is_instance_valid(player):
+		return
+	var p_id: String = str(player.owned_slots.get("primary", ""))
+	var s_id: String = str(player.owned_slots.get("secondary", ""))
+	var k_id: String = str(player.owned_slots.get("knife", ""))
+	var sig: String = "%s|%s|%s|%s" % [p_id, s_id, k_id, player.active_slot]
+	if sig != _last_slot_sig:
+		_last_slot_sig = sig
+		for slot in ["primary", "secondary", "knife"]:
+			var s_key: String = str(slot)
+			var b: Button = _slot_btns[s_key]
+			var wid: String = str(player.owned_slots.get(s_key, ""))
+			b.visible = not wid.is_empty()
+			if not wid.is_empty():
+				var w: Dictionary = WeaponDB.get_weapon(wid)
+				var ico_path: String = str(w["icon"])
+				b.icon = ResourceLoader.load(ico_path) if ResourceLoader.exists(ico_path) else null
+				var active: bool = (player.active_slot == s_key)
+				UITheme.style_button(
+					b,
+					Color(0.10, 0.28, 0.38, 0.84) if active else Color(0.055, 0.085, 0.125, 0.52),
+					UITheme.CYAN if active else UITheme.BORDER_GLASS,
+					Color(0.16, 0.34, 0.44, 0.92),
+					11, 11
+				)
+	_refresh_nade_pill()
+
 func _on_health(hp: int, arm: int, helm: bool) -> void:
 	_hp_lbl.text = str(hp)
 	_hp_bar.value = hp
@@ -781,6 +803,7 @@ func _on_weapon_state(w_id: String, mag: int, res: int, scope_lv: int, reloading
 	var low_ammo: bool = (w_id != "knife" and float(mag) <= float(max_mag) * 0.25)
 	_ammo_mag_lbl.add_theme_color_override("font_color", UITheme.RED if low_ammo else Color.WHITE)
 	_ammo_res_lbl.text = "" if w_id == "knife" else "/ %d" % res
+	_refresh_slot_strip()
 	touch_controls.visible = true
 
 func _on_hit(is_hs: bool, is_kill: bool, _dmg: int, _pos: Vector3) -> void:
@@ -1013,7 +1036,10 @@ func _draw_radar(rect: Rect2) -> void:
 			elif bot.is_spotted():
 				draw_circle(map_to_ui.call(bot.global_position), 3.8, UITheme.RED)
 		if mm.bomb_planted:
-			draw_circle(map_to_ui.call(mm.bomb_pos), 4.5, Color("#ff3b30"))
+			var bp: Vector2 = map_to_ui.call(mm.bomb_pos)
+			var pulse_t: float = fmod(Time.get_ticks_msec() * 0.0022, 1.0)
+			draw_arc(bp, 4.0 + pulse_t * 9.0, 0.0, TAU, 16, Color(1.0, 0.25, 0.20, 1.0 - pulse_t), 1.6)
+			draw_circle(bp, 4.4, Color("#ff3b30"))
 
 	# Player position + facing cone
 	if is_instance_valid(player) and player.is_alive():

@@ -43,6 +43,7 @@ var _ads_active: bool = false
 var _spray_index := 0
 var _spray_reset_timer := 0.0
 var _view_punch := Vector2.ZERO # x=pitch deg, y=yaw deg
+var _shake_amount: float = 0.0
 var _bloom := 0.0
 
 var _crouching := false
@@ -121,10 +122,15 @@ func reset_for_round(spawn_pos: Vector3, yaw: float, keep_gear: bool, starter_pi
 	_ads_active = false
 	_spray_index = 0
 	_view_punch = Vector2.ZERO
+	_shake_amount = 0.0
 	_bloom = 0.0
 	_flash_alpha = 0.0
 	_defusing = false
 	_crouching = false
+	_trigger_held_last = false
+	_jump_queued = false
+	_coyote = 0.0
+	_jump_buf = 0.0
 	health = 100
 	if not keep_gear:
 		armor = 0
@@ -419,8 +425,12 @@ func try_bomb_action(pressed: bool) -> void:
 func apply_flash(seconds: float) -> void:
 	_flash_alpha = clampf(_flash_alpha + seconds * 0.72, 0.0, 1.0)
 
+func add_camera_shake(intensity: float) -> void:
+	_shake_amount = minf(_shake_amount + intensity, 6.0)
+
 func _process(delta: float) -> void:
 	if _spectating:
+		_shake_amount = 0.0
 		_update_spectator()
 		return
 	_cooldown = maxf(_cooldown - delta, 0.0)
@@ -431,9 +441,13 @@ func _process(delta: float) -> void:
 		_spray_index = maxi(_spray_index - 1, 0)
 		_spray_reset_timer = 0.075
 
-	# Smooth spring-damped viewpunch recovery (so gun kicks hard then recovers naturally!)
+	# Smooth spring-damped viewpunch recovery + damped explosion camera shake
 	_view_punch = _view_punch.lerp(Vector2.ZERO, 1.0 - exp(-11.0 * delta))
-	camera.rotation = Vector3(deg_to_rad(_view_punch.x), deg_to_rad(_view_punch.y), 0.0)
+	_shake_amount = maxf(_shake_amount - delta * 6.5, 0.0)
+	var sp: float = randf_range(-_shake_amount, _shake_amount)
+	var sy: float = randf_range(-_shake_amount, _shake_amount)
+	var sr: float = randf_range(-_shake_amount * 0.55, _shake_amount * 0.55)
+	camera.rotation = Vector3(deg_to_rad(_view_punch.x + sp), deg_to_rad(_view_punch.y + sy), deg_to_rad(sr))
 
 	# Smooth FOV for sniper scope and tactical ADS
 	var base_fov := GameSettings.fov if is_instance_valid(GameSettings) else 82.0
@@ -467,10 +481,13 @@ func _process(delta: float) -> void:
 	var strafe_in := Input.get_axis("move_left", "move_right")
 	weapon_rig.update_motion(delta, hspeed, strafe_in, is_on_floor(), _scope_level > 0)
 
-	# Objective hint state
+	# Objective hint & defuse safety state
 	if is_instance_valid(mm):
 		_can_plant_here = mm.can_player_plant(global_position)
 		_can_defuse_here = mm.can_player_defuse(global_position)
+		if _defusing and (not mm.bomb_planted or global_position.distance_to(mm.bomb_pos) > 4.2):
+			mm.cancel_defuse(team)
+			_defusing = false
 
 func _physics_process(delta: float) -> void:
 	if _spectating:
@@ -714,6 +731,10 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, i
 		_ads_active = false
 		weapon_rig.set_ads(false)
 		var mm := get_tree().get_first_node_in_group("match_manager") as MatchManager
+		if _defusing:
+			_defusing = false
+			if is_instance_valid(mm):
+				mm.cancel_defuse(team)
 		if is_instance_valid(mm):
 			mm.on_elimination(attacker, self, is_headshot, w_id)
 		_enter_spectator()

@@ -861,6 +861,7 @@ func _build_set_panel() -> PanelContainer:
 	v.add_child(_mk_slider("Görüş Açısı (FOV)", 70.0, 102.0, 1.0, GameSettings.fov, "%.0f°", func(x: float): GameSettings.fov = x; GameSettings.save_settings()))
 	v.add_child(_mk_toggle("Nişan Yardımı (Aim Assist)", GameSettings.aim_assist, func(x: bool): GameSettings.aim_assist = x; GameSettings.save_settings()))
 	v.add_child(_mk_toggle("Jiroskop Nişan", GameSettings.gyro_enabled, func(x: bool): GameSettings.gyro_enabled = x; GameSettings.save_settings()))
+	v.add_child(_mk_toggle("Dinamik Joystick", GameSettings.dynamic_joystick, func(x: bool): GameSettings.dynamic_joystick = x; GameSettings.save_settings()))
 	v.add_child(_mk_toggle("Ateşten Kaydırarak Nişan", GameSettings.fire_drag_aim, func(x: bool): GameSettings.fire_drag_aim = x; GameSettings.save_settings()))
 	v.add_child(_mk_toggle("Sol El Düzeni", GameSettings.left_handed, func(x: bool): GameSettings.left_handed = x; GameSettings.save_settings()))
 
@@ -873,10 +874,37 @@ func _build_set_panel() -> PanelContainer:
 	v.add_child(_mk_toggle("Merkez Nokta", GameSettings.crosshair_dot, func(x: bool): GameSettings.crosshair_dot = x; GameSettings.save_settings(); _xhair_preview.queue_redraw()))
 	v.add_child(_mk_toggle("Dinamik Hareket", GameSettings.crosshair_dynamic, func(x: bool): GameSettings.crosshair_dynamic = x; GameSettings.save_settings()))
 
-	v.add_child(UITheme.make_label("SES & BOT ZORLUĞU", 12, UITheme.CYAN))
+	v.add_child(UITheme.make_label("GRAFİK, SES & BOT ZORLUĞU", 12, UITheme.CYAN))
+	v.add_child(_mk_enum_slider("Grafik Kalitesi", ["Düşük", "Orta", "Yüksek"], GameSettings.graphics_quality, func(idx: int): GameSettings.graphics_quality = idx; GameSettings.save_settings()))
 	v.add_child(_mk_slider("Ana Ses", 0.0, 1.0, 0.05, GameSettings.master_volume, "%.0f%%", func(x: float): GameSettings.master_volume = x; GameSettings.save_settings(), 100.0))
-	v.add_child(_mk_slider("Bot Zorluğu (0-2)", 0.0, 2.0, 1.0, float(GameSettings.bot_difficulty), "Sv %.0f", func(x: float): GameSettings.bot_difficulty = int(round(x)); GameSettings.save_settings()))
+	v.add_child(_mk_slider("Efekt Sesi (SFX)", 0.0, 1.0, 0.05, GameSettings.sfx_volume, "%.0f%%", func(x: float): GameSettings.sfx_volume = x; GameSettings.save_settings(), 100.0))
+	v.add_child(_mk_enum_slider("Bot Zorluğu", ["Kolay", "Normal", "Zor"], GameSettings.bot_difficulty, func(idx: int): GameSettings.bot_difficulty = idx; GameSettings.save_settings()))
 	return p
+
+func _mk_enum_slider(lbl: String, options: Array, cur_idx: int, cb: Callable) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	var l := UITheme.make_label(lbl, 13, UITheme.TEXT_MID)
+	l.custom_minimum_size = Vector2(150, 22)
+	h.add_child(l)
+	var max_idx: int = maxi(options.size() - 1, 0)
+	var clamped_idx: int = clampi(cur_idx, 0, max_idx)
+	var s := HSlider.new()
+	s.min_value = 0.0
+	s.max_value = float(max_idx)
+	s.step = 1.0
+	s.value = float(clamped_idx)
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var val_lbl := UITheme.make_label(str(options[clamped_idx]), 12, UITheme.CYAN, HORIZONTAL_ALIGNMENT_RIGHT)
+	val_lbl.custom_minimum_size = Vector2(64, 22)
+	s.value_changed.connect(func(x: float):
+		var i: int = clampi(int(round(x)), 0, max_idx)
+		val_lbl.text = str(options[i])
+		cb.call(i)
+	)
+	h.add_child(s)
+	h.add_child(val_lbl)
+	return h
 
 func _mk_slider(lbl: String, mn: float, mx: float, step_v: float, cur: float, fmt: String, cb: Callable, disp_scale: float = 1.0) -> Control:
 	var h := HBoxContainer.new()
@@ -891,7 +919,7 @@ func _mk_slider(lbl: String, mn: float, mx: float, step_v: float, cur: float, fm
 	s.value = cur
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var val_lbl := UITheme.make_label(fmt % (cur * disp_scale), 12, UITheme.CYAN, HORIZONTAL_ALIGNMENT_RIGHT)
-	val_lbl.custom_minimum_size = Vector2(58, 22)
+	val_lbl.custom_minimum_size = Vector2(64, 22)
 	s.value_changed.connect(func(x: float):
 		val_lbl.text = fmt % (x * disp_scale)
 		cb.call(x)

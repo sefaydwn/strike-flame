@@ -34,6 +34,8 @@ var fx_pool: FXPool
 var bots: Array[CombatBot] = []
 var bomb_entity: BombEntity
 var stats := {} # actor_name -> {team, kills, deaths, hs}
+var _loss_streak: int = 0
+var _hud_emit_timer: float = 0.0
 
 func _ready() -> void:
 	add_to_group("match_manager")
@@ -138,7 +140,7 @@ func buy_gear(g_id: String) -> bool:
 	_emit_hud()
 	return true
 
-func _begin_round(first: bool = false) -> void:
+func _begin_round(first: bool = false, is_halftime: bool = false) -> void:
 	if is_instance_valid(bomb_entity):
 		bomb_entity.queue_free()
 		bomb_entity = null
@@ -150,24 +152,29 @@ func _begin_round(first: bool = false) -> void:
 	for sc in get_tree().get_nodes_in_group("smoke_clouds"):
 		sc.queue_free()
 
-	var ct_side := 0 if attacking_team == 1 else 1
-	var p_spawns := map_node.get_spawns(0 if attacking_team == 1 else 1, 5)
-	var e_spawns := map_node.get_spawns(1 if attacking_team == 1 else 0, 5)
-	var p_yaw := 0.0 if (0 == ct_side) else PI
-	var is_pistol_round := (mode == "5v5" or mode == "2v2") and (round_num == 1 or round_num == _half_round() + 1)
-	var starter_gun := "usp_s" if ct_side == 0 else "glock_18"
+	var ct_side: int = 0 if attacking_team == 1 else 1
+	var p_spawn_side: int = 0 if attacking_team == 1 else 1
+	var p_spawns: Array[Vector3] = map_node.get_spawns(p_spawn_side, 5)
+	var e_spawns: Array[Vector3] = map_node.get_spawns(1 - p_spawn_side, 5)
+	# CRITICAL: North spawns (side 0, z=-26) must face South (+Z = yaw PI).
+	# South spawns (side 1, z=+26) must face North (-Z = yaw 0.0).
+	var p_yaw: float = PI if p_spawn_side == 0 else 0.0
+	var is_pistol_round: bool = (mode == "5v5" or mode == "2v2") and (round_num == 1 or round_num == _half_round() + 1)
+	var starter_gun: String = "usp_s" if ct_side == 0 else "glock_18"
 	var grant_rifle: String = "ak47" if mode == "tdm" else ""
-	player.reset_for_round(p_spawns[0], p_yaw, not first and not is_pistol_round and player.is_alive(), starter_gun, grant_rifle)
+	player.reset_for_round(p_spawns[0], p_yaw, not first and not is_pistol_round and not is_halftime and player.is_alive(), starter_gun, grant_rifle)
 
-	var a_idx := 1
-	var b_idx := 0
+	var a_idx: int = 1
+	var b_idx: int = 0
 	for b in bots:
-		var is_ally := b.team == 0
-		var pos := p_spawns[a_idx % p_spawns.size()] if is_ally else e_spawns[b_idx % e_spawns.size()]
-		if is_ally: a_idx += 1
-		else: b_idx += 1
-		var yaw := p_yaw if is_ally else (PI - p_yaw)
-		var bot_gun := _pick_bot_weapon(b.team, is_pistol_round)
+		var is_ally: bool = b.team == 0
+		var pos: Vector3 = p_spawns[a_idx % p_spawns.size()] if is_ally else e_spawns[b_idx % e_spawns.size()]
+		if is_ally:
+			a_idx += 1
+		else:
+			b_idx += 1
+		var yaw: float = p_yaw if is_ally else (PI - p_yaw)
+		var bot_gun: String = _pick_bot_weapon(b.team, is_pistol_round)
 		b.reset_bot(pos, yaw, bot_gun)
 
 	if mode == "tdm":
@@ -176,9 +183,12 @@ func _begin_round(first: bool = false) -> void:
 		round_banner.emit("TAKIM ÖLÜM MAÇI", "İlk 30 skora ulaşan takım kazanır!", Color("#ffab38"))
 	else:
 		state = "BUY"
-		timer = 7.0 # crisp mobile buy phase!
-		var role_txt := "SAVUNMA (ALPHA)" if player.team != attacking_team else "SALDIRI (BOMBA)"
-		round_banner.emit("RAUND %d" % round_num, role_txt + " • SATIN ALMA SÜRESİ", Color("#3cd3e6"))
+		timer = 7.0 # crisp mobile buy phase
+		var role_txt: String = "SAVUNMA (ALPHA)" if player.team != attacking_team else "SALDIRI (BOMBA)"
+		if is_halftime:
+			round_banner.emit("DEVRE ARASI — RAUND %d" % round_num, "TARAF DEĞİŞTİ • " + role_txt, Color("#ffab38"))
+		else:
+			round_banner.emit("RAUND %d" % round_num, role_txt + " • SATIN ALMA SÜRESİ", Color("#3cd3e6"))
 	_emit_hud()
 
 func _pick_bot_weapon(b_team: int, pistol_round: bool) -> String:
@@ -203,7 +213,9 @@ func _process(delta: float) -> void:
 		if timer <= 0.0:
 			state = "LIVE"
 			timer = 115.0
+			AudioManager.play_ui("ui_confirm")
 			round_banner.emit("BAŞLA!", "Bölgeleri koru veya rakipleri ele", Color("#3de89a"))
+			_emit_hud()
 	elif state == "LIVE":
 		if bomb_planted:
 			bomb_timer -= delta
@@ -213,6 +225,8 @@ func _process(delta: float) -> void:
 				defuse_progress += delta / defuse_duration
 				if defuse_progress >= 1.0:
 					defusing = false
+					if defuse_team == player.team:
+						money = mini(money + 300, 16000)
 					_end_round(1 - attacking_team, "BOMBA İMHA EDİLDİ")
 					return
 			if bomb_timer <= 0.0:
@@ -223,7 +237,7 @@ func _process(delta: float) -> void:
 		elif mode == "5v5" or mode == "2v2":
 			timer -= delta
 			if timer <= 0.0:
-				_end_round(1 - attacking_team, "SÜRE DOLDU — ALPHA KAZANDI")
+				_end_round(1 - attacking_team, "SÜRE DOLDU — SAVUNMA KAZANDI")
 				return
 		elif mode == "tdm":
 			timer -= delta
@@ -234,13 +248,19 @@ func _process(delta: float) -> void:
 		timer -= delta
 		if timer <= 0.0:
 			round_num += 1
-			if (mode == "5v5" or mode == "2v2") and round_num == _half_round() + 1:
+			var is_half: bool = (mode == "5v5" or mode == "2v2") and (round_num == _half_round() + 1)
+			if is_half:
 				attacking_team = 1 - attacking_team
 				money = 800
-				round_banner.emit("DEVRE ARASI", "TARAF DEĞİŞTİ!", Color("#ffab38"))
-			_begin_round(false)
+				_loss_streak = 0
+			_begin_round(false, is_half)
+			return
 
-	_emit_hud()
+	# Throttle routine HUD broadcasts to 10Hz to keep mobile FPS locked smooth!
+	_hud_emit_timer += delta
+	if _hud_emit_timer >= 0.10:
+		_hud_emit_timer = 0.0
+		_emit_hud()
 
 func can_player_plant(pos: Vector3) -> bool:
 	if state != "LIVE" or bomb_planted or player.team != attacking_team:
@@ -257,12 +277,16 @@ func plant_bomb(p_team: int, pos: Vector3) -> bool:
 	if state != "LIVE" or bomb_planted or p_team != attacking_team:
 		return false
 	bomb_planted = true
-	bomb_pos = Vector3(pos.x, 0.08, pos.z)
+	bomb_pos = Vector3(pos.x, maxf(pos.y, 0.0) + 0.04, pos.z)
 	bomb_timer = 40.0
 	bomb_entity = BombEntity.new()
+	# Set position BEFORE add_child so _ready() plays c4_plant SFX at the actual bombsite!
+	bomb_entity.position = bomb_pos
 	get_parent().add_child(bomb_entity)
-	bomb_entity.global_position = bomb_pos
+	if p_team == player.team:
+		money = mini(money + 300, 16000)
 	round_banner.emit("BOMBA KURULDU!", "40 saniye kaldı!", Color("#ff5040"))
+	_emit_hud()
 	return true
 
 func begin_defuse(d_team: int, has_kit: bool) -> bool:
@@ -272,68 +296,76 @@ func begin_defuse(d_team: int, has_kit: bool) -> bool:
 	defuse_team = d_team
 	defuse_duration = 5.0 if has_kit else 10.0
 	defuse_progress = 0.0
+	_emit_hud()
 	return true
 
 func cancel_defuse(d_team: int) -> void:
 	if defusing and defuse_team == d_team:
 		defusing = false
 		defuse_progress = 0.0
+		_emit_hud()
 
 func on_elimination(attacker: Node, victim: Node, is_hs: bool, w_id: String) -> void:
-	var k_name := "DÜŞÜŞ"
-	var k_team := -1
+	var k_name: String = "DÜŞÜŞ"
+	var k_team: int = -1
 	if is_instance_valid(attacker):
 		if attacker == player:
 			k_name = "SEN"
 			k_team = player.team
-			var w := WeaponDB.get_weapon(w_id)
+			var w: Dictionary = WeaponDB.get_weapon(w_id)
 			money = mini(money + int(w.get("kill_reward", 300)), 16000)
 			ProfileData.record_kill(is_hs)
 		elif attacker is CombatBot:
 			k_name = (attacker as CombatBot).bot_name
 			k_team = (attacker as CombatBot).team
-	var v_name := "SEN" if victim == player else ((victim as CombatBot).bot_name if victim is CombatBot else "BOT")
-	var v_team := int(victim.team) if victim.get("team") != null else -1
+	var v_name: String = "SEN" if victim == player else ((victim as CombatBot).bot_name if victim is CombatBot else "BOT")
+	var v_team: int = int(victim.team) if victim.get("team") != null else -1
 
 	if stats.has(k_name):
 		stats[k_name]["kills"] += 1
-		if is_hs: stats[k_name]["hs"] += 1
+		if is_hs:
+			stats[k_name]["hs"] += 1
 	if stats.has(v_name):
 		stats[v_name]["deaths"] += 1
 
 	killfeed_event.emit(k_name, k_team, v_name, v_team, w_id, is_hs)
 
 	if mode == "tdm":
-		if k_team == 0: score_alpha += 1
-		elif k_team == 1: score_bravo += 1
+		if k_team == 0:
+			score_alpha += 1
+		elif k_team == 1:
+			score_bravo += 1
+		_emit_hud()
 		if score_alpha >= _win_score() or score_bravo >= _win_score():
 			_finish_match(score_alpha >= score_bravo)
 			return
-		# Instant respawn in TDM!
+		# Instant respawn in TDM with correct spawn facing!
 		get_tree().create_timer(2.2).timeout.connect(func():
 			if state != "LIVE" or not is_instance_valid(map_node):
 				return
 			if victim == player and is_instance_valid(player):
-				var sp := map_node.get_spawns(0, 5)
-				player.reset_for_round(sp[randi() % sp.size()], 0.0, false, "usp_s", "ak47")
+				var sp: Array[Vector3] = map_node.get_spawns(0, 5)
+				player.reset_for_round(sp[randi() % sp.size()], PI, false, "usp_s", "ak47")
 			elif victim is CombatBot:
 				var bot := victim as CombatBot
-				var sp := map_node.get_spawns(bot.team, 5)
-				bot.reset_bot(sp[randi() % sp.size()], 0.0 if bot.team == 0 else PI, _pick_bot_weapon(bot.team, false))
+				var sp: Array[Vector3] = map_node.get_spawns(bot.team, 5)
+				bot.reset_bot(sp[randi() % sp.size()], PI if bot.team == 0 else 0.0, _pick_bot_weapon(bot.team, false))
 		)
 		return
 
-	# Check elimination win condition for Defuse modes
+	# CS2 elimination win rules:
+	# Winning team only ends the round immediately if bomb isn't planted OR that team is the ATTACKER (defenders can no longer defuse).
 	if state == "LIVE":
-		var a_alive := _count_alive(0)
-		var b_alive := _count_alive(1)
-		if b_alive == 0 and (not bomb_planted or attacking_team == 1):
+		var a_alive: int = _count_alive(0)
+		var b_alive: int = _count_alive(1)
+		if b_alive == 0 and (not bomb_planted or attacking_team == 0):
 			_end_round(0, "ALPHA EKİBİ KAZANDI")
-		elif a_alive == 0 and not bomb_planted:
+		elif a_alive == 0 and (not bomb_planted or attacking_team == 1):
 			_end_round(1, "BRAVO EKİBİ KAZANDI")
+	_emit_hud()
 
 func _count_alive(t: int) -> int:
-	var n := 0
+	var n: int = 0
 	if is_instance_valid(player) and player.team == t and player.is_alive():
 		n += 1
 	for b in bots:
@@ -345,18 +377,24 @@ func _end_round(winner_team: int, reason: String) -> void:
 	if state == "ROUND_END" or state == "MATCH_END":
 		return
 	state = "ROUND_END"
+	defusing = false
+	defuse_progress = 0.0
 	timer = 3.6
 	if winner_team == 0:
 		score_alpha += 1
+		_loss_streak = 0
 		money = mini(money + 3250, 16000)
 		AudioManager.play_2d("round_win", -2.0, 0.0)
-		round_banner.emit("RAUND ALPHA'NIN", reason, Color("#3cd3e6"))
+		round_banner.emit("RAUND ALPHA'NIN", reason + "  (+$3250)", Color("#3cd3e6"))
 	else:
 		score_bravo += 1
-		money = mini(money + 2100, 16000)
+		_loss_streak = mini(_loss_streak + 1, 5)
+		var loss_bonus: int = 1400 + (_loss_streak - 1) * 500
+		money = mini(money + loss_bonus, 16000)
 		AudioManager.play_2d("round_lose", -2.0, 0.0)
-		round_banner.emit("RAUND BRAVO'NUN", reason, Color("#ff8a2b"))
+		round_banner.emit("RAUND BRAVO'NUN", reason + "  (+$%d)" % loss_bonus, Color("#ff8a2b"))
 
+	_emit_hud()
 	if score_alpha >= _win_score() or score_bravo >= _win_score():
 		_finish_match(score_alpha > score_bravo)
 
@@ -364,6 +402,7 @@ func _finish_match(won: bool) -> void:
 	state = "MATCH_END"
 	ProfileData.record_match_result(won)
 	match_over.emit(won, score_alpha, score_bravo)
+	_emit_hud()
 
 func _emit_hud() -> void:
 	var a_states: Array = []
@@ -372,8 +411,10 @@ func _emit_hud() -> void:
 		a_states.append(player.is_alive())
 	for b in bots:
 		if is_instance_valid(b):
-			if b.team == 0: a_states.append(b.is_alive())
-			else: b_states.append(b.is_alive())
+			if b.team == 0:
+				a_states.append(b.is_alive())
+			else:
+				b_states.append(b.is_alive())
 	hud_updated.emit({
 		"mode": mode,
 		"state": state,

@@ -37,9 +37,11 @@ var _shot_timer := 0.5
 var _burst_left := 0
 var _strafe_dir := 1.0
 var _strafe_timer := 1.2
-var _blind_timer := 0.0
-var _is_defusing := false
-var _spotted_timer := 0.0 # for radar blip visibility
+var _blind_timer: float = 0.0
+var _is_defusing: bool = false
+var _spotted_timer: float = 0.0 # for radar blip visibility
+var _death_tween: Tween
+var _flinch_tween: Tween
 
 var _char_cache: Dictionary = {}
 var _wpn_cache: Dictionary = {}
@@ -95,6 +97,14 @@ func reset_bot(spawn_pos: Vector3, yaw: float, new_weapon: String) -> void:
 	velocity = Vector3.ZERO
 	visible = true
 	collision_layer = 2
+	if is_instance_valid(_death_tween):
+		_death_tween.kill()
+		_death_tween = null
+	if is_instance_valid(_flinch_tween):
+		_flinch_tween.kill()
+		_flinch_tween = null
+	if is_instance_valid(_muzzle_flash):
+		_muzzle_flash.visible = false
 	if is_instance_valid(_visual_root):
 		_visual_root.rotation = Vector3.ZERO
 		_visual_root.position.y = 0.0
@@ -297,27 +307,39 @@ func _physics_process(delta: float) -> void:
 
 	if is_instance_valid(_target) and _blind_timer <= 0.0 and _has_los(_target):
 		_spotted_timer = 1.6
-		var tpos := _target.global_position
-		var dist := global_position.distance_to(tpos)
-		look_at(Vector3(tpos.x, global_position.y, tpos.z), Vector3.UP)
+		var tpos: Vector3 = _target.global_position
+		var dist: float = global_position.distance_to(tpos)
+		if _is_defusing and dist < 12.0 and is_instance_valid(mm):
+			mm.cancel_defuse(team)
+			_is_defusing = false
+		if not _is_defusing:
+			look_at(Vector3(tpos.x, global_position.y, tpos.z), Vector3.UP)
+			# Strafe smoothly in combat range, advance if far
+			if dist < 24.0:
+				_strafe_timer -= delta
+				if _strafe_timer <= 0.0:
+					_strafe_dir *= -1.0
+					_strafe_timer = randf_range(0.65, 1.45)
+				var side: Vector3 = global_basis.x * _strafe_dir * move_spd * 0.52
+				velocity.x = move_toward(velocity.x, side.x, 16.0 * delta)
+				velocity.z = move_toward(velocity.z, side.z, 16.0 * delta)
+			else:
+				_move_toward_point(tpos, move_spd, delta)
 
-		# Strafe smoothly in combat range, advance if far
-		if dist < 24.0:
-			_strafe_timer -= delta
-			if _strafe_timer <= 0.0:
-				_strafe_dir *= -1.0
-				_strafe_timer = randf_range(0.65, 1.45)
-			var side := global_basis.x * _strafe_dir * move_spd * 0.52
-			velocity.x = move_toward(velocity.x, side.x, 16.0 * delta)
-			velocity.z = move_toward(velocity.z, side.z, 16.0 * delta)
+			if _shot_timer <= 0.0 and dist < 44.0:
+				_fire_at_target(_target, dist, diff)
 		else:
-			_move_toward_point(tpos, move_spd, delta)
-
-		if _shot_timer <= 0.0 and dist < 44.0:
-			_fire_at_target(_target, dist, diff)
+			velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
+			velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
+	elif _is_defusing:
+		# Stand still on the bomb while defusing!
+		velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
+		if is_instance_valid(mm) and not mm.bomb_planted:
+			_is_defusing = false
 	else:
 		# Objective / Patrol movement
-		var goal := _get_objective_pos(mm)
+		var goal: Vector3 = _get_objective_pos(mm)
 		_move_toward_point(goal, move_spd, delta)
 		_handle_bomb_objective(mm)
 
@@ -358,7 +380,7 @@ func _get_objective_pos(mm: MatchManager) -> Vector3:
 	return sites.get(assigned_site, Vector3.ZERO) + offset
 
 func _handle_bomb_objective(mm: MatchManager) -> void:
-	if not is_instance_valid(mm) or mm.mode != "5v5" and mm.mode != "2v2":
+	if not is_instance_valid(mm) or (mm.mode != "5v5" and mm.mode != "2v2"):
 		return
 	var map := get_tree().get_first_node_in_group("tactical_map") as MapBuilder
 	if not is_instance_valid(map):
@@ -443,17 +465,26 @@ func _fire_at_target(target: Node3D, dist: float, diff: int) -> void:
 		fx.spawn_tracer(muzzle, hpos)
 	var col_node := hit.get("collider") as Node
 	if is_instance_valid(col_node) and col_node.has_method("apply_damage"):
-		var dmg := mini(int(w.get("damage", 24)) * (1 if diff > 0 else 1), 24 if diff == 0 else 32)
+		var dmg := mini(int(w.get("damage", 24)), 24 if diff == 0 else 32)
 		var is_hs := (col_node as Node3D).to_local(hpos).y >= 1.42 and diff == 2 and randf() < 0.22
 		col_node.apply_damage(dmg * (2 if is_hs else 1), team, self, is_hs, weapon_id)
+		if is_instance_valid(fx):
+			fx.spawn_impact_sparks(hpos, hnrm, true, is_hs)
 	else:
 		if is_instance_valid(fx):
+			fx.spawn_bullet_hole(hpos, hnrm)
 			fx.spawn_impact_sparks(hpos, hnrm, false, false)
 
 func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, is_headshot: bool = false, w_id: String = "ak47") -> void:
 	if amount <= 0 or not _alive or attacker_team == team:
 		return
 	_spotted_timer = 2.5
+	if is_instance_valid(attacker) and attacker is Node3D and not _is_defusing:
+		_target = attacker as Node3D
+		_retarget_timer = 0.25
+		var to_att: Vector3 = (attacker as Node3D).global_position - global_position
+		if to_att.length_squared() > 0.1:
+			rotation.y = atan2(-to_att.x, -to_att.z)
 	var incoming := amount
 	if armor > 0:
 		var ratio := 0.60 if (is_headshot and has_helmet) else 0.45
@@ -461,15 +492,31 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, i
 		armor -= abs_d
 		incoming = maxi(amount - abs_d, 1)
 	health = maxi(health - incoming, 0)
+	if health > 0 and is_instance_valid(_visual_root):
+		if is_instance_valid(_flinch_tween):
+			_flinch_tween.kill()
+		_visual_root.rotation.x = deg_to_rad(-8.0 if is_headshot else -4.0)
+		_flinch_tween = create_tween().set_ease(Tween.EASE_OUT)
+		_flinch_tween.tween_property(_visual_root, "rotation:x", 0.0, 0.14)
 	if health == 0:
 		_alive = false
 		collision_layer = 0
 		velocity = Vector3.ZERO
-		if is_instance_valid(_visual_root):
-			var tw := create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
-			tw.tween_property(_visual_root, "rotation:x", deg_to_rad(-88.0), 0.32)
-			tw.parallel().tween_property(_visual_root, "position:y", 0.14, 0.32)
+		if is_instance_valid(_muzzle_flash):
+			_muzzle_flash.visible = false
 		var mm := get_tree().get_first_node_in_group("match_manager") as MatchManager
+		if _is_defusing:
+			_is_defusing = false
+			if is_instance_valid(mm):
+				mm.cancel_defuse(team)
+		if is_instance_valid(_flinch_tween):
+			_flinch_tween.kill()
+		if is_instance_valid(_visual_root):
+			if is_instance_valid(_death_tween):
+				_death_tween.kill()
+			_death_tween = create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+			_death_tween.tween_property(_visual_root, "rotation:x", deg_to_rad(-88.0), 0.32)
+			_death_tween.parallel().tween_property(_visual_root, "position:y", 0.14, 0.32)
 		if is_instance_valid(mm):
 			mm.on_elimination(attacker, self, is_headshot, w_id)
 		bot_died.emit(self)

@@ -111,5 +111,10 @@ func play_footstep(world_pos: Vector3 = Vector3.ZERO, is_local: bool = true, cro
 	else:
 		play_3d(key, world_pos, vol, 0.09, 28.0)
 
+func stop_all_3d() -> void:
+	for p in _pool_3d:
+		if is_instance_valid(p) and p.playing:
+			p.stop()
+
 func play_ui(key: String = "ui_click") -> void:
 	play_2d(key, -6.0, 0.015)

@@ -56,8 +56,23 @@ func trigger_explosion() -> void:
 	if exploded:
 		return
 	exploded = true
-	AudioManager.play_3d("explosion", global_position, 4.0, 0.02, 95.0)
+	var pos: Vector3 = global_position
+	AudioManager.play_3d("explosion", pos, 4.0, 0.02, 95.0)
 	var fx := get_tree().get_first_node_in_group("fx_pool") as FXPool
 	if is_instance_valid(fx):
-		fx.spawn_explosion(global_position, 9.5)
+		fx.spawn_explosion(pos, 9.5, false)
+	# Blast shockwave flash, camera shake & proximity damage for authentic CS2 C4 impact
+	for c in get_tree().get_nodes_in_group("combatants"):
+		if not is_instance_valid(c) or not (c is Node3D):
+			continue
+		var dist: float = pos.distance_to((c as Node3D).global_position)
+		if c.has_method("add_camera_shake") and dist < 32.0:
+			c.add_camera_shake(clampf(1.0 - dist / 32.0, 0.15, 1.0) * 5.0)
+		if c.has_method("apply_flash") and dist < 24.0:
+			c.apply_flash(clampf(1.0 - dist / 24.0, 0.1, 0.65))
+		if c.has_method("apply_damage") and dist < 18.0:
+			var f: float = 1.0 - (dist / 18.0)
+			var dmg: int = int(round(120.0 * f * f))
+			if dmg > 4:
+				c.apply_damage(dmg, -1, null, false, "he_grenade")
 	visible = false
