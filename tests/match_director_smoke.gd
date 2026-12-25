@@ -162,10 +162,14 @@ func _run_match_tests() -> void:
 	damage_hud.call("_bind_local_player")
 	_check(local_player.damage_feedback.is_connected(Callable(damage_hud, "_on_player_damage_feedback")), "HUD must bind to the active player's damage signal before damage can arrive.")
 	damage_hud.call("_process", 0.016)
+	# Earlier armor calculations may already have emitted legitimate feedback
+	# through the HUD's automatic player binding. Assert new events relative to
+	# the existing queue instead of assuming it starts empty.
+	var damage_indicator_baseline := damage_hud.get_damage_indicator_count()
 	local_player.damage_feedback.emit(Vector3(1.0, 0.0, 0.0), 22, false)
-	_check(damage_hud.get_damage_indicator_count() == 1, "Incoming damage must create a directional screen indicator.")
+	_check(damage_hud.get_damage_indicator_count() == damage_indicator_baseline + 1, "Incoming damage must create a directional screen indicator.")
 	local_player.damage_feedback.emit(Vector3(-1.0, 0.0, 0.0), 75, true)
-	_check(damage_hud.get_damage_indicator_count() == 2, "Headshot damage must create a second, stronger directional indicator.")
+	_check(damage_hud.get_damage_indicator_count() == damage_indicator_baseline + 2, "Headshot damage must create a second, stronger directional indicator.")
 	damage_hud.call("_process", 1.0)
 	_check(damage_hud.get_damage_indicator_count() == 0, "Directional damage indicators must expire instead of remaining on screen.")
 	local_player.health = 100
