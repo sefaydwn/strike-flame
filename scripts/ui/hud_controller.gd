@@ -105,7 +105,7 @@ func _build_radar_bg() -> void:
 	rbg.position = Vector2(16, 12)
 	rbg.size = Vector2(146, 146)
 	rbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_glass_panel(rbg, Color(0.032, 0.056, 0.088, 0.56), Color(0.24, 0.83, 0.90, 0.44), 12, 1, 0, 2.6, 0.08)
+	UITheme.apply_lite_glass(rbg, Color(0.032, 0.056, 0.088, 0.62), Color(0.24, 0.83, 0.90, 0.44), 12, 1, 0)
 	add_child(rbg)
 
 func _make_top_icon_btn(icon_key: String, off: Vector2, cb: Callable) -> Button:
@@ -159,7 +159,7 @@ func _build_top_bar() -> void:
 	bar.position = Vector2(-138, 10)
 	bar.size = Vector2(276, 54)
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_glass_panel(bar, Color(0.045, 0.072, 0.11, 0.56), UITheme.BORDER_GLASS, 14, 1, 8, 2.8, 0.10)
+	UITheme.apply_lite_glass(bar, Color(0.045, 0.072, 0.11, 0.62), UITheme.BORDER_GLASS, 14, 1, 8)
 	add_child(bar)
 
 	var h := HBoxContainer.new()
@@ -188,7 +188,7 @@ func _build_bottom_left() -> void:
 	box.position = Vector2(18, -96)
 	box.size = Vector2(244, 80)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_glass_panel(box, Color(0.045, 0.072, 0.11, 0.54), UITheme.BORDER_GLASS, 14, 1, 12, 2.6, 0.09)
+	UITheme.apply_lite_glass(box, Color(0.045, 0.072, 0.11, 0.60), UITheme.BORDER_GLASS, 14, 1, 12)
 	add_child(box)
 
 	var v := VBoxContainer.new()
@@ -220,7 +220,7 @@ func _build_bottom_left() -> void:
 	mp.position = Vector2(174, 12)
 	mp.size = Vector2(108, 36)
 	mp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_glass_panel(mp, Color(0.08, 0.10, 0.12, 0.56), Color(1.0, 0.67, 0.22, 0.42), 11, 1, 6, 2.4, 0.08)
+	UITheme.apply_lite_glass(mp, Color(0.08, 0.10, 0.12, 0.62), Color(1.0, 0.67, 0.22, 0.42), 11, 1, 6)
 	add_child(mp)
 	_money_lbl = UITheme.make_label("$800", 16, UITheme.AMBER, HORIZONTAL_ALIGNMENT_CENTER)
 	mp.add_child(_money_lbl)
@@ -249,7 +249,7 @@ func _build_bottom_right() -> void:
 	panel.position = Vector2(-252, -96)
 	panel.size = Vector2(234, 80)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_glass_panel(panel, Color(0.045, 0.072, 0.11, 0.54), UITheme.BORDER_GLASS, 14, 1, 12, 2.6, 0.09)
+	UITheme.apply_lite_glass(panel, Color(0.045, 0.072, 0.11, 0.60), UITheme.BORDER_GLASS, 14, 1, 12)
 	add_child(panel)
 
 	var v := VBoxContainer.new()
@@ -341,7 +341,7 @@ func _build_buy_panel() -> void:
 	_buy_overlay.z_index = 40
 	add_child(_buy_overlay)
 
-	var blur_bg: ColorRect = UITheme.make_fullscreen_blur(Color(0.02, 0.036, 0.06, 0.58), 3.4)
+	var blur_bg: ColorRect = UITheme.make_fullscreen_blur(Color(0.02, 0.036, 0.06, 0.58), 1.9)
 	_buy_overlay.add_child(blur_bg)
 
 	_buy_panel = PanelContainer.new()
@@ -480,7 +480,7 @@ func _build_scoreboard() -> void:
 	_score_overlay.z_index = 45
 	add_child(_score_overlay)
 
-	var blur_bg: ColorRect = UITheme.make_fullscreen_blur(Color(0.02, 0.036, 0.06, 0.50), 3.0)
+	var blur_bg: ColorRect = UITheme.make_fullscreen_blur(Color(0.02, 0.036, 0.06, 0.50), 1.8)
 	_score_overlay.add_child(blur_bg)
 
 	_score_panel = PanelContainer.new()
@@ -500,7 +500,7 @@ func _build_end_panel() -> void:
 	_end_overlay.z_index = 60
 	add_child(_end_overlay)
 
-	var blur_bg: ColorRect = UITheme.make_fullscreen_blur(Color(0.02, 0.032, 0.055, 0.64), 3.6)
+	var blur_bg: ColorRect = UITheme.make_fullscreen_blur(Color(0.02, 0.032, 0.055, 0.64), 2.0)
 	_end_overlay.add_child(blur_bg)
 
 	_end_panel = PanelContainer.new()
@@ -651,7 +651,7 @@ func _on_damaged(attacker_pos: Vector3, _amt: int) -> void:
 func _on_killfeed(k_name: String, k_team: int, v_name: String, v_team: int, w_id: String, is_hs: bool) -> void:
 	var pill := PanelContainer.new()
 	var border: Color = UITheme.AMBER if is_hs else UITheme.BORDER_GLASS
-	UITheme.apply_glass_panel(pill, Color(0.035, 0.06, 0.095, 0.58), border, 9, 1, 6, 2.4, 0.07)
+	UITheme.apply_lite_glass(pill, Color(0.035, 0.06, 0.095, 0.68), border, 9, 1, 6)
 	var h := HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_END
 	h.add_theme_constant_override("separation", 6)

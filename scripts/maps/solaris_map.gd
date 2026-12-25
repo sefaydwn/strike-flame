@@ -24,25 +24,25 @@ func _ready() -> void:
 
 func _build_atmosphere() -> void:
 	build_sky_and_sun(
-		Color("#2e66a0"), # rich crisp Mediterranean azure zenith
-		Color("#d6d9ce"), # warm dusty horizon
-		Color("#c9b08a"), # desert ground bounce
+		Color("#245282"), # rich crisp Mediterranean azure zenith
+		Color("#a8b4b8"), # balanced dusty horizon
+		Color("#8d7b60"), # desert ground bounce
 		Vector3(-42.0, -36.0, 0.0),
-		Color("#fff2d6"), 1.65,
-		Color("#b8c8d8"), 0.72,
-		Color("#d6c6a8"), 0.0055
+		Color("#ffeed0"), 0.98,
+		Color("#8ba0b4"), 0.36,
+		Color("#a69a84"), 0.0045
 	)
 
 func _build_architecture() -> void:
-	var sand_floor := make_pbr("pavers", Color("#d8c2a0"), 0.28, 0.92)
-	var mid_road := make_pbr("asphalt", Color("#a89b87"), 0.22, 0.95)
-	var wall_sand := make_pbr("sandstone_wall", Color("#e0c9a6"), 0.26, 0.88, 0.0, 1.0)
-	var wall_stucco := make_pbr("stucco_wall", Color("#e7d8c0"), 0.25, 0.90, 0.0, 0.75)
-	var wall_brick := make_pbr("sand_bricks", Color("#cfa77c"), 0.30, 0.88, 0.0, 0.9)
-	var trim := make_pbr("sand_bricks", Color("#b89167"), 0.35, 0.92)
-	var wood_door := make_pbr("wood_planks", Color("#9a6c44"), 0.40, 0.82)
-	var cool_tunnel := make_pbr("concrete_wall", Color("#8e99a3"), 0.30, 0.88)
-	var site_tile := make_pbr("tile_floor", Color("#cbb898"), 0.35, 0.84)
+	var sand_floor := make_pbr("pavers", Color("#94846c"), 0.28, 0.94)
+	var mid_road := make_pbr("asphalt", Color("#6a6258"), 0.22, 0.96)
+	var wall_sand := make_pbr("sandstone_wall", Color("#a29076"), 0.26, 0.90, 0.0, 1.0)
+	var wall_stucco := make_pbr("stucco_wall", Color("#ab9c85"), 0.25, 0.92, 0.0, 0.75)
+	var wall_brick := make_pbr("sand_bricks", Color("#96795a"), 0.30, 0.90, 0.0, 0.9)
+	var trim := make_pbr("sand_bricks", Color("#7c6246"), 0.35, 0.92)
+	var wood_door := make_pbr("wood_planks", Color("#755233"), 0.40, 0.84)
+	var cool_tunnel := make_pbr("concrete_wall", Color("#626c75"), 0.30, 0.90)
+	var site_tile := make_pbr("tile_floor", Color("#8c7f68"), 0.35, 0.86)
 
 	# Ground slab + contrasting Mid asphalt strip + elevated site pads
 	add_box("FloorMain", Vector3(0, -0.5, 0), Vector3(64, 1.0, 64), sand_floor, true, false, false)

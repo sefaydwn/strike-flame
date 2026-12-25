@@ -22,7 +22,7 @@ static func _get_blur_shader() -> Shader:
 		_blur_shader = ResourceLoader.load(BLUR_SHADER_PATH) as Shader
 	return _blur_shader
 
-static func make_blur_material(tint: Color = BG_GLASS, border: Color = BORDER_GLASS, blur_lod: float = 2.6, radius: float = 12.0, bw: float = 1.2, sheen: float = 0.08, sz: Vector2 = Vector2(256.0, 128.0)) -> ShaderMaterial:
+static func make_blur_material(tint: Color = BG_GLASS, border: Color = BORDER_GLASS, blur_lod: float = 1.5, radius: float = 12.0, bw: float = 1.2, sheen: float = 0.06, sz: Vector2 = Vector2(256.0, 128.0)) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = _get_blur_shader()
 	mat.set_shader_parameter("tint_color", tint)
@@ -34,7 +34,14 @@ static func make_blur_material(tint: Color = BG_GLASS, border: Color = BORDER_GL
 	mat.set_shader_parameter("panel_size", sz)
 	return mat
 
-static func apply_glass_panel(target: PanelContainer, tint: Color = BG_GLASS, border: Color = BORDER_GLASS, radius: int = 12, bw: int = 1, pad: int = 12, blur_lod: float = 2.5, sheen: float = 0.08) -> void:
+static func apply_lite_glass(target: PanelContainer, tint: Color = BG_GLASS, border: Color = BORDER_GLASS, radius: int = 12, bw: int = 1, pad: int = 10) -> void:
+	# Zero-shader-cost crisp translucent glass for small/repeating HUD elements on mobile
+	var sb := panel(tint, border, radius, bw, pad)
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.22)
+	sb.shadow_size = 4
+	target.add_theme_stylebox_override("panel", sb)
+
+static func apply_glass_panel(target: PanelContainer, tint: Color = BG_GLASS, border: Color = BORDER_GLASS, radius: int = 12, bw: int = 1, pad: int = 12, blur_lod: float = 1.5, sheen: float = 0.06) -> void:
 	# Clear solid background stylebox so the frosted shader behind it renders cleanly
 	var pad_box := StyleBoxEmpty.new()
 	pad_box.content_margin_left = float(pad)
@@ -73,11 +80,11 @@ static func _sync_glass_size(target: Control, blur_rect: ColorRect) -> void:
 		var sm := blur_rect.material as ShaderMaterial
 		sm.set_shader_parameter("panel_size", target.size)
 
-static func make_fullscreen_blur(tint: Color = Color(0.025, 0.04, 0.065, 0.58), blur_lod: float = 3.2) -> ColorRect:
+static func make_fullscreen_blur(tint: Color = Color(0.025, 0.04, 0.065, 0.56), blur_lod: float = 1.9) -> ColorRect:
 	var rect := ColorRect.new()
 	rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	rect.mouse_filter = Control.MOUSE_FILTER_STOP
-	rect.material = make_blur_material(tint, Color(0, 0, 0, 0), blur_lod, 0.0, 0.0, 0.02, Vector2(1920.0, 1080.0))
+	rect.material = make_blur_material(tint, Color(0, 0, 0, 0), blur_lod, 0.0, 0.0, 0.02, Vector2(1280.0, 720.0))
 	return rect
 
 static func panel(bg: Color = BG_GLASS, border: Color = BORDER_GLASS, radius: int = 10, bw: int = 1, pad: int = 10) -> StyleBoxFlat:

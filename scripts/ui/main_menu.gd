@@ -270,7 +270,7 @@ func _build_ui() -> void:
 	topbar.offset_top = 14
 	topbar.offset_right = -18
 	topbar.offset_bottom = 78
-	UITheme.apply_glass_panel(topbar, Color(0.04, 0.068, 0.105, 0.56), Color(0.84, 0.93, 1.0, 0.20), 16, 1, 10, 3.0, 0.10)
+	UITheme.apply_glass_panel(topbar, Color(0.04, 0.068, 0.105, 0.58), Color(0.84, 0.93, 1.0, 0.22), 16, 1, 10, 1.5, 0.06)
 	_ui.add_child(topbar)
 
 	var th := HBoxContainer.new()
@@ -368,7 +368,7 @@ func _build_play_panel() -> PanelContainer:
 	var p := PanelContainer.new()
 	p.position = Vector2(22, 98)
 	p.size = Vector2(448, 468)
-	UITheme.apply_glass_panel(p, Color(0.045, 0.075, 0.115, 0.46), UITheme.BORDER_GLASS, 18, 1, 18, 2.8, 0.10)
+	UITheme.apply_glass_panel(p, Color(0.045, 0.075, 0.115, 0.54), UITheme.BORDER_GLASS, 18, 1, 18, 1.5, 0.06)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	p.add_child(v)
@@ -436,7 +436,7 @@ func _build_inv_panel() -> PanelContainer:
 	var p := PanelContainer.new()
 	p.position = Vector2(22, 98)
 	p.size = Vector2(468, 540)
-	UITheme.apply_glass_panel(p, Color(0.045, 0.075, 0.115, 0.48), UITheme.BORDER_GLASS, 18, 1, 18, 2.8, 0.10)
+	UITheme.apply_glass_panel(p, Color(0.045, 0.075, 0.115, 0.48), UITheme.BORDER_GLASS, 18, 1, 18, 1.5, 0.06)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	p.add_child(v)

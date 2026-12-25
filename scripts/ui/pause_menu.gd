@@ -8,15 +8,15 @@ func _ready() -> void:
 	visible = false
 	z_index = 80
 
-	# Full-screen real-time frosted blur backdrop
-	var dim := UITheme.make_fullscreen_blur(Color(0.02, 0.035, 0.058, 0.62), 3.4)
+	# Full-screen lightweight frosted blur backdrop
+	var dim := UITheme.make_fullscreen_blur(Color(0.02, 0.035, 0.058, 0.60), 1.9)
 	add_child(dim)
 
 	var card := PanelContainer.new()
 	card.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	card.position = Vector2(-220, -218)
 	card.size = Vector2(440, 436)
-	UITheme.apply_glass_panel(card, Color(0.055, 0.085, 0.125, 0.68), Color(0.24, 0.83, 0.90, 0.42), 16, 2, 24, 3.0, 0.10)
+	UITheme.apply_glass_panel(card, Color(0.055, 0.085, 0.125, 0.72), Color(0.24, 0.83, 0.90, 0.42), 16, 2, 24, 1.5, 0.06)
 	add_child(card)
 
 	var v := VBoxContainer.new()

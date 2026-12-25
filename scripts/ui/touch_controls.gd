@@ -20,20 +20,21 @@ var _desktop_dragging := false
 
 # Normalized inside SafeArea rect (x, y, radius fraction of short edge, icon key)
 const BTN_DEFS := {
-	"fire": {"pos": Vector2(0.89, 0.72), "r": 0.090, "icon": "fire", "accent": Color("#ff9b2f")},
-	"fire_l": {"pos": Vector2(0.11, 0.34), "r": 0.068, "icon": "fire", "accent": Color("#ff9b2f")},
-	"aim": {"pos": Vector2(0.91, 0.48), "r": 0.062, "icon": "aim", "accent": Color("#3cd3e6")},
-	"jump": {"pos": Vector2(0.79, 0.56), "r": 0.056, "icon": "jump", "accent": Color("#e8f2fa")},
-	"crouch": {"pos": Vector2(0.73, 0.80), "r": 0.056, "icon": "crouch", "accent": Color("#e8f2fa")},
-	"reload": {"pos": Vector2(0.79, 0.37), "r": 0.054, "icon": "reload", "accent": Color("#e8f2fa")},
-	"grenade": {"pos": Vector2(0.68, 0.42), "r": 0.050, "icon": "grenade", "accent": Color("#3de89a")},
-	"inspect": {"pos": Vector2(0.62, 0.84), "r": 0.044, "icon": "inspect", "accent": Color("#a9c0d0")},
-	"use": {"pos": Vector2(0.61, 0.63), "r": 0.056, "icon": "use", "accent": Color("#ffab38")},
+	"fire": {"pos": Vector2(0.87, 0.69), "r": 0.112, "icon": "fire", "accent": Color("#ff9b2f")},
+	"fire_l": {"pos": Vector2(0.11, 0.36), "r": 0.078, "icon": "fire", "accent": Color("#ff9b2f")},
+	"aim": {"pos": Vector2(0.90, 0.44), "r": 0.074, "icon": "aim", "accent": Color("#3cd3e6")},
+	"jump": {"pos": Vector2(0.75, 0.53), "r": 0.068, "icon": "jump", "accent": Color("#e8f2fa")},
+	"crouch": {"pos": Vector2(0.69, 0.78), "r": 0.068, "icon": "crouch", "accent": Color("#e8f2fa")},
+	"reload": {"pos": Vector2(0.77, 0.33), "r": 0.065, "icon": "reload", "accent": Color("#e8f2fa")},
+	"grenade": {"pos": Vector2(0.64, 0.39), "r": 0.060, "icon": "grenade", "accent": Color("#3de89a")},
+	"inspect": {"pos": Vector2(0.58, 0.80), "r": 0.052, "icon": "inspect", "accent": Color("#a9c0d0")},
+	"use": {"pos": Vector2(0.58, 0.60), "r": 0.068, "icon": "use", "accent": Color("#ffab38")},
 }
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	visible = true
 	for key in BTN_DEFS:
 		var icon_name: String = BTN_DEFS[key]["icon"]
 		_icons[key] = UITheme.load_icon(icon_name)

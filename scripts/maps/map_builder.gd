@@ -293,7 +293,7 @@ func build_sky_and_sun(sky_top: Color, sky_horizon: Color, ground_horizon: Color
 	sun.shadow_bias = 0.04
 	sun.shadow_normal_bias = 1.2
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.directional_shadow_max_distance = 58.0
+	sun.directional_shadow_max_distance = 38.0
 	add_child(sun)
 
 func bake_navigation() -> void:

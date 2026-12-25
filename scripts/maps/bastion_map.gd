@@ -23,23 +23,23 @@ func _ready() -> void:
 
 func _build_atmosphere() -> void:
 	build_sky_and_sun(
-		Color("#1e2e47"), # crisp blue dusk sky
-		Color("#6d7b8c"), # cool steel horizon
-		Color("#404850"),
+		Color("#18253a"), # crisp blue dusk sky
+		Color("#505c6c"), # cool steel horizon
+		Color("#303840"),
 		Vector3(-28.0, 48.0, 0.0),
-		Color("#ffbe78"), 1.28, # golden-amber late sun
-		Color("#7b96b8"), 0.68, # cool blue fill shadow contrast!
-		Color("#505f70"), 0.008
+		Color("#ffb970"), 0.92, # golden-amber late sun
+		Color("#68809e"), 0.36, # cool blue fill shadow contrast
+		Color("#3f4c5c"), 0.007
 	)
 
 func _build_architecture() -> void:
-	var asphalt := make_pbr("asphalt", Color("#93989e"), 0.25, 0.88)
-	var conc := make_pbr("concrete_wall", Color("#9ba3aa"), 0.28, 0.86, 0.0, 0.9)
-	var conc_dark := make_pbr("concrete_floor", Color("#646d75"), 0.30, 0.82)
-	var metal := make_pbr("corrugated_metal", Color("#516c7e"), 0.38, 0.50, 0.72, 1.0)
-	var rust := make_pbr("rusty_metal", Color("#b86b42"), 0.42, 0.65, 0.55)
-	var hazard := make_solid(Color("#e8a630"), 0.65)
-	var tile := make_pbr("tile_floor", Color("#7c8792"), 0.35, 0.78)
+	var asphalt := make_pbr("asphalt", Color("#5e646c"), 0.25, 0.90)
+	var conc := make_pbr("concrete_wall", Color("#6e767e"), 0.28, 0.88, 0.0, 0.9)
+	var conc_dark := make_pbr("concrete_floor", Color("#4a5259"), 0.30, 0.84)
+	var metal := make_pbr("corrugated_metal", Color("#425868"), 0.38, 0.54, 0.68, 1.0)
+	var rust := make_pbr("rusty_metal", Color("#8e5232"), 0.42, 0.68, 0.50)
+	var hazard := make_solid(Color("#d49228"), 0.65)
+	var tile := make_pbr("tile_floor", Color("#5e6872"), 0.35, 0.80)
 
 	add_box("Floor", Vector3(0, -0.5, 0), Vector3(60, 1.0, 60), asphalt, true, false, false)
 	add_box("SiteA_Pad", Vector3(-18.0, 0.08, -12.0), Vector3(12.0, 0.16, 12.0), tile, true, false, false)
