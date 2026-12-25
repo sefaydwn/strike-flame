@@ -1010,13 +1010,41 @@ func _draw_radar(rect: Rect2) -> void:
 		var nz: float = (wp.z - b.position.y) / b.size.y
 		return rect.position + Vector2(clampf(nx, 0.0, 1.0), clampf(nz, 0.0, 1.0)) * rect.size
 
-	# Walls
+	var map_xz := func(wp: Vector2) -> Vector2:
+		var nx: float = (wp.x - b.position.x) / b.size.x
+		var nz: float = (wp.y - b.position.y) / b.size.y
+		return rect.position + Vector2(clampf(nx, 0.0, 1.0), clampf(nz, 0.0, 1.0)) * rect.size
+
+	# Elevated floor decks, ramps & stairs blueprint layer
+	var floors: Array = _radar_data.get("floors", [])
+	for fl in floors:
+		var fdict: Dictionary = fl
+		var fpoly: PackedVector2Array = fdict["poly"]
+		if fpoly.size() >= 3:
+			var ui_pts := PackedVector2Array()
+			for pt in fpoly:
+				ui_pts.append(map_xz.call(pt))
+			draw_colored_polygon(ui_pts, fdict["color"])
+
+	# Axis-aligned walls
 	var walls: Array = _radar_data["walls"]
 	for wr in walls:
 		var r: Rect2 = wr
 		var p1: Vector2 = rect.position + Vector2((r.position.x - b.position.x) / b.size.x, (r.position.y - b.position.y) / b.size.y) * rect.size
 		var sz: Vector2 = Vector2(r.size.x / b.size.x, r.size.y / b.size.y) * rect.size
-		draw_rect(Rect2(p1, sz).intersection(rect), Color(0.62, 0.74, 0.84, 0.50), true)
+		var clipped: Rect2 = Rect2(p1, sz).intersection(rect)
+		if clipped.size.x > 0.2 and clipped.size.y > 0.2:
+			draw_rect(clipped, Color(0.68, 0.80, 0.90, 0.58), true)
+
+	# Angled walls & buildings (Banana, Long corner, diagonal cover)
+	var polys: Array = _radar_data.get("polys", [])
+	for pl in polys:
+		var poly: PackedVector2Array = pl
+		if poly.size() >= 3:
+			var ui_poly := PackedVector2Array()
+			for pt in poly:
+				ui_poly.append(map_xz.call(pt))
+			draw_colored_polygon(ui_poly, Color(0.68, 0.80, 0.90, 0.60))
 
 	# A / B site badges
 	var sites: Dictionary = _radar_data["sites"]

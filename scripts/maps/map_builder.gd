@@ -1,15 +1,21 @@
 extends Node3D
 class_name MapBuilder
-## Shared PBR material factory, architectural builders, Poly Haven prop loader,
-## radar geometry registry, and NavigationRegion3D baker.
+## Shared PBR material factory, multi-elevation architectural builders (angled walls,
+## sloped ramps, smooth-collision stairs, curved arches, detailed buildings with pitched
+## roofs/windows/balconies, awnings, lanterns), Poly Haven + Blender prop loader,
+## polygon radar geometry registry, and NavigationRegion3D baker.
 
 var map_id: String = "dust2"
-var map_bounds := Rect2(-34.0, -34.0, 68.0, 68.0)
-var alpha_spawns: Array[Vector3] = [] # CT / Defend side (north -Z)
-var bravo_spawns: Array[Vector3] = [] # T / Attack side (south +Z)
-var site_a := Vector3(-19.0, 0.0, -14.0)
-var site_b := Vector3(19.0, 0.0, -14.0)
+var map_bounds := Rect2(-44.0, -44.0, 88.0, 88.0)
+var alpha_spawns: Array[Vector3] = [] # CT / Defend side
+var bravo_spawns: Array[Vector3] = [] # T / Attack side
+var alpha_yaw: float = PI
+var bravo_yaw: float = 0.0
+var site_a := Vector3(-20.0, 0.0, -18.0)
+var site_b := Vector3(20.0, 0.0, -18.0)
 var radar_walls: Array[Rect2] = []
+var radar_polys: Array = [] # Array of PackedVector2Array for angled walls & buildings
+var radar_floors: Array = [] # Array of {poly: PackedVector2Array, color: Color} for walkways/ramps
 var nav_region: NavigationRegion3D
 var geometry_root: Node3D
 var decor_root: Node3D
@@ -32,7 +38,7 @@ func setup_roots() -> void:
 	add_child(decor_root)
 
 func make_pbr(tex_name: String, tint: Color = Color.WHITE, tile_scale: float = 0.28, roughness_mult: float = 1.0, metallic: float = 0.0, normal_scale: float = 0.85) -> StandardMaterial3D:
-	var key := "%s_%s_%.2f_%.2f_%.2f" % [tex_name, tint.to_html(), tile_scale, roughness_mult, metallic]
+	var key: String = "%s_%s_%.2f_%.2f_%.2f" % [tex_name, tint.to_html(), tile_scale, roughness_mult, metallic]
 	if _mat_cache.has(key):
 		return _mat_cache[key]
 	var mat := StandardMaterial3D.new()
@@ -42,9 +48,9 @@ func make_pbr(tex_name: String, tint: Color = Color.WHITE, tile_scale: float = 0
 	mat.uv1_triplanar = true
 	mat.uv1_world_triplanar = true
 	mat.uv1_scale = Vector3(tile_scale, tile_scale, tile_scale)
-	var alb_path := "res://assets/textures/%s_albedo.jpg" % tex_name
-	var nrm_path := "res://assets/textures/%s_normal.jpg" % tex_name
-	var rgh_path := "res://assets/textures/%s_rough.jpg" % tex_name
+	var alb_path: String = "res://assets/textures/%s_albedo.jpg" % tex_name
+	var nrm_path: String = "res://assets/textures/%s_normal.jpg" % tex_name
+	var rgh_path: String = "res://assets/textures/%s_rough.jpg" % tex_name
 	if ResourceLoader.exists(alb_path):
 		mat.albedo_texture = ResourceLoader.load(alb_path)
 	if ResourceLoader.exists(nrm_path):
@@ -57,6 +63,9 @@ func make_pbr(tex_name: String, tint: Color = Color.WHITE, tile_scale: float = 0
 	return mat
 
 func make_solid(color: Color, roughness: float = 0.72, metallic: float = 0.0, emission: Color = Color.BLACK, emission_energy: float = 0.0) -> StandardMaterial3D:
+	var key: String = "S_%s_%.2f_%.2f_%.2f" % [color.to_html(), roughness, metallic, emission_energy]
+	if _mat_cache.has(key):
+		return _mat_cache[key]
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
 	mat.roughness = roughness
@@ -65,9 +74,32 @@ func make_solid(color: Color, roughness: float = 0.72, metallic: float = 0.0, em
 		mat.emission_enabled = true
 		mat.emission = emission
 		mat.emission_energy_multiplier = emission_energy
+	_mat_cache[key] = mat
 	return mat
 
-func add_box(node_name: String, center: Vector3, size: Vector3, mat: Material, collide: bool = true, add_to_radar: bool = false, cast_shadow: bool = true) -> Node3D:
+func add_radar_floor_rect(center_xz: Vector2, size_xz: Vector2, col: Color) -> void:
+	var hw: float = size_xz.x * 0.5
+	var hd: float = size_xz.y * 0.5
+	var poly := PackedVector2Array([
+		center_xz + Vector2(-hw, -hd),
+		center_xz + Vector2(hw, -hd),
+		center_xz + Vector2(hw, hd),
+		center_xz + Vector2(-hw, hd),
+	])
+	radar_floors.append({"poly": poly, "color": col})
+
+func add_radar_quad(p1: Vector2, p2: Vector2, half_width: float, is_floor: bool = false, col: Color = Color(0.55, 0.65, 0.74, 0.45)) -> void:
+	var dir: Vector2 = p2 - p1
+	if dir.length_squared() < 0.001:
+		return
+	var perp: Vector2 = Vector2(-dir.y, dir.x).normalized() * half_width
+	var poly := PackedVector2Array([p1 + perp, p2 + perp, p2 - perp, p1 - perp])
+	if is_floor:
+		radar_floors.append({"poly": poly, "color": col})
+	else:
+		radar_polys.append(poly)
+
+func add_box(node_name: String, center: Vector3, size: Vector3, mat: Material, collide: bool = true, add_to_radar: bool = false, cast_shadow: bool = true, rot_deg: Vector3 = Vector3.ZERO) -> Node3D:
 	var mesh_inst := MeshInstance3D.new()
 	mesh_inst.name = node_name
 	var box := BoxMesh.new()
@@ -80,6 +112,7 @@ func add_box(node_name: String, center: Vector3, size: Vector3, mat: Material, c
 		var body := StaticBody3D.new()
 		body.name = node_name + "_Body"
 		body.position = center
+		body.rotation_degrees = rot_deg
 		body.collision_layer = 1
 		body.collision_mask = 1
 		body.add_child(mesh_inst)
@@ -89,40 +122,241 @@ func add_box(node_name: String, center: Vector3, size: Vector3, mat: Material, c
 		col.shape = shape
 		body.add_child(col)
 		geometry_root.add_child(body)
-		if add_to_radar and size.y >= 1.2:
-			radar_walls.append(Rect2(center.x - size.x * 0.5, center.z - size.z * 0.5, size.x, size.z))
+		if add_to_radar and size.y >= 1.1:
+			if absf(rot_deg.y) < 1.0:
+				radar_walls.append(Rect2(center.x - size.x * 0.5, center.z - size.z * 0.5, size.x, size.z))
+			else:
+				var rad: float = deg_to_rad(rot_deg.y)
+				var ax: Vector2 = Vector2(cos(rad), -sin(rad)) * (size.x * 0.5)
+				var az: Vector2 = Vector2(sin(rad), cos(rad)) * (size.z * 0.5)
+				var c2 := Vector2(center.x, center.z)
+				radar_polys.append(PackedVector2Array([c2 - ax - az, c2 + ax - az, c2 + ax + az, c2 - ax + az]))
 		return body
 	else:
 		mesh_inst.position = center
+		mesh_inst.rotation_degrees = rot_deg
 		decor_root.add_child(mesh_inst)
 		return mesh_inst
 
 func add_wall(node_name: String, x1: float, z1: float, x2: float, z2: float, height: float, mat: Material, trim_mat: Material = null, y_base: float = 0.0) -> void:
-	var cx := (x1 + x2) * 0.5
-	var cz := (z1 + z2) * 0.5
-	var sx := maxf(absf(x2 - x1), 0.1)
-	var sz := maxf(absf(z2 - z1), 0.1)
+	var cx: float = (x1 + x2) * 0.5
+	var cz: float = (z1 + z2) * 0.5
+	var sx: float = maxf(absf(x2 - x1), 0.15)
+	var sz: float = maxf(absf(z2 - z1), 0.15)
 	add_box(node_name, Vector3(cx, y_base + height * 0.5, cz), Vector3(sx, height, sz), mat, true, true)
 	if trim_mat != null:
-		# Architectural cornice cap + bottom plinth base for crisp CS2/Mirage silhouette!
 		add_box(node_name + "_Cap", Vector3(cx, y_base + height + 0.12, cz), Vector3(sx + 0.18, 0.24, sz + 0.18), trim_mat, false, false, true)
 		add_box(node_name + "_Plinth", Vector3(cx, y_base + 0.22, cz), Vector3(sx + 0.10, 0.44, sz + 0.10), trim_mat, false, false, false)
 
-func add_archway(node_name: String, center: Vector3, span: float, depth: float, height: float, wall_mat: Material, trim_mat: Material, rotated_90: bool = false) -> void:
-	var half_span := span * 0.5
-	var pillar_w := 1.1
-	var lintel_h := 1.4
-	if not rotated_90:
-		add_box(node_name + "_PL", center + Vector3(-half_span, height * 0.5, 0), Vector3(pillar_w, height, depth), wall_mat, true, true)
-		add_box(node_name + "_PR", center + Vector3(half_span, height * 0.5, 0), Vector3(pillar_w, height, depth), wall_mat, true, true)
-		add_box(node_name + "_Top", center + Vector3(0, height + lintel_h * 0.5, 0), Vector3(span + pillar_w + 0.2, lintel_h, depth + 0.18), trim_mat, true, false)
-	else:
-		add_box(node_name + "_PL", center + Vector3(0, height * 0.5, -half_span), Vector3(depth, height, pillar_w), wall_mat, true, true)
-		add_box(node_name + "_PR", center + Vector3(0, height * 0.5, half_span), Vector3(depth, height, pillar_w), wall_mat, true, true)
-		add_box(node_name + "_Top", center + Vector3(0, height + lintel_h * 0.5, 0), Vector3(depth + 0.18, lintel_h, span + pillar_w + 0.2), trim_mat, true, false)
+func add_angled_wall(node_name: String, p1: Vector2, p2: Vector2, thickness: float, height: float, mat: Material, trim_mat: Material = null, y_base: float = 0.0, add_radar: bool = true) -> void:
+	var delta: Vector2 = p2 - p1
+	var length: float = delta.length()
+	if length < 0.05:
+		return
+	var mid: Vector2 = (p1 + p2) * 0.5
+	var yaw_deg: float = -rad_to_deg(atan2(delta.y, delta.x))
+	add_box(node_name, Vector3(mid.x, y_base + height * 0.5, mid.y), Vector3(length + 0.12, height, thickness), mat, true, add_radar, true, Vector3(0.0, yaw_deg, 0.0))
+	if trim_mat != null:
+		add_box(node_name + "_Cap", Vector3(mid.x, y_base + height + 0.12, mid.y), Vector3(length + 0.24, 0.24, thickness + 0.20), trim_mat, false, false, true, Vector3(0.0, yaw_deg, 0.0))
+		add_box(node_name + "_Plinth", Vector3(mid.x, y_base + 0.20, mid.y), Vector3(length + 0.14, 0.40, thickness + 0.10), trim_mat, false, false, false, Vector3(0.0, yaw_deg, 0.0))
 
-func add_awning(node_name: String, center: Vector3, size: Vector3, color: Color, tilt_x: float = 0.22) -> void:
-	var mat := make_solid(color, 0.88, 0.0)
+func add_platform(node_name: String, center_xz: Vector2, size_xz: Vector2, top_y: float, thickness: float, mat: Material, radar_col: Color = Color(0.55, 0.50, 0.42, 0.35), add_radar: bool = true) -> void:
+	add_box(node_name, Vector3(center_xz.x, top_y - thickness * 0.5, center_xz.y), Vector3(size_xz.x, thickness, size_xz.y), mat, true, false, true)
+	if add_radar:
+		add_radar_floor_rect(center_xz, size_xz, radar_col)
+
+func add_ramp(node_name: String, start_pos: Vector3, end_pos: Vector3, width: float, mat: Material, curb_mat: Material = null, radar_col: Color = Color(0.62, 0.56, 0.46, 0.38)) -> void:
+	var vec: Vector3 = end_pos - start_pos
+	var horiz_len: float = Vector2(vec.x, vec.z).length()
+	var ramp_len: float = vec.length()
+	if ramp_len < 0.2:
+		return
+	var mid: Vector3 = (start_pos + end_pos) * 0.5
+	var yaw: float = atan2(vec.x, vec.z)
+	var pitch: float = -atan2(vec.y, maxf(horiz_len, 0.01))
+	var thickness: float = 0.45
+
+	var body := StaticBody3D.new()
+	body.name = node_name + "_RampBody"
+	body.position = mid + Vector3(0.0, -thickness * 0.5 * cos(pitch), 0.0)
+	body.rotation = Vector3(pitch, yaw, 0.0)
+	body.collision_layer = 1
+	body.collision_mask = 1
+
+	var mi := MeshInstance3D.new()
+	var bx := BoxMesh.new()
+	bx.size = Vector3(width, thickness, ramp_len + 0.16)
+	mi.mesh = bx
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	body.add_child(mi)
+
+	var col := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = bx.size
+	col.shape = sh
+	body.add_child(col)
+
+	if curb_mat != null:
+		for sx in [-1.0, 1.0]:
+			var curb := MeshInstance3D.new()
+			var cbx := BoxMesh.new()
+			cbx.size = Vector3(0.24, 0.52, ramp_len + 0.16)
+			curb.mesh = cbx
+			curb.material_override = curb_mat
+			curb.position = Vector3(sx * (width * 0.5 + 0.08), 0.30, 0.0)
+			body.add_child(curb)
+
+	geometry_root.add_child(body)
+	add_radar_quad(Vector2(start_pos.x, start_pos.z), Vector2(end_pos.x, end_pos.z), width * 0.5, true, radar_col)
+
+func add_stairs(node_name: String, start_pos: Vector3, end_pos: Vector3, width: float, steps: int, mat: Material, curb_mat: Material = null) -> void:
+	# Smooth invisible collision ramp (so player + NavMesh glide smoothly!)
+	var vec: Vector3 = end_pos - start_pos
+	var horiz_len: float = Vector2(vec.x, vec.z).length()
+	var ramp_len: float = vec.length()
+	if ramp_len < 0.2 or steps < 2:
+		return
+	var mid: Vector3 = (start_pos + end_pos) * 0.5
+	var yaw: float = atan2(vec.x, vec.z)
+	var pitch: float = -atan2(vec.y, maxf(horiz_len, 0.01))
+
+	var body := StaticBody3D.new()
+	body.name = node_name + "_StairCol"
+	body.position = mid + Vector3(0.0, -0.22, 0.0)
+	body.rotation = Vector3(pitch, yaw, 0.0)
+	body.collision_layer = 1
+	body.collision_mask = 1
+	var col := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = Vector3(width, 0.44, ramp_len + 0.20)
+	col.shape = sh
+	body.add_child(col)
+	geometry_root.add_child(body)
+
+	# Visual solid stepped treads from bottom elevation up to top elevation
+	var step_h: float = absf(end_pos.y - start_pos.y) / float(steps)
+	var tread_d: float = horiz_len / float(steps)
+	var y_low: float = minf(start_pos.y, end_pos.y)
+	var rot_deg := Vector3(0.0, rad_to_deg(yaw), 0.0)
+	for i in range(steps):
+		var t: float = (float(i) + 0.5) / float(steps)
+		var p: Vector3 = start_pos.lerp(end_pos, t)
+		var top_y: float = start_pos.y + (end_pos.y - start_pos.y) * ((float(i) + 1.0) / float(steps))
+		var h: float = maxf(top_y - y_low + 0.15, step_h)
+		add_box("%s_S%d" % [node_name, i], Vector3(p.x, top_y - h * 0.5, p.z), Vector3(width, h, tread_d + 0.08), mat, false, false, true, rot_deg)
+	if curb_mat != null:
+		var rail_dir: Vector3 = Vector3(cos(yaw), 0.0, -sin(yaw))
+		for sx in [-1.0, 1.0]:
+			var off: Vector3 = rail_dir * (sx * (width * 0.5 + 0.10))
+			var curb_b := MeshInstance3D.new()
+			var cbx := BoxMesh.new()
+			cbx.size = Vector3(0.22, 0.45, ramp_len + 0.18)
+			curb_b.mesh = cbx
+			curb_b.material_override = curb_mat
+			curb_b.position = mid + off + Vector3(0.0, 0.22, 0.0)
+			curb_b.rotation = Vector3(pitch, yaw, 0.0)
+			decor_root.add_child(curb_b)
+	add_radar_quad(Vector2(start_pos.x, start_pos.z), Vector2(end_pos.x, end_pos.z), width * 0.5, true, Color(0.72, 0.66, 0.54, 0.42))
+
+func add_archway(node_name: String, center: Vector3, span: float, depth: float, height: float, wall_mat: Material, trim_mat: Material, rotated_90: bool = false) -> void:
+	# Multi-segment curved stone archway (much more authentic than a flat rectangular lintel!)
+	var half_span: float = span * 0.5
+	var pillar_w: float = 1.1
+	var arch_r: float = half_span - pillar_w * 0.35
+	var spring_y: float = maxf(height - arch_r * 0.72, 2.2)
+	var top_h: float = height + 0.9
+
+	var segs: int = 5
+	for side in [-1.0, 1.0]:
+		var px: float = side * half_span if not rotated_90 else 0.0
+		var pz: float = side * half_span if rotated_90 else 0.0
+		var sz := Vector3(pillar_w, top_h, depth) if not rotated_90 else Vector3(depth, top_h, pillar_w)
+		add_box("%s_P%d" % [node_name, int(side)], center + Vector3(px, top_h * 0.5, pz), sz, wall_mat, true, true)
+		var csz := Vector3(pillar_w + 0.20, 0.24, depth + 0.20) if not rotated_90 else Vector3(depth + 0.20, 0.24, pillar_w + 0.20)
+		add_box("%s_PC%d" % [node_name, int(side)], center + Vector3(px, top_h + 0.12, pz), csz, trim_mat, false, false, false)
+
+	# Curved voussoir arch ring
+	for i in range(segs):
+		var a: float = lerpf(0.20, PI - 0.20, float(i) / float(segs - 1))
+		var u: float = cos(a) * arch_r
+		var v: float = sin(a) * arch_r * 0.72 + spring_y
+		var ang_deg: float = rad_to_deg(a - PI * 0.5)
+		var pos: Vector3 = center + (Vector3(u, v, 0.0) if not rotated_90 else Vector3(0.0, v, u))
+		var sz: Vector3 = Vector3(arch_r * 0.62, 0.56, depth + 0.18) if not rotated_90 else Vector3(depth + 0.18, 0.56, arch_r * 0.62)
+		var rot := Vector3(0.0, 0.0, ang_deg) if not rotated_90 else Vector3(-ang_deg, 0.0, 0.0)
+		add_box("%s_V%d" % [node_name, i], pos, sz, trim_mat, false, false, true, rot)
+
+	# Spandrel header lintel above arch (collidable so players/nades stay grounded inside arch opening)
+	var sp_sz := Vector3(span + pillar_w + 0.1, 1.05, depth) if not rotated_90 else Vector3(depth, 1.05, span + pillar_w + 0.1)
+	add_box(node_name + "_Header", center + Vector3(0.0, top_h - 0.25, 0.0), sp_sz, wall_mat, true, false, true)
+	var cap_sz := Vector3(span + pillar_w + 0.35, 0.24, depth + 0.28) if not rotated_90 else Vector3(depth + 0.28, 0.24, span + pillar_w + 0.35)
+	add_box(node_name + "_Cap", center + Vector3(0.0, top_h + 0.36, 0.0), cap_sz, trim_mat, false, false, true)
+
+func add_building(node_name: String, center_xz: Vector2, size: Vector3, wall_mat: Material, trim_mat: Material, roof_mat: Material = null, y_base: float = 0.0, pitched_roof: bool = false, shutter_col: Color = Color("#315b78"), add_windows: bool = true) -> void:
+	# Multi-story architectural block with cornice molding, plinth, optional pitched terracotta roof & recessed shuttered windows
+	var cx: float = center_xz.x
+	var cz: float = center_xz.y
+	add_box(node_name, Vector3(cx, y_base + size.y * 0.5, cz), size, wall_mat, true, true)
+	add_box(node_name + "_Plinth", Vector3(cx, y_base + 0.26, cz), Vector3(size.x + 0.18, 0.52, size.z + 0.18), trim_mat, false, false, false)
+	add_box(node_name + "_Cornice", Vector3(cx, y_base + size.y + 0.14, cz), Vector3(size.x + 0.34, 0.28, size.z + 0.34), trim_mat, false, false, true)
+	if size.y >= 6.0:
+		add_box(node_name + "_MidBelt", Vector3(cx, y_base + size.y * 0.50, cz), Vector3(size.x + 0.22, 0.22, size.z + 0.22), trim_mat, false, false, false)
+
+	if roof_mat != null:
+		if pitched_roof:
+			# Two sloped roof planes meeting along longest axis
+			var along_x: bool = size.x >= size.z
+			var half_span: float = (size.z if along_x else size.x) * 0.5 + 0.35
+			var roof_h: float = minf(half_span * 0.42, 2.2)
+			var slope_len: float = sqrt(half_span * half_span + roof_h * roof_h)
+			var ang: float = rad_to_deg(atan2(roof_h, half_span))
+			for s in [-1.0, 1.0]:
+				if along_x:
+					add_box("%s_Rf%d" % [node_name, int(s)], Vector3(cx, y_base + size.y + 0.26 + roof_h * 0.5, cz + s * half_span * 0.5), Vector3(size.x + 0.65, 0.24, slope_len), roof_mat, false, false, true, Vector3(s * ang, 0.0, 0.0))
+				else:
+					add_box("%s_Rf%d" % [node_name, int(s)], Vector3(cx + s * half_span * 0.5, y_base + size.y + 0.26 + roof_h * 0.5, cz), Vector3(slope_len, 0.24, size.z + 0.65), roof_mat, false, false, true, Vector3(0.0, 0.0, -s * ang))
+		else:
+			# Flat roof parapet cap
+			add_box(node_name + "_Roof", Vector3(cx, y_base + size.y + 0.36, cz), Vector3(size.x - 0.1, 0.26, size.z - 0.1), roof_mat, false, false, false)
+
+	if add_windows and size.y >= 4.4:
+		var glass_mat: StandardMaterial3D = make_solid(Color("#192734"), 0.22, 0.45)
+		var shut_mat: StandardMaterial3D = make_solid(shutter_col, 0.80, 0.0)
+		var wy: float = y_base + (size.y * 0.66 if size.y < 7.0 else size.y * 0.72)
+		# Place pairs of clean architectural windows on longer faces
+		var nx: int = clampi(int(size.x / 5.0), 1, 3)
+		for i in range(nx):
+			var wx: float = cx + (float(i) - float(nx - 1) * 0.5) * 4.0
+			for sz_sign in [-1.0, 1.0]:
+				var wz: float = cz + sz_sign * (size.z * 0.5 + 0.05)
+				add_box("%s_WinZ_%d_%d" % [node_name, i, int(sz_sign)], Vector3(wx, wy, wz), Vector3(1.15, 1.55, 0.08), glass_mat, false, false, false)
+				add_box("%s_ShZ_%d_%d" % [node_name, i, int(sz_sign)], Vector3(wx, wy, wz - sz_sign * 0.01), Vector3(1.65, 1.62, 0.05), shut_mat, false, false, false)
+		var nz: int = clampi(int(size.z / 5.0), 1, 3)
+		for i in range(nz):
+			var wz2: float = cz + (float(i) - float(nz - 1) * 0.5) * 4.0
+			for sx_sign in [-1.0, 1.0]:
+				var wx2: float = cx + sx_sign * (size.x * 0.5 + 0.05)
+				add_box("%s_WinX_%d_%d" % [node_name, i, int(sx_sign)], Vector3(wx2, wy, wz2), Vector3(0.08, 1.55, 1.15), glass_mat, false, false, false)
+				add_box("%s_ShX_%d_%d" % [node_name, i, int(sx_sign)], Vector3(wx2 - sx_sign * 0.01, wy, wz2), Vector3(0.05, 1.62, 1.65), shut_mat, false, false, false)
+
+func add_railing(node_name: String, p1: Vector3, p2: Vector3, height: float, mat: Material) -> void:
+	var vec: Vector3 = p2 - p1
+	var len_xz: float = Vector2(vec.x, vec.z).length()
+	if len_xz < 0.2:
+		return
+	var mid: Vector3 = (p1 + p2) * 0.5
+	var yaw_deg: float = -rad_to_deg(atan2(vec.z, vec.x))
+	add_box(node_name + "_Top", mid + Vector3(0.0, height, 0.0), Vector3(len_xz, 0.08, 0.08), mat, true, false, false, Vector3(0.0, yaw_deg, 0.0))
+	add_box(node_name + "_Mid", mid + Vector3(0.0, height * 0.52, 0.0), Vector3(len_xz, 0.06, 0.06), mat, false, false, false, Vector3(0.0, yaw_deg, 0.0))
+	var posts: int = maxi(int(len_xz / 2.2) + 1, 2)
+	for i in range(posts):
+		var t: float = float(i) / float(posts - 1)
+		var pp: Vector3 = p1.lerp(p2, t)
+		add_box("%s_P%d" % [node_name, i], pp + Vector3(0.0, height * 0.5, 0.0), Vector3(0.09, height, 0.09), mat, false, false, false)
+
+func add_awning(node_name: String, center: Vector3, size: Vector3, color: Color, tilt_x: float = 0.22, rot_y_deg: float = 0.0) -> void:
+	var mat: StandardMaterial3D = make_solid(color, 0.88, 0.0)
 	var mesh := MeshInstance3D.new()
 	mesh.name = node_name
 	var b := BoxMesh.new()
@@ -130,15 +364,14 @@ func add_awning(node_name: String, center: Vector3, size: Vector3, color: Color,
 	mesh.mesh = b
 	mesh.material_override = mat
 	mesh.position = center
-	mesh.rotation.x = tilt_x
+	mesh.rotation_degrees = Vector3(rad_to_deg(tilt_x), rot_y_deg, 0.0)
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	decor_root.add_child(mesh)
 
 func add_site_decal(letter: String, center: Vector3, color: Color) -> void:
-	# Painted floor boundary box + bold glowing floor/sign letter for instant objective clarity
-	var border_mat := make_solid(color, 0.7, 0.0, color, 0.25)
-	var w := 5.6
-	var t := 0.18
+	var border_mat: StandardMaterial3D = make_solid(color, 0.7, 0.0, color, 0.28)
+	var w: float = 5.6
+	var t: float = 0.18
 	add_box("Site_%s_N" % letter, center + Vector3(0, 0.015, -w * 0.5), Vector3(w, 0.03, t), border_mat, false, false, false)
 	add_box("Site_%s_S" % letter, center + Vector3(0, 0.015, w * 0.5), Vector3(w, 0.03, t), border_mat, false, false, false)
 	add_box("Site_%s_W" % letter, center + Vector3(-w * 0.5, 0.015, 0), Vector3(t, 0.03, w), border_mat, false, false, false)
@@ -155,7 +388,6 @@ func add_site_decal(letter: String, center: Vector3, color: Color) -> void:
 	label.position = center + Vector3(0, 0.035, 0)
 	decor_root.add_child(label)
 
-	# Floating compact site beacon marker visible from across lane
 	var beacon := Label3D.new()
 	beacon.text = "BÖLGE " + letter
 	beacon.font_size = 64
@@ -166,6 +398,18 @@ func add_site_decal(letter: String, center: Vector3, color: Color) -> void:
 	beacon.outline_modulate = Color(0.03, 0.05, 0.07, 0.9)
 	beacon.position = center + Vector3(0, 3.6, 0)
 	decor_root.add_child(beacon)
+
+func add_callout_sign(text: String, pos: Vector3, color: Color, yaw_deg: float = 0.0) -> void:
+	var sl := Label3D.new()
+	sl.text = text
+	sl.font_size = 54
+	sl.pixel_size = 0.0078
+	sl.modulate = color
+	sl.outline_size = 12
+	sl.outline_modulate = Color(0.04, 0.05, 0.07, 0.9)
+	sl.position = pos
+	sl.rotation_degrees = Vector3(0.0, yaw_deg, 0.0)
+	decor_root.add_child(sl)
 
 func add_lamp(node_name: String, pos: Vector3, color: Color, energy: float = 2.6, range_m: float = 11.0, hang: bool = true) -> void:
 	if hang:
@@ -188,19 +432,18 @@ func add_lamp(node_name: String, pos: Vector3, color: Color, energy: float = 2.6
 	light.light_energy = energy
 	light.omni_range = range_m
 	light.omni_attenuation = 1.4
-	light.shadow_enabled = false # keep mobile GL compatibility lightning-fast!
+	light.shadow_enabled = false
 	decor_root.add_child(light)
 
-func add_crate_cover(node_name: String, pos: Vector3, size: Vector3, mat: Material, add_to_radar: bool = true) -> void:
-	var body := add_box(node_name, pos + Vector3(0, size.y * 0.5, 0), size, mat, true, add_to_radar, true)
-	# Cross wood trim bands so crates look authentic & grounded
-	var band := make_solid(Color("#382a1e"), 0.82)
-	add_box(node_name + "_BandTop", pos + Vector3(0, size.y - 0.07, 0), Vector3(size.x + 0.05, 0.10, size.z + 0.05), band, false, false, false)
-	add_box(node_name + "_BandBot", pos + Vector3(0, 0.07, 0), Vector3(size.x + 0.05, 0.10, size.z + 0.05), band, false, false, false)
+func add_crate_cover(node_name: String, pos: Vector3, size: Vector3, mat: Material, add_to_radar: bool = true, rot_y_deg: float = 0.0) -> void:
+	var body: Node3D = add_box(node_name, pos + Vector3(0, size.y * 0.5, 0), size, mat, true, add_to_radar, true, Vector3(0.0, rot_y_deg, 0.0))
+	var band: StandardMaterial3D = make_solid(Color("#382a1e"), 0.82)
+	add_box(node_name + "_BandTop", pos + Vector3(0, size.y - 0.07, 0), Vector3(size.x + 0.05, 0.10, size.z + 0.05), band, false, false, false, Vector3(0.0, rot_y_deg, 0.0))
+	add_box(node_name + "_BandBot", pos + Vector3(0, 0.07, 0), Vector3(size.x + 0.05, 0.10, size.z + 0.05), band, false, false, false, Vector3(0.0, rot_y_deg, 0.0))
 	body.set_meta("cover_type", "wood")
 
 func place_prop(prop_id: String, pos: Vector3, yaw_deg: float = 0.0, target_height: float = 1.0, collide: bool = true) -> void:
-	var path := "res://assets/props/%s.glb" % prop_id
+	var path: String = "res://assets/props/%s.glb" % prop_id
 	if not ResourceLoader.exists(path):
 		return
 	if not _prop_cache.has(prop_id):
@@ -211,16 +454,15 @@ func place_prop(prop_id: String, pos: Vector3, yaw_deg: float = 0.0, target_heig
 	var inst := packed.instantiate() as Node3D
 	if inst == null:
 		return
-	var aabb := _calc_aabb(inst)
-	var scale_f := 1.0
+	var aabb: AABB = _calc_aabb(inst)
+	var scale_f: float = 1.0
 	if aabb.size.y > 0.01:
 		scale_f = target_height / aabb.size.y
 	inst.scale = Vector3.ONE * scale_f
 	inst.rotation_degrees = Vector3(0, yaw_deg, 0)
 	inst.position = Vector3(pos.x, pos.y - aabb.position.y * scale_f, pos.z)
-	# Reduce draw cost on mobile by limiting shadow casting to medium+ props
 	for m in inst.find_children("*", "MeshInstance3D", true, false):
-		(m as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if target_height >= 0.7 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		(m as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if target_height >= 0.8 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 	if collide and aabb.size.length() > 0.1:
 		var body := StaticBody3D.new()
@@ -228,10 +470,11 @@ func place_prop(prop_id: String, pos: Vector3, yaw_deg: float = 0.0, target_heig
 		body.position = Vector3(pos.x, pos.y, pos.z)
 		body.rotation_degrees = Vector3(0, yaw_deg, 0)
 		inst.position = Vector3(0, -aabb.position.y * scale_f, 0)
+		inst.rotation_degrees = Vector3.ZERO
 		body.add_child(inst)
 		var col := CollisionShape3D.new()
 		var box := BoxShape3D.new()
-		var csize := aabb.size * scale_f
+		var csize: Vector3 = aabb.size * scale_f
 		box.size = Vector3(maxf(csize.x, 0.3), maxf(csize.y, 0.3), maxf(csize.z, 0.3))
 		col.shape = box
 		col.position = Vector3(0, box.size.y * 0.5, 0)
@@ -241,13 +484,13 @@ func place_prop(prop_id: String, pos: Vector3, yaw_deg: float = 0.0, target_heig
 		decor_root.add_child(inst)
 
 func _calc_aabb(root: Node3D) -> AABB:
-	var found := false
+	var found: bool = false
 	var combined := AABB()
 	for node in root.find_children("*", "MeshInstance3D", true, false):
 		var mi := node as MeshInstance3D
 		if mi.mesh == null:
 			continue
-		var box := mi.get_aabb()
+		var box: AABB = mi.get_aabb()
 		if not found:
 			combined = box
 			found = true
@@ -271,7 +514,7 @@ func build_sky_and_sun(sky_top: Color, sky_horizon: Color, ground_horizon: Color
 	sky.sky_material = sm
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 0.28
+	env.ambient_light_sky_contribution = 0.30
 	env.ambient_light_color = ambient_color
 	env.ambient_light_energy = ambient_energy
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
@@ -293,16 +536,16 @@ func build_sky_and_sun(sky_top: Color, sky_horizon: Color, ground_horizon: Color
 	sun.shadow_bias = 0.04
 	sun.shadow_normal_bias = 1.2
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.directional_shadow_max_distance = 38.0
+	sun.directional_shadow_max_distance = 40.0
 	add_child(sun)
 
 func bake_navigation() -> void:
 	var nm := NavigationMesh.new()
-	nm.agent_radius = 0.35
+	nm.agent_radius = 0.40
 	nm.agent_height = 1.75
 	nm.agent_max_climb = 0.50
 	nm.agent_max_slope = 45.0
-	nm.cell_size = 0.35
+	nm.cell_size = 0.40
 	nm.cell_height = 0.25
 	nm.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
 	nm.geometry_source_geometry_mode = NavigationMesh.SOURCE_GEOMETRY_ROOT_NODE_CHILDREN
@@ -310,7 +553,7 @@ func bake_navigation() -> void:
 	nav_region.bake_navigation_mesh(false)
 
 func get_spawns(team: int, count: int) -> Array[Vector3]:
-	var src := alpha_spawns if team == 0 else bravo_spawns
+	var src: Array[Vector3] = alpha_spawns if team == 0 else bravo_spawns
 	var out: Array[Vector3] = []
 	for i in range(count):
 		out.append(src[i % src.size()])
@@ -323,6 +566,8 @@ func get_radar_data() -> Dictionary:
 	return {
 		"bounds": map_bounds,
 		"walls": radar_walls,
+		"polys": radar_polys,
+		"floors": radar_floors,
 		"sites": get_bombsite_positions(),
 		"name": map_id.to_upper(),
 	}

@@ -387,7 +387,8 @@ func _handle_bomb_objective(mm: MatchManager) -> void:
 		return
 	if team == mm.attacking_team and not mm.bomb_planted:
 		for s in map.get_bombsite_positions().values():
-			if global_position.distance_to(s) < 3.6:
+			var sv: Vector3 = s
+			if Vector2(global_position.x - sv.x, global_position.z - sv.z).length() < 4.5 and absf(global_position.y - sv.y) < 1.6:
 				mm.plant_bomb(team, global_position)
 				return
 	elif team != mm.attacking_team and mm.bomb_planted and not _is_defusing:

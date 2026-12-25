@@ -1,119 +1,243 @@
 extends MapBuilder
 class_name Dust2Map
-## DUST 2 — Classic sunlit 3-lane desert sandstone defuse map (original geometry + CC0 PBR).
-## Lanes: Long A (West, Doors/Pit/Ramp), Mid (Double Doors/Xbox/Catwalk Short), B Tunnels (East).
+## DUST II — Faithful full-scale CS2 layout (96m x 92m, multi-elevation, angled walls).
+## Zones: T Spawn (y=2.0) -> Suicide slope -> Top Mid / Mid / Xbox / Mid Doors -> CT Mid ->
+## CT Spawn; Long Doors / Blue / Pit (y=-1.0) / Long A / A Car -> A Ramp -> A Site (y=2.0) /
+## Goose / Catwalk Short; Outside Tunnels / T Ramp -> Upper Tunnels -> Tunnel Stairs ->
+## Lower Tunnels -> Mid; B Site / B Plat (y=1.2) / B Car / Window / B Doors.
 
 func _ready() -> void:
 	map_id = "dust2"
-	map_bounds = Rect2(-34.0, -34.0, 68.0, 68.0)
-	site_a = Vector3(-20.0, 0.0, -15.5)
-	site_b = Vector3(20.0, 0.0, -15.5)
+	map_bounds = Rect2(-46.0, -44.0, 94.0, 92.0)
+	site_a = Vector3(23.5, 2.0, -23.0)
+	site_b = Vector3(-25.5, 1.2, -25.5)
+	alpha_yaw = PI # CT spawns North facing South toward Mid/Short/B
+	bravo_yaw = 0.0 # T spawns South facing North down Suicide toward Mid Doors
 	alpha_spawns = [
-		Vector3(-2.0, 0.1, -26.0), Vector3(2.0, 0.1, -26.0),
-		Vector3(-5.0, 0.1, -27.5), Vector3(0.0, 0.1, -27.5), Vector3(5.0, 0.1, -27.5),
+		Vector3(6.5, 0.15, -28.0), Vector3(10.0, 0.15, -28.0),
+		Vector3(8.2, 0.15, -31.0), Vector3(4.5, 0.15, -30.5), Vector3(12.2, 0.15, -30.5),
 	]
 	bravo_spawns = [
-		Vector3(-2.0, 0.1, 26.0), Vector3(2.0, 0.1, 26.0),
-		Vector3(-5.0, 0.1, 27.5), Vector3(0.0, 0.1, 27.5), Vector3(5.0, 0.1, 27.5),
+		Vector3(-2.0, 2.15, 36.5), Vector3(1.5, 2.15, 36.5),
+		Vector3(5.0, 2.15, 37.5), Vector3(-5.5, 2.15, 38.0), Vector3(0.0, 2.15, 39.5),
 	]
 	setup_roots()
 	build_sky_and_sun(
-		Color("#245282"), Color("#a6b4bc"), Color("#8a775b"),
-		Vector3(-42.0, -34.0, 0.0), Color("#ffedd0"), 0.96,
-		Color("#8fa4b8"), 0.36, Color("#a89a82"), 0.0042
+		Color("#21538a"), Color("#b2bec4"), Color("#947c5d"),
+		Vector3(-42.0, -32.0, 0.0), Color("#ffecd0"), 0.98,
+		Color("#92a6bc"), 0.36, Color("#b2a084"), 0.0036
 	)
 
-	var sand_floor: StandardMaterial3D = make_pbr("pavers", Color("#938065"), 0.28, 0.94)
-	var mid_road: StandardMaterial3D = make_pbr("asphalt", Color("#6a6258"), 0.22, 0.96)
-	var wall_sand: StandardMaterial3D = make_pbr("sandstone_wall", Color("#a28d70"), 0.26, 0.90, 0.0, 1.0)
-	var wall_stucco: StandardMaterial3D = make_pbr("stucco_wall", Color("#ab9a80"), 0.25, 0.92, 0.0, 0.75)
-	var wall_brick: StandardMaterial3D = make_pbr("sand_bricks", Color("#957758"), 0.30, 0.90, 0.0, 0.9)
-	var trim: StandardMaterial3D = make_pbr("sand_bricks", Color("#765c40"), 0.35, 0.92)
-	var wood_door: StandardMaterial3D = make_pbr("wood_planks", Color("#6f4b2d"), 0.40, 0.84)
-	var wood_crate: StandardMaterial3D = make_pbr("wood_crate", Color("#8c6c4a"), 0.42, 0.86)
-	var tunnel: StandardMaterial3D = make_pbr("concrete_wall", Color("#5f6870"), 0.30, 0.90)
-	var site_tile: StandardMaterial3D = make_pbr("tile_floor", Color("#8c7c63"), 0.35, 0.86)
+	# Rich CC0 PBR material palette matching iconic CS2 Dust II desert tones
+	var sand_floor: StandardMaterial3D = make_pbr("pavers", Color("#a69072"), 0.24, 0.95)
+	var mid_road: StandardMaterial3D = make_pbr("asphalt", Color("#736a5e"), 0.22, 0.96)
+	var desert_sand: StandardMaterial3D = make_pbr("sandstone_wall", Color("#b49a74"), 0.22, 0.96, 0.0, 0.65)
+	var wall_plaster: StandardMaterial3D = make_pbr("desert_plaster", Color("#bfa98b"), 0.24, 0.92, 0.0, 0.92)
+	var wall_sand: StandardMaterial3D = make_pbr("sandstone_wall", Color("#b39b78"), 0.24, 0.90, 0.0, 0.98)
+	var wall_stucco: StandardMaterial3D = make_pbr("stucco_wall", Color("#c2b198"), 0.24, 0.92, 0.0, 0.78)
+	var wall_brick: StandardMaterial3D = make_pbr("sand_bricks", Color("#9f805f"), 0.30, 0.90, 0.0, 0.92)
+	var blue_wall: StandardMaterial3D = make_pbr("blue_plaster", Color("#9ab0bd"), 0.28, 0.88, 0.0, 0.90)
+	var trim: StandardMaterial3D = make_pbr("sand_bricks", Color("#7a6045"), 0.36, 0.92)
+	var wood_door: StandardMaterial3D = make_pbr("wood_planks", Color("#6d4626"), 0.42, 0.84)
+	var wood_crate: StandardMaterial3D = make_pbr("wood_crate", Color("#987650"), 0.42, 0.86)
+	var tunnel_mat: StandardMaterial3D = make_pbr("concrete_wall", Color("#6c6f70"), 0.28, 0.90)
+	var site_tile: StandardMaterial3D = make_pbr("tile_floor", Color("#98866c"), 0.34, 0.86)
 
-	# Ground + Mid road + A/B site pads
-	add_box("FloorMain", Vector3(0, -0.5, 0), Vector3(68, 1.0, 68), sand_floor, true, false, false)
-	add_box("MidRoad", Vector3(0, 0.01, 0), Vector3(11.5, 0.02, 58.0), mid_road, false, false, false)
-	add_box("SiteA_Pad", Vector3(-20.0, 0.08, -15.5), Vector3(13.0, 0.16, 13.0), site_tile, true, false, false)
-	add_box("SiteB_Pad", Vector3(20.0, 0.08, -15.5), Vector3(13.0, 0.16, 13.0), site_tile, true, false, false)
+	# ---------------------------------------------------------
+	# 1. BASE FLOORS & MULTI-ELEVATION TIERS
+	# ---------------------------------------------------------
+	# Main base floor y=0 (cut out Pit recess at SE Long via raised Long floor segments or simple Pit floor y=-1.0)
+	add_box("FloorBase", Vector3(1.0, -0.5, 1.0), Vector3(92.0, 1.0, 90.0), sand_floor, true, false, false)
+	add_box("MidAsphalt", Vector3(1.0, 0.012, -2.0), Vector3(11.0, 0.024, 54.0), mid_road, false, false, false)
+	add_radar_floor_rect(Vector2(1.0, -2.0), Vector2(11.0, 54.0), Color(0.42, 0.38, 0.33, 0.32))
 
-	# Bold CS2 site decals + floating beacons (sitting cleanly on top of 0.16m site pads)
-	add_site_decal("A", site_a + Vector3(0.0, 0.16, 0.0), Color("#ffab38"))
-	add_site_decal("B", site_b + Vector3(0.0, 0.16, 0.0), Color("#3cd3e6"))
+	# T Spawn elevated terrace (y=2.0, South)
+	add_platform("TSpawn_Deck", Vector2(0.0, 36.5), Vector2(36.0, 12.0), 2.0, 2.0, sand_floor, Color(0.68, 0.56, 0.40, 0.36))
+	add_box("TSpawn_Trim", Vector3(0.0, 2.01, 30.8), Vector3(36.0, 0.06, 0.5), trim, false, false, false)
 
-	# Outer perimeter walls
-	add_wall("Perim_N", -33.5, -33.5, 33.5, -32.5, 7.6, wall_sand, trim)
-	add_wall("Perim_S", -33.5, 32.5, 33.5, 33.5, 7.6, wall_sand, trim)
-	add_wall("Perim_W", -33.5, -32.5, -32.5, 32.5, 8.2, wall_stucco, trim)
-	add_wall("Perim_E", 32.5, -32.5, 33.5, 32.5, 7.4, wall_brick, trim)
+	# Suicide sloped lane connecting T Spawn (y=2.0) straight down to Top Mid (y=0.0)
+	add_ramp("Suicide_Slope", Vector3(0.8, 2.0, 30.5), Vector3(0.8, 0.0, 16.5), 5.2, mid_road, trim)
+	# T-Ramp connecting T Spawn West down to Outside Tunnels (y=0.0)
+	add_ramp("T_Ramp_West", Vector3(-16.0, 2.0, 30.5), Vector3(-24.0, 0.0, 19.0), 6.2, sand_floor, trim)
+	# Outside Long slope down from T Spawn East to Long Doors courtyard (y=0.0)
+	add_ramp("T_Slope_Long", Vector3(14.5, 2.0, 30.5), Vector3(18.5, 0.0, 20.0), 6.4, sand_floor, trim)
 
-	# Distant skyline silhouettes for Dust 2 depth
-	add_box("Sky_Tower_NW", Vector3(-39, 8.0, -24), Vector3(10, 16, 11), wall_stucco, false, false, true)
-	add_box("Sky_Block_NE", Vector3(40, 6.5, -20), Vector3(12, 13, 14), wall_sand, false, false, true)
-	add_box("Sky_Mosque_N", Vector3(0, 9.0, -40), Vector3(20, 18, 10), wall_stucco, false, false, true)
+	# A Site raised platform (NE, y=2.0) + A Ramp + Catwalk / Short A (y=2.0)
+	add_platform("SiteA_Deck", Vector2(24.5, -24.5), Vector2(18.0, 16.0), 2.0, 2.0, site_tile, Color(0.80, 0.62, 0.34, 0.38))
+	add_ramp("A_Ramp", Vector3(33.5, 0.0, -9.0), Vector3(28.5, 2.0, -17.0), 7.6, sand_floor, trim)
+	add_platform("A_Short_Deck", Vector2(13.0, -13.0), Vector2(6.4, 21.0), 2.0, 2.0, sand_floor, Color(0.68, 0.58, 0.44, 0.34))
+	# Catwalk stair link from Mid (right beside Xbox!) up to Short A
+	add_platform("Catwalk_Landing", Vector2(10.5, -2.5), Vector2(5.4, 6.2), 1.35, 1.35, sand_floor, Color(0.66, 0.56, 0.42, 0.32))
+	add_stairs("Mid_Xbox_Stairs", Vector3(7.0, 0.0, 0.0), Vector3(10.5, 1.35, -2.2), 3.6, 6, sand_floor, trim)
+	add_stairs("Short_Upper_Stairs", Vector3(11.8, 1.35, -5.4), Vector3(13.0, 2.0, -8.5), 4.6, 4, sand_floor, trim)
+	# Elevator drop ledge / step-down from A Site to CT Spawn
+	add_stairs("A_Elevator_Stairs", Vector3(16.0, 2.0, -24.5), Vector3(12.2, 0.0, -24.5), 4.2, 8, site_tile, trim)
 
-	# MID — Double Doors, Suicide divider, Xbox crate & Catwalk archway
-	add_wall("Mid_Div_L", -12.5, 16.0, -11.2, -16.0, 4.6, wall_sand, trim)
-	add_wall("Mid_Div_R", 11.2, 16.0, 12.5, -16.0, 4.6, wall_sand, trim)
-	add_box("Mid_Door_L", Vector3(-2.6, 1.9, -6.5), Vector3(3.4, 3.8, 0.35), wood_door, true, true, true)
-	add_box("Mid_Door_R", Vector3(2.6, 1.9, -6.5), Vector3(3.4, 3.8, 0.35), wood_door, true, true, true)
-	add_box("Mid_Door_Top", Vector3(0.0, 4.3, -6.5), Vector3(12.0, 1.2, 0.5), wall_sand, true, false, true)
-	add_archway("Catwalk_Arch", Vector3(-11.8, 0.0, -19.5), 4.6, 1.4, 3.8, wall_sand, trim, true)
-	add_crate_cover("Mid_Xbox", Vector3(-3.4, 0.0, 3.2), Vector3(2.0, 1.45, 2.0), wood_crate)
-	add_crate_cover("Mid_Suicide_L", Vector3(-6.2, 0.0, 19.5), Vector3(2.6, 1.5, 1.4), wall_brick)
-	add_crate_cover("Mid_Suicide_R", Vector3(6.2, 0.0, 19.5), Vector3(2.6, 1.5, 1.4), wall_brick)
+	# B Site & raised B Platform (NW, y=1.2) + ramps
+	add_platform("SiteB_BackPlat", Vector2(-26.5, -28.0), Vector2(18.0, 12.0), 1.2, 1.2, site_tile, Color(0.32, 0.68, 0.78, 0.38))
+	add_ramp("B_Plat_Ramp_E", Vector3(-16.0, 0.0, -22.5), Vector3(-19.5, 1.2, -25.0), 4.4, site_tile, trim)
+	add_ramp("B_Plat_Ramp_W", Vector3(-31.5, 0.0, -18.5), Vector3(-31.5, 1.2, -22.5), 4.8, site_tile, trim)
+	add_box("SiteB_GroundPad", Vector3(-25.5, 0.04, -18.0), Vector3(19.0, 0.08, 10.0), site_tile, true, false, false)
 
-	# LONG A (West) — Long Doors archway, Pit cover, A Ramp & Goose crates
-	add_wall("Long_Doors_L", -32.5, 11.0, -23.0, 11.0, 4.8, wall_brick, trim)
-	add_wall("Long_Doors_R", -18.5, 11.0, -12.5, 11.0, 4.8, wall_brick, trim)
-	add_archway("Long_Entry_Arch", Vector3(-20.8, 0.0, 11.0), 4.4, 1.2, 3.8, wall_brick, trim, false)
-	add_box("Long_Door_Panel", Vector3(-21.6, 1.9, 10.6), Vector3(1.6, 3.8, 0.35), wood_door, true, true, true)
-	add_crate_cover("Long_Pit_Cover", Vector3(-28.5, 0.0, 2.0), Vector3(2.4, 1.2, 3.2), wall_brick)
-	add_crate_cover("SiteA_Boxes_1", Vector3(-19.5, 0.0, -15.5), Vector3(2.4, 1.55, 2.4), wood_crate)
-	add_crate_cover("SiteA_Boxes_2", Vector3(-24.2, 0.0, -19.5), Vector3(2.2, 1.35, 1.8), wood_crate)
-	add_wall("SiteA_Goose", -30.5, -26.0, -24.5, -26.0, 3.2, wall_stucco, trim)
+	# Pit tactical sunken curb + raised lip in SE Long A (visual desert sand floor + sloped curb)
+	add_box("Long_Pit_Sand", Vector3(36.0, 0.015, 7.5), Vector3(11.0, 0.03, 12.0), desert_sand, false, false, false)
+	add_ramp("Pit_Back_Slope", Vector3(36.0, 0.0, 2.0), Vector3(36.0, 0.65, 11.5), 8.2, desert_sand, null)
+	add_platform("SidePit_Deck", Vector2(40.5, 11.0), Vector2(5.2, 8.0), 0.75, 0.75, wall_brick, Color(0.62, 0.48, 0.34, 0.35))
 
-	# B TUNNELS (East) — Dark concrete tunnel + warm interior lamps + Site crates
-	add_wall("B_Tun_Outer", 12.5, 12.0, 24.0, 12.0, 4.8, tunnel, trim)
-	add_wall("B_Tun_Inner", 12.5, -2.5, 21.0, -2.5, 4.6, tunnel, trim)
-	add_box("B_Tun_Roof", Vector3(21.5, 4.6, 4.8), Vector3(18.0, 0.6, 14.5), tunnel, true, false, true)
-	add_lamp("B_Tun_Lamp1", Vector3(17.5, 3.85, 5.0), Color("#ffbe78"), 1.9, 10.0, true)
-	add_lamp("B_Tun_Lamp2", Vector3(25.5, 3.85, 2.0), Color("#ffbe78"), 1.8, 9.5, true)
-	add_wall("B_Door_L", 12.5, -16.5, 12.5, -22.5, 4.6, wall_sand, trim)
-	add_crate_cover("SiteB_Triple", Vector3(20.5, 0.0, -15.0), Vector3(2.5, 1.65, 2.2), wood_crate)
-	add_crate_cover("SiteB_BackPlat", Vector3(26.2, 0.0, -21.0), Vector3(2.8, 1.3, 2.0), wall_brick)
-	add_crate_cover("SiteB_Car", Vector3(15.5, 0.0, -9.5), Vector3(2.2, 1.15, 3.4), tunnel)
+	# Site decals + beacons
+	add_site_decal("A", site_a + Vector3(0.0, 0.02, 0.0), Color("#ffab38"))
+	add_site_decal("B", site_b + Vector3(0.0, 0.02, 0.0), Color("#3cd3e6"))
 
-	# Colorful Mediterranean market fabric awnings for depth & vibrant contrast
-	add_awning("Awning_Long", Vector3(-25.8, 3.6, 8.8), Vector3(5.2, 0.14, 2.6), Color("#c26438"), 0.24)
-	add_awning("Awning_Mid", Vector3(-9.8, 3.7, 2.0), Vector3(2.8, 0.14, 6.2), Color("#3c7d86"), 0.18)
-	add_awning("Awning_B", Vector3(27.0, 3.6, -15.5), Vector3(4.6, 0.14, 3.2), Color("#b88e3e"), -0.22)
+	# ---------------------------------------------------------
+	# 2. ARCHITECTURAL BUILDINGS & NON-SQUARE PERIMETER
+	# ---------------------------------------------------------
+	# Outer stepped desert city perimeter (broken up by tall buildings & skyline silhouettes!)
+	add_building("Bldg_TSpawn_S", Vector2(0.0, 46.5), Vector3(44.0, 9.0, 7.0), wall_stucco, trim, desert_sand, 0.0, false, Color("#406073"))
+	add_building("Bldg_T_West", Vector2(-38.0, 32.0), Vector3(15.0, 8.5, 22.0), wall_plaster, trim, desert_sand, 0.0, false, Color("#315b78"))
+	add_building("Bldg_T_East", Vector2(36.0, 34.0), Vector3(20.0, 9.0, 18.0), wall_sand, trim, desert_sand, 0.0, false, Color("#5c4430"))
+	add_building("Bldg_CT_North", Vector2(10.0, -39.5), Vector3(34.0, 8.5, 8.0), wall_stucco, trim, desert_sand, 0.0, false, Color("#315b78"))
+	add_building("Bldg_B_North", Vector2(-28.0, -39.5), Vector3(28.0, 9.2, 8.5), wall_sand, trim, desert_sand, 0.0, false, Color("#5c4430"))
+	add_building("Bldg_B_West", Vector2(-42.5, -18.0), Vector3(7.5, 8.2, 38.0), wall_plaster, trim, desert_sand, 0.0, false, Color("#315b78"))
+	add_building("Bldg_A_East", Vector2(45.5, -10.0), Vector3(7.0, 9.5, 58.0), wall_sand, trim, desert_sand, 0.0, false, Color("#315b78"))
+	add_building("Bldg_A_North", Vector2(31.0, -38.5), Vector3(18.0, 10.0, 8.0), wall_stucco, trim, desert_sand, 0.0, false, Color("#5c4430"))
+	add_building("Bldg_Tunnels_W", Vector2(-41.5, 10.0), Vector3(8.5, 7.6, 28.0), wall_brick, trim, desert_sand, 0.0, false, Color("#5c4430"))
 
-	# Directional tactical callout signs
-	for sign_info in [
-		["← A LONG", Vector3(-7.0, 3.1, 19.0), 0.0, Color("#ffab38")],
-		["MID", Vector3(0.0, 3.4, 15.0), 0.0, Color("#f2f7fb")],
-		["B TÜNEL →", Vector3(7.0, 3.1, 19.0), 0.0, Color("#3cd3e6")],
-	]:
-		var sl := Label3D.new()
-		sl.text = str(sign_info[0])
-		sl.font_size = 56
-		sl.pixel_size = 0.008
-		sl.modulate = sign_info[3]
-		sl.outline_size = 12
-		sl.outline_modulate = Color(0.04, 0.05, 0.07, 0.9)
-		sl.position = sign_info[1]
-		sl.rotation_degrees = Vector3(0.0, float(sign_info[2]), 0.0)
-		decor_root.add_child(sl)
+	# Distant skyline minarets & apartment blocks for authentic Moroccan desert horizon
+	add_box("Sky_Tower_NW", Vector3(-52.0, 10.0, -38.0), Vector3(11.0, 20.0, 11.0), wall_stucco, false, false, false)
+	add_box("Sky_Minaret_N", Vector3(-4.0, 14.0, -52.0), Vector3(4.5, 28.0, 4.5), wall_plaster, false, false, false)
+	add_box("Sky_Dome_N", Vector3(-4.0, 28.5, -52.0), Vector3(5.6, 3.2, 5.6), blue_wall, false, false, false)
+	add_box("Sky_Block_NE", Vector3(54.0, 9.0, -28.0), Vector3(13.0, 18.0, 18.0), wall_sand, false, false, false)
+	add_box("Sky_Block_SE", Vector3(56.0, 8.0, 24.0), Vector3(12.0, 16.0, 16.0), wall_plaster, false, false, false)
 
-	# CC0 Poly Haven tactical props (low-poly decimated)
-	place_prop("barrel_03", Vector3(-27.0, 0.0, -15.0), 15.0, 1.05)
-	place_prop("barrel_03", Vector3(-25.8, 0.0, -14.2), 70.0, 1.0)
-	place_prop("barrel_03", Vector3(26.8, 0.0, -12.0), 25.0, 1.05)
-	place_prop("concrete_road_barrier", Vector3(-16.5, 0.0, -4.5), 14.0, 0.92)
-	place_prop("concrete_road_barrier", Vector3(16.0, 0.0, -18.5), -18.0, 0.92)
-	place_prop("concrete_road_barrier", Vector3(0.0, 0.0, -17.5), 0.0, 0.95)
+	# ---------------------------------------------------------
+	# 3. MID, SUICIDE, XBOX, DOUBLE DOORS & CT MID
+	# ---------------------------------------------------------
+	# Suicide flanking walls + archway framing T-spawn sniper alley
+	add_wall("Suicide_W", -3.2, 16.5, -2.2, 31.0, 5.0, wall_sand, trim)
+	add_wall("Suicide_E", 4.6, 16.5, 5.6, 31.0, 5.0, wall_sand, trim)
+	add_archway("Suicide_Arch", Vector3(1.2, 2.0, 29.5), 5.6, 1.3, 4.0, wall_stucco, trim, false)
+
+	# Central Mid buildings (separating Mid from Long A on East & Tunnels on West!)
+	add_building("Bldg_Mid_East", Vector2(18.5, 5.5), Vector3(10.5, 6.2, 16.0), wall_stucco, trim, desert_sand, 0.0, false, Color("#315b78"))
+	add_building("Bldg_Mid_West", Vector2(-10.5, 11.0), Vector3(9.5, 5.8, 17.0), wall_plaster, trim, desert_sand, 0.0, false, Color("#5c4430"))
+	add_angled_wall("TopMid_Bend", Vector2(-6.0, 19.0), Vector2(-14.0, 23.0), 1.4, 4.8, wall_sand, trim)
+	add_wall("Mid_Short_Spine", 9.0, -21.0, 9.0, -7.2, 5.6, wall_stucco, trim)
+	add_railing("Short_Parapet", Vector3(9.8, 2.0, -21.0), Vector3(9.8, 2.0, -8.5), 1.05, trim)
+
+	# Iconic Mid Double Doors (with authentic 1.15m narrow AWP sniper gap!)
+	add_wall("MidDoor_WingW", -11.5, -14.2, -3.5, -14.2, 4.8, wall_sand, trim)
+	add_wall("MidDoor_WingE", 3.5, -14.2, 9.2, -14.2, 4.8, wall_sand, trim)
+	add_box("MidDoor_LeafL", Vector3(-1.85, 1.95, -14.2), Vector3(2.55, 3.9, 0.36), wood_door, true, true, true, Vector3(0.0, 6.0, 0.0))
+	add_box("MidDoor_LeafR", Vector3(1.85, 1.95, -14.2), Vector3(2.55, 3.9, 0.36), wood_door, true, true, true, Vector3(0.0, -6.0, 0.0))
+	add_box("MidDoor_Lintel", Vector3(0.0, 4.45, -14.2), Vector3(7.4, 1.1, 0.65), wall_stucco, true, false, true)
+	add_archway("Mid_Top_Arch", Vector3(0.0, 0.0, -14.2), 7.4, 1.2, 4.5, wall_sand, trim, false)
+
+	# Iconic XBOX crate + boost step right under Catwalk!
+	add_crate_cover("Mid_Xbox", Vector3(4.6, 0.0, -1.6), Vector3(2.2, 1.32, 2.2), wood_crate)
+	add_crate_cover("Mid_TopMid_Box", Vector3(-4.0, 0.0, 11.5), Vector3(2.0, 1.25, 1.8), wood_crate, true, 12.0)
+
+	# CT Mid divider building between B Doors & CT Spawn
+	add_building("Bldg_CT_Mid_S", Vector2(-7.0, -24.5), Vector3(8.5, 5.4, 6.2), blue_wall, trim, desert_sand, 0.0, false, Color("#5c4430"))
+	add_crate_cover("CT_Mid_Box", Vector3(-1.5, 0.0, -23.0), Vector3(1.9, 1.35, 1.9), wood_crate)
+	add_archway("CT_Spawn_Arch", Vector3(6.5, 0.0, -21.0), 6.2, 1.3, 4.0, wall_stucco, trim, true)
+
+	# ---------------------------------------------------------
+	# 4. LONG A (EAST): BLUE, LONG DOORS, CORNER, PIT, A CAR, A SITE
+	# ---------------------------------------------------------
+	# Blue building flanking Outside Long East + clear Long Doors choke opening North to Long A
+	add_building("Bldg_Long_Blue", Vector2(39.0, 22.5), Vector3(7.2, 6.4, 12.0), blue_wall, trim, desert_sand, 0.0, false, Color("#f2e4cc"))
+	add_wall("LongDoors_W", 23.0, 14.2, 23.0, 23.0, 4.6, wall_brick, trim)
+	add_wall("LongDoors_S", 16.0, 24.0, 22.0, 24.0, 4.6, wall_brick, trim)
+	add_box("LongDoors_Roof", Vector3(29.0, 4.7, 19.2), Vector3(12.8, 0.55, 9.6), wall_brick, true, false, true)
+	add_lamp("LongDoors_Lamp", Vector3(29.0, 4.0, 19.2), Color("#ffcb84"), 2.0, 10.5, true)
+	add_box("Long_Door_Leaf", Vector3(26.8, 1.9, 16.6), Vector3(2.2, 3.8, 0.34), wood_door, true, true, true, Vector3(0.0, -18.0, 0.0))
+	add_archway("Long_Entry_Arch", Vector3(31.2, 0.0, 14.2), 6.2, 1.2, 3.9, wall_brick, trim, false)
+
+	# Long corner angled wall facing A Site & Pit
+	add_angled_wall("Long_Corner_Wall", Vector2(24.0, -3.5), Vector2(24.0, 10.0), 1.4, 5.2, wall_sand, trim)
+	add_angled_wall("Long_Corner_Diag", Vector2(24.0, -3.5), Vector2(18.5, -9.5), 1.4, 5.2, wall_sand, trim)
+	add_crate_cover("Long_Corner_Crate", Vector3(26.5, 0.0, 3.5), Vector3(1.9, 1.35, 1.9), wood_crate, true, 16.0)
+
+	# Long A Pit cover + real covered_car.glb at A Car!
+	add_crate_cover("Pit_Wall_Cover", Vector3(33.2, 0.0, 4.5), Vector3(1.1, 1.2, 4.0), wall_brick)
+	place_prop("covered_car", Vector3(38.0, 0.0, -8.5), 12.0, 1.48)
+	add_box("A_Car_ColliderHint", Vector3(38.0, 0.65, -8.5), Vector3(1.9, 1.3, 4.1), trim, false, true, false, Vector3(0.0, 12.0, 0.0))
+
+	# A Site iconic Default, Triple boxes & Goose corner
+	add_crate_cover("SiteA_Default", Vector3(22.5, 2.0, -21.0), Vector3(2.2, 1.55, 2.2), wood_crate)
+	add_crate_cover("SiteA_Triple_Base", Vector3(26.0, 2.0, -24.5), Vector3(2.4, 1.45, 2.4), wood_crate)
+	add_crate_cover("SiteA_Triple_Top", Vector3(26.0, 3.45, -24.5), Vector3(1.5, 1.25, 1.5), wood_crate, false, 8.0)
+	add_crate_cover("SiteA_Ninja", Vector3(28.0, 2.0, -18.5), Vector3(1.7, 1.25, 1.7), wood_crate)
+	add_wall("SiteA_Goose_L", 29.0, -32.0, 34.5, -32.0, 3.6, wall_stucco, trim, 2.0)
+	add_wall("SiteA_Goose_R", 34.5, -32.0, 34.5, -26.0, 3.6, wall_stucco, trim, 2.0)
+	add_callout_sign("A GOOSE", Vector3(31.8, 4.4, -31.7), Color("#f2d08b"), 0.0)
+
+	# ---------------------------------------------------------
+	# 5. UPPER & LOWER TUNNELS + B SITE (WEST)
+	# ---------------------------------------------------------
+	# Upper Tunnels concrete enclosed vaulted room (East wall split for open Tunnel Stairs doorway!)
+	add_wall("Tun_West", -36.5, 12.0, -36.5, -13.0, 5.2, tunnel_mat, trim)
+	add_wall("Tun_East_S", -16.5, 12.0, -16.5, -0.5, 5.2, tunnel_mat, trim)
+	add_wall("Tun_East_N", -16.5, -6.5, -16.5, -11.5, 5.2, tunnel_mat, trim)
+	add_wall("Tun_South_L", -36.5, 12.0, -30.0, 12.0, 5.2, wall_plaster, trim)
+	add_wall("Tun_South_R", -23.0, 12.0, -16.5, 12.0, 5.2, wall_plaster, trim)
+	add_box("Tun_Roof", Vector3(-26.5, 5.0, -0.5), Vector3(21.0, 0.7, 25.0), tunnel_mat, true, false, true)
+	add_archway("Tun_Entry_Arch", Vector3(-26.5, 0.0, 12.0), 6.2, 1.3, 4.0, wall_brick, trim, false)
+	add_archway("Tun_B_Exit", Vector3(-26.5, 0.0, -12.0), 6.2, 1.3, 4.0, tunnel_mat, trim, false)
+	add_crate_cover("Tun_Center_Pillar", Vector3(-27.0, 0.0, -0.5), Vector3(2.8, 4.6, 2.8), tunnel_mat)
+	add_lamp("Tun_Lamp_1", Vector3(-26.5, 4.2, 6.0), Color("#ffbc72"), 2.1, 11.5, true)
+	add_lamp("Tun_Lamp_2", Vector3(-26.5, 4.2, -6.5), Color("#ffbc72"), 2.1, 11.5, true)
+
+	# Tunnel Stairs -> Lower Tunnels connecting straight into Mid!
+	add_stairs("Tunnel_Stairs", Vector3(-20.0, 0.0, -3.5), Vector3(-13.5, -0.35, -3.5), 4.8, 4, tunnel_mat, trim)
+	add_archway("LowerTun_MidExit", Vector3(-11.0, 0.0, -3.5), 5.0, 1.2, 3.8, wall_sand, trim, true)
+	add_lamp("LowerTun_Lamp", Vector3(-15.0, 3.8, -3.5), Color("#ffc480"), 1.8, 9.5, true)
+
+	# B Site walls, B Doors (1.4m walkable gap!), Window, Back Plat crates, Closet & B Car
+	add_wall("B_East_WallN", -13.5, -35.0, -13.5, -25.2, 5.2, wall_sand, trim)
+	add_wall("B_East_WallS", -13.5, -17.8, -13.5, -11.0, 5.2, wall_sand, trim)
+	add_box("B_Door_L", Vector3(-13.5, 1.9, -23.4), Vector3(0.36, 3.8, 2.2), wood_door, true, true, true, Vector3(0.0, 8.0, 0.0))
+	add_box("B_Door_R", Vector3(-13.5, 1.9, -19.6), Vector3(0.36, 3.8, 2.2), wood_door, true, true, true, Vector3(0.0, -8.0, 0.0))
+	add_box("B_Door_Top", Vector3(-13.5, 4.3, -21.5), Vector3(0.6, 1.2, 7.6), wall_stucco, true, false, true)
+	# Iconic B Window opening on NE B wall above B Doors
+	add_wall("B_Window_Ledge", -18.0, -28.0, -13.5, -28.0, 1.35, wall_brick, trim, 1.2)
+	add_crate_cover("B_DoubleStack", Vector3(-25.5, 1.2, -26.0), Vector3(2.4, 1.55, 2.4), wood_crate)
+	add_crate_cover("B_BigBox", Vector3(-20.2, 0.0, -18.2), Vector3(2.2, 1.55, 2.0), wood_crate)
+	add_crate_cover("B_BackBox", Vector3(-31.2, 1.2, -29.0), Vector3(2.2, 1.45, 2.0), wood_crate)
+	place_prop("covered_car", Vector3(-34.8, 0.0, -15.5), 96.0, 1.45)
+
+	# ---------------------------------------------------------
+	# 6. ICONIC LANDMARKS, PALMS, AWNINGS, PROPS & CALLOUTS
+	# ---------------------------------------------------------
+	# Mediterranean desert palm trees peeking over walls for unmistakable Dust II silhouette!
+	place_prop("dust2_palm", Vector3(-14.0, 0.0, 29.0), 20.0, 8.4, false)
+	place_prop("dust2_palm", Vector3(22.0, 0.0, 29.5), -35.0, 8.8, false)
+	place_prop("dust2_palm", Vector3(36.5, 0.0, -28.0), 110.0, 9.2, false)
+	place_prop("dust2_palm", Vector3(-36.5, 0.0, -32.0), 60.0, 8.6, false)
+	place_prop("dust2_palm", Vector3(-10.0, 0.0, -33.5), 145.0, 8.0, false)
+
+	# Colorful market awnings casting cool desert shadows
+	add_awning("Awning_Long", Vector3(29.8, 3.8, 12.2), Vector3(5.6, 0.14, 2.8), Color("#c26438"), 0.24)
+	add_awning("Awning_Mid", Vector3(-5.0, 3.9, 5.0), Vector3(2.8, 0.14, 6.4), Color("#3c7d86"), 0.20)
+	add_awning("Awning_B", Vector3(-32.5, 3.8, -23.5), Vector3(4.6, 0.14, 3.2), Color("#b88e3e"), -0.22)
+	add_awning("Awning_TSpawn", Vector3(-10.0, 5.4, 32.5), Vector3(6.2, 0.14, 2.6), Color("#9d4030"), 0.24)
+
+	# CC0 Poly Haven tactical props
+	place_prop("military_crate", Vector3(20.0, 2.0, -24.5), 12.0, 1.05)
+	place_prop("military_crate", Vector3(-22.5, 1.2, -29.5), -20.0, 1.05)
+	place_prop("barrel_03", Vector3(33.2, 2.0, -22.0), 15.0, 1.02)
+	place_prop("barrel_03", Vector3(32.0, 2.0, -21.0), 75.0, 0.98)
+	place_prop("barrel_03", Vector3(-17.0, 0.0, -16.5), 25.0, 1.02)
+	place_prop("trash_can", Vector3(24.5, 0.0, 11.2), 0.0, 0.95)
+	place_prop("power_box", Vector3(13.2, 0.0, 10.0), 90.0, 1.55)
+	place_prop("concrete_road_barrier", Vector3(30.0, 0.0, -2.5), 12.0, 0.92)
+	place_prop("concrete_road_barrier", Vector3(2.2, 0.0, -26.5), 0.0, 0.92)
+
+	# Crisp callout signage visible from spawn routes
+	add_callout_sign("← B TÜNEL", Vector3(-10.5, 4.4, 30.2), Color("#3cd3e6"), 0.0)
+	add_callout_sign("MID", Vector3(0.8, 5.2, 29.0), Color("#f2f7fb"), 0.0)
+	add_callout_sign("LONG A →", Vector3(12.0, 4.4, 30.2), Color("#ffab38"), 0.0)
+	add_callout_sign("SHORT A ↑", Vector3(11.5, 4.2, -1.0), Color("#ffab38"), 0.0)
+	add_callout_sign("← B", Vector3(-12.5, 4.1, -21.5), Color("#3cd3e6"), 90.0)
+
 	bake_navigation()

@@ -156,9 +156,8 @@ func _begin_round(first: bool = false, is_halftime: bool = false) -> void:
 	var p_spawn_side: int = 0 if attacking_team == 1 else 1
 	var p_spawns: Array[Vector3] = map_node.get_spawns(p_spawn_side, 5)
 	var e_spawns: Array[Vector3] = map_node.get_spawns(1 - p_spawn_side, 5)
-	# CRITICAL: North spawns (side 0, z=-26) must face South (+Z = yaw PI).
-	# South spawns (side 1, z=+26) must face North (-Z = yaw 0.0).
-	var p_yaw: float = PI if p_spawn_side == 0 else 0.0
+	var p_yaw: float = map_node.alpha_yaw if p_spawn_side == 0 else map_node.bravo_yaw
+	var e_yaw: float = map_node.bravo_yaw if p_spawn_side == 0 else map_node.alpha_yaw
 	var is_pistol_round: bool = (mode == "5v5" or mode == "2v2") and (round_num == 1 or round_num == _half_round() + 1)
 	var starter_gun: String = "usp_s" if ct_side == 0 else "glock_18"
 	var grant_rifle: String = "ak47" if mode == "tdm" else ""
@@ -173,7 +172,7 @@ func _begin_round(first: bool = false, is_halftime: bool = false) -> void:
 			a_idx += 1
 		else:
 			b_idx += 1
-		var yaw: float = p_yaw if is_ally else (PI - p_yaw)
+		var yaw: float = p_yaw if is_ally else e_yaw
 		var bot_gun: String = _pick_bot_weapon(b.team, is_pistol_round)
 		b.reset_bot(pos, yaw, bot_gun)
 
@@ -266,7 +265,8 @@ func can_player_plant(pos: Vector3) -> bool:
 	if state != "LIVE" or bomb_planted or player.team != attacking_team:
 		return false
 	for s in map_node.get_bombsite_positions().values():
-		if pos.distance_to(s) < 4.0:
+		var sv: Vector3 = s
+		if Vector2(pos.x - sv.x, pos.z - sv.z).length() < 4.8 and absf(pos.y - sv.y) < 1.6:
 			return true
 	return false
 
@@ -345,11 +345,11 @@ func on_elimination(attacker: Node, victim: Node, is_hs: bool, w_id: String) -> 
 				return
 			if victim == player and is_instance_valid(player):
 				var sp: Array[Vector3] = map_node.get_spawns(0, 5)
-				player.reset_for_round(sp[randi() % sp.size()], PI, false, "usp_s", "ak47")
+				player.reset_for_round(sp[randi() % sp.size()], map_node.alpha_yaw, false, "usp_s", "ak47")
 			elif victim is CombatBot:
 				var bot := victim as CombatBot
 				var sp: Array[Vector3] = map_node.get_spawns(bot.team, 5)
-				bot.reset_bot(sp[randi() % sp.size()], PI if bot.team == 0 else 0.0, _pick_bot_weapon(bot.team, false))
+				bot.reset_bot(sp[randi() % sp.size()], map_node.alpha_yaw if bot.team == 0 else map_node.bravo_yaw, _pick_bot_weapon(bot.team, false))
 		)
 		return
 

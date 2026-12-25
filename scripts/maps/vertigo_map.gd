@@ -1,111 +1,177 @@
 extends MapBuilder
 class_name VertigoMap
-## VERTIGO — High-altitude skyscraper construction site defuse map (original geometry + CC0 PBR).
-## Steel I-beam columns, concrete slab deck, yellow/black caution barriers, orange safety rails,
-## elevator core, crane silhouettes & crisp high-altitude sky fog.
+## VERTIGO — Faithful full-scale 2-FLOOR CS2 skyscraper construction site (80m x 80m).
+## Lower Floor (y=0.0): T Spawn (SW), T Corridor/Tunnels, Lower Mid/Bridge, bottom of A Ramp & B Stairs.
+## Main Floor (y=4.0): CT Spawn (N), A Site (E, sandbags, crane corner, scaffold), Elevators/Mid,
+## B Site (NW, yellow generator, double stack, B platform), connected by long walkable ramps & stairs.
 
 func _ready() -> void:
 	map_id = "vertigo"
-	map_bounds = Rect2(-29.0, -29.0, 58.0, 58.0)
-	site_a = Vector3(-17.5, 0.0, -13.5)
-	site_b = Vector3(17.5, 0.0, -13.5)
+	map_bounds = Rect2(-40.0, -40.0, 80.0, 80.0)
+	site_a = Vector3(22.0, 4.0, 2.0)
+	site_b = Vector3(-20.0, 4.0, -16.5)
+	alpha_yaw = PI # CT spawns North on Upper Floor facing South
+	bravo_yaw = -PI * 0.28 # T spawns SW on Lower Floor facing NE toward A Ramp / Mid / B Stairs
 	alpha_spawns = [
-		Vector3(-2.0, 0.1, -22.5), Vector3(2.0, 0.1, -22.5),
-		Vector3(-5.0, 0.1, -24.0), Vector3(0.0, 0.1, -24.0), Vector3(5.0, 0.1, -24.0),
+		Vector3(-2.5, 4.15, -24.5), Vector3(1.0, 4.15, -24.5),
+		Vector3(4.5, 4.15, -24.5), Vector3(-1.0, 4.15, -27.5), Vector3(3.0, 4.15, -27.5),
 	]
 	bravo_spawns = [
-		Vector3(-2.0, 0.1, 22.5), Vector3(2.0, 0.1, 22.5),
-		Vector3(-5.0, 0.1, 24.0), Vector3(0.0, 0.1, 24.0), Vector3(5.0, 0.1, 24.0),
+		Vector3(-22.0, 0.15, 22.0), Vector3(-18.5, 0.15, 22.5),
+		Vector3(-20.5, 0.15, 25.5), Vector3(-24.5, 0.15, 24.5), Vector3(-16.5, 0.15, 24.5),
 	]
 	setup_roots()
 	build_sky_and_sun(
-		Color("#25629e"), Color("#a6c2d8"), Color("#6d8499"),
-		Vector3(-38.0, -48.0, 0.0), Color("#f6f4ee"), 0.95,
-		Color("#98b4cc"), 0.38, Color("#a0b9ce"), 0.0052
+		Color("#1f5b9e"), Color("#a8c8e2"), Color("#6d869c"),
+		Vector3(-38.0, -48.0, 0.0), Color("#f6f4ee"), 0.96,
+		Color("#98b6d0"), 0.38, Color("#a3bdd4"), 0.0044
 	)
 
-	var slab: StandardMaterial3D = make_pbr("concrete_floor", Color("#6b7075"), 0.28, 0.92)
-	var conc_wall: StandardMaterial3D = make_pbr("concrete_wall", Color("#727980"), 0.26, 0.88, 0.0, 0.85)
-	var steel: StandardMaterial3D = make_pbr("corrugated_metal", Color("#3b4c5a"), 0.36, 0.48, 0.72)
-	var caution_y: StandardMaterial3D = make_solid(Color("#dba228"), 0.62, 0.1)
-	var safety_o: StandardMaterial3D = make_solid(Color("#d45c26"), 0.70, 0.0)
-	var tarp_b: StandardMaterial3D = make_solid(Color("#2c5c82"), 0.78, 0.0)
-	var plywood: StandardMaterial3D = make_pbr("wood_crate", Color("#91724d"), 0.42, 0.88)
+	# Authentic high-altitude construction CC0 PBR materials
+	var deck_mat: StandardMaterial3D = make_pbr("deck_concrete", Color("#7c8186"), 0.28, 0.92, 0.0, 0.88)
+	var lower_slab: StandardMaterial3D = make_pbr("concrete_floor", Color("#64696e"), 0.26, 0.94)
+	var conc_wall: StandardMaterial3D = make_pbr("concrete_wall", Color("#787f86"), 0.26, 0.88, 0.0, 0.85)
+	var steel: StandardMaterial3D = make_pbr("steel_panel", Color("#405261"), 0.38, 0.45, 0.72)
+	var steel_dark: StandardMaterial3D = make_solid(Color("#25303a"), 0.48, 0.78)
+	var caution_y: StandardMaterial3D = make_solid(Color("#e5a922"), 0.58, 0.12)
+	var safety_o: StandardMaterial3D = make_solid(Color("#df5b22"), 0.68, 0.0)
+	var tarp_b: StandardMaterial3D = make_solid(Color("#2b618c"), 0.78, 0.0)
+	var plywood: StandardMaterial3D = make_pbr("wood_crate", Color("#9a7952"), 0.42, 0.86)
+	var site_pad: StandardMaterial3D = make_pbr("tile_floor", Color("#7a8086"), 0.36, 0.88)
 
-	# Elevated concrete construction slab
-	add_box("FloorDeck", Vector3(0, -0.5, 0), Vector3(58, 1.0, 58), slab, true, false, false)
-	add_box("SiteA_Pad", Vector3(-17.5, 0.08, -13.5), Vector3(11.5, 0.16, 11.5), conc_wall, true, false, false)
-	add_box("SiteB_Pad", Vector3(17.5, 0.08, -13.5), Vector3(11.5, 0.16, 11.5), conc_wall, true, false, false)
+	# ---------------------------------------------------------
+	# 1. LOWER FLOOR (y=0.0): T SPAWN, TUNNELS, BRIDGE, BOTTOM RAMP
+	# ---------------------------------------------------------
+	add_box("Lower_Slab_Base", Vector3(-6.0, -0.6, 17.5), Vector3(54.0, 1.2, 27.0), lower_slab, true, false, false)
+	add_radar_floor_rect(Vector2(-6.0, 17.5), Vector2(54.0, 27.0), Color(0.32, 0.38, 0.44, 0.34))
+	# Extended Tunnels wing under B Site
+	add_box("Lower_Tunnel_B", Vector3(-22.5, -0.6, 4.0), Vector3(17.0, 1.2, 16.0), lower_slab, true, false, false)
+	add_radar_floor_rect(Vector2(-22.5, 4.0), Vector2(17.0, 16.0), Color(0.32, 0.38, 0.44, 0.34))
 
-	# Bold site decals + floating beacons
-	add_site_decal("A", site_a + Vector3(0.0, 0.16, 0.0), Color("#ffab38"))
-	add_site_decal("B", site_b + Vector3(0.0, 0.16, 0.0), Color("#3cd3e6"))
+	# Lower floor perimeter safety walls + glowing work lights
+	add_wall("Low_Wall_S", -33.0, 30.5, 21.0, 30.5, 1.35, conc_wall, safety_o, 0.0)
+	add_wall("Low_Wall_W", -33.0, -3.5, -33.0, 30.5, 1.35, conc_wall, safety_o, 0.0)
+	add_wall("Low_Wall_E_Ramp", 21.0, 17.0, 21.0, 30.5, 1.35, conc_wall, safety_o, 0.0)
+	add_wall("Low_Tunnel_Divider", -12.0, 6.0, -12.0, 20.0, 3.8, conc_wall, caution_y, 0.0)
+	add_lamp("Low_WorkLight_T", Vector3(-20.0, 3.2, 18.0), Color("#d8ecff"), 2.0, 11.0, false)
+	add_lamp("Low_WorkLight_Tun", Vector3(-22.5, 3.2, 4.0), Color("#ffe0a8"), 2.0, 11.0, false)
+	add_lamp("Low_WorkLight_Mid", Vector3(-2.0, 3.2, 16.0), Color("#d8ecff"), 1.9, 10.5, false)
 
-	# High-visibility yellow/orange caution trim strips along slab edges
-	add_box("Trim_N", Vector3(0, 0.02, -26.8), Vector3(54.0, 0.04, 0.36), caution_y, false, false, false)
-	add_box("Trim_S", Vector3(0, 0.02, 26.8), Vector3(54.0, 0.04, 0.36), caution_y, false, false, false)
-	add_box("Trim_W", Vector3(-26.8, 0.02, 0), Vector3(0.36, 0.04, 54.0), caution_y, false, false, false)
-	add_box("Trim_E", Vector3(26.8, 0.02, 0), Vector3(0.36, 0.04, 54.0), caution_y, false, false, false)
+	# ---------------------------------------------------------
+	# 2. MAIN UPPER FLOOR (y=4.0): CT SPAWN, A SITE, MID, B SITE
+	# ---------------------------------------------------------
+	# North-center CT Spawn & Upper Main Floor
+	add_platform("Upper_CT_Main", Vector2(-1.0, -17.5), Vector2(58.0, 27.0), 4.0, 0.9, deck_mat, Color(0.48, 0.54, 0.60, 0.42))
+	# East A Site & Crane deck (y=4.0)
+	add_platform("Upper_A_Site", Vector2(22.5, 2.5), Vector2(18.0, 22.0), 4.0, 0.9, deck_mat, Color(0.80, 0.62, 0.34, 0.42))
+	add_box("SiteA_Pad", Vector3(22.0, 4.02, 2.0), Vector3(11.0, 0.04, 11.0), site_pad, false, false, false)
+	# Side corridor deck bridging Mid & A Site
+	add_platform("Upper_A_Side", Vector2(8.0, -1.0), Vector2(14.0, 10.0), 4.0, 0.9, deck_mat, Color(0.50, 0.56, 0.62, 0.36))
+	# West B Site platform deck
+	add_platform("Upper_B_Site", Vector2(-21.0, -17.5), Vector2(21.0, 24.0), 4.0, 0.9, deck_mat, Color(0.32, 0.68, 0.78, 0.42))
+	add_box("SiteB_Pad", Vector3(-20.0, 4.02, -16.5), Vector3(11.0, 0.04, 11.0), site_pad, false, false, false)
+	# High-visibility yellow/orange caution trim strips around drop edges
+	add_box("Edge_N", Vector3(-1.0, 4.02, -30.5), Vector3(60.0, 0.05, 0.42), caution_y, false, false, false)
+	add_box("Edge_E", Vector3(31.2, 4.02, -9.0), Vector3(0.42, 0.05, 44.0), caution_y, false, false, false)
+	add_box("Edge_W", Vector3(-31.2, 4.02, -17.5), Vector3(0.42, 0.05, 25.0), caution_y, false, false, false)
 
-	# Low perimeter parapet + orange safety mesh rails (keeps player safe while showing open sky!)
-	add_wall("Rail_N", -28.5, -28.5, 28.5, -27.5, 1.35, conc_wall, safety_o)
-	add_wall("Rail_S", -28.5, 27.5, 28.5, 28.5, 1.35, conc_wall, safety_o)
-	add_wall("Rail_W", -28.5, -27.5, -27.5, 27.5, 1.35, conc_wall, safety_o)
-	add_wall("Rail_E", 27.5, -27.5, 28.5, 27.5, 1.35, conc_wall, safety_o)
+	# Drop-guard parapets + orange construction safety rails (clear sky view, safe for touch controls!)
+	add_wall("Rail_N", -31.5, -31.2, 31.5, -31.2, 1.35, conc_wall, safety_o, 4.0)
+	add_wall("Rail_E_A", 31.5, -31.2, 31.5, 13.5, 1.35, conc_wall, safety_o, 4.0)
+	add_wall("Rail_W_B", -31.5, -31.2, -31.5, -5.5, 1.35, conc_wall, safety_o, 4.0)
+	add_railing("Safety_A_South", Vector3(22.6, 4.0, 13.0), Vector3(31.0, 4.0, 13.0), 1.2, safety_o)
+	add_railing("Safety_B_South", Vector3(-31.0, 4.0, -5.6), Vector3(-25.8, 4.0, -5.6), 1.2, safety_o)
 
-	# Exposed perimeter steel I-beam columns + overhead Mid steel gantry beam
-	for px in [-26.0, -13.0, 0.0, 13.0, 26.0]:
-		add_box("Col_N_%d" % int(px), Vector3(px, 4.5, -27.2), Vector3(0.7, 9.0, 0.7), steel, true, false, true)
-		add_box("Col_S_%d" % int(px), Vector3(px, 4.5, 27.2), Vector3(0.7, 9.0, 0.7), steel, true, false, true)
-	add_box("Overhead_Gantry_Mid", Vector3(0.0, 6.2, 0.5), Vector3(24.0, 0.85, 0.85), steel, false, false, true)
-	add_box("Overhead_Gantry_Trim", Vector3(0.0, 6.68, 0.5), Vector3(24.2, 0.16, 0.92), caution_y, false, false, false)
+	# Bold site decals & floating beacons
+	add_site_decal("A", site_a + Vector3(0.0, 0.05, 0.0), Color("#ffab38"))
+	add_site_decal("B", site_b + Vector3(0.0, 0.05, 0.0), Color("#3cd3e6"))
 
-	# Distant crane / skyscraper silhouettes below/beyond deck
-	add_box("Crane_Tower", Vector3(-39, 10.0, -8), Vector3(2.4, 34.0, 2.4), caution_y, false, false, false)
-	add_box("Crane_Boom", Vector3(-24, 24.0, -8), Vector3(36.0, 1.6, 1.8), caution_y, false, false, false)
-	add_box("Sky_Tower_R", Vector3(44, -4.0, -18), Vector3(16, 44, 16), steel, false, false, false)
+	# ---------------------------------------------------------
+	# 3. WALKABLE RAMPS & STAIRS CONNECTING LOWER -> UPPER FLOOR
+	# ---------------------------------------------------------
+	# Iconic long sloped A RAMP (SE corner Lower y=0 -> Upper A Site y=4.0!)
+	add_ramp("A_Ramp_Main", Vector3(15.5, 0.0, 26.0), Vector3(19.0, 4.0, 10.5), 6.2, deck_mat, caution_y)
+	# Parallel Scaffold narrow flanking catwalk next to A Ramp
+	add_ramp("A_Scaffold_Walk", Vector3(9.5, 0.0, 24.5), Vector3(12.2, 4.0, 10.5), 2.8, steel, safety_o)
+	add_railing("Scaffold_Rail", Vector3(8.0, 0.0, 24.5), Vector3(10.8, 4.0, 10.5), 1.05, safety_o)
 
-	# Center elevator / concrete core structure dividing Mid + industrial work light
-	add_wall("Core_W", -5.5, -6.5, -4.2, 7.5, 5.2, conc_wall, caution_y)
-	add_wall("Core_E", 4.2, -6.5, 5.5, 7.5, 5.2, conc_wall, caution_y)
-	add_wall("Core_N", -4.2, -6.5, 4.2, -5.2, 5.2, conc_wall, caution_y)
-	add_lamp("Core_WorkLight", Vector3(0.0, 4.3, 1.0), Color("#d8ecff"), 1.8, 10.5, true)
-	add_crate_cover("Mid_Elevator_Cover", Vector3(0.0, 0.0, 13.5), Vector3(3.2, 1.35, 1.4), tarp_b)
+	# MID concrete ramp/stairs climbing from Lower Mid (y=0.0) up to Upper Mid/Elevators (y=4.0)
+	add_stairs("Mid_Main_Stairs", Vector3(-3.5, 0.0, 11.5), Vector3(-3.5, 4.0, -3.5), 5.4, 14, deck_mat, caution_y)
+	# Ladder Room shortcut stairs (parallel steel industrial stair climbing beside Mid)
+	add_stairs("Ladder_Room_Stairs", Vector3(-11.0, 0.0, 7.5), Vector3(-11.0, 4.0, -4.5), 3.4, 14, steel, caution_y)
 
-	# A RAMP (West) — plywood stacks, blue tarp barriers, steel beams + work light
-	add_wall("A_Ramp_Wall", -12.0, 14.0, -12.0, -4.0, 4.2, conc_wall, caution_y)
-	add_lamp("A_Ramp_WorkLight", Vector3(-16.0, 3.8, 4.0), Color("#e6f2ff"), 1.8, 10.0, true)
-	add_crate_cover("A_Ramp_Ply", Vector3(-20.5, 0.0, 5.5), Vector3(2.6, 1.35, 2.0), plywood)
-	add_crate_cover("A_Site_Steel", Vector3(-17.5, 0.0, -13.5), Vector3(2.8, 1.65, 2.0), steel)
-	add_crate_cover("A_Side_Tarp", Vector3(-23.2, 0.0, -16.8), Vector3(2.2, 1.4, 1.6), tarp_b)
+	# Iconic B STAIRS climbing from Lower Tunnels (y=0.0) straight up onto B Site (y=4.0)!
+	add_stairs("B_Main_Stairs", Vector3(-22.0, 0.0, 6.0), Vector3(-22.0, 4.0, -6.5), 6.2, 14, deck_mat, caution_y)
 
-	# B STAIRS (East) — construction crates, yellow barriers & generator box
-	add_wall("B_Stairs_Wall", 12.0, 14.0, 12.0, -4.0, 4.2, conc_wall, caution_y)
-	add_crate_cover("B_Gen_Box", Vector3(17.5, 0.0, -13.5), Vector3(2.6, 1.6, 2.4), caution_y)
-	add_crate_cover("B_Stairs_Cover", Vector3(21.0, 0.0, 4.0), Vector3(2.4, 1.25, 2.2), plywood)
-	add_crate_cover("B_Corner_Steel", Vector3(23.2, 0.0, -17.5), Vector3(2.4, 1.5, 1.8), steel)
-
-	# Callout signage
-	for sign_info in [
-		["← A RAMP", Vector3(-7.0, 3.1, 17.5), 0.0, Color("#ffab38")],
-		["ASANSÖR", Vector3(0.0, 3.4, 14.5), 0.0, Color("#f2f7fb")],
-		["B MERDİVEN →", Vector3(7.0, 3.1, 17.5), 0.0, Color("#3cd3e6")],
+	# ---------------------------------------------------------
+	# 4. STRUCTURAL I-BEAM COLUMNS, ELEVATOR CORE, SITES & COVER
+	# ---------------------------------------------------------
+	# Exposed structural steel I-beam columns supporting the unfinished skyscraper
+	for col_xz in [
+		Vector2(-30.0, -29.0), Vector2(-12.0, -29.0), Vector2(10.0, -29.0), Vector2(30.0, -29.0),
+		Vector2(-30.0, -6.5), Vector2(30.0, -6.5), Vector2(30.0, 12.0), Vector2(14.5, -16.0),
 	]:
-		var sl := Label3D.new()
-		sl.text = str(sign_info[0])
-		sl.font_size = 56
-		sl.pixel_size = 0.008
-		sl.modulate = sign_info[3]
-		sl.outline_size = 12
-		sl.outline_modulate = Color(0.04, 0.05, 0.07, 0.9)
-		sl.position = sign_info[1]
-		sl.rotation_degrees = Vector3(0.0, float(sign_info[2]), 0.0)
-		decor_root.add_child(sl)
+		add_box("IBeam_%d_%d" % [int(col_xz.x), int(col_xz.y)], Vector3(col_xz.x, 8.8, col_xz.y), Vector3(0.85, 9.6, 0.85), steel_dark, true, false, true)
+	# Overhead steel crane gantry beam spanning above A Site & Mid
+	add_box("Gantry_Main", Vector3(2.0, 13.0, -14.0), Vector3(62.0, 0.95, 0.95), steel_dark, false, false, true)
+	add_box("Gantry_Trim", Vector3(2.0, 13.55, -14.0), Vector3(62.4, 0.18, 1.05), caution_y, false, false, false)
 
-	# Construction props
-	place_prop("concrete_road_barrier", Vector3(-16.5, 0.0, -2.5), 10.0, 0.94)
-	place_prop("concrete_road_barrier", Vector3(16.5, 0.0, -2.5), -10.0, 0.94)
-	place_prop("concrete_road_barrier", Vector3(0.0, 0.0, -16.0), 0.0, 0.94)
-	place_prop("barrel_03", Vector3(-23.0, 0.0, 15.0), 20.0, 1.05)
-	place_prop("barrel_03", Vector3(23.0, 0.0, 15.0), 65.0, 1.05)
+	# Center ELEVATOR CORE structure on Upper Floor dividing CT Spawn, Mid & A Site
+	add_wall("Elev_Core_W", -7.5, -19.5, -7.5, -7.5, 5.2, conc_wall, caution_y, 4.0)
+	add_wall("Elev_Core_E", 4.5, -19.5, 4.5, -7.5, 5.2, conc_wall, caution_y, 4.0)
+	add_wall("Elev_Core_N", -7.5, -19.5, 4.5, -19.5, 5.2, conc_wall, caution_y, 4.0)
+	add_box("Elev_Core_Roof", Vector3(-1.5, 9.3, -13.5), Vector3(13.2, 0.6, 13.0), steel, true, false, true)
+	add_box("Elev_Shaft_Door1", Vector3(-4.0, 5.5, -19.0), Vector3(2.4, 3.0, 0.25), steel, true, true, false)
+	add_box("Elev_Shaft_Door2", Vector3(1.0, 5.5, -19.0), Vector3(2.4, 3.0, 0.25), steel, true, true, false)
+	add_lamp("Elev_WorkLight", Vector3(-1.5, 8.4, -13.5), Color("#d8ecff"), 2.1, 12.0, true)
+
+	# A Site iconic cover: Sandbags, Crane crates, Yellow/Steel Double Box, Blue Tarp walls
+	place_prop("sandbag_stack", Vector3(15.5, 4.0, 7.5), 14.0, 1.15)
+	add_crate_cover("A_Default_Steel", Vector3(22.5, 4.0, 2.0), Vector3(2.8, 1.65, 2.2), steel)
+	add_crate_cover("A_Double_Base", Vector3(26.5, 4.0, -4.5), Vector3(2.4, 1.45, 2.4), plywood)
+	add_crate_cover("A_Double_Top", Vector3(26.5, 5.45, -4.5), Vector3(1.5, 1.25, 1.5), plywood, false, 12.0)
+	add_crate_cover("A_Crane_Box", Vector3(28.0, 4.0, 9.0), Vector3(2.4, 1.35, 2.0), caution_y)
+	add_angled_wall("A_Side_Tarp", Vector2(10.5, -4.0), Vector2(15.5, -10.5), 0.7, 3.2, tarp_b, caution_y, 4.0)
+	add_lamp("A_Site_WorkLight", Vector3(22.0, 7.6, -2.0), Color("#eef6ff"), 1.9, 12.0, false)
+
+	# B Site iconic cover: Yellow Generator (`portable_generator.glb`), Double Stack, Back of B
+	place_prop("portable_generator", Vector3(-20.0, 4.0, -16.5), 18.0, 1.55)
+	add_box("B_Gen_Radar", Vector3(-20.0, 4.8, -16.5), Vector3(2.2, 1.5, 2.2), caution_y, false, true, false, Vector3(0.0, 18.0, 0.0))
+	add_crate_cover("B_Default_Ply", Vector3(-15.5, 4.0, -12.0), Vector3(2.4, 1.55, 2.0), plywood)
+	add_crate_cover("B_Double_Back", Vector3(-25.5, 4.0, -21.5), Vector3(2.8, 1.60, 2.2), steel)
+	add_crate_cover("B_Pillar_Cover", Vector3(-14.0, 4.0, -22.5), Vector3(2.2, 1.45, 2.2), conc_wall)
+	add_wall("B_Mid_Partition", -11.5, -24.0, -11.5, -14.0, 4.2, tarp_b, caution_y, 4.0)
+
+	# ---------------------------------------------------------
+	# 5. TOWERING REAL LATTICE CRANE & PANORAMIC CITY SKYLINE
+	# ---------------------------------------------------------
+	place_prop("vertigo_crane", Vector3(44.0, -8.0, 14.0), 148.0, 38.0, false)
+	# Distant skyscraper towers below the construction deck for dramatic altitude!
+	for tinfo in [
+		[Vector3(-56.0, -18.0, -22.0), Vector3(18.0, 62.0, 18.0), steel_dark],
+		[Vector3(-48.0, -22.0, 28.0), Vector3(20.0, 52.0, 16.0), conc_wall],
+		[Vector3(58.0, -16.0, -24.0), Vector3(22.0, 68.0, 22.0), steel],
+		[Vector3(54.0, -26.0, 36.0), Vector3(18.0, 46.0, 18.0), conc_wall],
+		[Vector3(0.0, -20.0, -64.0), Vector3(28.0, 66.0, 16.0), steel_dark],
+		[Vector3(-28.0, -24.0, -58.0), Vector3(16.0, 54.0, 16.0), conc_wall],
+	]:
+		add_box("SkyTower_%d_%d" % [int(tinfo[0].x), int(tinfo[0].z)], tinfo[0], tinfo[1], tinfo[2], false, false, false)
+
+	# CC0 Poly Haven construction props
+	place_prop("concrete_road_barrier", Vector3(19.0, 4.0, -13.5), 14.0, 0.94)
+	place_prop("concrete_road_barrier", Vector3(-11.0, 4.0, -26.5), -10.0, 0.94)
+	place_prop("concrete_road_barrier", Vector3(-6.0, 0.0, 22.0), 0.0, 0.94)
+	place_prop("military_crate", Vector3(25.0, 4.0, -11.0), -18.0, 1.05)
+	place_prop("military_crate", Vector3(-27.0, 4.0, -11.0), 12.0, 1.05)
+	place_prop("barrel_03", Vector3(-27.5, 0.0, 14.0), 25.0, 1.02)
+	place_prop("barrel_03", Vector3(28.5, 4.0, 3.0), 75.0, 1.0)
+	place_prop("power_box", Vector3(4.2, 4.0, -12.0), 90.0, 1.55)
+	place_prop("trash_can", Vector3(-15.5, 0.0, 18.0), 0.0, 0.92)
+
+	# Clear multi-floor tactical signage
+	add_callout_sign("A RAMP →", Vector3(6.5, 3.2, 22.5), Color("#ffab38"), 0.0)
+	add_callout_sign("↑ ORTA / ASANSÖR", Vector3(-3.5, 3.6, 13.5), Color("#f2f7fb"), 0.0)
+	add_callout_sign("↑ B MERDİVEN", Vector3(-22.0, 3.6, 8.5), Color("#3cd3e6"), 0.0)
+	add_callout_sign("ASANSÖR", Vector3(-1.5, 8.0, -20.0), Color("#ffcf56"), 0.0)
+
 	bake_navigation()
