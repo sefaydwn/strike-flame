@@ -104,3 +104,65 @@ static func apply_to_material(mat: StandardMaterial3D, skin_id: String, is_accen
 		mat.metallic = float(skin.get("metallic"))
 	if float(skin.get("roughness", -1.0)) >= 0.0:
 		mat.roughness = float(skin.get("roughness"))
+
+static func get_surface_texture(kind: String) -> ImageTexture:
+	var key: String = "surf_" + kind
+	if _cache.has(key):
+		return _cache[key]
+	var sz: int = 128
+	var img: Image = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	for y in range(sz):
+		for x in range(sz):
+			var u: float = float(x) / float(sz)
+			var v: float = float(y) / float(sz)
+			var h: float = fract(sin(float(x * 127 + y * 311) * 0.137) * 43758.5453)
+			var lum: float = 1.0
+			match kind:
+				"gunmetal":
+					# Fine horizontal brushed steel grain + subtle machining lines
+					var streak: float = 0.5 + 0.5 * sin(float(y) * 1.65 + sin(u * TAU * 3.0) * 0.45)
+					var micro: float = (h - 0.5) * 0.11
+					lum = clampf(0.86 + (streak - 0.5) * 0.14 + micro, 0.72, 1.12)
+				"polymer":
+					# Stippled matte tactical grip texture
+					var grid: float = sin(u * TAU * 24.0) * cos(v * TAU * 24.0)
+					var peb: float = (h - 0.5) * 0.16
+					lum = clampf(0.90 + grid * 0.07 + peb, 0.74, 1.08)
+				"wood":
+					# Flowing laminate wood grain fibers
+					var rings: float = sin((v * 9.0 + sin(u * TAU * 2.0) * 0.45) * TAU)
+					var fiber: float = sin(u * TAU * 18.0 + float(y) * 0.35) * 0.06
+					lum = clampf(0.88 + rings * 0.12 + fiber + (h - 0.5) * 0.06, 0.68, 1.14)
+				"glove":
+					# Woven ripstop tactical glove fabric weave
+					var wx: float = sin(float(x) * 1.5708)
+					var wy: float = sin(float(y) * 1.5708)
+					var cell: float = 0.08 if ((x + y) % 2 == 0) else -0.05
+					lum = clampf(0.91 + (wx * wy) * 0.06 + cell * 0.5 + (h - 0.5) * 0.06, 0.76, 1.10)
+				_:
+					lum = 1.0
+			img.set_pixel(x, y, Color(lum, lum, lum, 1.0))
+	var tex: ImageTexture = ImageTexture.create_from_image(img)
+	_cache[key] = tex
+	return tex
+
+static func fract(v: float) -> float:
+	return v - floorf(v)
+
+static func apply_surface_detail(mat: StandardMaterial3D, kind: String, uv_scale: float = 3.2) -> void:
+	var tex: ImageTexture = get_surface_texture(kind)
+	if tex == null:
+		return
+	mat.albedo_texture = tex
+	mat.uv1_triplanar = true
+	mat.uv1_scale = Vector3(uv_scale, uv_scale, uv_scale)
+	match kind:
+		"gunmetal":
+			mat.roughness = maxf(mat.roughness, 0.28)
+		"polymer":
+			mat.roughness = maxf(mat.roughness, 0.62)
+		"wood":
+			mat.roughness = maxf(mat.roughness, 0.58)
+		"glove":
+			mat.roughness = maxf(mat.roughness, 0.74)
+

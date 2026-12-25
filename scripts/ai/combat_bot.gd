@@ -27,6 +27,11 @@ var _skeleton: Skeleton3D
 var _bone_ids: Dictionary = {}
 var _bone_rest_rots: Dictionary = {}
 var _bone_global_rest_rots: Dictionary = {}
+var _arm_rest_dirs: Dictionary = {}
+var _anim_player: AnimationPlayer
+var _walk_anim: String = ""
+var _run_anim: String = ""
+var _cur_anim: String = ""
 var _weapon_node: Node3D
 var _muzzle_flash: MeshInstance3D
 var _flash_timer := 0.0
@@ -131,41 +136,18 @@ func _build_character_visual() -> void:
 	var inst := packed.instantiate() as Node3D
 	_visual_root.add_child(inst)
 
-	# Exact measured scale for Quaternius GLBs (height is along Z-axis in glTF * 100 armature = ~1.85m).
-	# Previous AABB Y-axis check measured front-to-back thickness (~0.27m) and made bots 6.5x giant!
-	inst.scale = Vector3.ONE * 0.96
-	# Face -Z forward in Godot (Quaternius characters face +Z in glTF!)
+	# Grab3D realistic CC0 rigged soldiers:
+	# Alpha (~1.80m) -> scale 0.98 = 1.76m; Bravo (~1.70m) -> scale 1.035 = 1.76m
+	inst.scale = Vector3.ONE * (0.98 if team == 0 else 1.035)
+	# Both models face +Z in glTF Y-up space -> rotate 180 deg to face -Z forward in Godot
 	inst.rotation_degrees = Vector3(0, 180, 0)
 
-	# Team contrast materials for instant Standoff 2/CS2 silhouette readability!
-	var team_primary := Color("#2a4a63") if team == 0 else Color("#8f6942")
-	var team_dark := Color("#16202a") if team == 0 else Color("#332319")
-	var team_accent := Color("#3dd4eb") if team == 0 else Color("#ff8a2b")
+	# Keep authentic PBR BaseColor/Normal/ORM textures intact (do NOT flatten colors!)
 	for mi in inst.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		if m.mesh == null:
-			continue
-		for si in range(m.mesh.get_surface_count()):
-			var src := m.mesh.surface_get_material(si)
-			var mat := (src.duplicate() as StandardMaterial3D) if (src is StandardMaterial3D) else StandardMaterial3D.new()
-			var mname := (src.resource_name if src else "").to_lower()
-			if mname.contains("visor"):
-				mat.albedo_color = team_accent
-				mat.emission_enabled = true
-				mat.emission = team_accent
-				mat.emission_energy_multiplier = 0.85
-				mat.roughness = 0.15
-				mat.metallic = 0.6
-			elif mname.contains("swat") and not mname.contains("black"):
-				mat.albedo_color = team_primary
-				mat.roughness = 0.78
-			elif mname.contains("black") or mname.contains("grey"):
-				mat.albedo_color = team_dark
-				mat.roughness = 0.72
-			m.set_surface_override_material(si, mat)
 
-	# Subtle ground contact shadow disc (cheap & grounds characters brilliantly on mobile!)
+	# Subtle ground contact shadow disc (cheap & grounds characters cleanly on mobile)
 	var disc := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
 	cm.top_radius = 0.40
@@ -180,32 +162,61 @@ func _build_character_visual() -> void:
 	disc.position = Vector3(0, 0.02, 0)
 	_visual_root.add_child(disc)
 
-	# Crisp team dot above head for quick ally recognition (only allies!)
+	# Crisp team marker above head for quick ally recognition (only allies!)
 	if team == 0:
 		var marker := MeshInstance3D.new()
 		var sm := SphereMesh.new()
-		sm.radius = 0.08
-		sm.height = 0.16
+		sm.radius = 0.065
+		sm.height = 0.13
 		marker.mesh = sm
 		var mm := StandardMaterial3D.new()
 		mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mm.albedo_color = Color("#46e0f5")
 		marker.material_override = mm
-		marker.position = Vector3(0, 1.98, 0)
+		marker.position = Vector3(0, 1.96, 0)
 		_visual_root.add_child(marker)
 
-	# Cache skeleton bones & rest rotations for axis-independent procedural animation
+	# Find Grab3D AnimationPlayer & register walk/run animations for deterministic stepping
+	for child in inst.find_children("*", "AnimationPlayer", true, false):
+		_anim_player = child as AnimationPlayer
+		break
+	if is_instance_valid(_anim_player):
+		_anim_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		for aname in _anim_player.get_animation_list():
+			var low: String = str(aname).to_lower()
+			var anim: Animation = _anim_player.get_animation(aname)
+			if anim != null and (low.contains("walk") or low.contains("run")):
+				anim.loop_mode = Animation.LOOP_LINEAR
+			if low.contains("walk") and _walk_anim.is_empty():
+				_walk_anim = str(aname)
+			elif low.contains("run") and _run_anim.is_empty():
+				_run_anim = str(aname)
+
+	# Cache skeleton bones & rest limb directions in skeleton space (+X=Left, +Y=Up, +Z=Forward)
 	for child in inst.find_children("*", "Skeleton3D", true, false):
 		_skeleton = child as Skeleton3D
 		break
 	if is_instance_valid(_skeleton):
-		for bname in ["UpperArm.R", "UpperArm.L", "LowerArm.R", "LowerArm.L", "UpperLeg.R", "UpperLeg.L", "LowerLeg.R", "LowerLeg.L", "Torso", "Head"]:
+		for bname in ["RightArm", "RightForeArm", "RightHand", "LeftArm", "LeftForeArm", "LeftHand", "Spine02", "Head"]:
 			var idx: int = _skeleton.find_bone(bname)
 			if idx >= 0:
 				_bone_ids[bname] = idx
 				_bone_rest_rots[bname] = _skeleton.get_bone_rest(idx).basis.get_rotation_quaternion()
 				_bone_global_rest_rots[bname] = _skeleton.get_bone_global_rest(idx).basis.get_rotation_quaternion()
+		_cache_arm_dir("RightArm", "RightForeArm")
+		_cache_arm_dir("RightForeArm", "RightHand")
+		_cache_arm_dir("LeftArm", "LeftForeArm")
+		_cache_arm_dir("LeftForeArm", "LeftHand")
 		_animate_skeleton(0.0)
+
+func _cache_arm_dir(bone_a: String, bone_b: String) -> void:
+	if not _bone_ids.has(bone_a) or not _bone_ids.has(bone_b):
+		return
+	var p_a: Vector3 = _skeleton.get_bone_global_rest(int(_bone_ids[bone_a])).origin
+	var p_b: Vector3 = _skeleton.get_bone_global_rest(int(_bone_ids[bone_b])).origin
+	var d: Vector3 = p_b - p_a
+	if d.length_squared() > 0.0001:
+		_arm_rest_dirs[bone_a] = d.normalized()
 
 func _equip_weapon_visual(w_id: String) -> void:
 	if is_instance_valid(_weapon_node):
@@ -222,14 +233,14 @@ func _equip_weapon_visual(w_id: String) -> void:
 		return
 	var inst := packed.instantiate() as Node3D
 	inst.name = "BotWeapon"
-	# Hide FPS gloved hands & sleeves on third-person bot weapon
+	# Hide FPS gloved hands & sleeves on third-person bot weapon (keep handguard!)
 	for mi in inst.find_children("*", "MeshInstance3D", true, false):
 		var n: String = mi.name.to_lower()
-		if n.contains("hand") or n.contains("finger") or n.contains("wrist") or n.contains("forearm") or n.contains("thumb") or n.contains("glove") or n.contains("sleeve") or n.contains("knuckle"):
+		if (not n.contains("handguard")) and (n.contains("hand") or n.contains("finger") or n.contains("wrist") or n.contains("forearm") or n.contains("thumb") or n.contains("glove") or n.contains("sleeve") or n.contains("knuckle") or n.contains("cuff")):
 			mi.visible = false
-	inst.position = Vector3(0.10, 1.16, -0.42)
-	inst.rotation_degrees = Vector3(0.0, 12.0, 0.0)
-	inst.scale = Vector3.ONE * 0.94
+	inst.position = Vector3(0.09, 1.18, -0.34)
+	inst.rotation_degrees = Vector3(0.0, 6.0, 0.0)
+	inst.scale = Vector3.ONE * 0.92
 	_visual_root.add_child(inst)
 	_weapon_node = inst
 
@@ -246,7 +257,7 @@ func _equip_weapon_visual(w_id: String) -> void:
 	fm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	fm.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	_muzzle_flash.material_override = fm
-	_muzzle_flash.position = Vector3(0.0, 1.20, -1.02)
+	_muzzle_flash.position = Vector3(0.05, 1.22, -0.96)
 	_muzzle_flash.visible = false
 	_visual_root.add_child(_muzzle_flash)
 
@@ -266,33 +277,40 @@ func _pose_bone(bname: String, world_delta_q: Quaternion) -> void:
 	var idx: int = int(_bone_ids[bname])
 	var rest_q: Quaternion = _bone_rest_rots[bname]
 	var g_rest_q: Quaternion = _bone_global_rest_rots[bname]
-	# Convert rotation in skeleton space (+X=Left, -Y=Forward, +Z=Up) into bone-local space
 	var local_q: Quaternion = g_rest_q.inverse() * world_delta_q * g_rest_q
 	_skeleton.set_bone_pose_rotation(idx, rest_q * local_q)
+
+func _aim_arm_chain(upper_b: String, fore_b: String, upper_target: Vector3, fore_target: Vector3) -> void:
+	if not _arm_rest_dirs.has(upper_b) or not _arm_rest_dirs.has(fore_b):
+		return
+	var u_rest_dir: Vector3 = _arm_rest_dirs[upper_b]
+	var f_rest_dir: Vector3 = _arm_rest_dirs[fore_b]
+	var u_delta := Quaternion(u_rest_dir, upper_target.normalized())
+	var f_delta := Quaternion(f_rest_dir, fore_target.normalized())
+	var f_local_delta: Quaternion = u_delta.inverse() * f_delta
+	_pose_bone(upper_b, u_delta)
+	_pose_bone(fore_b, f_local_delta)
 
 func _animate_skeleton(delta: float) -> void:
 	if not is_instance_valid(_skeleton):
 		return
 	var hspd: float = Vector2(velocity.x, velocity.z).length()
-	var m: float = clampf(hspd / 4.2, 0.0, 1.0)
-	_gait += delta * lerpf(1.5, 9.5, m)
-	var swing: float = sin(_gait) * m * 0.45
-	var knee_l: float = maxf(-sin(_gait), 0.0) * m * 0.58
-	var knee_r: float = maxf(sin(_gait), 0.0) * m * 0.58
-	# Stride legs + natural backward knee bend around skeleton +X (cross(+X, -Z) = +Y back)
-	_pose_bone("UpperLeg.L", Quaternion(Vector3(1.0, 0.0, 0.0), swing))
-	_pose_bone("UpperLeg.R", Quaternion(Vector3(1.0, 0.0, 0.0), -swing))
-	_pose_bone("LowerLeg.L", Quaternion(Vector3(1.0, 0.0, 0.0), knee_l))
-	_pose_bone("LowerLeg.R", Quaternion(Vector3(1.0, 0.0, 0.0), knee_r))
-	# Verified downward+forward tactical rifle-holding pose (hands at ~1.12m height, 0.35m forward)
-	var q_arm_r: Quaternion = Quaternion(Vector3(0.0, 0.0, 1.0), 0.92) * Quaternion(Vector3(0.0, -1.0, 0.0), 0.85)
-	var q_fore_r: Quaternion = Quaternion(Vector3(0.0, 0.0, 1.0), 0.65) * Quaternion(Vector3(1.0, 0.0, 0.0), -0.35)
-	var q_arm_l: Quaternion = Quaternion(Vector3(0.0, 0.0, 1.0), -1.08) * Quaternion(Vector3(0.0, -1.0, 0.0), -0.78)
-	var q_fore_l: Quaternion = Quaternion(Vector3(0.0, 0.0, 1.0), -0.58) * Quaternion(Vector3(1.0, 0.0, 0.0), -0.35)
-	_pose_bone("UpperArm.R", q_arm_r)
-	_pose_bone("LowerArm.R", q_fore_r)
-	_pose_bone("UpperArm.L", q_arm_l)
-	_pose_bone("LowerArm.L", q_fore_l)
+	if is_instance_valid(_anim_player):
+		var want: String = _run_anim if (hspd > 2.8 and not _run_anim.is_empty()) else (_walk_anim if (hspd > 0.35 and not _walk_anim.is_empty()) else "")
+		if not want.is_empty():
+			if _cur_anim != want:
+				_anim_player.play(want)
+				_cur_anim = want
+			_anim_player.advance(delta * clampf(hspd / 4.2, 0.55, 1.38))
+		elif not _cur_anim.is_empty():
+			_anim_player.stop()
+			_cur_anim = ""
+			_skeleton.reset_bone_poses()
+
+	# Layer exact forward tactical rifle-holding pose cleanly onto Grab3D arms
+	# Skeleton space: +X=Left, -X=Right, +Y=Up, +Z=Forward
+	_aim_arm_chain("RightArm", "RightForeArm", Vector3(0.11, -0.20, 0.28), Vector3(0.06, -0.02, 0.30))
+	_aim_arm_chain("LeftArm", "LeftForeArm", Vector3(-0.06, -0.22, 0.26), Vector3(-0.20, 0.04, 0.26))
 
 	# Audible 3D spatial surface-aware bot footsteps (lets player read pushes like real CS2!)
 	if is_on_floor() and hspd > 1.8:

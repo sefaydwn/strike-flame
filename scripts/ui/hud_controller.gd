@@ -80,6 +80,8 @@ var _last_helm_val: bool = false
 var _last_kit_val: bool = false
 var _last_c4_val: bool = false
 var _callout_lbl: Label
+var _radar_bg_panel: PanelContainer
+var _callout_panel: PanelContainer
 var _killer_card: PanelContainer
 var _killer_lbl: Label
 var _dmg_popups: Array = [] # {pos: Vector3, text: String, col: Color, life: float}
@@ -129,6 +131,7 @@ func _ready() -> void:
 
 func _build_radar_bg() -> void:
 	var rbg := PanelContainer.new()
+	_radar_bg_panel = rbg
 	rbg.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	rbg.offset_left = 14.0
 	rbg.offset_top = 12.0
@@ -140,6 +143,7 @@ func _build_radar_bg() -> void:
 
 	# CS2 Callout location pill right below radar
 	var cp := PanelContainer.new()
+	_callout_panel = cp
 	cp.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	cp.offset_left = 14.0
 	cp.offset_top = 158.0
@@ -998,7 +1002,12 @@ func _on_killfeed(k_name: String, k_team: int, v_name: String, v_team: int, w_id
 	var w: Dictionary = WeaponDB.get_weapon(w_id)
 	var ico_path: String = str(w.get("icon", ""))
 	if ico_path.is_empty():
-		ico_path = "res://assets/icons/w_molotov.svg" if w_id == "molotov" else "res://assets/icons/w_he.svg"
+		if w_id == "c4":
+			ico_path = "res://assets/icons/w_c4.svg"
+		elif w_id == "molotov":
+			ico_path = "res://assets/icons/w_molotov.svg"
+		else:
+			ico_path = "res://assets/icons/w_he.svg"
 	if ResourceLoader.exists(ico_path):
 		var tr := TextureRect.new()
 		tr.texture = ResourceLoader.load(ico_path)
@@ -1101,7 +1110,7 @@ func _process(delta: float) -> void:
 				var kw_id: String = str(ki.get("weapon", ""))
 				var kw_name: String = str(WeaponDB.get_weapon(kw_id).get("name", ""))
 				if kw_name.is_empty():
-					kw_name = "Molotov" if kw_id == "molotov" else ("El Bombası" if kw_id == "he_grenade" else kw_id.to_upper())
+					kw_name = "C4 PATLAMASI" if kw_id == "c4" else ("Molotov" if kw_id == "molotov" else ("El Bombası" if kw_id == "he_grenade" else kw_id.to_upper()))
 				var hs_tag: String = " [HS]" if bool(ki.get("is_hs", false)) else ""
 				_killer_lbl.text = "SENİ VURAN: %s  •  %s%s  •  Kalan Can: %d HP" % [str(ki.get("name", "RAKİP")), kw_name, hs_tag, int(ki.get("hp_left", 0))]
 		if is_instance_valid(_slot_strip):
@@ -1115,6 +1124,11 @@ func _process(delta: float) -> void:
 			_last_kit_val = player.has_defuse_kit
 			_last_c4_val = has_c4
 			_refresh_armor_label()
+	var hud_vis_p: int = GameSettings.hud_visibility if is_instance_valid(GameSettings) else 2
+	if is_instance_valid(_radar_bg_panel):
+		_radar_bg_panel.visible = hud_vis_p >= 1
+	if is_instance_valid(_callout_panel):
+		_callout_panel.visible = hud_vis_p >= 1
 	if is_instance_valid(_top_bar):
 		var tb_sb: StyleBoxFlat = _top_bar.get_theme_stylebox("panel") as StyleBoxFlat
 		if tb_sb != null:
@@ -1201,21 +1215,25 @@ func _draw() -> void:
 		var ang: float = _dmg_angle - PI * 0.5
 		draw_arc(center, 78.0, ang - 0.42, ang + 0.42, 18, Color(1.0, 0.24, 0.18, da * 0.85), 5.0)
 
+	var hud_vis: int = GameSettings.hud_visibility if is_instance_valid(GameSettings) else 2
 	# 4b. Low-HP / Damage red vignette + 3D Objective/Teammate markers + floating damage popups
 	_draw_vignette(vs)
-	_draw_world_markers(vs)
-	_draw_dmg_popups()
+	if hud_vis >= 2:
+		_draw_world_markers(vs)
+		_draw_dmg_popups()
 
 	# 5. Live Top-Left Tactical Radar Minimap (drawn inside lite-glass frame)
-	_draw_radar(Rect2(16, 14, 138, 138))
+	if hud_vis >= 1:
+		_draw_radar(Rect2(16, 14, 138, 138))
 
 	# 6. Alive team pips flanking top scorebar
-	for i in range(_alive_a.size()):
-		var px: float = center.x - 160.0 - float(i) * 15.0
-		draw_rect(Rect2(px, 29, 10, 14), UITheme.CYAN if bool(_alive_a[i]) else Color(0.25, 0.32, 0.38, 0.40))
-	for i in range(_alive_b.size()):
-		var px: float = center.x + 150.0 + float(i) * 15.0
-		draw_rect(Rect2(px, 29, 10, 14), UITheme.AMBER if bool(_alive_b[i]) else Color(0.32, 0.28, 0.25, 0.40))
+	if hud_vis >= 1:
+		for i in range(_alive_a.size()):
+			var px: float = center.x - 160.0 - float(i) * 15.0
+			draw_rect(Rect2(px, 29, 10, 14), UITheme.CYAN if bool(_alive_a[i]) else Color(0.25, 0.32, 0.38, 0.40))
+		for i in range(_alive_b.size()):
+			var px: float = center.x + 150.0 + float(i) * 15.0
+			draw_rect(Rect2(px, 29, 10, 14), UITheme.AMBER if bool(_alive_b[i]) else Color(0.32, 0.28, 0.25, 0.40))
 
 func _draw_radar(rect: Rect2) -> void:
 	if _radar_data.is_empty():

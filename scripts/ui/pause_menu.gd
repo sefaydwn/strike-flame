@@ -9,7 +9,7 @@ func _ready() -> void:
 	z_index = 80
 
 	# Single lightweight fullscreen frosted blur backdrop (zero double-blur GPU overhead)
-	var dim: ColorRect = UITheme.make_fullscreen_blur(Color(0.02, 0.035, 0.058, 0.62), 1.7)
+	var dim: ColorRect = UITheme.make_fullscreen_blur(Color(0.05, 0.06, 0.12, 0.72), 1.6)
 	add_child(dim)
 
 	var card := PanelContainer.new()
@@ -18,21 +18,22 @@ func _ready() -> void:
 	card.offset_right = 228.0
 	card.offset_top = -256.0
 	card.offset_bottom = 256.0
-	UITheme.apply_lite_glass(card, Color(0.055, 0.085, 0.125, 0.84), Color(0.24, 0.83, 0.90, 0.50), 16, 2, 24)
+	UITheme.apply_lite_glass(card, UITheme.SO2_PANEL, UITheme.SO2_ACCENT, 3, 1, 24)
+	UITheme.add_panel_grain(card, 0.06)
 	add_child(card)
 
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 11)
 	card.add_child(v)
 
-	var header: Label = UITheme.make_label("DURAKLATILDI", 28, UITheme.CYAN, HORIZONTAL_ALIGNMENT_CENTER)
+	var header: Label = UITheme.make_label("DURAKLATILDI", 28, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(header)
-	var sub: Label = UITheme.make_label("STRIKE FLAME  •  AYARLAR", 11, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	var sub: Label = UITheme.make_label("STRIKE FLAME  •  AYARLAR", 11, UITheme.SO2_ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(sub)
 
 	var sep := ColorRect.new()
 	sep.custom_minimum_size = Vector2(0, 1)
-	sep.color = Color(1, 1, 1, 0.12)
+	sep.color = UITheme.SO2_LINE
 	v.add_child(sep)
 
 	v.add_child(_slider_row("Hassasiyet", 0.3, 2.5, GameSettings.look_sensitivity, func(val: float):
@@ -70,7 +71,7 @@ func _ready() -> void:
 	var resume := Button.new()
 	resume.text = "DEVAM ET"
 	resume.custom_minimum_size = Vector2(0, 52)
-	UITheme.style_button(resume, Color(0.10, 0.42, 0.52, 0.90), UITheme.CYAN, Color(0.14, 0.54, 0.66, 0.98), 11, 17, Color.WHITE)
+	UITheme.style_button(resume, UITheme.SO2_GREEN_CTA, Color(0.5, 0.95, 0.6, 0.62), UITheme.SO2_GREEN_CTA.lightened(0.12), 2, 17, Color.WHITE)
 	resume.pressed.connect(func():
 		AudioManager.play_ui("ui_click")
 		visible = false
@@ -83,7 +84,7 @@ func _ready() -> void:
 	var restart := Button.new()
 	restart.text = "MAÇI YENİDEN BAŞLAT"
 	restart.custom_minimum_size = Vector2(0, 44)
-	UITheme.style_button(restart, Color(0.12, 0.16, 0.22, 0.72), UITheme.BORDER_GLASS, Color(0.18, 0.25, 0.34, 0.90), 11, 14)
+	UITheme.style_button(restart, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, UITheme.SO2_CARD, 2, 14)
 	restart.pressed.connect(func():
 		AudioManager.stop_all_3d()
 		AudioManager.play_ui("ui_confirm")
@@ -95,7 +96,7 @@ func _ready() -> void:
 	var lobby := Button.new()
 	lobby.text = "ANA MENÜYE DÖN"
 	lobby.custom_minimum_size = Vector2(0, 44)
-	UITheme.style_button(lobby, Color(0.24, 0.08, 0.09, 0.74), Color(1.0, 0.3, 0.24, 0.55), Color(0.38, 0.12, 0.12, 0.92), 11, 14, Color("#ffd4cf"))
+	UITheme.style_button(lobby, Color(0.24, 0.09, 0.12, 0.78), Color(0.95, 0.34, 0.30, 0.48), Color(0.36, 0.13, 0.16, 0.94), 2, 14, Color("#ffd9d4"))
 	lobby.pressed.connect(func():
 		AudioManager.stop_all_3d()
 		AudioManager.play_ui("ui_back")

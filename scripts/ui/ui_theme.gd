@@ -14,13 +14,45 @@ const TEXT_HI := Color("#f3f8fc")
 const TEXT_MID := Color("#a8bccd")
 const TEXT_DIM := Color("#6a8093")
 
+# Standoff 2-inspired slate-indigo frosted glass palette (original branding)
+const SO2_SIDEBAR := Color(0.086, 0.098, 0.165, 0.68)
+const SO2_PANEL := Color(0.114, 0.129, 0.212, 0.72)
+const SO2_CARD := Color(0.157, 0.173, 0.268, 0.74)
+const SO2_ACCENT := Color("#8da4d0")
+const SO2_DARK_OPT := Color(0.068, 0.078, 0.128, 0.88)
+const SO2_GREEN_CTA := Color("#299e44")
+const SO2_GOLD := Color("#e9be56")
+const SO2_SILVER := Color("#c6d1e0")
+const SO2_LINE := Color(0.76, 0.84, 1.0, 0.14)
+
 const BLUR_SHADER_PATH := "res://assets/shaders/frosted_glass.gdshader"
+const FONT_BOLD_PATH := "res://assets/fonts/condensed_bold.ttf"
+const FONT_REG_PATH := "res://assets/fonts/condensed_regular.ttf"
+const GRAIN_TEX_PATH := "res://assets/ui/panel_grain.png"
 static var _blur_shader: Shader = null
+static var _font_bold: Font = null
+static var _font_reg: Font = null
+static var _grain_tex: Texture2D = null
 
 static func _get_blur_shader() -> Shader:
 	if _blur_shader == null and ResourceLoader.exists(BLUR_SHADER_PATH):
 		_blur_shader = ResourceLoader.load(BLUR_SHADER_PATH) as Shader
 	return _blur_shader
+
+static func get_font_bold() -> Font:
+	if _font_bold == null and ResourceLoader.exists(FONT_BOLD_PATH):
+		_font_bold = ResourceLoader.load(FONT_BOLD_PATH) as Font
+	return _font_bold
+
+static func get_font_regular() -> Font:
+	if _font_reg == null and ResourceLoader.exists(FONT_REG_PATH):
+		_font_reg = ResourceLoader.load(FONT_REG_PATH) as Font
+	return _font_reg
+
+static func get_grain_texture() -> Texture2D:
+	if _grain_tex == null and ResourceLoader.exists(GRAIN_TEX_PATH):
+		_grain_tex = ResourceLoader.load(GRAIN_TEX_PATH) as Texture2D
+	return _grain_tex
 
 static func make_blur_material(tint: Color = BG_GLASS, border: Color = BORDER_GLASS, blur_lod: float = 1.5, radius: float = 12.0, bw: float = 1.2, sheen: float = 0.06, sz: Vector2 = Vector2(256.0, 128.0)) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
@@ -108,23 +140,84 @@ static func style_button(btn: Button, bg: Color = BG_CARD, border: Color = BORDE
 	btn.add_theme_stylebox_override("hover", hov)
 	btn.add_theme_stylebox_override("pressed", prs)
 	btn.add_theme_stylebox_override("disabled", dis)
+	var fb: Font = get_font_bold()
+	if fb != null:
+		btn.add_theme_font_override("font", fb)
 	btn.add_theme_font_size_override("font_size", font_size)
 	btn.add_theme_color_override("font_color", font_color)
 	btn.add_theme_color_override("font_hover_color", Color.WHITE)
 	btn.add_theme_color_override("font_disabled_color", TEXT_DIM)
 	btn.focus_mode = Control.FOCUS_NONE
 
-static func make_label(text: String, size: int = 16, color: Color = TEXT_HI, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+static func make_label(text: String, size: int = 16, color: Color = TEXT_HI, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT, bold: bool = true) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.horizontal_alignment = align
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var fnt: Font = get_font_bold() if bold else get_font_regular()
+	if fnt != null:
+		l.add_theme_font_override("font", fnt)
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
-	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.72))
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.65))
 	l.add_theme_constant_override("shadow_offset_x", 0)
 	l.add_theme_constant_override("shadow_offset_y", 1)
 	return l
+
+static func style_so2_tab(btn: Button, active: bool, font_size: int = 15) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+	sb.border_width_bottom = 3 if active else 0
+	sb.border_color = Color.WHITE if active else Color(0, 0, 0, 0)
+	sb.content_margin_left = 14.0
+	sb.content_margin_right = 14.0
+	sb.content_margin_top = 8.0
+	sb.content_margin_bottom = 8.0
+	var hov := sb.duplicate() as StyleBoxFlat
+	hov.bg_color = Color(1.0, 1.0, 1.0, 0.06)
+	btn.add_theme_stylebox_override("normal", sb)
+	btn.add_theme_stylebox_override("hover", hov)
+	btn.add_theme_stylebox_override("pressed", hov)
+	btn.add_theme_stylebox_override("disabled", sb)
+	var fb: Font = get_font_bold()
+	if fb != null:
+		btn.add_theme_font_override("font", fb)
+	btn.add_theme_font_size_override("font_size", font_size)
+	btn.add_theme_color_override("font_color", Color.WHITE if active else Color("#a7b3cc"))
+	btn.add_theme_color_override("font_hover_color", Color.WHITE)
+	btn.focus_mode = Control.FOCUS_NONE
+
+static func style_so2_segment(btn: Button, active: bool, font_size: int = 13) -> void:
+	var bg: Color = SO2_ACCENT if active else SO2_DARK_OPT
+	var bcol: Color = Color(0.86, 0.92, 1.0, 0.55) if active else SO2_LINE
+	var norm := panel(bg, bcol, 2, 1, 8)
+	var hov := panel(bg.lightened(0.10), Color.WHITE, 2, 1, 8)
+	btn.add_theme_stylebox_override("normal", norm)
+	btn.add_theme_stylebox_override("hover", hov)
+	btn.add_theme_stylebox_override("pressed", hov)
+	var fb: Font = get_font_bold()
+	if fb != null:
+		btn.add_theme_font_override("font", fb)
+	btn.add_theme_font_size_override("font_size", font_size)
+	btn.add_theme_color_override("font_color", Color("#111524") if active else TEXT_HI)
+	btn.add_theme_color_override("font_hover_color", Color("#0b0e18") if active else Color.WHITE)
+	btn.focus_mode = Control.FOCUS_NONE
+
+static func add_panel_grain(target: Control, alpha: float = 0.08) -> void:
+	var tex: Texture2D = get_grain_texture()
+	if tex == null:
+		return
+	var tr := TextureRect.new()
+	tr.name = "PanelGrain"
+	tr.texture = tex
+	tr.stretch_mode = TextureRect.STRETCH_TILE
+	tr.modulate = Color(1.0, 1.0, 1.0, alpha)
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	target.add_child(tr)
+	if target.get_child_count() > 1:
+		var idx: int = 1 if target.get_node_or_null("GlassBlurBG") != null else 0
+		target.move_child(tr, idx)
 
 static func load_icon(name: String) -> Texture2D:
 	var p := "res://assets/icons/%s.svg" % name

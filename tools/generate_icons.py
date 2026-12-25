@@ -108,4 +108,59 @@ write("brand_mark", '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><s
       '<path d="M32 14l11 16-7 2 5 18-17-19 7-2-6-15z" fill="url(#g)"/>'
       '<circle cx="32" cy="31" r="2.6" fill="#0d151d"/>')
 
+# --- Standoff 2-style Sidebar Navigation & Utility Icons ---
+write("nav_play", '<polygon points="18,12 52,32 18,52" fill="#fff" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>')
+
+write("nav_inv", '<rect x="10" y="18" width="44" height="32" rx="4" fill="none" stroke="#fff" stroke-width="4"/>'
+      '<path d="M22 18v-5h20v5M10 30h44M28 30v7h8v-7" fill="none" stroke="#fff" stroke-width="3.5" stroke-linejoin="round"/>')
+
+write("nav_shop", '<path d="M12 18h6l5 22h23l5-16H20" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'
+      '<circle cx="26" cy="49" r="3.8" fill="#fff"/><circle cx="43" cy="49" r="3.8" fill="#fff"/>')
+
+write("nav_market", '<path d="M12 46l12-14 10 8 18-22" fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>'
+      '<path d="M40 18h12v12" fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>'
+      '<path d="M10 52h44" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-opacity="0.55"/>')
+
+write("nav_clan", '<path d="M32 8L12 16v14c0 13 8.5 22 20 26 11.5-4 20-13 20-26V16L32 8z" fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round"/>'
+      '<path d="M32 20l4 8 9 1-6.5 6 1.5 9-8-4.5L24 44l1.5-9L19 29l9-1z" fill="#fff"/>')
+
+write("nav_settings", '<circle cx="32" cy="32" r="9" fill="none" stroke="#fff" stroke-width="4.2"/>'
+      '<path d="M32 8v7M32 49v7M8 32h7M49 32h7M15 15l5 5M44 44l5 5M49 15l-5 5M20 44l-5 5" stroke="#fff" stroke-width="5" stroke-linecap="round"/>')
+
+write("nav_chat", '<path d="M12 14h40a4 4 0 0 1 4 4v24a4 4 0 0 1-4 4H26l-12 9v-9h-2a4 4 0 0 1-4-4V18a4 4 0 0 1 4-4z" fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round"/>'
+      '<circle cx="23" cy="30" r="2.8" fill="#fff"/><circle cx="32" cy="30" r="2.8" fill="#fff"/><circle cx="41" cy="30" r="2.8" fill="#fff"/>')
+
+write("icon_friends", '<circle cx="24" cy="22" r="8" fill="#fff"/>'
+      '<path d="M10 48c0-9 6-15 14-15s14 6 14 15" fill="#fff"/>'
+      '<circle cx="44" cy="24" r="6" fill="#fff" fill-opacity="0.72"/>'
+      '<path d="M39 36c6 0 13 4 14 12H39" fill="#fff" fill-opacity="0.72"/>')
+
+write("icon_add_friend", '<circle cx="25" cy="22" r="9" fill="none" stroke="#fff" stroke-width="4"/>'
+      '<path d="M9 50c0-10 7-16 16-16s16 6 16 16" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>'
+      '<path d="M49 18v16M41 26h16" stroke="#fff" stroke-width="4" stroke-linecap="round"/>')
+
+write("icon_search", '<circle cx="28" cy="28" r="15" fill="none" stroke="#fff" stroke-width="4.5"/>'
+      '<path d="M39 39l13 13" stroke="#fff" stroke-width="4.8" stroke-linecap="round"/>')
+
+write("icon_filter", '<path d="M10 16h44L36 35v14l-8 5V35L10 16z" fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round"/>')
+
+write("icon_trophy", '<path d="M18 12h28v16c0 8-6 14-14 14s-14-6-14-14V12z" fill="none" stroke="#fff" stroke-width="4"/>'
+      '<path d="M18 16h-7v6c0 5 3 8 7 8M46 16h7v6c0 5-3 8-7 8M32 42v9M22 52h20" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>')
+
+write("icon_missions", '<rect x="14" y="10" width="36" height="44" rx="4" fill="none" stroke="#fff" stroke-width="4"/>'
+      '<path d="M22 24h20M22 33h20M22 42h12" stroke="#fff" stroke-width="3.8" stroke-linecap="round"/>'
+      '<path d="M25 10V6h14v4" fill="none" stroke="#fff" stroke-width="3.8"/>')
+
+write("icon_operator", '<circle cx="32" cy="19" r="9" fill="none" stroke="#fff" stroke-width="4"/>'
+      '<path d="M14 52c0-11 8-18 18-18s18 7 18 18" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>'
+      '<path d="M22 19h20" stroke="#fff" stroke-width="3"/>')
+
+write("icon_currency_c", '<polygon points="32,6 54,19 54,45 32,58 10,45 10,19" fill="#9fb2c8" fill-opacity="0.25" stroke="#d9e4f0" stroke-width="4"/>'
+      '<text x="32" y="42" font-family="DejaVu Sans" font-size="28" font-weight="bold" text-anchor="middle" fill="#f3f8fc">C</text>')
+
+write("icon_currency_g", '<polygon points="32,6 54,19 54,45 32,58 10,45 10,19" fill="#f0b643" fill-opacity="0.26" stroke="#f5c962" stroke-width="4"/>'
+      '<text x="32" y="42" font-family="DejaVu Sans" font-size="28" font-weight="bold" text-anchor="middle" fill="#ffe29a">G</text>')
+
+write("icon_check", '<path d="M14 33l12 12 24-26" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>')
+
 print("Generated", len(os.listdir(OUT)), "crisp SVG icons in", OUT)

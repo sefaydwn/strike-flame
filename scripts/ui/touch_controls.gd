@@ -129,7 +129,9 @@ func _on_touch_down(idx: int, pos: Vector2) -> void:
 			continue
 		if key == "grenade" and player.total_grenades() <= 0:
 			continue
-		if pos.distance_to(_btn_center(key, sr)) <= _btn_rad(key, sr) * 1.18:
+		var sc_cur: float = GameSettings.btn_scale if is_instance_valid(GameSettings) else 1.0
+		var hit_mult: float = 1.08 if sc_cur > 1.15 else 1.18
+		if pos.distance_to(_btn_center(key, sr)) <= _btn_rad(key, sr) * hit_mult:
 			_btn_touches[idx] = key
 			if key == "fire":
 				_fire_drag_touch = idx
@@ -164,7 +166,8 @@ func _on_touch_up(idx: int) -> void:
 
 func _update_joy(pos: Vector2) -> void:
 	var sr: Rect2 = SAFE.get_rect(get_viewport_rect().size)
-	var r: float = minf(sr.size.x, sr.size.y) * 0.125
+	var jsc: float = clampf(GameSettings.btn_scale if is_instance_valid(GameSettings) else 1.0, 0.85, 1.25)
+	var r: float = minf(sr.size.x, sr.size.y) * 0.125 * jsc
 	_joy_vec = (pos - _joy_origin).limit_length(r) / r
 	_set_move_action("move_left", maxf(-_joy_vec.x, 0.0))
 	_set_move_action("move_right", maxf(_joy_vec.x, 0.0))
@@ -215,7 +218,8 @@ func _draw() -> void:
 	var op: float = GameSettings.btn_opacity if is_instance_valid(GameSettings) else 0.90
 	# Sleek Standoff 2 glassmorphic movement joystick
 	var j_center: Vector2 = _joy_origin if _joy_touch != -1 else sr.position + Vector2(sr.size.x * (0.82 if GameSettings.left_handed else 0.16), sr.size.y * 0.72)
-	var j_rad: float = s * 0.125
+	var jsc_d: float = clampf(GameSettings.btn_scale if is_instance_valid(GameSettings) else 1.0, 0.85, 1.25)
+	var j_rad: float = s * 0.125 * jsc_d
 	draw_circle(j_center, j_rad, Color(0.03, 0.055, 0.09, 0.30 * op))
 	draw_arc(j_center, j_rad, 0.0, TAU, 48, Color(0.88, 0.95, 1.0, 0.34 * op), 2.2)
 	draw_arc(j_center, j_rad - 2.0, -PI * 0.85, -PI * 0.15, 24, Color(1.0, 1.0, 1.0, 0.28 * op), 1.6)

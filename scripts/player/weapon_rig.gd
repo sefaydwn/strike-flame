@@ -104,7 +104,7 @@ func _apply_viewmodel_materials(root: Node3D, s_id: String) -> void:
 			continue
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var n: String = mi.name.to_lower()
-		var is_hand: bool = n.contains("hand") or n.contains("finger") or n.contains("wrist") or n.contains("forearm") or n.contains("thumb") or n.contains("glove") or n.contains("sleeve") or n.contains("knuckle") or n.contains("cuff")
+		var is_hand: bool = (not n.contains("handguard")) and (n.contains("hand") or n.contains("finger") or n.contains("wrist") or n.contains("forearm") or n.contains("thumb") or n.contains("glove") or n.contains("sleeve") or n.contains("knuckle") or n.contains("cuff"))
 		var is_body: bool = n.contains("receiver") or n.contains("dustcover") or n.contains("handguard") or n.contains("stock") or n.contains("chassis") or n.contains("frame") or n.contains("slide") or n.contains("blade")
 		var is_accent: bool = n.contains("mag") or n.contains("suppressor") or n.contains("grip") or n.contains("scope")
 		for si in range(mi.mesh.get_surface_count()):
@@ -117,11 +117,23 @@ func _apply_viewmodel_materials(root: Node3D, s_id: String) -> void:
 			# Godot 4.5 Z-clip prevents weapons & tactical arms from poking through walls
 			mat.use_z_clip_scale = true
 			mat.z_clip_scale = 0.08
-			if use_skin and not is_hand:
+			if is_hand:
+				if mat.albedo_texture == null:
+					SkinVisuals.apply_surface_detail(mat, "glove", 4.5)
+			elif use_skin:
 				if is_body:
 					SkinVisuals.apply_to_material(mat, s_id, false)
 				elif is_accent:
 					SkinVisuals.apply_to_material(mat, s_id, true)
+			elif mat.albedo_texture == null:
+				var ac: Color = mat.albedo_color
+				var is_brown_wood: bool = n.contains("wood") or ((n.contains("stock") or n.contains("handguard") or n.contains("grip")) and ac.r > ac.b + 0.12 and ac.r > 0.25 and ac.g > 0.14)
+				if is_brown_wood:
+					SkinVisuals.apply_surface_detail(mat, "wood", 3.0)
+				elif n.contains("receiver") or n.contains("slide") or n.contains("barrel") or n.contains("blade") or n.contains("bolt") or n.contains("scope") or n.contains("suppressor"):
+					SkinVisuals.apply_surface_detail(mat, "gunmetal", 3.6)
+				else:
+					SkinVisuals.apply_surface_detail(mat, "polymer", 4.2)
 			mi.set_surface_override_material(si, mat)
 
 func _build_muzzle_flash() -> void:

@@ -1,392 +1,411 @@
 extends Node3D
-## Modern CS2 Panorama / Standoff 2 frosted-glass Mobile Lobby for STRIKE FLAME.
-## Sized cleanly for 1280x720 Android screens with lightweight single-tap blur:
-## - Glowing top glass nav bar with rank chip, credits & stats
-## - Illustrated Dust 2 / Inferno / Vertigo map banner cards + vibrant mode cards
-## - Inventory armory with SVG weapon icons, real RPM/DMG/MAG bars & rarity skin cards
-## - Settings panel with live numeric slider readouts & live Crosshair Preview widget
-## - Interactive 3D Hangar showcase with ALPHA / BRAVO operator toggle & touch rotation
+## Standoff 2-inspired 7-screen frosted-glass Mobile Lobby for STRIKE FLAME (1280x720).
+## Original branding, original procedural weapon finishes, blank currencies/prices ("—"),
+## and realistic PBR Grab3D rigged operators on an atmospheric slate-indigo 3D studio stage.
 
 class CrosshairPreview extends Control:
 	func _draw() -> void:
 		var sz: Vector2 = size
 		var c: Vector2 = sz * 0.5
-		draw_rect(Rect2(Vector2.ZERO, sz), Color(0.03, 0.05, 0.08, 0.85), true)
-		# Subtle tactical grid lines
-		var gc: Color = Color(0.35, 0.55, 0.72, 0.14)
-		for gx in range(16, int(sz.x), 24):
+		draw_rect(Rect2(Vector2.ZERO, sz), Color(0.05, 0.06, 0.11, 0.92), true)
+		var gc: Color = Color(0.55, 0.64, 0.82, 0.14)
+		for gx in range(20, int(sz.x), 24):
 			draw_line(Vector2(float(gx), 0.0), Vector2(float(gx), sz.y), gc, 1.0)
-		for gy in range(16, int(sz.y), 24):
+		for gy in range(20, int(sz.y), 24):
 			draw_line(Vector2(0.0, float(gy)), Vector2(sz.x, float(gy)), gc, 1.0)
-		draw_rect(Rect2(Vector2.ONE * 0.5, sz - Vector2.ONE), Color(0.24, 0.83, 0.90, 0.35), false, 1.0)
+		draw_rect(Rect2(Vector2.ONE * 0.5, sz - Vector2.ONE), Color(0.55, 0.64, 0.82, 0.38), false, 1.0)
 
 		var col: Color = GameSettings.crosshair_color if is_instance_valid(GameSettings) else Color("#3de89a")
 		var csz: float = GameSettings.crosshair_size if is_instance_valid(GameSettings) else 7.0
 		var gap: float = GameSettings.crosshair_gap if is_instance_valid(GameSettings) else 4.5
 		var th: float = GameSettings.crosshair_thickness if is_instance_valid(GameSettings) else 2.0
 		for d in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
-			draw_line(c + d * gap, c + d * (gap + csz), Color(0.0, 0.0, 0.0, 0.75), th + 1.8)
+			draw_line(c + d * gap, c + d * (gap + csz), Color(0.0, 0.0, 0.0, 0.78), th + 1.8)
 			draw_line(c + d * gap, c + d * (gap + csz), col, th)
 		if is_instance_valid(GameSettings) and GameSettings.crosshair_dot:
-			draw_circle(c, 2.4, Color(0.0, 0.0, 0.0, 0.8))
+			draw_circle(c, 2.4, Color(0.0, 0.0, 0.0, 0.82))
 			draw_circle(c, 1.4, col)
 
-var _stage: Node3D
-var _operator_pivot: Node3D
-var _operator_model: Node3D
-var _weapon_slot: Node3D
+const SIDEBAR_W := 100.0
+const NAV_ORDER := ["play", "inv", "shop", "market", "clan", "set", "chat"]
+const NAV_ICONS := {
+	"play": "nav_play",
+	"inv": "nav_inv",
+	"shop": "nav_shop",
+	"market": "nav_market",
+	"clan": "nav_clan",
+	"set": "nav_settings",
+	"chat": "nav_chat",
+}
+const MODE_META := {
+	"5v5": {"title": "5v5 REKABETÇİ", "sub": "C4 İmha • İlk 13 Raunt"},
+	"2v2": {"title": "2v2 YOLDAS", "sub": "Tek Bölge • İlk 9 Raunt"},
+	"tdm": {"title": "ÖLÜM MAÇI", "sub": "Hızlı Doğuş • 5 Dakika"},
+}
+const MAP_META := {
+	"dust2": {"title": "DUST II", "sub": "Çöl • Uzun / Orta / Tünel"},
+	"inferno": {"title": "INFERNO", "sub": "Taş Avlu • Muz / Daire"},
+	"vertigo": {"title": "VERTIGO", "sub": "Gökdelen • Rampa / İskele"},
+}
+const RARITY_COLOR := {
+	"COMMON": Color("#7c8ea8"),
+	"RARE": Color("#4a8fd9"),
+	"EPIC": Color("#9f6be0"),
+	"LEGENDARY": Color("#e8a838"),
+}
+const SKIN_ORDER := ["default", "desert_camo", "carbon", "cyber_ice", "crimson", "emerald", "vector_white", "gold"]
+const SHOP_DARK_CASES := [
+	{"name": "Vanguard Kasası", "sub": "Koleksiyon I"},
+	{"name": "Çöl Operasyon Kasası", "sub": "Saha Serisi"},
+	{"name": "Gece Gölge Kasası", "sub": "Taktik Seri"},
+	{"name": "Alev Çekirdeği Kasası", "sub": "Özel Seri"},
+]
+const SHOP_LIGHT_CRATES := [
+	{"name": "Taktik İkmal Kutusu", "sub": "Standart Kutu"},
+	{"name": "Kuzey Serisi Kutusu", "sub": "Soğuk Seri"},
+	{"name": "Saha Destek Kutusu", "sub": "Ekipman"},
+	{"name": "Koleksiyon Kutusu", "sub": "Özel Kutu"},
+]
+
+# 3D Stage
 var _cam: Camera3D
+var _op_pivot: Node3D
+var _op_model: Node3D
+var _op_weapon: Node3D
+var _showcase_team: int = 0
+var _target_yaw: float = -0.26
+var _current_yaw: float = -0.26
 var _dragging: bool = false
 var _last_x: float = 0.0
-var _target_yaw: float = -0.32
-var _current_yaw: float = -0.32
-var _showcase_team: int = 0 # 0=Alpha SWAT, 1=Bravo Soldier
+var _wpn_cache: Dictionary = {}
+var _char_cache: Dictionary = {}
 
+# UI State
 var _ui: Control
-var _play_panel: PanelContainer
-var _inv_panel: PanelContainer
-var _set_panel: PanelContainer
-var _play_cta: Button
-var _summary_lbl: Label
-var _team_btn: Button
-var _credits_lbl: Label
-var _stats_lbl: Label
+var _active_page: String = "play"
+var _nav_btns: Dictionary = {}
+var _nav_bars: Dictionary = {}
+var _pages: Dictionary = {}
+var _mode_overlay: Control
+var _missions_overlay: Control
+var _toast_panel: PanelContainer
+var _toast_lbl: Label
+var _toast_tween: Tween
+
+# Home refs
 var _rank_lbl: Label
+var _xp_bar: ProgressBar
+var _mission_badge: Label
+var _map_banner_tex: TextureRect
+var _map_banner_title: Label
+var _map_banner_sub: Label
+var _op_toggle_lbl: Label
+
+# Inventory refs
+var _inv_cat: String = "TÜMÜ"
+var _inv_grid: GridContainer
+var _inv_cat_btns: Dictionary = {}
+var _inv_selected_wpn: String = "ak47"
+var _inv_detail_tex: TextureRect
+var _inv_detail_name: Label
+var _inv_detail_cat: Label
+var _inv_stat_bars: Dictionary = {}
+var _inv_finish_row: HBoxContainer
+var _inv_equip_btn: Button
+
+# Shop / Market / Clan / Chat / Settings refs
+var _shop_tab: String = "store"
+var _shop_tab_btns: Dictionary = {}
+var _shop_grid_host: Control
+var _mkt_tab: String = "market"
+var _mkt_tab_btns: Dictionary = {}
+var _mkt_content_lbl: Label
+var _clan_tab: String = "find"
+var _clan_tab_btns: Dictionary = {}
+var _clan_rows_host: VBoxContainer
+var _set_main_tab: String = "game"
+var _set_sub_tab: String = "general"
+var _set_main_btns: Dictionary = {}
+var _set_sub_row: HBoxContainer
+var _set_rows_host: VBoxContainer
+var _crosshair_preview: CrosshairPreview
+var _chat_tab: String = "friends"
+var _chat_tab_btns: Dictionary = {}
+var _chat_list_host: VBoxContainer
+var _chat_detail_host: VBoxContainer
+
+# Overlay dynamic refs
 var _mode_btns: Dictionary = {}
 var _map_btns: Dictionary = {}
-var _map_badges: Dictionary = {}
-var _tab_btns: Dictionary = {}
-var _tab_lines: Dictionary = {}
-var _inv_wpn_btns: Dictionary = {}
-var _inv_weapon: String = "ak47"
-var _inv_skin_grid: GridContainer
-var _inv_wpn_lbl: Label
-var _inv_dmg_bar: ProgressBar
-var _inv_rpm_bar: ProgressBar
-var _inv_mag_bar: ProgressBar
-var _inv_dmg_val: Label
-var _inv_rpm_val: Label
-var _inv_mag_val: Label
-var _xhair_preview: CrosshairPreview
-var _active_tab: String = "play"
-var _panel_tween: Tween
-var _rim_light: OmniLight3D
-var _ring_in_mat: StandardMaterial3D
-var _missions_panel: PanelContainer
-var _missions_list: VBoxContainer
-var _mission_xp_bar: ProgressBar
-var _mission_rank_lbl: Label
-var _mission_stats_lbl: Label
-var _mission_badge: Label
-var _case_overlay: Control
-var _case_panel: PanelContainer
-var _case_rar: Label
-var _case_title: Label
-var _case_sub: Label
-var _case_swatch: ColorRect
-var _case_skin_id: String = ""
-var _case_btn: Button
-var _xhair_swatches: Dictionary = {}
+var _missions_list_host: VBoxContainer
+var _career_stats_lbl: Label
+var _missions_rank_lbl: Label
+var _missions_xp_bar: ProgressBar
+
+var _slider_style_bg: StyleBoxFlat
+var _slider_style_fill: StyleBoxFlat
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	_inv_weapon = ProfileData.showcase_weapon if not ProfileData.showcase_weapon.is_empty() else "ak47"
-	_build_3d_hangar()
-	_build_operator_showcase()
-	_build_ui()
-	_refresh_selection_styles()
-	_refresh_profile_bar()
+	if is_instance_valid(ProfileData):
+		_inv_selected_wpn = ProfileData.showcase_weapon
+		if not WeaponDB.WEAPONS.has(_inv_selected_wpn):
+			_inv_selected_wpn = "ak47"
+	_init_slider_styles()
+	_build_3d_stage()
+	_build_ui_root()
+	_show_page("play")
+	_refresh_home_summary()
 
-func _build_3d_hangar() -> void:
-	var we := WorldEnvironment.new()
+func _process(delta: float) -> void:
+	if not is_instance_valid(_op_pivot):
+		return
+	if not _dragging and _active_page == "play":
+		_target_yaw += delta * 0.08
+	_current_yaw = lerp_angle(_current_yaw, _target_yaw, 1.0 - exp(-10.0 * delta))
+	_op_pivot.rotation.y = _current_yaw
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _active_page != "play":
+		return
+	if (is_instance_valid(_mode_overlay) and _mode_overlay.visible) or (is_instance_valid(_missions_overlay) and _missions_overlay.visible):
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		var inside: bool = event.position.x > SIDEBAR_W + 24.0 and event.position.x < 910.0
+		if event.pressed and inside:
+			_dragging = true
+			_last_x = event.position.x
+		elif not event.pressed:
+			_dragging = false
+	elif event is InputEventMouseMotion and _dragging:
+		_target_yaw += (event.position.x - _last_x) * 0.0085
+		_last_x = event.position.x
+	elif event is InputEventScreenTouch:
+		var inside_t: bool = event.position.x > SIDEBAR_W + 24.0 and event.position.x < 910.0
+		if event.pressed and inside_t:
+			_dragging = true
+			_last_x = event.position.x
+		elif not event.pressed:
+			_dragging = false
+	elif event is InputEventScreenDrag and _dragging:
+		_target_yaw += (event.position.x - _last_x) * 0.0085
+		_last_x = event.position.x
+
+func _init_slider_styles() -> void:
+	_slider_style_bg = StyleBoxFlat.new()
+	_slider_style_bg.bg_color = Color(0.24, 0.28, 0.42, 0.72)
+	_slider_style_bg.set_corner_radius_all(2)
+	_slider_style_bg.content_margin_top = 2.0
+	_slider_style_bg.content_margin_bottom = 2.0
+	_slider_style_fill = StyleBoxFlat.new()
+	_slider_style_fill.bg_color = Color(0.95, 0.97, 1.0, 0.96)
+	_slider_style_fill.set_corner_radius_all(2)
+	_slider_style_fill.content_margin_top = 2.0
+	_slider_style_fill.content_margin_bottom = 2.0
+
+# ------------------------------------------------------------------------------
+# 3D STUDIO STAGE + GRAB3D PBR OPERATOR
+# ------------------------------------------------------------------------------
+func _build_3d_stage() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("#070c14")
+	env.background_color = Color("#14172b")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#203448")
-	env.ambient_light_energy = 0.72
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.06
-	env.fog_enabled = true
-	env.fog_light_color = Color("#0b1622")
-	env.fog_density = 0.032
+	env.ambient_light_color = Color("#5b6690")
+	env.ambient_light_energy = 0.68
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 
 	_cam = Camera3D.new()
-	_cam.position = Vector3(-0.34, 1.34, 3.62)
-	_cam.fov = 40.0
+	_cam.fov = 38.0
+	_cam.position = Vector3(0.0, 1.38, 2.38)
+	_cam.look_at_from_position(Vector3(0.0, 1.38, 2.38), Vector3(0.0, 1.28, 0.0), Vector3.UP)
 	add_child(_cam)
-	_cam.look_at(Vector3(0.32, 1.06, 0.0), Vector3.UP)
 
-	_stage = Node3D.new()
-	add_child(_stage)
+	# Atmospheric textured backdrop quad behind operator so frosted_glass.gdshader blurs real art!
+	var bg_quad := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(10.6, 5.96)
+	bg_quad.mesh = qm
+	bg_quad.position = Vector3(0.0, 1.22, -4.0)
+	bg_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var bg_mat := StandardMaterial3D.new()
+	bg_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	if ResourceLoader.exists("res://assets/ui/lobby_bg.jpg"):
+		bg_mat.albedo_texture = ResourceLoader.load("res://assets/ui/lobby_bg.jpg") as Texture2D
+	else:
+		bg_mat.albedo_color = Color("#1d203c")
+	bg_quad.material_override = bg_mat
+	add_child(bg_quad)
 
-	# Concrete hangar floor with subtle metallic sheen
-	var floor_m := StandardMaterial3D.new()
-	floor_m.albedo_color = Color("#131c26")
-	floor_m.roughness = 0.50
-	floor_m.metallic = 0.30
-	floor_m.uv1_triplanar = true
-	floor_m.uv1_scale = Vector3(0.35, 0.35, 0.35)
-	if ResourceLoader.exists("res://assets/textures/concrete_floor_albedo.jpg"):
-		floor_m.albedo_texture = ResourceLoader.load("res://assets/textures/concrete_floor_albedo.jpg")
-	if ResourceLoader.exists("res://assets/textures/concrete_floor_normal.jpg"):
-		floor_m.normal_enabled = true
-		floor_m.normal_texture = ResourceLoader.load("res://assets/textures/concrete_floor_normal.jpg")
-	_add_mesh_box(Vector3(0, -0.05, 0), Vector3(26, 0.1, 26), floor_m)
-
-	# Double-ring glowing hex showcase pedestal
-	var ped_m := StandardMaterial3D.new()
-	ped_m.albedo_color = Color("#0f1822")
-	ped_m.metallic = 0.78
-	ped_m.roughness = 0.25
-	var ped := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 1.08
-	cyl.bottom_radius = 1.28
-	cyl.height = 0.16
-	cyl.radial_segments = 6
-	ped.mesh = cyl
-	ped.material_override = ped_m
-	ped.position = Vector3(0.86, 0.08, 0.0)
-	_stage.add_child(ped)
-
-	var ring_in := MeshInstance3D.new()
-	var rm1 := CylinderMesh.new()
-	rm1.top_radius = 1.11
-	rm1.bottom_radius = 1.11
-	rm1.height = 0.025
-	rm1.radial_segments = 6
-	ring_in.mesh = rm1
-	_ring_in_mat = StandardMaterial3D.new()
-	_ring_in_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_ring_in_mat.albedo_color = Color("#3cd3e6")
-	ring_in.material_override = _ring_in_mat
-	ring_in.position = Vector3(0.86, 0.165, 0.0)
-	_stage.add_child(ring_in)
-
-	var ring_out := MeshInstance3D.new()
-	var rm2 := CylinderMesh.new()
-	rm2.top_radius = 1.32
-	rm2.bottom_radius = 1.32
-	rm2.height = 0.018
-	rm2.radial_segments = 6
-	ring_out.mesh = rm2
-	var rmat_a := StandardMaterial3D.new()
-	rmat_a.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	rmat_a.albedo_color = Color("#ff9b2f", 0.78)
-	ring_out.material_override = rmat_a
-	ring_out.position = Vector3(0.86, 0.015, 0.0)
-	_stage.add_child(ring_out)
-
-	# Angled metallic hangar backdrop wall + light strips
-	var wall_m := StandardMaterial3D.new()
-	wall_m.albedo_color = Color("#0c141d")
-	wall_m.roughness = 0.78
-	_add_mesh_box(Vector3(0, 3.2, -5.8), Vector3(24, 7.0, 0.4), wall_m)
-	for px in [-5.0, -2.0, 1.0, 4.0]:
-		_add_mesh_box(Vector3(px, 3.2, -5.2), Vector3(0.45, 7.0, 0.65), ped_m)
-	var wing := MeshInstance3D.new()
-	var wb := BoxMesh.new()
-	wb.size = Vector3(3.8, 5.2, 0.25)
-	wing.mesh = wb
-	wing.material_override = ped_m
-	wing.position = Vector3(3.6, 2.4, -3.2)
-	wing.rotation_degrees = Vector3(0.0, -28.0, 0.0)
-	_stage.add_child(wing)
-
-	var strip_c := StandardMaterial3D.new()
-	strip_c.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	strip_c.albedo_color = Color("#3cd3e6")
-	_add_mesh_box(Vector3(-2.6, 2.7, -5.45), Vector3(0.08, 3.8, 0.08), strip_c)
-	_add_mesh_box(Vector3(-0.1, 2.2, -5.45), Vector3(0.05, 2.4, 0.05), strip_c)
-	var strip_a := StandardMaterial3D.new()
-	strip_a.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	strip_a.albedo_color = Color("#ff9b2f")
-	_add_mesh_box(Vector3(3.0, 2.5, -5.45), Vector3(0.09, 3.8, 0.09), strip_a)
-
-	# 3-point studio lighting (cyan key + map-tinted rim + soft front fill)
-	var key := OmniLight3D.new()
-	key.position = Vector3(-1.2, 2.8, 2.4)
-	key.light_color = Color("#74e4f4")
-	key.light_energy = 4.6
-	key.omni_range = 13.0
+	# Crisp 3-point studio lighting tailored to PBR soldier textures
+	var key := DirectionalLight3D.new()
+	key.light_color = Color("#fff4e6")
+	key.light_energy = 1.55
+	key.rotation_degrees = Vector3(-24.0, 28.0, 0.0)
+	key.shadow_enabled = false
 	add_child(key)
 
-	_rim_light = OmniLight3D.new()
-	_rim_light.position = Vector3(2.8, 2.4, -1.5)
-	_rim_light.light_color = Color("#ffab44")
-	_rim_light.light_energy = 5.8
-	_rim_light.omni_range = 13.0
-	add_child(_rim_light)
+	var rim := OmniLight3D.new()
+	rim.position = Vector3(-1.35, 2.05, -1.55)
+	rim.light_color = Color("#8da4d0")
+	rim.light_energy = 3.2
+	rim.omni_range = 8.0
+	add_child(rim)
 
-	var fill := DirectionalLight3D.new()
-	fill.rotation_degrees = Vector3(-28, -22, 0)
-	fill.light_color = Color("#d8ebff")
-	fill.light_energy = 0.85
-	fill.shadow_enabled = true
+	var fill := OmniLight3D.new()
+	fill.position = Vector3(1.55, 1.45, 1.65)
+	fill.light_color = Color("#c8d6f5")
+	fill.light_energy = 1.25
+	fill.omni_range = 8.0
 	add_child(fill)
 
-	# Subtle floating atmospheric hangar dust motes
+	# Subtle drifting bokeh dust particles behind operator
 	var motes := CPUParticles3D.new()
-	motes.position = Vector3(0.8, 1.8, 0.2)
-	motes.amount = 26
-	motes.lifetime = 6.5
+	motes.amount = 22
+	motes.lifetime = 8.0
+	motes.preprocess = 4.0
 	motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	motes.emission_box_extents = Vector3(3.2, 1.9, 2.2)
-	motes.gravity = Vector3(0.0, 0.03, 0.0)
+	motes.emission_box_extents = Vector3(3.2, 1.8, 0.8)
+	motes.position = Vector3(0.0, 1.35, -1.6)
+	motes.direction = Vector3(0.2, 1.0, 0.0)
+	motes.spread = 45.0
 	motes.initial_velocity_min = 0.04
 	motes.initial_velocity_max = 0.14
-	motes.spread = 180.0
-	var mq := QuadMesh.new()
-	mq.size = Vector2(0.038, 0.038)
-	motes.mesh = mq
-	var mm := StandardMaterial3D.new()
-	mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mm.albedo_color = Color(0.82, 0.94, 1.0, 0.34)
-	mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	motes.material_override = mm
+	motes.gravity = Vector3.ZERO
+	motes.scale_amount_min = 0.014
+	motes.scale_amount_max = 0.032
+	var pm := SphereMesh.new()
+	pm.radius = 0.5
+	pm.height = 1.0
+	pm.radial_segments = 6
+	pm.rings = 3
+	var pmat := StandardMaterial3D.new()
+	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pmat.albedo_color = Color(0.68, 0.78, 1.0, 0.32)
+	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	pm.material = pmat
+	motes.mesh = pm
 	add_child(motes)
 
-func _add_mesh_box(pos: Vector3, sz: Vector3, mat: Material) -> void:
-	var m := MeshInstance3D.new()
-	var b := BoxMesh.new()
-	b.size = sz
-	m.mesh = b
-	m.material_override = mat
-	m.position = pos
-	_stage.add_child(m)
+	_op_pivot = Node3D.new()
+	_op_pivot.position = Vector3(0.0, 0.0, 0.0)
+	add_child(_op_pivot)
+	_spawn_operator()
 
-func _build_operator_showcase() -> void:
-	_operator_pivot = Node3D.new()
-	_operator_pivot.position = Vector3(0.86, 0.16, 0.0)
-	add_child(_operator_pivot)
+func _spawn_operator() -> void:
+	if is_instance_valid(_op_model):
+		_op_model.queue_free()
+		_op_model = null
+	if is_instance_valid(_op_weapon):
+		_op_weapon.queue_free()
+		_op_weapon = null
 
-	_weapon_slot = Node3D.new()
-	_weapon_slot.position = Vector3(0.10, 1.16, -0.42)
-	_weapon_slot.rotation_degrees = Vector3(0.0, 12.0, 0.0)
-	_operator_pivot.add_child(_weapon_slot)
-
-	_rebuild_operator_model()
-	_refresh_showcase_weapon()
-
-func _pose_bone(skel: Skeleton3D, bname: String, world_delta_q: Quaternion) -> void:
-	var idx: int = skel.find_bone(bname)
-	if idx < 0:
-		return
-	var rest_q: Quaternion = skel.get_bone_rest(idx).basis.get_rotation_quaternion()
-	var g_rest_q: Quaternion = skel.get_bone_global_rest(idx).basis.get_rotation_quaternion()
-	var local_q: Quaternion = g_rest_q.inverse() * world_delta_q * g_rest_q
-	skel.set_bone_pose_rotation(idx, rest_q * local_q)
-
-func _rebuild_operator_model() -> void:
-	if is_instance_valid(_operator_model):
-		_operator_model.queue_free()
-		_operator_model = null
-
-	var op_path: String = "res://assets/characters/alpha_swat.glb" if _showcase_team == 0 else "res://assets/characters/bravo_soldier.glb"
-	if not ResourceLoader.exists(op_path):
-		return
-	var inst := (ResourceLoader.load(op_path) as PackedScene).instantiate() as Node3D
-	if inst == null:
-		return
-	inst.scale = Vector3.ONE * 0.96
-	inst.rotation_degrees = Vector3(0.0, 180.0, 0.0)
-
-	# Verified axis-independent rifle-holding stance matching CombatBot
-	var q_arm_r: Quaternion = Quaternion(Vector3(0.0, 0.0, 1.0), 0.92) * Quaternion(Vector3(0.0, -1.0, 0.0), 0.85)
-	var q_fore_r: Quaternion = Quaternion(Vector3(0.0, 0.0, 1.0), 0.65) * Quaternion(Vector3(1.0, 0.0, 0.0), -0.35)
-	var q_arm_l: Quaternion = Quaternion(Vector3(0.0, 0.0, 1.0), -1.08) * Quaternion(Vector3(0.0, -1.0, 0.0), -0.78)
-	var q_fore_l: Quaternion = Quaternion(Vector3(0.0, 0.0, 1.0), -0.58) * Quaternion(Vector3(1.0, 0.0, 0.0), -0.35)
-	for sk in inst.find_children("*", "Skeleton3D", true, false):
-		var skel := sk as Skeleton3D
-		_pose_bone(skel, "UpperArm.R", q_arm_r)
-		_pose_bone(skel, "LowerArm.R", q_fore_r)
-		_pose_bone(skel, "UpperArm.L", q_arm_l)
-		_pose_bone(skel, "LowerArm.L", q_fore_l)
-
-	var team_primary := Color("#2a4a63") if _showcase_team == 0 else Color("#8f6942")
-	var team_dark := Color("#16202a") if _showcase_team == 0 else Color("#332319")
-	var team_accent := Color("#3cd3e6") if _showcase_team == 0 else Color("#ff8a2b")
-	for mi in inst.find_children("*", "MeshInstance3D", true, false):
-		var mesh_i := mi as MeshInstance3D
-		if mesh_i.mesh == null:
-			continue
-		for si in range(mesh_i.mesh.get_surface_count()):
-			var src := mesh_i.mesh.surface_get_material(si)
-			var mat := (src.duplicate() as StandardMaterial3D) if (src is StandardMaterial3D) else StandardMaterial3D.new()
-			var mname: String = (src.resource_name if src else "").to_lower()
-			if mname.contains("visor"):
-				mat.albedo_color = team_accent
-				mat.emission_enabled = true
-				mat.emission = team_accent
-				mat.emission_energy_multiplier = 1.65
-				mat.roughness = 0.12
-				mat.metallic = 0.85
-			elif mname.contains("swat") and not mname.contains("black"):
-				mat.albedo_color = team_primary
-				mat.roughness = 0.78
-			elif mname.contains("black") or mname.contains("grey"):
-				mat.albedo_color = team_dark
-				mat.roughness = 0.72
-			mesh_i.set_surface_override_material(si, mat)
-	_operator_pivot.add_child(inst)
-	_operator_model = inst
-
-func _refresh_showcase_weapon() -> void:
-	for c in _weapon_slot.get_children():
-		c.queue_free()
-	var wid: String = _inv_weapon if _active_tab == "inv" else ProfileData.showcase_weapon
-	var w: Dictionary = WeaponDB.get_weapon(wid)
-	var path: String = str(w.get("model", ""))
+	var path: String = "res://assets/characters/alpha_swat.glb" if _showcase_team == 0 else "res://assets/characters/bravo_soldier.glb"
 	if not ResourceLoader.exists(path):
 		return
-	var inst := (ResourceLoader.load(path) as PackedScene).instantiate() as Node3D
-	if inst == null:
+	if not _char_cache.has(path):
+		_char_cache[path] = ResourceLoader.load(path)
+	var packed: PackedScene = _char_cache[path]
+	if packed == null:
 		return
-	var s_id: String = ProfileData.get_equipped_skin(wid)
-	for mi in inst.find_children("*", "MeshInstance3D", true, false):
-		var m := mi as MeshInstance3D
-		var nm: String = m.name.to_lower()
-		if nm.contains("hand") or nm.contains("finger") or nm.contains("wrist") or nm.contains("forearm") or nm.contains("thumb") or nm.contains("glove") or nm.contains("sleeve") or nm.contains("knuckle") or nm.contains("cuff"):
-			m.visible = false
+	var inst := packed.instantiate() as Node3D
+	inst.scale = Vector3.ONE * (0.98 if _showcase_team == 0 else 1.035)
+	_op_pivot.add_child(inst)
+	_op_model = inst
+
+	# Preserve authentic Grab3D PBR textures completely! Only pose arms for lobby rifle hold.
+	var skel: Skeleton3D = null
+	for ch in inst.find_children("*", "Skeleton3D", true, false):
+		skel = ch as Skeleton3D
+		break
+	if is_instance_valid(skel):
+		_pose_lobby_arms(skel)
+
+	_attach_showcase_weapon(ProfileData.showcase_weapon if is_instance_valid(ProfileData) else "ak47")
+
+func _pose_lobby_arms(skel: Skeleton3D) -> void:
+	var names := ["RightArm", "RightForeArm", "RightHand", "LeftArm", "LeftForeArm", "LeftHand"]
+	var ids: Dictionary = {}
+	var r_q: Dictionary = {}
+	var gr_q: Dictionary = {}
+	for bn in names:
+		var idx: int = skel.find_bone(bn)
+		if idx >= 0:
+			ids[bn] = idx
+			r_q[bn] = skel.get_bone_rest(idx).basis.get_rotation_quaternion()
+			gr_q[bn] = skel.get_bone_global_rest(idx).basis.get_rotation_quaternion()
+	var apply_chain := func(ua: String, fa: String, hb: String, u_tgt: Vector3, f_tgt: Vector3):
+		if not (ids.has(ua) and ids.has(fa) and ids.has(hb)):
+			return
+		var p_u: Vector3 = skel.get_bone_global_rest(int(ids[ua])).origin
+		var p_f: Vector3 = skel.get_bone_global_rest(int(ids[fa])).origin
+		var p_h: Vector3 = skel.get_bone_global_rest(int(ids[hb])).origin
+		var du: Vector3 = (p_f - p_u).normalized()
+		var df: Vector3 = (p_h - p_f).normalized()
+		var u_d := Quaternion(du, u_tgt.normalized())
+		var f_d := Quaternion(df, f_tgt.normalized())
+		var f_loc: Quaternion = u_d.inverse() * f_d
+		var u_lq: Quaternion = (gr_q[ua] as Quaternion).inverse() * u_d * (gr_q[ua] as Quaternion)
+		var f_lq: Quaternion = (gr_q[fa] as Quaternion).inverse() * f_loc * (gr_q[fa] as Quaternion)
+		skel.set_bone_pose_rotation(int(ids[ua]), (r_q[ua] as Quaternion) * u_lq)
+		skel.set_bone_pose_rotation(int(ids[fa]), (r_q[fa] as Quaternion) * f_lq)
+	# Skeleton space facing +Z toward camera (+X=Left, -X=Right, +Y=Up)
+	apply_chain.call("RightArm", "RightForeArm", "RightHand", Vector3(0.08, -0.22, 0.24), Vector3(0.14, 0.04, 0.24))
+	apply_chain.call("LeftArm", "LeftForeArm", "LeftHand", Vector3(-0.08, -0.22, 0.24), Vector3(-0.22, 0.08, 0.22))
+
+func _attach_showcase_weapon(w_id: String) -> void:
+	if is_instance_valid(_op_weapon):
+		_op_weapon.queue_free()
+		_op_weapon = null
+	var wd: Dictionary = WeaponDB.get_weapon(w_id)
+	var path: String = str(wd.get("model", ""))
+	if path.is_empty() or not ResourceLoader.exists(path):
+		return
+	if not _wpn_cache.has(path):
+		_wpn_cache[path] = ResourceLoader.load(path)
+	var packed: PackedScene = _wpn_cache[path]
+	if packed == null:
+		return
+	var inst := packed.instantiate() as Node3D
+	var skin_id: String = ProfileData.get_equipped_skin(w_id) if is_instance_valid(ProfileData) else "default"
+	for node in inst.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		var n: String = mi.name.to_lower()
+		var is_hand: bool = (not n.contains("handguard")) and (n.contains("hand") or n.contains("finger") or n.contains("wrist") or n.contains("forearm") or n.contains("thumb") or n.contains("glove") or n.contains("sleeve") or n.contains("knuckle") or n.contains("cuff"))
+		if is_hand:
+			mi.visible = false
 			continue
-		if s_id != "default" and m.mesh != null:
-			var is_body: bool = nm.contains("receiver") or nm.contains("dustcover") or nm.contains("handguard") or nm.contains("stock") or nm.contains("chassis") or nm.contains("frame") or nm.contains("slide") or nm.contains("blade")
-			var is_acc: bool = nm.contains("mag") or nm.contains("suppressor") or nm.contains("grip") or nm.contains("scope")
-			for si in range(m.mesh.get_surface_count()):
-				var src := m.mesh.surface_get_material(si)
-				var mat := (src.duplicate() as StandardMaterial3D) if (src is StandardMaterial3D) else StandardMaterial3D.new()
+		if mi.mesh == null:
+			continue
+		for si in range(mi.mesh.get_surface_count()):
+			var src := mi.mesh.surface_get_material(si)
+			var mat: StandardMaterial3D = (src.duplicate() as StandardMaterial3D) if (src is StandardMaterial3D) else StandardMaterial3D.new()
+			if skin_id != "default":
+				var is_body: bool = n.contains("receiver") or n.contains("dustcover") or n.contains("handguard") or n.contains("stock") or n.contains("chassis") or n.contains("frame") or n.contains("slide") or n.contains("blade")
+				var is_acc: bool = n.contains("mag") or n.contains("suppressor") or n.contains("grip") or n.contains("scope")
 				if is_body:
-					SkinVisuals.apply_to_material(mat, s_id, false)
+					SkinVisuals.apply_to_material(mat, skin_id, false)
 				elif is_acc:
-					SkinVisuals.apply_to_material(mat, s_id, true)
-				m.set_surface_override_material(si, mat)
-	inst.scale = Vector3.ONE * (1.06 if wid != "knife" else 1.4)
-	_weapon_slot.add_child(inst)
+					SkinVisuals.apply_to_material(mat, skin_id, true)
+			elif mat.albedo_texture == null:
+				SkinVisuals.apply_surface_detail(mat, "gunmetal" if (n.contains("receiver") or n.contains("barrel") or n.contains("slide") or n.contains("blade")) else "polymer", 3.5)
+			mi.set_surface_override_material(si, mat)
+	# Positioned naturally across chest in operator's hands (facing +Z toward camera)
+	var is_pistol: bool = str(wd.get("slot", "")) == "secondary" or w_id == "knife"
+	inst.position = Vector3(-0.08, 1.19 if _showcase_team == 0 else 1.14, 0.28)
+	inst.rotation_degrees = Vector3(-6.0, -76.0 if not is_pistol else -38.0, 10.0)
+	inst.scale = Vector3.ONE * (0.94 if not is_pistol else 1.05)
+	_op_pivot.add_child(inst)
+	_op_weapon = inst
 
-func _input(event: InputEvent) -> void:
-	var half_x: float = get_viewport().get_visible_rect().size.x * 0.46
-	if event is InputEventMouseButton:
-		if event.button_index == MOUSE_BUTTON_LEFT and event.position.x > half_x and event.position.y > 82.0:
-			_dragging = event.pressed
-			_last_x = event.position.x
-	elif event is InputEventMouseMotion and _dragging:
-		_target_yaw += (event.position.x - _last_x) * 0.008
-		_last_x = event.position.x
-	elif event is InputEventScreenDrag and event.position.x > half_x and event.position.y > 82.0:
-		_target_yaw += event.relative.x * 0.009
-
-func _process(delta: float) -> void:
-	_current_yaw = lerpf(_current_yaw, _target_yaw, 1.0 - exp(-8.0 * delta))
-	if is_instance_valid(_operator_pivot):
-		var breath: float = sin(Time.get_ticks_msec() * 0.0018) * 0.012
-		_operator_pivot.rotation.y = _current_yaw + sin(Time.get_ticks_msec() * 0.0005) * 0.04
-		_operator_pivot.position.y = 0.16 + breath
-
-func _build_ui() -> void:
+# ------------------------------------------------------------------------------
+# UI ROOT, SIDEBAR & TOAST
+# ------------------------------------------------------------------------------
+func _build_ui_root() -> void:
 	var cl := CanvasLayer.new()
 	add_child(cl)
 	_ui = Control.new()
@@ -394,963 +413,1916 @@ func _build_ui() -> void:
 	_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cl.add_child(_ui)
 
-	# Full-width lightweight frosted-glass Top Nav Bar (single-tap blur_lod=1.4)
-	var topbar := PanelContainer.new()
-	topbar.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	topbar.offset_left = 18.0
-	topbar.offset_top = 12.0
-	topbar.offset_right = -18.0
-	topbar.offset_bottom = 74.0
-	UITheme.apply_glass_panel(topbar, Color(0.04, 0.068, 0.105, 0.62), Color(0.84, 0.93, 1.0, 0.22), 14, 1, 10, 1.4, 0.06)
-	_ui.add_child(topbar)
+	_build_page_home()
+	_build_page_inventory()
+	_build_page_shop()
+	_build_page_market()
+	_build_page_clan()
+	_build_page_settings()
+	_build_page_chat()
+	_build_sidebar()
+	_build_mode_overlay()
+	_build_missions_overlay()
+	_build_toast()
 
-	var th := HBoxContainer.new()
-	th.add_theme_constant_override("separation", 16)
-	th.alignment = BoxContainer.ALIGNMENT_CENTER
-	topbar.add_child(th)
+func _build_sidebar() -> void:
+	var sb := PanelContainer.new()
+	sb.position = Vector2(0, 0)
+	sb.size = Vector2(SIDEBAR_W, 720)
+	sb.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	sb.offset_right = SIDEBAR_W
+	UITheme.apply_glass_panel(sb, UITheme.SO2_SIDEBAR, Color(0, 0, 0, 0), 0, 0, 0, 1.4, 0.05)
+	UITheme.add_panel_grain(sb, 0.07)
+	_ui.add_child(sb)
 
-	# Brand emblem + title
-	var hdr := HBoxContainer.new()
-	hdr.add_theme_constant_override("separation", 10)
+	var edge := ColorRect.new()
+	edge.color = UITheme.SO2_LINE
+	edge.position = Vector2(SIDEBAR_W - 1.0, 0.0)
+	edge.size = Vector2(1.0, 720.0)
+	edge.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	edge.offset_left = SIDEBAR_W - 1.0
+	edge.offset_right = SIDEBAR_W
+	edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(edge)
+
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	sb.add_child(col)
+
+	# Small top brand emblem
+	var top_pad := Control.new()
+	top_pad.custom_minimum_size = Vector2(0, 16)
+	col.add_child(top_pad)
 	var logo := TextureRect.new()
 	logo.texture = UITheme.load_icon("brand_mark")
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	logo.custom_minimum_size = Vector2(40, 40)
-	hdr.add_child(logo)
-	var title_col := VBoxContainer.new()
-	title_col.alignment = BoxContainer.ALIGNMENT_CENTER
-	title_col.add_theme_constant_override("separation", -2)
-	title_col.add_child(UITheme.make_label("STRIKE FLAME", 21, Color.WHITE))
-	title_col.add_child(UITheme.make_label("TAKTİKSEL MOBİL FPS", 10, UITheme.CYAN))
-	hdr.add_child(title_col)
-	th.add_child(hdr)
+	logo.custom_minimum_size = Vector2(46, 46)
+	logo.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	col.add_child(logo)
 
-	var sp_l := Control.new()
-	sp_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	th.add_child(sp_l)
+	var gap := Control.new()
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(gap)
 
-	# Center nav tabs with glowing cyan bottom bar
-	var nav := HBoxContainer.new()
-	nav.add_theme_constant_override("separation", 8)
-	th.add_child(nav)
-	for entry in [["play", "OYNA"], ["inv", "ENVANTER"], ["mis", "GÖREVLER"], ["set", "AYARLAR"]]:
-		var tab_key: String = str(entry[0])
-		var tab_lbl: String = str(entry[1])
-		var tw := Control.new()
-		tw.custom_minimum_size = Vector2(114, 42)
-		var b := Button.new()
-		b.text = tab_lbl
-		b.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		b.pressed.connect(func(): _switch_tab(tab_key))
-		tw.add_child(b)
+	for raw_id in NAV_ORDER:
+		var id: String = str(raw_id)
+		var wrap := Control.new()
+		wrap.custom_minimum_size = Vector2(SIDEBAR_W, 66)
+		col.add_child(wrap)
+
+		var btn := Button.new()
+		btn.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		btn.icon = UITheme.load_icon(str(NAV_ICONS[id]))
+		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		btn.expand_icon = true
+		btn.flat = false
+		btn.focus_mode = Control.FOCUS_NONE
+		var empty_sb := UITheme.panel(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 0, 16)
+		var hov_sb := UITheme.panel(Color(1, 1, 1, 0.07), Color(0, 0, 0, 0), 0, 0, 16)
+		btn.add_theme_stylebox_override("normal", empty_sb)
+		btn.add_theme_stylebox_override("hover", hov_sb)
+		btn.add_theme_stylebox_override("pressed", hov_sb)
+		btn.pressed.connect(func():
+			AudioManager.play_ui("ui_switch")
+			_show_page(id)
+		)
+		wrap.add_child(btn)
+		_nav_btns[id] = btn
+
 		var bar := ColorRect.new()
-		bar.color = UITheme.CYAN
+		bar.color = Color.WHITE
+		bar.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
+		bar.offset_left = -3.0
+		bar.offset_top = 10.0
+		bar.offset_bottom = -10.0
+		bar.visible = false
 		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-		bar.offset_left = 14.0
-		bar.offset_right = -14.0
-		bar.offset_top = -3.0
-		bar.offset_bottom = 0.0
-		tw.add_child(bar)
-		if tab_key == "mis":
-			_mission_badge = UITheme.make_label("", 10, Color("#081016"), HORIZONTAL_ALIGNMENT_CENTER)
-			var mp_b := PanelContainer.new()
-			mp_b.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-			mp_b.offset_left = -22.0
-			mp_b.offset_right = -2.0
-			mp_b.offset_top = 2.0
-			mp_b.offset_bottom = 20.0
-			mp_b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			UITheme.apply_lite_glass(mp_b, UITheme.AMBER, Color.WHITE, 9, 1, 1)
-			mp_b.add_child(_mission_badge)
-			tw.add_child(mp_b)
-		nav.add_child(tw)
-		_tab_btns[tab_key] = b
-		_tab_lines[tab_key] = bar
+		wrap.add_child(bar)
+		_nav_bars[id] = bar
 
-	var sp_r := Control.new()
-	sp_r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	th.add_child(sp_r)
+	var gap2 := Control.new()
+	gap2.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(gap2)
 
-	# Profile / Rank / Credits pill (zero-cost lite glass inside top bar)
-	var prof_bar := PanelContainer.new()
-	UITheme.apply_lite_glass(prof_bar, Color(0.08, 0.11, 0.16, 0.72), Color(1.0, 0.67, 0.22, 0.50), 11, 1, 8)
-	th.add_child(prof_bar)
+	var ver: Label = UITheme.make_label("v0.9.0", 11, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, false)
+	ver.custom_minimum_size = Vector2(0, 26)
+	col.add_child(ver)
+
+func _show_page(id: String) -> void:
+	_active_page = id
+	for k in _pages:
+		(_pages[k] as Control).visible = (str(k) == id)
+	for k in _nav_btns:
+		var act: bool = (str(k) == id)
+		var b: Button = _nav_btns[k]
+		var bar: ColorRect = _nav_bars[k]
+		bar.visible = act
+		b.modulate = Color.WHITE if act else Color(0.70, 0.75, 0.88, 0.72)
+		var bg: Color = Color(0.55, 0.64, 0.82, 0.16) if act else Color(0, 0, 0, 0)
+		b.add_theme_stylebox_override("normal", UITheme.panel(bg, Color(0, 0, 0, 0), 0, 0, 16))
+	if id == "play":
+		_refresh_home_summary()
+	elif id == "inv":
+		_rebuild_inventory_grid()
+		_refresh_inv_detail()
+	elif id == "shop":
+		_rebuild_shop_grid()
+	elif id == "set":
+		_rebuild_settings_rows()
+	elif id == "chat":
+		_rebuild_chat_view()
+
+func _make_page_root(id: String, with_backdrop: bool = true) -> Control:
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.offset_left = SIDEBAR_W
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if with_backdrop:
+		var bg := ColorRect.new()
+		bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		bg.material = UITheme.make_blur_material(Color(0.08, 0.09, 0.16, 0.76), Color(0, 0, 0, 0), 1.5, 0.0, 0.0, 0.03, Vector2(1180.0, 720.0))
+		bg.mouse_filter = Control.MOUSE_FILTER_STOP
+		root.add_child(bg)
+		UITheme.add_panel_grain(root, 0.05)
+	_ui.add_child(root)
+	_pages[id] = root
+	return root
+
+func _make_currency_bar(include_c: bool = true) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	if include_c:
+		h.add_child(_make_currency_pill("icon_currency_c", "—"))
+	h.add_child(_make_currency_pill("icon_currency_g", "—"))
+	return h
+
+func _make_currency_pill(icon_name: String, value_text: String) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.custom_minimum_size = Vector2(96, 36)
+	UITheme.apply_lite_glass(p, UITheme.SO2_PANEL, UITheme.SO2_LINE, 3, 1, 6)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	p.add_child(h)
+	var tr := TextureRect.new()
+	tr.texture = UITheme.load_icon(icon_name)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.custom_minimum_size = Vector2(22, 22)
+	h.add_child(tr)
+	var l: Label = UITheme.make_label(value_text, 15, UITheme.TEXT_HI, HORIZONTAL_ALIGNMENT_CENTER)
+	l.custom_minimum_size = Vector2(38, 22)
+	h.add_child(l)
+	return p
+
+func _make_divider() -> ColorRect:
+	var d := ColorRect.new()
+	d.color = UITheme.SO2_LINE
+	d.custom_minimum_size = Vector2(0, 1)
+	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return d
+
+func _make_free_card(bg: Color = UITheme.SO2_CARD, border: Color = UITheme.SO2_LINE, radius: int = 3, bw: int = 1) -> Panel:
+	var p := Panel.new()
+	var sb := UITheme.panel(bg, border, radius, bw, 0)
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.22)
+	sb.shadow_size = 4
+	p.add_theme_stylebox_override("panel", sb)
+	p.clip_contents = true
+	return p
+
+# ------------------------------------------------------------------------------
+# SCREEN 1: HOME / LOBBY ("play")
+# ------------------------------------------------------------------------------
+func _build_page_home() -> void:
+	var root := _make_page_root("play", false)
+
+	# Top-Left Gold-Framed Avatar + Name + Rank/XP bar
+	var prof_btn := Button.new()
+	prof_btn.position = Vector2(18, 16)
+	prof_btn.size = Vector2(268, 76)
+	prof_btn.flat = true
+	prof_btn.focus_mode = Control.FOCUS_NONE
+	prof_btn.pressed.connect(func():
+		AudioManager.play_ui("ui_click")
+		_open_missions_overlay()
+	)
+	var prof_card := PanelContainer.new()
+	prof_card.position = Vector2(18, 16)
+	prof_card.size = Vector2(268, 76)
+	UITheme.apply_lite_glass(prof_card, UITheme.SO2_PANEL, UITheme.SO2_LINE, 3, 1, 8)
+	UITheme.add_panel_grain(prof_card, 0.06)
+	root.add_child(prof_card)
 	var ph := HBoxContainer.new()
 	ph.add_theme_constant_override("separation", 12)
-	ph.alignment = BoxContainer.ALIGNMENT_CENTER
-	prof_bar.add_child(ph)
-	_rank_lbl = UITheme.make_label("ÇAYLAK I", 12, UITheme.CYAN)
-	_credits_lbl = UITheme.make_label("2500 CR", 15, UITheme.AMBER)
-	_stats_lbl = UITheme.make_label("0 KİLL • 0 HS", 12, UITheme.TEXT_MID)
-	ph.add_child(_rank_lbl)
-	ph.add_child(_credits_lbl)
-	ph.add_child(_stats_lbl)
+	prof_card.add_child(ph)
 
-	# Left floating glass cards sized cleanly for 1280x720
-	_play_panel = _build_play_panel()
-	_inv_panel = _build_inv_panel()
-	_missions_panel = _build_missions_panel()
-	_set_panel = _build_set_panel()
-	_ui.add_child(_play_panel)
-	_ui.add_child(_inv_panel)
-	_ui.add_child(_missions_panel)
-	_ui.add_child(_set_panel)
-	_build_case_overlay()
+	var av_frame := PanelContainer.new()
+	av_frame.custom_minimum_size = Vector2(56, 56)
+	UITheme.apply_lite_glass(av_frame, Color(0.16, 0.19, 0.30, 0.92), UITheme.SO2_GOLD, 2, 2, 6)
+	var av_ico := TextureRect.new()
+	av_ico.texture = UITheme.load_icon("icon_operator")
+	av_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	av_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	av_ico.modulate = UITheme.SO2_GOLD
+	av_frame.add_child(av_ico)
+	ph.add_child(av_frame)
 
-	# Operator toggle pill (ALPHA SWAT / BRAVO SOLDIER) anchored bottom-center-right
-	_team_btn = Button.new()
-	_team_btn.text = "OPERATÖR: ALPHA"
-	_team_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_team_btn.offset_left = -336.0
-	_team_btn.offset_right = -148.0
-	_team_btn.offset_top = -152.0
-	_team_btn.offset_bottom = -114.0
-	UITheme.style_button(_team_btn, Color(0.06, 0.14, 0.20, 0.74), UITheme.CYAN, Color(0.10, 0.24, 0.34, 0.90), 10, 12, Color.WHITE)
-	_team_btn.pressed.connect(func():
-		AudioManager.play_ui("ui_select")
+	var pv := VBoxContainer.new()
+	pv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pv.alignment = BoxContainer.ALIGNMENT_CENTER
+	pv.add_theme_constant_override("separation", 4)
+	ph.add_child(pv)
+	pv.add_child(UITheme.make_label("STRIKE OYUNCUSU", 16, Color.WHITE))
+	_rank_lbl = UITheme.make_label("ÇAYLAK I", 12, UITheme.SO2_GOLD, HORIZONTAL_ALIGNMENT_LEFT, false)
+	pv.add_child(_rank_lbl)
+	_xp_bar = ProgressBar.new()
+	_xp_bar.custom_minimum_size = Vector2(0, 6)
+	_xp_bar.show_percentage = false
+	_xp_bar.add_theme_stylebox_override("background", UITheme.panel(Color(0.05, 0.06, 0.10, 0.8), Color(0, 0, 0, 0), 2, 0, 0))
+	_xp_bar.add_theme_stylebox_override("fill", UITheme.panel(UITheme.SO2_GOLD, Color(0, 0, 0, 0), 2, 0, 0))
+	pv.add_child(_xp_bar)
+	root.add_child(prof_btn)
+
+	# Mid-Left Friends Column
+	var fr_card := PanelContainer.new()
+	fr_card.position = Vector2(18, 112)
+	fr_card.size = Vector2(238, 286)
+	UITheme.apply_lite_glass(fr_card, Color(0.09, 0.11, 0.18, 0.62), UITheme.SO2_LINE, 3, 1, 12)
+	UITheme.add_panel_grain(fr_card, 0.05)
+	root.add_child(fr_card)
+	var fv := VBoxContainer.new()
+	fv.add_theme_constant_override("separation", 10)
+	fr_card.add_child(fv)
+	var fh := HBoxContainer.new()
+	fh.add_theme_constant_override("separation", 8)
+	var fi := TextureRect.new()
+	fi.texture = UITheme.load_icon("icon_friends")
+	fi.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fi.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	fi.custom_minimum_size = Vector2(20, 20)
+	fh.add_child(fi)
+	var fl: Label = UITheme.make_label("Arkadaşlar", 15, Color.WHITE)
+	fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fh.add_child(fl)
+	var add_b := Button.new()
+	add_b.icon = UITheme.load_icon("icon_add_friend")
+	add_b.expand_icon = true
+	add_b.custom_minimum_size = Vector2(28, 28)
+	UITheme.style_button(add_b, Color(0.18, 0.21, 0.34, 0.72), UITheme.SO2_LINE, Color(0.26, 0.31, 0.48, 0.90), 2, 11)
+	add_b.pressed.connect(func(): _show_toast("Çevrimiçi arkadaş sistemi yakında eklenecek"))
+	fh.add_child(add_b)
+	fv.add_child(fh)
+	fv.add_child(_make_divider())
+	var f_sp := Control.new()
+	f_sp.custom_minimum_size = Vector2(0, 44)
+	fv.add_child(f_sp)
+	var f_empty: Label = UITheme.make_label("Çevrimiçi bağlantı\nhenüz aktif değil.\nBot maçları hazır.", 13, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_CENTER, false)
+	f_empty.autowrap_mode = TextServer.AUTOWRAP_WORD
+	fv.add_child(f_empty)
+	var f_sp2 := Control.new()
+	f_sp2.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	fv.add_child(f_sp2)
+	var f_btn := Button.new()
+	f_btn.text = "ARKADAŞ BUL"
+	f_btn.custom_minimum_size = Vector2(0, 36)
+	UITheme.style_button(f_btn, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, Color(0.16, 0.19, 0.30, 0.92), 2, 12, UITheme.SO2_ACCENT)
+	f_btn.pressed.connect(func(): _show_toast("Çevrimiçi arkadaş arama yakında"))
+	fv.add_child(f_btn)
+
+	# Bottom-Left 3 compact icon+label buttons
+	var bl := VBoxContainer.new()
+	bl.position = Vector2(18, 534)
+	bl.size = Vector2(218, 168)
+	bl.add_theme_constant_override("separation", 8)
+	root.add_child(bl)
+	bl.add_child(_make_home_quick_btn("icon_trophy", "LİDERLER", func(): _open_missions_overlay()))
+	var m_btn := _make_home_quick_btn("icon_missions", "GÖREVLER", func(): _open_missions_overlay())
+	_mission_badge = UITheme.make_label("", 11, Color("#111524"), HORIZONTAL_ALIGNMENT_CENTER)
+	_mission_badge.visible = false
+	var mb_bg := PanelContainer.new()
+	mb_bg.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	mb_bg.offset_left = -36.0
+	mb_bg.offset_right = -10.0
+	mb_bg.offset_top = -12.0
+	mb_bg.offset_bottom = 12.0
+	mb_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UITheme.apply_lite_glass(mb_bg, UITheme.SO2_GOLD, Color(0, 0, 0, 0), 10, 0, 2)
+	mb_bg.add_child(_mission_badge)
+	m_btn.add_child(mb_bg)
+	bl.add_child(m_btn)
+	var op_btn := _make_home_quick_btn("icon_operator", "OPERATÖR: ALPHA", func():
+		AudioManager.play_ui("ui_switch")
 		_showcase_team = 1 - _showcase_team
-		_team_btn.text = "OPERATÖR: ALPHA" if _showcase_team == 0 else "OPERATÖR: BRAVO"
-		UITheme.style_button(
-			_team_btn,
-			Color(0.06, 0.14, 0.20, 0.74) if _showcase_team == 0 else Color(0.22, 0.12, 0.05, 0.78),
-			UITheme.CYAN if _showcase_team == 0 else UITheme.AMBER,
-			Color(0.12, 0.26, 0.36, 0.92), 10, 12, Color.WHITE
-		)
-		_rebuild_operator_model()
+		_spawn_operator()
+		_refresh_home_summary()
 	)
-	_ui.add_child(_team_btn)
+	_op_toggle_lbl = op_btn.get_meta("lbl") as Label
+	bl.add_child(op_btn)
 
-	# Selection summary pill above PLAY CTA
-	var sum_pill := PanelContainer.new()
-	sum_pill.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	sum_pill.offset_left = -336.0
-	sum_pill.offset_right = -24.0
-	sum_pill.offset_top = -108.0
-	sum_pill.offset_bottom = -78.0
-	sum_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_lite_glass(sum_pill, Color(0.04, 0.07, 0.11, 0.72), Color(1.0, 0.67, 0.22, 0.38), 9, 1, 4)
-	_ui.add_child(sum_pill)
-	_summary_lbl = UITheme.make_label("5v5 REKABETÇİ  •  DUST 2", 12, UITheme.TEXT_HI, HORIZONTAL_ALIGNMENT_CENTER)
-	sum_pill.add_child(_summary_lbl)
+	# Top-Right Blank Currencies
+	var cur := _make_currency_bar(true)
+	cur.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	cur.offset_left = -222.0
+	cur.offset_right = -20.0
+	cur.offset_top = 18.0
+	cur.offset_bottom = 54.0
+	root.add_child(cur)
 
-	# Big glowing primary CTA button anchored bottom-right
-	_play_cta = Button.new()
-	_play_cta.text = "MAÇA BAŞLA  ▸"
-	_play_cta.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_play_cta.offset_left = -336.0
-	_play_cta.offset_right = -24.0
-	_play_cta.offset_top = -72.0
-	_play_cta.offset_bottom = -14.0
-	UITheme.style_button(_play_cta, Color(0.92, 0.50, 0.08, 0.96), Color("#ffe29e"), Color(1.0, 0.62, 0.16, 1.0), 14, 22, Color("#0a1016"))
-	_play_cta.pressed.connect(func():
+	# Right Rail Banners + Active Map + Mode Select + Green OYNA
+	var rail := VBoxContainer.new()
+	rail.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	rail.offset_left = -364.0
+	rail.offset_right = -20.0
+	rail.offset_top = -636.0
+	rail.offset_bottom = -20.0
+	rail.add_theme_constant_override("separation", 10)
+	root.add_child(rail)
+
+	# STRIKE PASS banner card
+	var pass_card: Panel = _make_free_card(UITheme.SO2_PANEL, UITheme.SO2_LINE, 3, 1)
+	pass_card.custom_minimum_size = Vector2(0, 122)
+	rail.add_child(pass_card)
+	var ptex := TextureRect.new()
+	ptex.texture = ResourceLoader.load("res://assets/ui/banner_pass.jpg") as Texture2D if ResourceLoader.exists("res://assets/ui/banner_pass.jpg") else null
+	ptex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ptex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	ptex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pass_card.add_child(ptex)
+	var pbot := ColorRect.new()
+	pbot.color = Color(0.06, 0.08, 0.14, 0.80)
+	pbot.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	pbot.offset_top = -36.0
+	pbot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pass_card.add_child(pbot)
+	var ptitle := UITheme.make_label("STRIKE PASS", 22, Color.WHITE)
+	ptitle.position = Vector2(16, 18)
+	ptitle.size = Vector2(260, 32)
+	pass_card.add_child(ptitle)
+	var psub := UITheme.make_label("Sezon I  •  Görev & Rütbe Ödülleri", 12, Color("#d4e1f7"), HORIZONTAL_ALIGNMENT_LEFT, false)
+	psub.position = Vector2(16, 52)
+	psub.size = Vector2(280, 22)
+	pass_card.add_child(psub)
+	var pfoot := UITheme.make_label("GÖREVLER & İLERLEME  ▸", 12, UITheme.SO2_ACCENT)
+	pfoot.position = Vector2(16, 90)
+	pfoot.size = Vector2(300, 26)
+	pass_card.add_child(pfoot)
+	var pass_hit := Button.new()
+	pass_hit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pass_hit.flat = true
+	pass_hit.focus_mode = Control.FOCUS_NONE
+	pass_hit.pressed.connect(func():
+		AudioManager.play_ui("ui_click")
+		_open_missions_overlay()
+	)
+	pass_card.add_child(pass_hit)
+
+	# 2-column compact row: ETKİNLİKLER | KARİYER
+	var mid_row := HBoxContainer.new()
+	mid_row.add_theme_constant_override("separation", 10)
+	rail.add_child(mid_row)
+	var ev_b := Button.new()
+	ev_b.text = "ETKİNLİKLER\nYAKINDA"
+	ev_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ev_b.custom_minimum_size = Vector2(0, 74)
+	UITheme.style_button(ev_b, UITheme.SO2_PANEL, UITheme.SO2_LINE, UITheme.SO2_CARD, 3, 13, UITheme.TEXT_MID)
+	ev_b.pressed.connect(func(): _show_toast("Özel etkinlikler gelecek güncellemelerde açılacak"))
+	mid_row.add_child(ev_b)
+	var car_b := Button.new()
+	car_b.text = "KARİYER\nİSTATİSTİK"
+	car_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	car_b.custom_minimum_size = Vector2(0, 74)
+	UITheme.style_button(car_b, UITheme.SO2_PANEL, UITheme.SO2_LINE, UITheme.SO2_CARD, 3, 13, Color.WHITE)
+	car_b.pressed.connect(func():
+		AudioManager.play_ui("ui_click")
+		_open_missions_overlay()
+	)
+	mid_row.add_child(car_b)
+
+	# Active Map preview banner
+	var map_card: Panel = _make_free_card(UITheme.SO2_PANEL, UITheme.SO2_LINE, 3, 1)
+	map_card.custom_minimum_size = Vector2(0, 128)
+	rail.add_child(map_card)
+	_map_banner_tex = TextureRect.new()
+	_map_banner_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_map_banner_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_map_banner_tex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	map_card.add_child(_map_banner_tex)
+	var mgrad := ColorRect.new()
+	mgrad.color = Color(0.05, 0.06, 0.12, 0.56)
+	mgrad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mgrad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	map_card.add_child(mgrad)
+	_map_banner_title = UITheme.make_label("DUST II", 24, Color.WHITE)
+	_map_banner_title.position = Vector2(16, 62)
+	_map_banner_title.size = Vector2(280, 30)
+	map_card.add_child(_map_banner_title)
+	_map_banner_sub = UITheme.make_label("5v5 REKABETÇİ", 12, Color("#dde8ff"), HORIZONTAL_ALIGNMENT_LEFT, false)
+	_map_banner_sub.position = Vector2(16, 94)
+	_map_banner_sub.size = Vector2(280, 22)
+	map_card.add_child(_map_banner_sub)
+	var map_tag := UITheme.make_label("SEÇİLİ HARİTA", 11, UITheme.SO2_ACCENT)
+	map_tag.position = Vector2(16, 12)
+	map_tag.size = Vector2(180, 18)
+	map_card.add_child(map_tag)
+	var map_hit := Button.new()
+	map_hit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	map_hit.flat = true
+	map_hit.focus_mode = Control.FOCUS_NONE
+	map_hit.pressed.connect(func():
+		AudioManager.play_ui("ui_click")
+		_open_mode_overlay()
+	)
+	map_card.add_child(map_hit)
+
+	var r_sp := Control.new()
+	r_sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rail.add_child(r_sp)
+
+	# Dark OYUN MODUNU SEÇİN
+	var mode_btn := Button.new()
+	mode_btn.text = "OYUN MODUNU SEÇİN"
+	mode_btn.custom_minimum_size = Vector2(0, 52)
+	UITheme.style_button(mode_btn, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, Color(0.14, 0.16, 0.28, 0.94), 3, 15, Color.WHITE)
+	mode_btn.pressed.connect(func():
+		AudioManager.play_ui("ui_click")
+		_open_mode_overlay()
+	)
+	rail.add_child(mode_btn)
+
+	# Vivid green OYNA CTA
+	var play_btn := Button.new()
+	play_btn.text = "OYNA"
+	play_btn.custom_minimum_size = Vector2(0, 68)
+	UITheme.style_button(play_btn, UITheme.SO2_GREEN_CTA, Color(0.45, 0.95, 0.56, 0.65), UITheme.SO2_GREEN_CTA.lightened(0.12), 3, 26, Color.WHITE)
+	play_btn.pressed.connect(func():
 		AudioManager.play_ui("ui_confirm")
 		get_tree().change_scene_to_file("res://scenes/match.tscn")
 	)
-	_ui.add_child(_play_cta)
+	rail.add_child(play_btn)
 
-	# Subtle drag hint
-	var hint := UITheme.make_label("⟲ OPERATÖRÜ DÖNDÜRMEK İÇİN SAĞDA KAYDIR", 10, Color(1, 1, 1, 0.52), HORIZONTAL_ALIGNMENT_CENTER)
-	hint.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	hint.offset_left = -630.0
-	hint.offset_right = -350.0
-	hint.offset_top = -34.0
-	hint.offset_bottom = -14.0
-	_ui.add_child(hint)
+func _make_home_quick_btn(icon_name: String, label_text: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(0, 48)
+	UITheme.style_button(b, UITheme.SO2_PANEL, UITheme.SO2_LINE, UITheme.SO2_CARD, 3, 13, Color.WHITE)
+	b.pressed.connect(cb)
+	var h := HBoxContainer.new()
+	h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	h.offset_left = 12.0
+	h.offset_right = -12.0
+	h.add_theme_constant_override("separation", 10)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(h)
+	var ic := TextureRect.new()
+	ic.texture = UITheme.load_icon(icon_name)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.custom_minimum_size = Vector2(20, 20)
+	ic.modulate = UITheme.SO2_ACCENT
+	h.add_child(ic)
+	var l: Label = UITheme.make_label(label_text, 13, Color.WHITE)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(l)
+	b.set_meta("lbl", l)
+	return b
 
-	_switch_tab("play")
+func _refresh_home_summary() -> void:
+	if is_instance_valid(ProfileData):
+		var ri: Dictionary = ProfileData.get_rank_info()
+		if is_instance_valid(_rank_lbl):
+			_rank_lbl.text = "%s  •  %d XP" % [str(ri["name"]), int(ri["xp"])]
+			_rank_lbl.add_theme_color_override("font_color", ri["color"])
+		if is_instance_valid(_xp_bar):
+			_xp_bar.value = float(ri["progress"]) * 100.0
+		var uncl: int = ProfileData.get_unclaimed_mission_count()
+		if is_instance_valid(_mission_badge):
+			_mission_badge.text = str(uncl)
+			(_mission_badge.get_parent() as Control).visible = uncl > 0
+		var mm_d: Dictionary = MODE_META.get(ProfileData.selected_mode, MODE_META["5v5"])
+		var mp_d: Dictionary = MAP_META.get(ProfileData.selected_map, MAP_META["dust2"])
+		if is_instance_valid(_map_banner_title):
+			_map_banner_title.text = str(mp_d["title"])
+		if is_instance_valid(_map_banner_sub):
+			_map_banner_sub.text = "%s  •  %s" % [str(mm_d["title"]), str(mp_d["sub"])]
+		var mp_path := "res://assets/ui/map_%s.jpg" % ProfileData.selected_map
+		if is_instance_valid(_map_banner_tex) and ResourceLoader.exists(mp_path):
+			_map_banner_tex.texture = ResourceLoader.load(mp_path) as Texture2D
+	if is_instance_valid(_op_toggle_lbl):
+		_op_toggle_lbl.text = "OPERATÖR: " + ("ALPHA" if _showcase_team == 0 else "BRAVO")
 
-func _build_play_panel() -> PanelContainer:
-	var p := PanelContainer.new()
-	p.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	p.offset_left = 18.0
-	p.offset_top = 86.0
-	p.offset_right = 566.0
-	p.offset_bottom = 696.0
-	UITheme.apply_glass_panel(p, Color(0.045, 0.075, 0.115, 0.56), UITheme.BORDER_GLASS, 16, 1, 16, 1.4, 0.06)
+# ------------------------------------------------------------------------------
+# SCREEN 2: INVENTORY ("inv")
+# ------------------------------------------------------------------------------
+func _build_page_inventory() -> void:
+	var root := _make_page_root("inv", true)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
-	p.add_child(v)
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 22.0
+	v.offset_right = -22.0
+	v.offset_top = 14.0
+	v.offset_bottom = -16.0
+	v.add_theme_constant_override("separation", 10)
+	root.add_child(v)
 
-	v.add_child(UITheme.make_label("OYUN MODU", 12, UITheme.CYAN))
-	var mg := VBoxContainer.new()
-	mg.add_theme_constant_override("separation", 8)
-	v.add_child(mg)
-	for item in [
-		["5v5", "5v5 REKABETÇİ", "Bomba İmha & Ekonomi • İlk 7 Raunt"],
-		["2v2", "2v2 WINGMAN", "Hızlı Taktiksel Düello • İlk 5 Raunt"],
-		["tdm", "ÖLÜM MAÇI (TDM)", "Sürekli Aksiyon • İlk 30 Skor Kazanır"],
-	]:
-		var mid: String = str(item[0])
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(0, 56)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var blay := VBoxContainer.new()
-		blay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		blay.offset_left = 14.0
-		blay.offset_right = -14.0
-		blay.alignment = BoxContainer.ALIGNMENT_CENTER
-		blay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		blay.add_child(UITheme.make_label(str(item[1]), 15, Color.WHITE))
-		blay.add_child(UITheme.make_label(str(item[2]), 11, UITheme.TEXT_MID))
-		b.add_child(blay)
-		b.pressed.connect(func():
-			AudioManager.play_ui("ui_select")
-			ProfileData.selected_mode = mid
-			ProfileData.save_profile()
-			_refresh_selection_styles()
+	# Top bar
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 14)
+	v.add_child(top)
+	var tab_inv := Button.new()
+	tab_inv.text = "ENVANTER"
+	UITheme.style_so2_tab(tab_inv, true, 16)
+	top.add_child(tab_inv)
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(sp)
+	var op_b := Button.new()
+	op_b.text = "OPERATÖR DİZİLİMİ"
+	op_b.custom_minimum_size = Vector2(180, 36)
+	UITheme.style_button(op_b, UITheme.SO2_CARD, UITheme.SO2_LINE, UITheme.SO2_CARD.lightened(0.1), 2, 12, Color.WHITE)
+	op_b.pressed.connect(func():
+		AudioManager.play_ui("ui_switch")
+		_showcase_team = 1 - _showcase_team
+		_spawn_operator()
+		_show_toast("Aktif Operatör: " + ("ALPHA (SWAT)" if _showcase_team == 0 else "BRAVO (SAHA)"))
+	)
+	top.add_child(op_b)
+	top.add_child(_make_currency_bar(true))
+	v.add_child(_make_divider())
+
+	# Category filter row
+	var cats := HBoxContainer.new()
+	cats.add_theme_constant_override("separation", 8)
+	v.add_child(cats)
+	for c in ["TÜMÜ", "TÜFEK", "NİŞANCI", "SMG", "POMPALI", "TABANCA", "BIÇAK"]:
+		var cb := Button.new()
+		cb.text = c
+		cb.custom_minimum_size = Vector2(96, 32)
+		UITheme.style_so2_segment(cb, c == _inv_cat, 12)
+		var cat_val: String = c
+		cb.pressed.connect(func():
+			AudioManager.play_ui("ui_click")
+			_inv_cat = cat_val
+			for k in _inv_cat_btns:
+				UITheme.style_so2_segment(_inv_cat_btns[k], str(k) == _inv_cat, 12)
+			_rebuild_inventory_grid()
 		)
-		mg.add_child(b)
-		_mode_btns[mid] = b
+		cats.add_child(cb)
+		_inv_cat_btns[c] = cb
 
-	var sep := ColorRect.new()
-	sep.custom_minimum_size = Vector2(0, 1)
-	sep.color = Color(1, 1, 1, 0.12)
-	v.add_child(sep)
-
-	v.add_child(UITheme.make_label("HARİTA SEÇİMİ  •  CS2 KLASİKLERİ", 12, UITheme.AMBER))
-	var map_list := VBoxContainer.new()
-	map_list.add_theme_constant_override("separation", 9)
-	map_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(map_list)
-
-	for item in [
-		["dust2", "DUST 2", "ÇÖL • LONG A / MID / B TÜNEL", "res://assets/ui/map_dust2.jpg", Color("#ffab38")],
-		["inferno", "INFERNO", "KÖY • MUZ / ÇEŞME / KEMER", "res://assets/ui/map_inferno.jpg", Color("#ff6b4a")],
-		["vertigo", "VERTIGO", "GÖKDELEN • A RAMP / B MERDİVEN", "res://assets/ui/map_vertigo.jpg", Color("#4aa8ff")],
-	]:
-		var mp: String = str(item[0])
-		var m_title: String = str(item[1])
-		var m_sub: String = str(item[2])
-		var art_path: String = str(item[3])
-		var m_col: Color = item[4]
-
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(0, 96)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.clip_contents = true
-
-		# Banner artwork fills button cleanly
-		var art := TextureRect.new()
-		art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		art.offset_left = 2.0
-		art.offset_top = 2.0
-		art.offset_right = -2.0
-		art.offset_bottom = -2.0
-		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		if ResourceLoader.exists(art_path):
-			art.texture = ResourceLoader.load(art_path)
-		b.add_child(art)
-
-		# Dark gradient-like bottom scrim for readable crisp typography
-		var scrim := ColorRect.new()
-		scrim.color = Color(0.02, 0.04, 0.07, 0.68)
-		scrim.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-		scrim.offset_top = -48.0
-		scrim.offset_bottom = 0.0
-		scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(scrim)
-
-		# Left color accent bar
-		var stripe := ColorRect.new()
-		stripe.color = m_col
-		stripe.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-		stripe.offset_right = 5.0
-		stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(stripe)
-
-		# Map title & subtitle
-		var txt_col := VBoxContainer.new()
-		txt_col.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-		txt_col.offset_left = 14.0
-		txt_col.offset_right = 340.0
-		txt_col.offset_top = -44.0
-		txt_col.offset_bottom = -4.0
-		txt_col.add_theme_constant_override("separation", -2)
-		txt_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		txt_col.add_child(UITheme.make_label(m_title, 18, Color.WHITE))
-		txt_col.add_child(UITheme.make_label(m_sub, 10, m_col))
-		b.add_child(txt_col)
-
-		# Selected badge pill top-right
-		var badge := UITheme.make_label("✓ SEÇİLİ", 11, Color("#0a1016"), HORIZONTAL_ALIGNMENT_CENTER)
-		var bp := PanelContainer.new()
-		bp.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-		bp.offset_left = -92.0
-		bp.offset_right = -10.0
-		bp.offset_top = 8.0
-		bp.offset_bottom = 30.0
-		bp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		UITheme.apply_lite_glass(bp, m_col, Color.WHITE, 7, 1, 2)
-		bp.add_child(badge)
-		b.add_child(bp)
-		_map_badges[mp] = bp
-
-		b.pressed.connect(func():
-			AudioManager.play_ui("ui_select")
-			ProfileData.selected_map = mp
-			ProfileData.save_profile()
-			_refresh_selection_styles()
-		)
-		map_list.add_child(b)
-		_map_btns[mp] = b
-
-	return p
-
-func _build_inv_panel() -> PanelContainer:
-	var p := PanelContainer.new()
-	p.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	p.offset_left = 18.0
-	p.offset_top = 86.0
-	p.offset_right = 566.0
-	p.offset_bottom = 696.0
-	UITheme.apply_glass_panel(p, Color(0.045, 0.075, 0.115, 0.56), UITheme.BORDER_GLASS, 16, 1, 16, 1.4, 0.06)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 9)
-	p.add_child(v)
-
-	var inv_hdr := HBoxContainer.new()
-	inv_hdr.add_theme_constant_override("separation", 8)
-	v.add_child(inv_hdr)
-	var inv_t := UITheme.make_label("SİLAH SEÇ  •  CANLI 3D ÖNİZLEME", 12, UITheme.CYAN)
-	inv_t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	inv_hdr.add_child(inv_t)
-	_case_btn = Button.new()
-	_case_btn.text = "KASA AÇ (500 CR)"
-	_case_btn.icon = UITheme.load_icon("case_box")
-	_case_btn.expand_icon = true
-	_case_btn.custom_minimum_size = Vector2(168, 34)
-	UITheme.style_button(_case_btn, Color(0.28, 0.16, 0.04, 0.88), UITheme.AMBER, Color(0.42, 0.24, 0.06, 0.96), 9, 12, UITheme.AMBER)
-	_case_btn.pressed.connect(_on_open_case)
-	inv_hdr.add_child(_case_btn)
-
-	var w_grid := GridContainer.new()
-	w_grid.columns = 3
-	w_grid.add_theme_constant_override("h_separation", 8)
-	w_grid.add_theme_constant_override("v_separation", 6)
-	v.add_child(w_grid)
-	for wid in ["ak47", "m4a1_s", "m4a4", "famas", "awp", "ssg08", "mp9", "p90", "nova", "desert_eagle", "usp_s", "knife"]:
-		var cw: String = str(wid)
-		var w: Dictionary = WeaponDB.get_weapon(cw)
-		var b := Button.new()
-		b.text = str(w["name"])
-		var ico_path: String = str(w.get("icon", ""))
-		if ResourceLoader.exists(ico_path):
-			b.icon = ResourceLoader.load(ico_path)
-			b.expand_icon = true
-		b.custom_minimum_size = Vector2(162, 36)
-		b.pressed.connect(func():
-			AudioManager.play_ui("ui_select")
-			_inv_weapon = cw
-			ProfileData.showcase_weapon = cw
-			ProfileData.save_profile()
-			_refresh_inv_weapon_styles()
-			_refresh_inv_skins()
-			_refresh_showcase_weapon()
-		)
-		w_grid.add_child(b)
-		_inv_wpn_btns[cw] = b
-	_refresh_inv_weapon_styles()
-
-	# Live weapon stat preview bars with numeric values
-	var stat_box := VBoxContainer.new()
-	stat_box.add_theme_constant_override("separation", 4)
-	v.add_child(stat_box)
-	var r_dmg: Array = _mk_stat_row(stat_box, "HASAR", 115.0, UITheme.RED)
-	_inv_dmg_bar = r_dmg[0]
-	_inv_dmg_val = r_dmg[1]
-	var r_rpm: Array = _mk_stat_row(stat_box, "ATIŞ HIZI", 850.0, UITheme.AMBER)
-	_inv_rpm_bar = r_rpm[0]
-	_inv_rpm_val = r_rpm[1]
-	var r_mag: Array = _mk_stat_row(stat_box, "ŞARJÖR", 35.0, UITheme.CYAN)
-	_inv_mag_bar = r_mag[0]
-	_inv_mag_val = r_mag[1]
-
-	_inv_wpn_lbl = UITheme.make_label("AK-47 KAPLAMALARI", 13, UITheme.AMBER)
-	v.add_child(_inv_wpn_lbl)
-
+	# 5-column weapon card grid
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(scroll)
-	_inv_skin_grid = GridContainer.new()
-	_inv_skin_grid.columns = 2
-	_inv_skin_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_inv_skin_grid.add_theme_constant_override("h_separation", 8)
-	_inv_skin_grid.add_theme_constant_override("v_separation", 8)
-	scroll.add_child(_inv_skin_grid)
-	_refresh_inv_skins()
-	return p
+	_inv_grid = GridContainer.new()
+	_inv_grid.columns = 5
+	_inv_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_inv_grid.add_theme_constant_override("h_separation", 10)
+	_inv_grid.add_theme_constant_override("v_separation", 10)
+	scroll.add_child(_inv_grid)
 
-func _refresh_inv_weapon_styles() -> void:
-	for k in _inv_wpn_btns:
-		var cw: String = str(k)
-		var sel: bool = (cw == _inv_weapon)
-		UITheme.style_button(
-			_inv_wpn_btns[k],
-			Color(0.10, 0.30, 0.40, 0.84) if sel else Color(0.08, 0.12, 0.17, 0.56),
-			UITheme.CYAN if sel else UITheme.BORDER_GLASS,
-			Color(0.15, 0.38, 0.48, 0.92),
-			10, 12, Color.WHITE if sel else UITheme.TEXT_MID
-		)
+	# Bottom weapon detail & procedural finish selector bar (NO prices, NO SO2 skins!)
+	var det := PanelContainer.new()
+	det.custom_minimum_size = Vector2(0, 126)
+	UITheme.apply_lite_glass(det, UITheme.SO2_PANEL, UITheme.SO2_LINE, 3, 1, 12)
+	UITheme.add_panel_grain(det, 0.05)
+	v.add_child(det)
+	var dh := HBoxContainer.new()
+	dh.add_theme_constant_override("separation", 16)
+	det.add_child(dh)
 
-func _mk_stat_row(parent: VBoxContainer, title: String, max_val: float, col: Color) -> Array:
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 8)
-	var l := UITheme.make_label(title, 11, UITheme.TEXT_MID)
-	l.custom_minimum_size = Vector2(74, 16)
-	h.add_child(l)
-	var pb := ProgressBar.new()
-	pb.max_value = max_val
-	pb.show_percentage = false
-	pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	pb.custom_minimum_size = Vector2(0, 8)
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.0, 0.0, 0.0, 0.45)
-	bg.set_corner_radius_all(4)
-	var fg := StyleBoxFlat.new()
-	fg.bg_color = col
-	fg.set_corner_radius_all(4)
-	pb.add_theme_stylebox_override("background", bg)
-	pb.add_theme_stylebox_override("fill", fg)
-	h.add_child(pb)
-	var val_lbl := UITheme.make_label("0", 11, col, HORIZONTAL_ALIGNMENT_RIGHT)
-	val_lbl.custom_minimum_size = Vector2(58, 16)
-	h.add_child(val_lbl)
-	parent.add_child(h)
-	return [pb, val_lbl]
+	_inv_detail_tex = TextureRect.new()
+	_inv_detail_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_inv_detail_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_inv_detail_tex.custom_minimum_size = Vector2(186, 94)
+	dh.add_child(_inv_detail_tex)
 
-func _refresh_inv_skins() -> void:
-	if not is_instance_valid(_inv_skin_grid):
+	var dinfo := VBoxContainer.new()
+	dinfo.custom_minimum_size = Vector2(210, 0)
+	dinfo.alignment = BoxContainer.ALIGNMENT_CENTER
+	dinfo.add_theme_constant_override("separation", 5)
+	dh.add_child(dinfo)
+	_inv_detail_name = UITheme.make_label("AK-47", 20, Color.WHITE)
+	dinfo.add_child(_inv_detail_name)
+	_inv_detail_cat = UITheme.make_label("TÜFEK", 12, UITheme.SO2_ACCENT, HORIZONTAL_ALIGNMENT_LEFT, false)
+	dinfo.add_child(_inv_detail_cat)
+	for st in [["dmg", "HASAR"], ["rpm", "ATIŞ HIZI"], ["mag", "ŞARJÖR"]]:
+		var sh := HBoxContainer.new()
+		sh.add_theme_constant_override("separation", 8)
+		var sl: Label = UITheme.make_label(st[1], 11, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_LEFT, false)
+		sl.custom_minimum_size = Vector2(68, 14)
+		sh.add_child(sl)
+		var pb := ProgressBar.new()
+		pb.custom_minimum_size = Vector2(118, 8)
+		pb.show_percentage = false
+		pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		pb.add_theme_stylebox_override("background", UITheme.panel(Color(0.06, 0.07, 0.12, 0.85), Color(0, 0, 0, 0), 2, 0, 0))
+		pb.add_theme_stylebox_override("fill", UITheme.panel(UITheme.SO2_ACCENT, Color(0, 0, 0, 0), 2, 0, 0))
+		sh.add_child(pb)
+		dinfo.add_child(sh)
+		_inv_stat_bars[st[0]] = pb
+
+	var fcol := VBoxContainer.new()
+	fcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fcol.alignment = BoxContainer.ALIGNMENT_CENTER
+	fcol.add_theme_constant_override("separation", 6)
+	dh.add_child(fcol)
+	fcol.add_child(UITheme.make_label("YÜZEY KAPLAMA (ÖZGÜN)", 12, UITheme.TEXT_MID))
+	_inv_finish_row = HBoxContainer.new()
+	_inv_finish_row.add_theme_constant_override("separation", 6)
+	fcol.add_child(_inv_finish_row)
+
+	_inv_equip_btn = Button.new()
+	_inv_equip_btn.text = "VİTRİNE KOY"
+	_inv_equip_btn.custom_minimum_size = Vector2(158, 48)
+	_inv_equip_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	UITheme.style_button(_inv_equip_btn, UITheme.SO2_GREEN_CTA, Color(0.5, 0.95, 0.6, 0.6), UITheme.SO2_GREEN_CTA.lightened(0.1), 3, 14, Color.WHITE)
+	_inv_equip_btn.pressed.connect(func():
+		AudioManager.play_ui("ui_confirm")
+		if is_instance_valid(ProfileData):
+			ProfileData.showcase_weapon = _inv_selected_wpn
+			ProfileData.save_profile()
+		_attach_showcase_weapon(_inv_selected_wpn)
+		_rebuild_inventory_grid()
+		_show_toast("Lobi operatörü silahı güncellendi")
+	)
+	dh.add_child(_inv_equip_btn)
+
+func _rebuild_inventory_grid() -> void:
+	if not is_instance_valid(_inv_grid):
 		return
-	for c in _inv_skin_grid.get_children():
-		c.queue_free()
-	var w: Dictionary = WeaponDB.get_weapon(_inv_weapon)
-	var dmg: float = float(w.get("damage", 0))
-	var fr: float = maxf(float(w.get("fire_rate", 0.2)), 0.05)
-	var rpm: float = 0.0 if _inv_weapon == "knife" else (60.0 / fr)
-	var mag: float = float(w.get("mag", 0))
-	if is_instance_valid(_inv_dmg_bar):
-		_inv_dmg_bar.value = dmg
-		_inv_dmg_val.text = "%d" % int(dmg)
-	if is_instance_valid(_inv_rpm_bar):
-		_inv_rpm_bar.value = minf(rpm, 850.0)
-		_inv_rpm_val.text = "—" if _inv_weapon == "knife" else ("%d RPM" % int(round(rpm)))
-	if is_instance_valid(_inv_mag_bar):
-		_inv_mag_bar.value = mag
-		_inv_mag_val.text = "∞" if _inv_weapon == "knife" else ("%d" % int(mag))
-	_inv_wpn_lbl.text = "%s KAPLAMALARI" % str(w.get("name", _inv_weapon)).to_upper()
+	for ch in _inv_grid.get_children():
+		ch.queue_free()
+	var order := ["ak47", "m4a1_s", "m4a4", "famas", "awp", "ssg08", "mp9", "p90", "nova", "desert_eagle", "usp_s", "glock_18", "knife"]
+	for wid in order:
+		var wd: Dictionary = WeaponDB.get_weapon(wid)
+		if _inv_cat != "TÜMÜ" and str(wd.get("category", "")) != _inv_cat:
+			continue
+		var sk_id: String = ProfileData.get_equipped_skin(wid) if is_instance_valid(ProfileData) else "default"
+		var sk: Dictionary = WeaponDB.get_skin(sk_id)
+		var rar: Color = RARITY_COLOR.get(str(sk.get("rarity", "COMMON")), UITheme.SO2_ACCENT)
+		var is_sel: bool = (wid == _inv_selected_wpn)
+		var is_show: bool = is_instance_valid(ProfileData) and ProfileData.showcase_weapon == wid
 
-	var rarity_info: Dictionary = {
-		"COMMON": ["STANDART", Color("#94a3b8")],
-		"RARE": ["NADİR", Color("#38bdf8")],
-		"EPIC": ["EPİK", Color("#c084fc")],
-		"LEGENDARY": ["EFSANEVİ", Color("#fbbf24")],
-	}
-	var eq: String = ProfileData.get_equipped_skin(_inv_weapon)
-	for sid in WeaponDB.SKINS:
-		var csid: String = str(sid)
-		var sk: Dictionary = WeaponDB.get_skin(csid)
-		var unlocked: bool = ProfileData.is_skin_unlocked(csid)
-		var equipped: bool = (eq == csid)
-		var sw: Color = sk["swatch"]
-		var rar_key: String = str(sk.get("rarity", "COMMON"))
-		var rpair: Array = rarity_info.get(rar_key, ["STANDART", Color("#94a3b8")])
-		var r_text: String = str(rpair[0])
-		var r_col: Color = rpair[1]
+		var border: Color = Color.WHITE if is_sel else UITheme.SO2_LINE
+		var card: Panel = _make_free_card(UITheme.SO2_CARD, border, 3, 2 if is_sel else 1)
+		card.custom_minimum_size = Vector2(210, 146)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_inv_grid.add_child(card)
 
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(246, 68)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var border: Color = UITheme.GREEN if equipped else (r_col if unlocked else Color(1, 1, 1, 0.16))
-		UITheme.style_button(b, Color(sw.r * 0.24, sw.g * 0.24, sw.b * 0.24, 0.72), border, Color(sw.r * 0.36, sw.g * 0.36, sw.b * 0.36, 0.90), 10, 12)
+		var img_path := "res://assets/ui/cards/w_%s.png" % wid
+		var tr := TextureRect.new()
+		tr.texture = ResourceLoader.load(img_path) as Texture2D if ResourceLoader.exists(img_path) else UITheme.load_icon("w_" + wid)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.position = Vector2(12, 16)
+		tr.size = Vector2(186, 86)
+		tr.set_anchors_preset(Control.PRESET_TOP_WIDE)
+		tr.offset_left = 10.0
+		tr.offset_right = -10.0
+		tr.offset_top = 12.0
+		tr.offset_bottom = 102.0
+		card.add_child(tr)
 
-		var strip := ColorRect.new()
-		strip.color = sw
-		strip.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-		strip.offset_left = 2.0
-		strip.offset_top = 4.0
-		strip.offset_right = 9.0
-		strip.offset_bottom = -4.0
-		strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(strip)
+		if is_show:
+			var chk := TextureRect.new()
+			chk.texture = UITheme.load_icon("icon_check")
+			chk.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			chk.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			chk.modulate = UITheme.GREEN
+			chk.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			chk.offset_left = -28.0
+			chk.offset_right = -8.0
+			chk.offset_top = 8.0
+			chk.offset_bottom = 28.0
+			card.add_child(chk)
 
-		var col_v := VBoxContainer.new()
-		col_v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		col_v.offset_left = 18.0
-		col_v.offset_right = -10.0
-		col_v.alignment = BoxContainer.ALIGNMENT_CENTER
-		col_v.add_theme_constant_override("separation", 0)
-		col_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		col_v.add_child(UITheme.make_label(r_text, 9, r_col))
-		col_v.add_child(UITheme.make_label(str(sk["name"]), 14, Color.WHITE))
-		var status_txt: String = "KUŞANILDI ✓" if equipped else ("KUŞAN" if unlocked else "%d CR" % int(sk["price"]))
-		var status_col: Color = UITheme.GREEN if equipped else (UITheme.TEXT_MID if unlocked else UITheme.AMBER)
-		col_v.add_child(UITheme.make_label(status_txt, 11, status_col))
-		b.add_child(col_v)
+		var nm := UITheme.make_label(str(wd.get("name", wid)).to_upper(), 14, Color.WHITE)
+		nm.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		nm.offset_left = 10.0
+		nm.offset_right = -10.0
+		nm.offset_top = -42.0
+		nm.offset_bottom = -22.0
+		card.add_child(nm)
 
-		b.pressed.connect(func():
-			if ProfileData.buy_or_equip_skin(_inv_weapon, csid):
-				AudioManager.play_ui("ui_buy" if not unlocked else "ui_select")
-				_refresh_inv_skins()
-				_refresh_showcase_weapon()
-				_refresh_profile_bar()
-			else:
-				AudioManager.play_ui("ui_error")
+		var sn := UITheme.make_label(str(sk.get("name", "Standart")), 11, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_LEFT, false)
+		sn.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		sn.offset_left = 10.0
+		sn.offset_right = -10.0
+		sn.offset_top = -24.0
+		sn.offset_bottom = -6.0
+		card.add_child(sn)
+
+		var rbar := ColorRect.new()
+		rbar.color = rar
+		rbar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		rbar.offset_top = -4.0
+		rbar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(rbar)
+
+		var hit := Button.new()
+		hit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		hit.flat = true
+		hit.focus_mode = Control.FOCUS_NONE
+		var w_copy: String = wid
+		hit.pressed.connect(func():
+			AudioManager.play_ui("ui_click")
+			_inv_selected_wpn = w_copy
+			_rebuild_inventory_grid()
+			_refresh_inv_detail()
 		)
-		_inv_skin_grid.add_child(b)
+		card.add_child(hit)
 
-func _build_set_panel() -> PanelContainer:
-	var p := PanelContainer.new()
-	p.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	p.offset_left = 18.0
-	p.offset_top = 86.0
-	p.offset_right = 566.0
-	p.offset_bottom = 696.0
-	UITheme.apply_glass_panel(p, Color(0.045, 0.075, 0.115, 0.56), UITheme.BORDER_GLASS, 16, 1, 16, 1.4, 0.06)
-	var sc := ScrollContainer.new()
-	p.add_child(sc)
+func _refresh_inv_detail() -> void:
+	if not is_instance_valid(_inv_detail_name):
+		return
+	var wd: Dictionary = WeaponDB.get_weapon(_inv_selected_wpn)
+	var img_path := "res://assets/ui/cards/w_%s.png" % _inv_selected_wpn
+	_inv_detail_tex.texture = ResourceLoader.load(img_path) as Texture2D if ResourceLoader.exists(img_path) else UITheme.load_icon("w_" + _inv_selected_wpn)
+	_inv_detail_name.text = str(wd.get("name", _inv_selected_wpn)).to_upper()
+	_inv_detail_cat.text = str(wd.get("category", ""))
+	(_inv_stat_bars["dmg"] as ProgressBar).value = clampf(float(wd.get("damage", 25)) / 115.0 * 100.0, 8.0, 100.0)
+	var fr: float = maxf(float(wd.get("fire_rate", 0.2)), 0.05)
+	(_inv_stat_bars["rpm"] as ProgressBar).value = clampf((0.07 / fr) * 100.0, 10.0, 100.0)
+	(_inv_stat_bars["mag"] as ProgressBar).value = clampf(float(wd.get("mag", 10)) / 50.0 * 100.0, 4.0, 100.0)
+
+	for ch in _inv_finish_row.get_children():
+		ch.queue_free()
+	var cur_sk: String = ProfileData.get_equipped_skin(_inv_selected_wpn) if is_instance_valid(ProfileData) else "default"
+	for sid in SKIN_ORDER:
+		var sd: Dictionary = WeaponDB.get_skin(sid)
+		var is_eq: bool = (sid == cur_sk)
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(54, 46)
+		b.tooltip_text = str(sd.get("name", sid))
+		var sw: Color = sd.get("swatch", Color("#55626d"))
+		UITheme.style_button(b, sw, Color.WHITE if is_eq else UITheme.SO2_LINE, sw.lightened(0.14), 2, 10, Color.WHITE)
+		var s_copy: String = sid
+		b.pressed.connect(func():
+			AudioManager.play_ui("ui_click")
+			if is_instance_valid(ProfileData):
+				if not ProfileData.unlocked_skins.has(s_copy):
+					ProfileData.unlocked_skins.append(s_copy)
+				ProfileData.equipped_skins[_inv_selected_wpn] = s_copy
+				ProfileData.save_profile()
+			if is_instance_valid(ProfileData) and ProfileData.showcase_weapon == _inv_selected_wpn:
+				_attach_showcase_weapon(_inv_selected_wpn)
+			_rebuild_inventory_grid()
+			_refresh_inv_detail()
+		)
+		_inv_finish_row.add_child(b)
+		if is_eq:
+			var chk := TextureRect.new()
+			chk.texture = UITheme.load_icon("icon_check")
+			chk.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			chk.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			chk.set_anchors_preset(Control.PRESET_CENTER)
+			chk.offset_left = -10.0
+			chk.offset_right = 10.0
+			chk.offset_top = -10.0
+			chk.offset_bottom = 10.0
+			b.add_child(chk)
+
+# ------------------------------------------------------------------------------
+# SCREEN 3: SHOP ("shop") — Blank Prices ("—") & Original Containers
+# ------------------------------------------------------------------------------
+func _build_page_shop() -> void:
+	var root := _make_page_root("shop", true)
 	var v := VBoxContainer.new()
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 22.0
+	v.offset_right = -22.0
+	v.offset_top = 14.0
+	v.offset_bottom = -18.0
+	v.add_theme_constant_override("separation", 12)
+	root.add_child(v)
+
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 10)
+	v.add_child(top)
+	for td in [["store", "MAĞAZA"], ["gold", "GOLD"]]:
+		var tb := Button.new()
+		tb.text = td[1]
+		UITheme.style_so2_tab(tb, td[0] == _shop_tab, 16)
+		var tk: String = td[0]
+		tb.pressed.connect(func():
+			AudioManager.play_ui("ui_click")
+			_shop_tab = tk
+			for k in _shop_tab_btns:
+				UITheme.style_so2_tab(_shop_tab_btns[k], str(k) == _shop_tab, 16)
+			_rebuild_shop_grid()
+		)
+		top.add_child(tb)
+		_shop_tab_btns[td[0]] = tb
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(sp)
+	top.add_child(_make_currency_bar(true))
+	v.add_child(_make_divider())
+
+	_shop_grid_host = Control.new()
+	_shop_grid_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(_shop_grid_host)
+	_rebuild_shop_grid()
+
+func _rebuild_shop_grid() -> void:
+	if not is_instance_valid(_shop_grid_host):
+		return
+	for ch in _shop_grid_host.get_children():
+		ch.queue_free()
+	if _shop_tab == "gold":
+		var p := PanelContainer.new()
+		p.set_anchors_preset(Control.PRESET_CENTER)
+		p.offset_left = -280.0
+		p.offset_right = 280.0
+		p.offset_top = -120.0
+		p.offset_bottom = 120.0
+		UITheme.apply_lite_glass(p, UITheme.SO2_PANEL, UITheme.SO2_LINE, 3, 1, 28)
+		_shop_grid_host.add_child(p)
+		var bv := VBoxContainer.new()
+		bv.alignment = BoxContainer.ALIGNMENT_CENTER
+		bv.add_theme_constant_override("separation", 12)
+		p.add_child(bv)
+		bv.add_child(UITheme.make_label("BAKİYE & PAKETLER", 22, UITheme.SO2_GOLD, HORIZONTAL_ALIGNMENT_CENTER))
+		bv.add_child(UITheme.make_label("Fiyatlandırma ve ekonomi sistemi\ngelecek güncellemelerde belirlenecektir.", 14, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_CENTER, false))
+		bv.add_child(UITheme.make_label("—", 28, UITheme.TEXT_HI, HORIZONTAL_ALIGNMENT_CENTER))
+		return
+
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 14)
+	_shop_grid_host.add_child(grid)
+
+	var dark_tex: Texture2D = ResourceLoader.load("res://assets/ui/cards/case_dark.png") as Texture2D if ResourceLoader.exists("res://assets/ui/cards/case_dark.png") else null
+	var light_tex: Texture2D = ResourceLoader.load("res://assets/ui/cards/crate_light.png") as Texture2D if ResourceLoader.exists("res://assets/ui/cards/crate_light.png") else null
+
+	for c in SHOP_DARK_CASES:
+		grid.add_child(_make_shop_card(c["name"], c["sub"], dark_tex, Color("#e8a838")))
+	for c in SHOP_LIGHT_CRATES:
+		grid.add_child(_make_shop_card(c["name"], c["sub"], light_tex, Color("#5ea3d9")))
+
+func _make_shop_card(title: String, sub: String, tex: Texture2D, bar_col: Color) -> Panel:
+	var card: Panel = _make_free_card(UITheme.SO2_CARD, UITheme.SO2_LINE, 3, 1)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	UITheme.add_panel_grain(card, 0.05)
+
+	var tag := PanelContainer.new()
+	tag.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	tag.offset_left = -74.0
+	tag.offset_right = -10.0
+	tag.offset_top = 10.0
+	tag.offset_bottom = 30.0
+	UITheme.apply_lite_glass(tag, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, 2, 1, 2)
+	tag.add_child(UITheme.make_label("YAKINDA", 10, UITheme.SO2_ACCENT, HORIZONTAL_ALIGNMENT_CENTER))
+	card.add_child(tag)
+
+	var tr := TextureRect.new()
+	tr.texture = tex
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tr.offset_left = 20.0
+	tr.offset_right = -20.0
+	tr.offset_top = 28.0
+	tr.offset_bottom = -78.0
+	card.add_child(tr)
+
+	var tl := UITheme.make_label(title.to_upper(), 16, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	tl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	tl.offset_top = -72.0
+	tl.offset_bottom = -48.0
+	card.add_child(tl)
+	var sl := UITheme.make_label(sub, 12, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_CENTER, false)
+	sl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	sl.offset_top = -50.0
+	sl.offset_bottom = -32.0
+	card.add_child(sl)
+	var pl := UITheme.make_label("—", 16, UITheme.TEXT_HI, HORIZONTAL_ALIGNMENT_CENTER)
+	pl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	pl.offset_top = -30.0
+	pl.offset_bottom = -8.0
+	card.add_child(pl)
+
+	var bar := ColorRect.new()
+	bar.color = bar_col
+	bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	bar.offset_top = -5.0
+	card.add_child(bar)
+
+	var hit := Button.new()
+	hit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hit.flat = true
+	hit.focus_mode = Control.FOCUS_NONE
+	hit.pressed.connect(func(): _show_toast("Kasa ekonomisi ve fiyatlar gelecek sürümde açılacak"))
+	card.add_child(hit)
+	return card
+
+# ------------------------------------------------------------------------------
+# SCREEN 4: MARKET ("market") — Blank Prices & Filter Rail
+# ------------------------------------------------------------------------------
+func _build_page_market() -> void:
+	var root := _make_page_root("market", true)
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 22.0
+	v.offset_right = -22.0
+	v.offset_top = 14.0
+	v.offset_bottom = -18.0
+	v.add_theme_constant_override("separation", 12)
+	root.add_child(v)
+
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 10)
+	v.add_child(top)
+	for td in [["market", "MARKET"], ["orders", "TALEPLERİM"], ["history", "GEÇMİŞ"]]:
+		var tb := Button.new()
+		tb.text = td[1]
+		UITheme.style_so2_tab(tb, td[0] == _mkt_tab, 16)
+		var tk: String = td[0]
+		tb.pressed.connect(func():
+			AudioManager.play_ui("ui_click")
+			_mkt_tab = tk
+			for k in _mkt_tab_btns:
+				UITheme.style_so2_tab(_mkt_tab_btns[k], str(k) == _mkt_tab, 16)
+			if is_instance_valid(_mkt_content_lbl):
+				_mkt_content_lbl.text = "Aktif pazar ilanı yok.\nEkonomi ve fiyatlar gelecek sürümde aktifleşecek." if tk == "market" else ("Bekleyen talebiniz bulunmuyor." if tk == "orders" else "İşlem geçmişi boş.")
+		)
+		top.add_child(tb)
+		_mkt_tab_btns[td[0]] = tb
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(sp)
+	top.add_child(_make_currency_bar(false))
+	v.add_child(_make_divider())
+
+	var body := HBoxContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 14)
+	v.add_child(body)
+
+	# Left sort/filter rail
+	var rail := PanelContainer.new()
+	rail.custom_minimum_size = Vector2(236, 0)
+	UITheme.apply_lite_glass(rail, UITheme.SO2_PANEL, UITheme.SO2_LINE, 3, 1, 14)
+	UITheme.add_panel_grain(rail, 0.05)
+	body.add_child(rail)
+	var rv := VBoxContainer.new()
+	rv.add_theme_constant_override("separation", 12)
+	rail.add_child(rv)
+	rv.add_child(UITheme.make_label("Şuna göre sırala:", 13, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_LEFT, false))
+	var opt := OptionButton.new()
+	opt.add_item("En Yeni")
+	opt.add_item("Nadirlik")
+	opt.add_item("İsim (A-Z)")
+	opt.custom_minimum_size = Vector2(0, 36)
+	UITheme.style_button(opt, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, UITheme.SO2_CARD, 2, 13)
+	rv.add_child(opt)
+	rv.add_child(_make_divider())
+	rv.add_child(UITheme.make_label("Nadirlik", 13, UITheme.TEXT_MID))
+	var rrow := HBoxContainer.new()
+	rrow.add_theme_constant_override("separation", 6)
+	for rc in ["#7c8ea8", "#4a8fd9", "#9f6be0", "#e8a838"]:
+		var sw := ColorRect.new()
+		sw.color = Color(rc)
+		sw.custom_minimum_size = Vector2(44, 24)
+		rrow.add_child(sw)
+	rv.add_child(rrow)
+	rv.add_child(_make_divider())
+	rv.add_child(UITheme.make_label("Fiyat", 13, UITheme.TEXT_MID))
+	var prow := HBoxContainer.new()
+	prow.add_theme_constant_override("separation", 8)
+	for ph in ["Min —", "Maks —"]:
+		var box := PanelContainer.new()
+		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		box.custom_minimum_size = Vector2(0, 34)
+		UITheme.apply_lite_glass(box, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, 2, 1, 6)
+		box.add_child(UITheme.make_label(ph, 12, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, false))
+		prow.add_child(box)
+	rv.add_child(prow)
+	rv.add_child(_make_divider())
+	var fh := HBoxContainer.new()
+	fh.add_theme_constant_override("separation", 6)
+	var fic := TextureRect.new()
+	fic.texture = UITheme.load_icon("icon_filter")
+	fic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	fic.custom_minimum_size = Vector2(16, 16)
+	fh.add_child(fic)
+	fh.add_child(UITheme.make_label("Filtre", 13, Color.WHITE))
+	rv.add_child(fh)
+	for fcat in ["Tüfekler", "Tabancalar", "Bıçaklar", "Kasalar"]:
+		var fb := Button.new()
+		fb.text = fcat
+		fb.custom_minimum_size = Vector2(0, 32)
+		UITheme.style_button(fb, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, UITheme.SO2_CARD, 2, 12, UITheme.TEXT_MID)
+		fb.pressed.connect(func(): _show_toast("Pazar filtreleri çevrimiçi açılışta aktifleşecek"))
+		rv.add_child(fb)
+
+	# Right 4-column empty grid placeholder
+	var rpane := PanelContainer.new()
+	rpane.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UITheme.apply_lite_glass(rpane, UITheme.SO2_PANEL, UITheme.SO2_LINE, 3, 1, 18)
+	body.add_child(rpane)
+	var rv2 := VBoxContainer.new()
+	rv2.alignment = BoxContainer.ALIGNMENT_CENTER
+	rv2.add_theme_constant_override("separation", 18)
+	rpane.add_child(rv2)
+	var skeleton_grid := GridContainer.new()
+	skeleton_grid.columns = 4
+	skeleton_grid.add_theme_constant_override("h_separation", 12)
+	skeleton_grid.add_theme_constant_override("v_separation", 12)
+	for _i in range(8):
+		var sk := PanelContainer.new()
+		sk.custom_minimum_size = Vector2(0, 124)
+		sk.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		UITheme.apply_lite_glass(sk, Color(0.10, 0.11, 0.18, 0.56), UITheme.SO2_LINE, 2, 1, 8)
+		sk.add_child(UITheme.make_label("—", 18, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER))
+		skeleton_grid.add_child(sk)
+	rv2.add_child(skeleton_grid)
+	_mkt_content_lbl = UITheme.make_label("Aktif pazar ilanı yok.\nEkonomi ve fiyatlar gelecek sürümde aktifleşecek.", 15, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_CENTER, false)
+	rv2.add_child(_mkt_content_lbl)
+
+# ------------------------------------------------------------------------------
+# SCREEN 5: CLAN ("clan")
+# ------------------------------------------------------------------------------
+func _build_page_clan() -> void:
+	var root := _make_page_root("clan", true)
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 22.0
+	v.offset_right = -22.0
+	v.offset_top = 14.0
+	v.offset_bottom = -18.0
+	v.add_theme_constant_override("separation", 12)
+	root.add_child(v)
+
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 10)
+	v.add_child(top)
+	for td in [["find", "KLAN BUL"], ["req", "İSTEKLER"]]:
+		var tb := Button.new()
+		tb.text = td[1]
+		UITheme.style_so2_tab(tb, td[0] == _clan_tab, 16)
+		var tk: String = td[0]
+		tb.pressed.connect(func():
+			AudioManager.play_ui("ui_click")
+			_clan_tab = tk
+			for k in _clan_tab_btns:
+				UITheme.style_so2_tab(_clan_tab_btns[k], str(k) == _clan_tab, 16)
+			_rebuild_clan_rows()
+		)
+		top.add_child(tb)
+		_clan_tab_btns[td[0]] = tb
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(sp)
+	var create_b := Button.new()
+	create_b.text = "KLAN OLUŞTURUN"
+	create_b.custom_minimum_size = Vector2(182, 38)
+	UITheme.style_button(create_b, UITheme.SO2_ACCENT, Color(0.85, 0.90, 1.0, 0.6), UITheme.SO2_ACCENT.lightened(0.1), 2, 13, Color("#111524"))
+	create_b.pressed.connect(func(): _show_toast("Klan sistemi çevrimiçi sürümde aktifleşecek"))
+	top.add_child(create_b)
+	top.add_child(_make_currency_bar(false))
+	v.add_child(_make_divider())
+
+	# Search row
+	var srow := HBoxContainer.new()
+	srow.add_theme_constant_override("separation", 10)
+	v.add_child(srow)
+	var s_in := LineEdit.new()
+	s_in.placeholder_text = "Klan adı veya etiketi ara..."
+	s_in.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s_in.custom_minimum_size = Vector2(0, 40)
+	s_in.add_theme_stylebox_override("normal", UITheme.panel(UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, 2, 1, 10))
+	s_in.add_theme_color_override("font_color", Color.WHITE)
+	srow.add_child(s_in)
+	var sbtn := Button.new()
+	sbtn.icon = UITheme.load_icon("icon_search")
+	sbtn.expand_icon = true
+	sbtn.custom_minimum_size = Vector2(46, 40)
+	UITheme.style_button(sbtn, UITheme.SO2_CARD, UITheme.SO2_LINE, UITheme.SO2_CARD.lightened(0.1), 2, 12)
+	sbtn.pressed.connect(func(): _show_toast("Çevrimiçi klan araması henüz aktif değil"))
+	srow.add_child(sbtn)
+
+	# Header + table body
+	var hdr := PanelContainer.new()
+	UITheme.apply_lite_glass(hdr, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, 2, 1, 10)
+	v.add_child(hdr)
+	var hh := HBoxContainer.new()
+	hdr.add_child(hh)
+	for col in [["KLAN", 3.0], ["ÜYELER", 1.0], ["DURUM", 1.0], ["EYLEMLER", 1.2]]:
+		var l: Label = UITheme.make_label(col[0], 12, UITheme.TEXT_MID)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.size_flags_stretch_ratio = float(col[1])
+		hh.add_child(l)
+
+	var body := PanelContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	UITheme.apply_lite_glass(body, UITheme.SO2_PANEL, UITheme.SO2_LINE, 3, 1, 14)
+	UITheme.add_panel_grain(body, 0.05)
+	v.add_child(body)
+	_clan_rows_host = VBoxContainer.new()
+	_clan_rows_host.add_theme_constant_override("separation", 10)
+	body.add_child(_clan_rows_host)
+	_rebuild_clan_rows()
+
+func _rebuild_clan_rows() -> void:
+	if not is_instance_valid(_clan_rows_host):
+		return
+	for ch in _clan_rows_host.get_children():
+		ch.queue_free()
+	if _clan_tab == "req":
+		var sp := Control.new()
+		sp.custom_minimum_size = Vector2(0, 80)
+		_clan_rows_host.add_child(sp)
+		_clan_rows_host.add_child(UITheme.make_label("Bekleyen klan isteği yok.", 16, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_CENTER, false))
+		return
+	for row_d in [
+		{"tag": "[SF]", "name": "Strike Flame Yerel", "mem": "1 / 25", "state": "AÇIK"},
+		{"tag": "[ALPHA]", "name": "Alpha Taktik Ekibi", "mem": "—", "state": "YAKINDA"},
+		{"tag": "[BRAVO]", "name": "Bravo Operasyon", "mem": "—", "state": "YAKINDA"},
+	]:
+		var rc := PanelContainer.new()
+		UITheme.apply_lite_glass(rc, UITheme.SO2_CARD, UITheme.SO2_LINE, 2, 1, 10)
+		_clan_rows_host.add_child(rc)
+		var rh := HBoxContainer.new()
+		rh.add_theme_constant_override("separation", 10)
+		rc.add_child(rh)
+		var l1: Label = UITheme.make_label("%s  %s" % [row_d["tag"], row_d["name"]], 15, Color.WHITE)
+		l1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l1.size_flags_stretch_ratio = 3.0
+		rh.add_child(l1)
+		var l2: Label = UITheme.make_label(row_d["mem"], 13, UITheme.TEXT_MID)
+		l2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rh.add_child(l2)
+		var l3: Label = UITheme.make_label(row_d["state"], 12, UITheme.SO2_ACCENT)
+		l3.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rh.add_child(l3)
+		var ab := Button.new()
+		ab.text = "İNCELE"
+		ab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ab.size_flags_stretch_ratio = 1.2
+		ab.custom_minimum_size = Vector2(0, 34)
+		UITheme.style_button(ab, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, UITheme.SO2_ACCENT, 2, 12, Color.WHITE)
+		ab.pressed.connect(func(): _show_toast("Çevrimiçi klanlar yakında açılacak"))
+		rh.add_child(ab)
+
+# ------------------------------------------------------------------------------
+# SCREEN 6: SETTINGS ("set") — OYUN / VİDEO / KONTROLLER / SES
+# ------------------------------------------------------------------------------
+func _build_page_settings() -> void:
+	var root := _make_page_root("set", true)
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 22.0
+	v.offset_right = -22.0
+	v.offset_top = 14.0
+	v.offset_bottom = -16.0
 	v.add_theme_constant_override("separation", 10)
-	sc.add_child(v)
+	root.add_child(v)
 
-	v.add_child(UITheme.make_label("KONTROL & NİŞAN", 12, UITheme.CYAN))
-	v.add_child(_mk_slider("Bakış Hızı", 0.3, 2.5, 0.05, GameSettings.look_sensitivity, "%.2f", func(x: float): GameSettings.look_sensitivity = x; GameSettings.save_settings()))
-	v.add_child(_mk_slider("Dürbün Hızı", 0.2, 1.5, 0.05, GameSettings.scope_sensitivity, "%.2f", func(x: float): GameSettings.scope_sensitivity = x; GameSettings.save_settings()))
-	v.add_child(_mk_slider("Görüş Açısı (FOV)", 70.0, 102.0, 1.0, GameSettings.fov, "%.0f°", func(x: float): GameSettings.fov = x; GameSettings.save_settings()))
-	v.add_child(_mk_slider("Buton Boyutu", 0.75, 1.35, 0.05, GameSettings.btn_scale, "%.2f×", func(x: float): GameSettings.btn_scale = x; GameSettings.save_settings()))
-	v.add_child(_mk_slider("Buton Şeffaflığı", 35.0, 100.0, 5.0, GameSettings.btn_opacity * 100.0, "%.0f%%", func(x: float): GameSettings.btn_opacity = x / 100.0; GameSettings.save_settings()))
-	v.add_child(_mk_toggle("Nişan Yardımı (Aim Assist)", GameSettings.aim_assist, func(x: bool): GameSettings.aim_assist = x; GameSettings.save_settings()))
-	v.add_child(_mk_toggle("Jiroskop Nişan", GameSettings.gyro_enabled, func(x: bool): GameSettings.gyro_enabled = x; GameSettings.save_settings()))
-	v.add_child(_mk_toggle("Dinamik Joystick", GameSettings.dynamic_joystick, func(x: bool): GameSettings.dynamic_joystick = x; GameSettings.save_settings()))
-	v.add_child(_mk_toggle("Ateşten Kaydırarak Nişan", GameSettings.fire_drag_aim, func(x: bool): GameSettings.fire_drag_aim = x; GameSettings.save_settings()))
-	v.add_child(_mk_toggle("Sol El Düzeni", GameSettings.left_handed, func(x: bool): GameSettings.left_handed = x; GameSettings.save_settings()))
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 12)
+	v.add_child(top)
+	for td in [["game", "OYUN"], ["video", "VİDEO"], ["controls", "KONTROLLER"], ["audio", "SES"]]:
+		var tb := Button.new()
+		tb.text = td[1]
+		UITheme.style_so2_tab(tb, td[0] == _set_main_tab, 16)
+		var tk: String = td[0]
+		tb.pressed.connect(func():
+			AudioManager.play_ui("ui_click")
+			_set_main_tab = tk
+			_set_sub_tab = "general"
+			for k in _set_main_btns:
+				UITheme.style_so2_tab(_set_main_btns[k], str(k) == _set_main_tab, 16)
+			_rebuild_settings_rows()
+		)
+		top.add_child(tb)
+		_set_main_btns[td[0]] = tb
+	v.add_child(_make_divider())
 
-	v.add_child(UITheme.make_label("NİŞANGAH ÖNİZLEME & AYAR", 12, UITheme.CYAN))
-	_xhair_preview = CrosshairPreview.new()
-	_xhair_preview.custom_minimum_size = Vector2(0, 82)
-	v.add_child(_xhair_preview)
-	v.add_child(_mk_slider("Boyut", 3.0, 16.0, 0.5, GameSettings.crosshair_size, "%.1f px", func(x: float): GameSettings.crosshair_size = x; GameSettings.save_settings(); _xhair_preview.queue_redraw()))
-	v.add_child(_mk_slider("Aralık", 1.0, 12.0, 0.5, GameSettings.crosshair_gap, "%.1f px", func(x: float): GameSettings.crosshair_gap = x; GameSettings.save_settings(); _xhair_preview.queue_redraw()))
-	# Live crosshair color swatches
+	_set_sub_row = HBoxContainer.new()
+	_set_sub_row.add_theme_constant_override("separation", 8)
+	v.add_child(_set_sub_row)
+
+	var pan := PanelContainer.new()
+	pan.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	UITheme.apply_lite_glass(pan, UITheme.SO2_PANEL, UITheme.SO2_LINE, 3, 1, 18)
+	UITheme.add_panel_grain(pan, 0.05)
+	v.add_child(pan)
+
+	var scroll := ScrollContainer.new()
+	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	pan.add_child(scroll)
+	_set_rows_host = VBoxContainer.new()
+	_set_rows_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_set_rows_host.add_theme_constant_override("separation", 6)
+	scroll.add_child(_set_rows_host)
+
+	# Bottom footer: VARSAYILAN / UYGULA
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 12)
+	foot.alignment = BoxContainer.ALIGNMENT_END
+	v.add_child(foot)
+	var def_b := Button.new()
+	def_b.text = "VARSAYILAN"
+	def_b.custom_minimum_size = Vector2(168, 44)
+	UITheme.style_button(def_b, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, UITheme.SO2_CARD, 2, 13, UITheme.TEXT_HI)
+	def_b.pressed.connect(func():
+		AudioManager.play_ui("ui_switch")
+		GameSettings.reset_defaults()
+		_rebuild_settings_rows()
+		_show_toast("Varsayılan ayarlar yüklendi")
+	)
+	foot.add_child(def_b)
+	var app_b := Button.new()
+	app_b.text = "UYGULA"
+	app_b.custom_minimum_size = Vector2(168, 44)
+	UITheme.style_button(app_b, UITheme.SO2_ACCENT, Color(0.86, 0.92, 1.0, 0.65), UITheme.SO2_ACCENT.lightened(0.1), 2, 14, Color("#111524"))
+	app_b.pressed.connect(func():
+		AudioManager.play_ui("ui_confirm")
+		GameSettings.save_settings()
+		_show_toast("Ayarlar kaydedildi")
+	)
+	foot.add_child(app_b)
+
+	_rebuild_settings_rows()
+
+func _rebuild_settings_rows() -> void:
+	if not is_instance_valid(_set_rows_host):
+		return
+	for ch in _set_sub_row.get_children():
+		ch.queue_free()
+	for ch in _set_rows_host.get_children():
+		ch.queue_free()
+	_crosshair_preview = null
+
+	var subs: Array = []
+	if _set_main_tab == "game":
+		subs = [["general", "GENEL"], ["crosshair", "NİŞANGAH"]]
+	elif _set_main_tab == "controls":
+		subs = [["general", "GENEL"], ["gyro", "JİROSKOP"]]
+	_set_sub_row.visible = not subs.is_empty()
+	for sd in subs:
+		var sb := Button.new()
+		sb.text = sd[1]
+		sb.custom_minimum_size = Vector2(128, 32)
+		UITheme.style_so2_segment(sb, sd[0] == _set_sub_tab, 12)
+		var sk: String = sd[0]
+		sb.pressed.connect(func():
+			AudioManager.play_ui("ui_click")
+			_set_sub_tab = sk
+			_rebuild_settings_rows()
+		)
+		_set_sub_row.add_child(sb)
+
+	match _set_main_tab:
+		"game":
+			if _set_sub_tab == "crosshair":
+				_build_crosshair_settings()
+			else:
+				_add_segment_row("Bot Zorluğu", ["KOLAY", "NORMAL", "ZOR"], GameSettings.bot_difficulty, func(i: int):
+					GameSettings.bot_difficulty = i
+					GameSettings.save_settings()
+				)
+				_add_segment_row("HUD Görünümü", ["MİNİMAL", "DENGELİ", "TAM"], GameSettings.hud_visibility, func(i: int):
+					GameSettings.hud_visibility = i
+					GameSettings.save_settings()
+				)
+				_add_segment_row("Sol El Düzeni", ["KAPALI", "AÇIK"], 1 if GameSettings.left_handed else 0, func(i: int):
+					GameSettings.left_handed = (i == 1)
+					GameSettings.save_settings()
+				)
+				_add_segment_row("Dinamik Joystick", ["KAPALI", "AÇIK"], 1 if GameSettings.dynamic_joystick else 0, func(i: int):
+					GameSettings.dynamic_joystick = (i == 1)
+					GameSettings.save_settings()
+				)
+				_add_segment_row("Ateş + Sürükle Nişan", ["KAPALI", "AÇIK"], 1 if GameSettings.fire_drag_aim else 0, func(i: int):
+					GameSettings.fire_drag_aim = (i == 1)
+					GameSettings.save_settings()
+				)
+		"video":
+			_add_segment_row("Genel Grafik Kalitesi", ["DÜŞÜK", "ORTA", "YÜKSEK"], GameSettings.graphics_quality, func(i: int):
+				GameSettings.graphics_quality = i
+				GameSettings.save_settings()
+			)
+			_add_segment_row("Doku Detayı", ["DÜŞÜK", "ORTA", "YÜKSEK"], GameSettings.texture_detail, func(i: int):
+				GameSettings.texture_detail = i
+				GameSettings.save_settings()
+			)
+			_add_segment_row("Efekt Detayı", ["DÜŞÜK", "ORTA", "YÜKSEK"], GameSettings.effect_detail, func(i: int):
+				GameSettings.effect_detail = i
+				GameSettings.save_settings()
+			)
+			_add_stepper_row("FPS Hedefi", [30, 60, 90, 120], GameSettings.fps_target, " FPS", func(val: int):
+				GameSettings.fps_target = val
+				GameSettings.save_settings()
+			)
+			_add_stepper_row("Görüş Açısı (FOV)", [68, 74, 82, 90, 98, 105], int(round(GameSettings.fov)), "°", func(val: int):
+				GameSettings.fov = float(val)
+				GameSettings.save_settings()
+			)
+		"controls":
+			if _set_sub_tab == "gyro":
+				_add_segment_row("Jiroskop", ["KAPALI", "AÇIK"], 1 if GameSettings.gyro_enabled else 0, func(i: int):
+					GameSettings.gyro_enabled = (i == 1)
+					GameSettings.save_settings()
+				)
+				_add_slider_row("Jiroskop Hassasiyeti", 0.3, 3.0, 0.05, GameSettings.gyro_sensitivity, "%.2f", func(val: float):
+					GameSettings.gyro_sensitivity = val
+					GameSettings.save_settings()
+				)
+			else:
+				_add_slider_row("Hassasiyet", 0.3, 2.5, 0.05, GameSettings.look_sensitivity, "%.2f", func(val: float):
+					GameSettings.look_sensitivity = val
+					GameSettings.save_settings()
+				)
+				_add_slider_row("Dürbün Hassasiyeti", 0.2, 1.6, 0.05, GameSettings.scope_sensitivity, "%.2f", func(val: float):
+					GameSettings.scope_sensitivity = val
+					GameSettings.save_settings()
+				)
+				_add_slider_row("Nişan Yumuşatma", 0.0, 1.0, 0.05, GameSettings.aim_smoothing, "%.2f", func(val: float):
+					GameSettings.aim_smoothing = val
+					GameSettings.save_settings()
+				)
+				_add_slider_row("Buton Boyutu", 0.75, 1.35, 0.05, GameSettings.btn_scale, "%.2f", func(val: float):
+					GameSettings.btn_scale = val
+					GameSettings.save_settings()
+				)
+				_add_slider_row("Buton Şeffaflığı", 0.35, 1.0, 0.05, GameSettings.btn_opacity, "%.2f", func(val: float):
+					GameSettings.btn_opacity = val
+					GameSettings.save_settings()
+				)
+				_add_segment_row("Dokunmatik Nişan Yardımı", ["KAPALI", "AÇIK"], 1 if GameSettings.aim_assist else 0, func(i: int):
+					GameSettings.aim_assist = (i == 1)
+					GameSettings.save_settings()
+				)
+				_add_segment_row("Y-Ekseni Ters", ["KAPALI", "AÇIK"], 1 if GameSettings.invert_y else 0, func(i: int):
+					GameSettings.invert_y = (i == 1)
+					GameSettings.save_settings()
+				)
+		"audio":
+			_add_slider_row("Ana Ses Seviyesi", 0.0, 1.0, 0.05, GameSettings.master_volume, "%.2f", func(val: float):
+				GameSettings.master_volume = val
+				GameSettings.save_settings()
+			)
+			_add_slider_row("Efekt & Silah Sesi (SFX)", 0.0, 1.0, 0.05, GameSettings.sfx_volume, "%.2f", func(val: float):
+				GameSettings.sfx_volume = val
+				GameSettings.save_settings()
+			)
+
+func _build_crosshair_settings() -> void:
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 16)
+	_set_rows_host.add_child(top)
+	_crosshair_preview = CrosshairPreview.new()
+	_crosshair_preview.custom_minimum_size = Vector2(220, 130)
+	top.add_child(_crosshair_preview)
+
+	var sw_col := VBoxContainer.new()
+	sw_col.alignment = BoxContainer.ALIGNMENT_CENTER
+	sw_col.add_theme_constant_override("separation", 8)
+	top.add_child(sw_col)
+	sw_col.add_child(UITheme.make_label("Nişangah Rengi", 13, UITheme.TEXT_MID))
 	var sw_row := HBoxContainer.new()
 	sw_row.add_theme_constant_override("separation", 8)
-	var sw_lbl := UITheme.make_label("Nişangah Rengi", 13, UITheme.TEXT_MID)
-	sw_lbl.custom_minimum_size = Vector2(150, 24)
-	sw_row.add_child(sw_lbl)
-	for hex_c in ["#3de89a", "#3cd3e6", "#ffab38", "#ff4d3d", "#f8fafc", "#c084fc"]:
-		var col_c: Color = Color(str(hex_c))
-		var sb := Button.new()
-		sb.custom_minimum_size = Vector2(40, 28)
-		sb.pressed.connect(func():
-			AudioManager.play_ui("ui_select")
-			GameSettings.crosshair_color = col_c
+	sw_col.add_child(sw_row)
+	for hx in ["#3de89a", "#3cd3e6", "#ffab38", "#ff4d3d", "#f3f8fc", "#e0ff4f"]:
+		var col := Color(hx)
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(40, 34)
+		UITheme.style_button(b, col, Color.WHITE if GameSettings.crosshair_color.is_equal_approx(col) else UITheme.SO2_LINE, col.lightened(0.15), 2, 10)
+		b.pressed.connect(func():
+			GameSettings.crosshair_color = col
 			GameSettings.save_settings()
-			_refresh_xhair_swatches()
-			_xhair_preview.queue_redraw()
+			_rebuild_settings_rows()
 		)
-		sw_row.add_child(sb)
-		_xhair_swatches[str(hex_c)] = sb
-	v.add_child(sw_row)
-	_refresh_xhair_swatches()
-	v.add_child(_mk_toggle("Merkez Nokta", GameSettings.crosshair_dot, func(x: bool): GameSettings.crosshair_dot = x; GameSettings.save_settings(); _xhair_preview.queue_redraw()))
-	v.add_child(_mk_toggle("Dinamik Hareket", GameSettings.crosshair_dynamic, func(x: bool): GameSettings.crosshair_dynamic = x; GameSettings.save_settings()))
+		sw_row.add_child(b)
+	_set_rows_host.add_child(_make_divider())
+	_add_slider_row("Çizgi Uzunluğu", 3.0, 16.0, 0.5, GameSettings.crosshair_size, "%.1f", func(val: float):
+		GameSettings.crosshair_size = val
+		GameSettings.save_settings()
+		if is_instance_valid(_crosshair_preview): _crosshair_preview.queue_redraw()
+	)
+	_add_slider_row("Orta Boşluk", 0.0, 12.0, 0.5, GameSettings.crosshair_gap, "%.1f", func(val: float):
+		GameSettings.crosshair_gap = val
+		GameSettings.save_settings()
+		if is_instance_valid(_crosshair_preview): _crosshair_preview.queue_redraw()
+	)
+	_add_slider_row("Kalınlık", 1.0, 4.5, 0.25, GameSettings.crosshair_thickness, "%.2f", func(val: float):
+		GameSettings.crosshair_thickness = val
+		GameSettings.save_settings()
+		if is_instance_valid(_crosshair_preview): _crosshair_preview.queue_redraw()
+	)
+	_add_segment_row("Orta Nokta", ["KAPALI", "AÇIK"], 1 if GameSettings.crosshair_dot else 0, func(i: int):
+		GameSettings.crosshair_dot = (i == 1)
+		GameSettings.save_settings()
+		if is_instance_valid(_crosshair_preview): _crosshair_preview.queue_redraw()
+	)
+	_add_segment_row("Dinamik Hareket", ["KAPALI", "AÇIK"], 1 if GameSettings.crosshair_dynamic else 0, func(i: int):
+		GameSettings.crosshair_dynamic = (i == 1)
+		GameSettings.save_settings()
+	)
 
-	v.add_child(UITheme.make_label("GRAFİK, SES & BOT ZORLUĞU", 12, UITheme.CYAN))
-	v.add_child(_mk_enum_slider("Grafik Kalitesi", ["Düşük", "Orta", "Yüksek"], GameSettings.graphics_quality, func(idx: int): GameSettings.graphics_quality = idx; GameSettings.save_settings()))
-	v.add_child(_mk_slider("Ana Ses", 0.0, 1.0, 0.05, GameSettings.master_volume, "%.0f%%", func(x: float): GameSettings.master_volume = x; GameSettings.save_settings(), 100.0))
-	v.add_child(_mk_slider("Efekt Sesi (SFX)", 0.0, 1.0, 0.05, GameSettings.sfx_volume, "%.0f%%", func(x: float): GameSettings.sfx_volume = x; GameSettings.save_settings(), 100.0))
-	v.add_child(_mk_enum_slider("Bot Zorluğu", ["Kolay", "Normal", "Zor"], GameSettings.bot_difficulty, func(idx: int): GameSettings.bot_difficulty = idx; GameSettings.save_settings()))
-	return p
-
-func _refresh_xhair_swatches() -> void:
-	for k in _xhair_swatches:
-		var c: Color = Color(str(k))
-		var sel: bool = c.is_equal_approx(GameSettings.crosshair_color)
-		UITheme.style_button(_xhair_swatches[k], c, Color.WHITE if sel else Color(0, 0, 0, 0.45), c.lightened(0.15), 7, 10)
-
-func _build_missions_panel() -> PanelContainer:
-	var p := PanelContainer.new()
-	p.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	p.offset_left = 18.0
-	p.offset_top = 86.0
-	p.offset_right = 566.0
-	p.offset_bottom = 696.0
-	UITheme.apply_glass_panel(p, Color(0.045, 0.075, 0.115, 0.56), UITheme.BORDER_GLASS, 16, 1, 16, 1.4, 0.06)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
-	p.add_child(v)
-
-	v.add_child(UITheme.make_label("KARİYER, RÜTBE & GÖREVLER", 12, UITheme.CYAN))
-	var rank_card := PanelContainer.new()
-	UITheme.apply_lite_glass(rank_card, Color(0.06, 0.10, 0.15, 0.72), Color(0.24, 0.83, 0.90, 0.42), 12, 1, 12)
-	v.add_child(rank_card)
-	var rv := VBoxContainer.new()
-	rv.add_theme_constant_override("separation", 6)
-	rank_card.add_child(rv)
-	_mission_rank_lbl = UITheme.make_label("ÇAYLAK I  •  0 XP", 16, UITheme.CYAN)
-	rv.add_child(_mission_rank_lbl)
-	_mission_xp_bar = ProgressBar.new()
-	_mission_xp_bar.max_value = 1.0
-	_mission_xp_bar.show_percentage = false
-	_mission_xp_bar.custom_minimum_size = Vector2(0, 10)
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0, 0, 0, 0.45)
-	bg.set_corner_radius_all(5)
-	var fg := StyleBoxFlat.new()
-	fg.bg_color = UITheme.AMBER
-	fg.set_corner_radius_all(5)
-	_mission_xp_bar.add_theme_stylebox_override("background", bg)
-	_mission_xp_bar.add_theme_stylebox_override("fill", fg)
-	rv.add_child(_mission_xp_bar)
-	_mission_stats_lbl = UITheme.make_label("K/D: 0.00  •  HS: 0%  •  Galibiyet: 0  •  C4: 0/0", 12, UITheme.TEXT_MID)
-	rv.add_child(_mission_stats_lbl)
-
-	v.add_child(UITheme.make_label("AKTİF GÖREVLER & ÖDÜLLER", 12, UITheme.AMBER))
-	var sc := ScrollContainer.new()
-	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(sc)
-	_missions_list = VBoxContainer.new()
-	_missions_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_missions_list.add_theme_constant_override("separation", 8)
-	sc.add_child(_missions_list)
-	_refresh_missions()
-	return p
-
-func _refresh_missions() -> void:
-	if not is_instance_valid(_missions_list):
-		return
-	var rinfo: Dictionary = ProfileData.get_rank_info()
-	if is_instance_valid(_mission_rank_lbl):
-		var max_txt: String = "MAKSİMUM RÜTBE" if bool(rinfo["maxed"]) else ("%d / %d XP" % [int(rinfo["xp"]), int(rinfo["next_xp"])])
-		_mission_rank_lbl.text = "%s   •   %s" % [str(rinfo["name"]), max_txt]
-		_mission_rank_lbl.add_theme_color_override("font_color", rinfo["color"])
-	if is_instance_valid(_mission_xp_bar):
-		_mission_xp_bar.value = float(rinfo["progress"])
-	if is_instance_valid(_mission_stats_lbl):
-		var kd: float = float(ProfileData.total_kills) / maxf(float(ProfileData.total_deaths), 1.0)
-		var hs_pct: int = int(round(100.0 * float(ProfileData.total_headshots) / maxf(float(ProfileData.total_kills), 1.0)))
-		_mission_stats_lbl.text = "K/D: %.2f   •   HS: %%%d   •   Galibiyet: %d   •   C4: %d/%d" % [kd, hs_pct, ProfileData.total_wins, ProfileData.total_plants, ProfileData.total_defuses]
-
-	for c in _missions_list.get_children():
-		c.queue_free()
-	for m in ProfileData.MISSIONS:
-		var md: Dictionary = m
-		var mid: String = str(md["id"])
-		var cur: int = ProfileData.get_mission_progress(str(md["stat"]))
-		var goal: int = int(md["goal"])
-		var claimed: bool = ProfileData.claimed_missions.has(mid)
-		var ready: bool = (not claimed) and (cur >= goal)
-		var card := PanelContainer.new()
-		UITheme.apply_lite_glass(
-			card,
-			Color(0.06, 0.16, 0.12, 0.72) if ready else Color(0.07, 0.10, 0.14, 0.68),
-			UITheme.GREEN if ready else (Color(1, 1, 1, 0.10) if claimed else UITheme.BORDER_GLASS),
-			10, 1, 10
-		)
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 10)
-		card.add_child(h)
-		var col_v := VBoxContainer.new()
-		col_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col_v.add_theme_constant_override("separation", 2)
-		col_v.add_child(UITheme.make_label(str(md["title"]), 14, Color.WHITE if not claimed else UITheme.TEXT_DIM))
-		col_v.add_child(UITheme.make_label("%s  (%d / %d)" % [str(md["desc"]), mini(cur, goal), goal], 11, UITheme.TEXT_MID if not claimed else UITheme.TEXT_DIM))
-		var pb := ProgressBar.new()
-		pb.max_value = float(goal)
-		pb.value = minf(float(cur), float(goal))
-		pb.show_percentage = false
-		pb.custom_minimum_size = Vector2(0, 6)
-		var pbg := StyleBoxFlat.new()
-		pbg.bg_color = Color(0, 0, 0, 0.45)
-		pbg.set_corner_radius_all(3)
-		var pfg := StyleBoxFlat.new()
-		pfg.bg_color = UITheme.GREEN if (ready or claimed) else UITheme.CYAN
-		pfg.set_corner_radius_all(3)
-		pb.add_theme_stylebox_override("background", pbg)
-		pb.add_theme_stylebox_override("fill", pfg)
-		col_v.add_child(pb)
-		h.add_child(col_v)
-
-		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(126, 40)
-		if claimed:
-			btn.text = "ALINDI ✓"
-			btn.disabled = true
-			UITheme.style_button(btn, Color(0.08, 0.12, 0.14, 0.5), Color(1, 1, 1, 0.12), Color(0.08, 0.12, 0.14, 0.5), 9, 12, UITheme.TEXT_DIM)
-		elif ready:
-			btn.text = "AL +%d CR" % int(md["reward"])
-			UITheme.style_button(btn, Color(0.10, 0.38, 0.24, 0.92), UITheme.GREEN, Color(0.14, 0.50, 0.32, 0.98), 9, 12, Color.WHITE)
-			btn.pressed.connect(func():
-				if ProfileData.claim_mission(mid) > 0:
-					AudioManager.play_ui("ui_buy")
-					_refresh_missions()
-					_refresh_profile_bar()
-					_refresh_inv_skins()
-			)
-		else:
-			btn.text = "%d CR" % int(md["reward"])
-			btn.disabled = true
-			UITheme.style_button(btn, Color(0.10, 0.12, 0.16, 0.6), UITheme.BORDER_GLASS, Color(0.10, 0.12, 0.16, 0.6), 9, 12, UITheme.AMBER)
-		h.add_child(btn)
-		_missions_list.add_child(card)
-
-func _build_case_overlay() -> void:
-	_case_overlay = Control.new()
-	_case_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_case_overlay.visible = false
-	_case_overlay.z_index = 50
-	_ui.add_child(_case_overlay)
-	var dim: ColorRect = UITheme.make_fullscreen_blur(Color(0.02, 0.035, 0.06, 0.66), 1.8)
-	_case_overlay.add_child(dim)
-	_case_panel = PanelContainer.new()
-	_case_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_case_panel.offset_left = -220.0
-	_case_panel.offset_right = 220.0
-	_case_panel.offset_top = -170.0
-	_case_panel.offset_bottom = 170.0
-	UITheme.apply_lite_glass(_case_panel, Color(0.05, 0.08, 0.12, 0.90), UITheme.AMBER, 18, 2, 22)
-	_case_overlay.add_child(_case_panel)
-	var v := VBoxContainer.new()
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 12)
-	_case_panel.add_child(v)
-	_case_rar = UITheme.make_label("KASA ÖDÜLÜ", 13, UITheme.AMBER, HORIZONTAL_ALIGNMENT_CENTER)
-	v.add_child(_case_rar)
-	_case_swatch = ColorRect.new()
-	_case_swatch.custom_minimum_size = Vector2(220, 74)
-	_case_swatch.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	v.add_child(_case_swatch)
-	_case_title = UITheme.make_label("", 26, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	v.add_child(_case_title)
-	_case_sub = UITheme.make_label("", 13, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_CENTER)
-	v.add_child(_case_sub)
+func _add_segment_row(label: String, options: Array, active_idx: int, cb: Callable) -> void:
 	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.custom_minimum_size = Vector2(0, 46)
+	row.add_theme_constant_override("separation", 12)
+	var l: Label = UITheme.make_label(label, 14, UITheme.TEXT_HI, HORIZONTAL_ALIGNMENT_LEFT, false)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(l)
+	var btns: Array = []
+	for i in range(options.size()):
+		var b := Button.new()
+		b.text = str(options[i])
+		b.custom_minimum_size = Vector2(108, 34)
+		UITheme.style_so2_segment(b, i == active_idx, 12)
+		var ii: int = i
+		b.pressed.connect(func():
+			AudioManager.play_ui("ui_click")
+			for j in range(btns.size()):
+				UITheme.style_so2_segment(btns[j], j == ii, 12)
+			cb.call(ii)
+		)
+		row.add_child(b)
+		btns.append(b)
+	_set_rows_host.add_child(row)
+	_set_rows_host.add_child(_make_divider())
+
+func _add_stepper_row(label: String, values: Array, cur_val: int, suffix: String, cb: Callable) -> void:
+	var row := HBoxContainer.new()
+	row.custom_minimum_size = Vector2(0, 46)
 	row.add_theme_constant_override("separation", 10)
-	v.add_child(row)
-	var eq_btn := Button.new()
-	eq_btn.text = "BU SİLAHA KUŞAN"
-	eq_btn.custom_minimum_size = Vector2(180, 44)
-	UITheme.style_button(eq_btn, Color(0.10, 0.42, 0.52, 0.92), UITheme.CYAN, Color(0.16, 0.52, 0.64, 0.98), 10, 14, Color.WHITE)
-	eq_btn.pressed.connect(func():
-		if not _case_skin_id.is_empty():
-			ProfileData.buy_or_equip_skin(_inv_weapon, _case_skin_id)
-			AudioManager.play_ui("ui_confirm")
-			_refresh_inv_skins()
-			_refresh_showcase_weapon()
-		_case_overlay.visible = false
-	)
-	row.add_child(eq_btn)
-	var ok_btn := Button.new()
-	ok_btn.text = "KAPAT"
-	ok_btn.custom_minimum_size = Vector2(110, 44)
-	UITheme.style_button(ok_btn, Color(0.12, 0.16, 0.22, 0.8), UITheme.BORDER_GLASS, Color(0.18, 0.24, 0.34, 0.92), 10, 14)
-	ok_btn.pressed.connect(func():
+	var l: Label = UITheme.make_label(label, 14, UITheme.TEXT_HI, HORIZONTAL_ALIGNMENT_LEFT, false)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(l)
+
+	var idx_box := [values.find(cur_val)]
+	if idx_box[0] < 0:
+		idx_box[0] = 0
+	var val_l: Label = UITheme.make_label("%d%s" % [int(values[idx_box[0]]), suffix], 14, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	val_l.custom_minimum_size = Vector2(96, 34)
+	var vbg := PanelContainer.new()
+	UITheme.apply_lite_glass(vbg, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, 2, 1, 2)
+	vbg.add_child(val_l)
+
+	var prev_b := Button.new()
+	prev_b.text = "◀"
+	prev_b.custom_minimum_size = Vector2(40, 34)
+	UITheme.style_button(prev_b, UITheme.SO2_CARD, UITheme.SO2_LINE, UITheme.SO2_ACCENT, 2, 12)
+	var next_b := Button.new()
+	next_b.text = "▶"
+	next_b.custom_minimum_size = Vector2(40, 34)
+	UITheme.style_button(next_b, UITheme.SO2_CARD, UITheme.SO2_LINE, UITheme.SO2_ACCENT, 2, 12)
+	prev_b.pressed.connect(func():
 		AudioManager.play_ui("ui_click")
-		_case_overlay.visible = false
+		idx_box[0] = maxi(idx_box[0] - 1, 0)
+		var v_now: int = int(values[idx_box[0]])
+		val_l.text = "%d%s" % [v_now, suffix]
+		cb.call(v_now)
 	)
-	row.add_child(ok_btn)
-
-func _on_open_case() -> void:
-	var res: Dictionary = ProfileData.open_skin_case(500)
-	if not bool(res.get("ok", false)):
-		AudioManager.play_ui("ui_error")
-		return
-	var sid: String = str(res["skin_id"])
-	_case_skin_id = sid
-	var sk: Dictionary = WeaponDB.get_skin(sid)
-	var rar_map: Dictionary = {
-		"COMMON": ["STANDART", Color("#94a3b8")],
-		"RARE": ["NADİR", Color("#38bdf8")],
-		"EPIC": ["EPİK", Color("#c084fc")],
-		"LEGENDARY": ["EFSANEVİ", Color("#fbbf24")],
-	}
-	var rp: Array = rar_map.get(str(sk.get("rarity", "COMMON")), ["STANDART", Color("#94a3b8")])
-	var r_col: Color = rp[1]
-	_case_rar.text = str(rp[0]) + " KAPLAMA ÇIKTI!"
-	_case_rar.add_theme_color_override("font_color", r_col)
-	_case_swatch.color = sk["swatch"]
-	_case_title.text = str(sk["name"])
-	if bool(res["duplicate"]):
-		_case_sub.text = "Zaten sahiptin  •  +%d CR iade edildi" % int(res["refund"])
-	else:
-		_case_sub.text = "Envanterine eklendi!"
-	var sb: StyleBoxFlat = _case_panel.get_theme_stylebox("panel") as StyleBoxFlat
-	if sb != null:
-		sb.border_color = r_col
-	_case_overlay.visible = true
-	_case_panel.scale = Vector2(0.82, 0.82)
-	_case_panel.pivot_offset = Vector2(220, 170)
-	var tw: Tween = create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
-	tw.tween_property(_case_panel, "scale", Vector2.ONE, 0.34)
-	AudioManager.play_ui("ui_buy")
-	_refresh_inv_skins()
-	_refresh_profile_bar()
-
-func _mk_enum_slider(lbl: String, options: Array, cur_idx: int, cb: Callable) -> Control:
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 8)
-	var l := UITheme.make_label(lbl, 13, UITheme.TEXT_MID)
-	l.custom_minimum_size = Vector2(150, 22)
-	h.add_child(l)
-	var max_idx: int = maxi(options.size() - 1, 0)
-	var clamped_idx: int = clampi(cur_idx, 0, max_idx)
-	var s := HSlider.new()
-	s.min_value = 0.0
-	s.max_value = float(max_idx)
-	s.step = 1.0
-	s.value = float(clamped_idx)
-	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var val_lbl := UITheme.make_label(str(options[clamped_idx]), 12, UITheme.CYAN, HORIZONTAL_ALIGNMENT_RIGHT)
-	val_lbl.custom_minimum_size = Vector2(64, 22)
-	s.value_changed.connect(func(x: float):
-		var i: int = clampi(int(round(x)), 0, max_idx)
-		val_lbl.text = str(options[i])
-		cb.call(i)
+	next_b.pressed.connect(func():
+		AudioManager.play_ui("ui_click")
+		idx_box[0] = mini(idx_box[0] + 1, values.size() - 1)
+		var v_now: int = int(values[idx_box[0]])
+		val_l.text = "%d%s" % [v_now, suffix]
+		cb.call(v_now)
 	)
-	h.add_child(s)
-	h.add_child(val_lbl)
-	return h
+	row.add_child(prev_b)
+	row.add_child(vbg)
+	row.add_child(next_b)
+	_set_rows_host.add_child(row)
+	_set_rows_host.add_child(_make_divider())
 
-func _mk_slider(lbl: String, mn: float, mx: float, step_v: float, cur: float, fmt: String, cb: Callable, disp_scale: float = 1.0) -> Control:
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 8)
-	var l := UITheme.make_label(lbl, 13, UITheme.TEXT_MID)
-	l.custom_minimum_size = Vector2(150, 22)
-	h.add_child(l)
+func _add_slider_row(label: String, mn: float, mx: float, step: float, cur: float, fmt: String, cb: Callable) -> void:
+	var row := HBoxContainer.new()
+	row.custom_minimum_size = Vector2(0, 46)
+	row.add_theme_constant_override("separation", 12)
+	var l: Label = UITheme.make_label(label, 14, UITheme.TEXT_HI, HORIZONTAL_ALIGNMENT_LEFT, false)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(l)
+
+	var vbg := PanelContainer.new()
+	vbg.custom_minimum_size = Vector2(76, 32)
+	UITheme.apply_lite_glass(vbg, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, 2, 1, 4)
+	var vl: Label = UITheme.make_label(fmt % cur, 13, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	vbg.add_child(vl)
+	row.add_child(vbg)
+
 	var s := HSlider.new()
 	s.min_value = mn
 	s.max_value = mx
-	s.step = step_v
+	s.step = step
 	s.value = cur
-	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var val_lbl := UITheme.make_label(fmt % (cur * disp_scale), 12, UITheme.CYAN, HORIZONTAL_ALIGNMENT_RIGHT)
-	val_lbl.custom_minimum_size = Vector2(64, 22)
-	s.value_changed.connect(func(x: float):
-		val_lbl.text = fmt % (x * disp_scale)
-		cb.call(x)
+	s.custom_minimum_size = Vector2(280, 26)
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	s.add_theme_stylebox_override("slider", _slider_style_bg)
+	s.add_theme_stylebox_override("grabber_area", _slider_style_fill)
+	s.add_theme_stylebox_override("grabber_area_highlight", _slider_style_fill)
+	s.value_changed.connect(func(val: float):
+		vl.text = fmt % val
+		cb.call(val)
 	)
-	h.add_child(s)
-	h.add_child(val_lbl)
-	return h
+	row.add_child(s)
+	_set_rows_host.add_child(row)
+	_set_rows_host.add_child(_make_divider())
 
-func _mk_toggle(lbl: String, cur: bool, cb: Callable) -> Control:
-	var c := CheckButton.new()
-	c.text = lbl
-	c.button_pressed = cur
-	c.add_theme_font_size_override("font_size", 13)
-	c.add_theme_color_override("font_color", UITheme.TEXT_HI)
-	c.toggled.connect(cb)
-	return c
+# ------------------------------------------------------------------------------
+# SCREEN 7: CHAT ("chat")
+# ------------------------------------------------------------------------------
+func _build_page_chat() -> void:
+	var root := _make_page_root("chat", true)
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 22.0
+	v.offset_right = -22.0
+	v.offset_top = 14.0
+	v.offset_bottom = -18.0
+	v.add_theme_constant_override("separation", 12)
+	root.add_child(v)
 
-func _switch_tab(tab: String) -> void:
-	_active_tab = tab
-	AudioManager.play_ui("ui_click")
-	_play_panel.visible = (tab == "play")
-	_inv_panel.visible = (tab == "inv")
-	_missions_panel.visible = (tab == "mis")
-	_set_panel.visible = (tab == "set")
-	for k in _tab_btns:
-		var sel: bool = (str(k) == tab)
-		UITheme.style_button(
-			_tab_btns[k],
-			Color(0.11, 0.32, 0.44, 0.80) if sel else Color(0.08, 0.12, 0.17, 0.42),
-			UITheme.CYAN if sel else Color(1, 1, 1, 0.14),
-			Color(0.16, 0.42, 0.54, 0.90),
-			10, 13, Color.WHITE if sel else UITheme.TEXT_MID
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 10)
+	v.add_child(top)
+	for td in [["friends", "ARKADAŞLAR"], ["system", "SİSTEM"]]:
+		var tb := Button.new()
+		tb.text = td[1]
+		UITheme.style_so2_tab(tb, td[0] == _chat_tab, 16)
+		var tk: String = td[0]
+		tb.pressed.connect(func():
+			AudioManager.play_ui("ui_click")
+			_chat_tab = tk
+			for k in _chat_tab_btns:
+				UITheme.style_so2_tab(_chat_tab_btns[k], str(k) == _chat_tab, 16)
+			_rebuild_chat_view()
 		)
-		var bar: ColorRect = _tab_lines[k]
-		bar.visible = sel
-	var active_p: PanelContainer = _play_panel if tab == "play" else (_inv_panel if tab == "inv" else (_missions_panel if tab == "mis" else _set_panel))
-	if is_instance_valid(_panel_tween):
-		_panel_tween.kill()
-	active_p.modulate.a = 0.0
-	active_p.offset_left = 4.0
-	active_p.offset_right = 552.0
-	_panel_tween = create_tween().set_parallel(true).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	_panel_tween.tween_property(active_p, "modulate:a", 1.0, 0.22)
-	_panel_tween.tween_property(active_p, "offset_left", 18.0, 0.22)
-	_panel_tween.tween_property(active_p, "offset_right", 566.0, 0.22)
-	if tab == "set" and is_instance_valid(_xhair_preview):
-		_xhair_preview.queue_redraw()
-	if tab == "mis":
-		_refresh_missions()
-	_refresh_showcase_weapon()
+		top.add_child(tb)
+		_chat_tab_btns[td[0]] = tb
+	v.add_child(_make_divider())
 
-func _refresh_selection_styles() -> void:
-	var mode_colors: Dictionary = {
-		"5v5": Color("#3cd3e6"),
-		"2v2": Color("#9f7aea"),
-		"tdm": Color("#ff5c5c"),
-	}
-	var mode_names: Dictionary = {
-		"5v5": "5v5 REKABETÇİ",
-		"2v2": "2v2 WINGMAN",
-		"tdm": "ÖLÜM MAÇI",
-	}
-	for k in _mode_btns:
-		var mk: String = str(k)
-		var sel: bool = (mk == ProfileData.selected_mode)
-		var ac: Color = mode_colors.get(mk, UITheme.CYAN)
-		UITheme.style_button(
-			_mode_btns[k],
-			Color(ac.r * 0.34, ac.g * 0.34, ac.b * 0.34, 0.90) if sel else Color(0.08, 0.11, 0.16, 0.62),
-			ac if sel else Color(ac.r, ac.g, ac.b, 0.32),
-			Color(ac.r * 0.44, ac.g * 0.44, ac.b * 0.44, 0.96),
-			12, 13, Color.WHITE if sel else UITheme.TEXT_MID
-		)
-	var map_colors: Dictionary = {
-		"dust2": Color("#ffab38"),
-		"inferno": Color("#ff6b4a"),
-		"vertigo": Color("#4aa8ff"),
-	}
-	var map_names: Dictionary = {
-		"dust2": "DUST 2",
-		"inferno": "INFERNO",
-		"vertigo": "VERTIGO",
-	}
-	for k in _map_btns:
-		var mp: String = str(k)
-		var sel: bool = (mp == ProfileData.selected_map)
-		var ac: Color = map_colors.get(mp, UITheme.AMBER)
-		UITheme.style_button(
-			_map_btns[k],
-			Color(0.04, 0.06, 0.09, 0.72),
-			ac if sel else Color(1, 1, 1, 0.18),
-			Color(0.06, 0.09, 0.13, 0.80),
-			12, 13, Color.WHITE
-		)
-		var badge: Control = _map_badges.get(mp)
-		if is_instance_valid(badge):
-			badge.visible = sel
-	# Dynamically tint Hangar rim light & inner pedestal ring to match selected map theme!
-	var theme_col: Color = map_colors.get(ProfileData.selected_map, UITheme.AMBER)
-	if is_instance_valid(_rim_light):
-		_rim_light.light_color = theme_col
-	if is_instance_valid(_ring_in_mat):
-		_ring_in_mat.albedo_color = theme_col
-	if is_instance_valid(_summary_lbl):
-		var mn: String = str(mode_names.get(ProfileData.selected_mode, "5v5 REKABETÇİ"))
-		var mpn: String = str(map_names.get(ProfileData.selected_map, "DUST 2"))
-		_summary_lbl.text = "%s  •  %s" % [mn, mpn]
+	var body := HBoxContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 14)
+	v.add_child(body)
 
-func _refresh_profile_bar() -> void:
-	if is_instance_valid(_rank_lbl):
-		var rinfo: Dictionary = ProfileData.get_rank_info()
-		_rank_lbl.text = str(rinfo["name"])
-		_rank_lbl.add_theme_color_override("font_color", rinfo["color"])
-	if is_instance_valid(_credits_lbl):
-		_credits_lbl.text = "%d CR" % ProfileData.credits
-	if is_instance_valid(_stats_lbl):
-		_stats_lbl.text = "%d KİLL  •  %d HS" % [ProfileData.total_kills, ProfileData.total_headshots]
-	if is_instance_valid(_mission_badge):
-		var uncl: int = ProfileData.get_unclaimed_mission_count()
-		_mission_badge.text = str(uncl) if uncl > 0 else ""
-		var parent_p := _mission_badge.get_parent() as Control
-		if is_instance_valid(parent_p):
-			parent_p.visible = uncl > 0
+	var lpane := PanelContainer.new()
+	lpane.custom_minimum_size = Vector2(278, 0)
+	UITheme.apply_lite_glass(lpane, UITheme.SO2_PANEL, UITheme.SO2_LINE, 3, 1, 10)
+	body.add_child(lpane)
+	_chat_list_host = VBoxContainer.new()
+	_chat_list_host.add_theme_constant_override("separation", 8)
+	lpane.add_child(_chat_list_host)
+
+	var rpane := PanelContainer.new()
+	rpane.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UITheme.apply_lite_glass(rpane, UITheme.SO2_PANEL, UITheme.SO2_LINE, 3, 1, 24)
+	UITheme.add_panel_grain(rpane, 0.05)
+	body.add_child(rpane)
+	_chat_detail_host = VBoxContainer.new()
+	_chat_detail_host.alignment = BoxContainer.ALIGNMENT_CENTER
+	_chat_detail_host.add_theme_constant_override("separation", 14)
+	rpane.add_child(_chat_detail_host)
+	_rebuild_chat_view()
+
+func _rebuild_chat_view() -> void:
+	if not is_instance_valid(_chat_list_host):
+		return
+	for ch in _chat_list_host.get_children():
+		ch.queue_free()
+	for ch in _chat_detail_host.get_children():
+		ch.queue_free()
+
+	if _chat_tab == "system":
+		var item := PanelContainer.new()
+		UITheme.apply_lite_glass(item, UITheme.SO2_CARD, UITheme.SO2_ACCENT, 2, 1, 10)
+		var iv := VBoxContainer.new()
+		iv.add_theme_constant_override("separation", 3)
+		iv.add_child(UITheme.make_label("STRIKE FLAME v0.9.0", 14, Color.WHITE))
+		iv.add_child(UITheme.make_label("Yeni arayüz ve karakter güncellemesi", 11, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_LEFT, false))
+		item.add_child(iv)
+		_chat_list_host.add_child(item)
+
+		_chat_detail_host.alignment = BoxContainer.ALIGNMENT_BEGIN
+		_chat_detail_host.add_child(UITheme.make_label("SİSTEM BİLDİRİMİ  •  v0.9.0", 20, UITheme.SO2_ACCENT))
+		_chat_detail_host.add_child(_make_divider())
+		var note: Label = UITheme.make_label(
+			"• Gerçekçi PBR dokulu ve iskelet animasyonlu operatör modelleri (Alpha & Bravo) eklendi.\n" +
+			"• 7 ekranlı modern koyu arduvaz cam arayüz düzeni kuruldu.\n" +
+			"• Blender Cycles ile oluşturulan 3D silah ve kasa kartları envanter ve mağazaya eklendi.\n" +
+			"• Varsayılan silah yüzeylerine fırçalanmış çelik, polimer ve ahşap mikro dokuları işlendi.\n" +
+			"• Gelişmiş OYUN / VİDEO / KONTROLLER / SES ayarları ve FPS hedefi desteği eklendi.\n" +
+			"• Mağaza ve pazar fiyatları sonraki ekonomi güncellemeleri için boş bırakıldı.",
+			15, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, false
+		)
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD
+		_chat_detail_host.add_child(note)
+	else:
+		_chat_list_host.add_child(UITheme.make_label("Sohbet bulunamadı", 13, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, false))
+		_chat_detail_host.alignment = BoxContainer.ALIGNMENT_CENTER
+		var ic := TextureRect.new()
+		ic.texture = UITheme.load_icon("nav_chat")
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.custom_minimum_size = Vector2(56, 56)
+		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		ic.modulate = UITheme.SO2_ACCENT
+		_chat_detail_host.add_child(ic)
+		_chat_detail_host.add_child(UITheme.make_label("Aktif arkadaş konuşması yok", 18, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER))
+		var btn := Button.new()
+		btn.text = "YENİ İLETİŞİM KUTUSU"
+		btn.custom_minimum_size = Vector2(228, 42)
+		btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		UITheme.style_button(btn, UITheme.SO2_ACCENT, Color(0.86, 0.92, 1.0, 0.65), UITheme.SO2_ACCENT.lightened(0.1), 2, 13, Color("#111524"))
+		btn.pressed.connect(func(): _show_toast("Çevrimiçi mesajlaşma gelecek sürümde açılacak"))
+		_chat_detail_host.add_child(btn)
+		_chat_detail_host.add_child(UITheme.make_label("Mesajlar yalnızca çevrimiçi sunucular açıldığında senkronize edilir.", 12, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, false))
+
+# ------------------------------------------------------------------------------
+# OVERLAYS: MODE & MAP SELECTOR + MISSIONS / CAREER
+# ------------------------------------------------------------------------------
+func _build_mode_overlay() -> void:
+	_mode_overlay = Control.new()
+	_mode_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_mode_overlay.visible = false
+	_mode_overlay.z_index = 40
+	_ui.add_child(_mode_overlay)
+	_mode_overlay.add_child(UITheme.make_fullscreen_blur(Color(0.05, 0.06, 0.12, 0.76), 1.7))
+
+	var card := PanelContainer.new()
+	card.set_anchors_preset(Control.PRESET_CENTER)
+	card.offset_left = -450.0
+	card.offset_right = 450.0
+	card.offset_top = -270.0
+	card.offset_bottom = 270.0
+	UITheme.apply_lite_glass(card, UITheme.SO2_PANEL, UITheme.SO2_ACCENT, 4, 1, 22)
+	UITheme.add_panel_grain(card, 0.06)
+	_mode_overlay.add_child(card)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	card.add_child(v)
+	var hdr := HBoxContainer.new()
+	var hl: Label = UITheme.make_label("OYUN MODU VE HARİTA SEÇİN", 22, Color.WHITE)
+	hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hdr.add_child(hl)
+	var cls := Button.new()
+	cls.text = "✕"
+	cls.custom_minimum_size = Vector2(40, 36)
+	UITheme.style_button(cls, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, Color(0.45, 0.15, 0.15, 0.9), 2, 16)
+	cls.pressed.connect(func(): _mode_overlay.visible = false)
+	hdr.add_child(cls)
+	v.add_child(hdr)
+
+	var mrow := HBoxContainer.new()
+	mrow.add_theme_constant_override("separation", 12)
+	v.add_child(mrow)
+	for mid in ["5v5", "2v2", "tdm"]:
+		var md: Dictionary = MODE_META[mid]
+		var mb := Button.new()
+		mb.text = "%s\n%s" % [md["title"], md["sub"]]
+		mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mb.custom_minimum_size = Vector2(0, 74)
+		var m_copy: String = mid
+		mb.pressed.connect(func():
+			AudioManager.play_ui("ui_click")
+			ProfileData.selected_mode = m_copy
+			ProfileData.save_profile()
+			_refresh_mode_overlay()
+			_refresh_home_summary()
+		)
+		mrow.add_child(mb)
+		_mode_btns[mid] = mb
+
+	var maprow := HBoxContainer.new()
+	maprow.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	maprow.add_theme_constant_override("separation", 12)
+	v.add_child(maprow)
+	for mpid in ["dust2", "inferno", "vertigo"]:
+		var mp: Dictionary = MAP_META[mpid]
+		var mc: Panel = _make_free_card(UITheme.SO2_CARD, UITheme.SO2_LINE, 3, 1)
+		mc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var tex := TextureRect.new()
+		var pth := "res://assets/ui/map_%s.jpg" % mpid
+		if ResourceLoader.exists(pth):
+			tex.texture = ResourceLoader.load(pth) as Texture2D
+		tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		tex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		mc.add_child(tex)
+		var ov := ColorRect.new()
+		ov.color = Color(0.04, 0.05, 0.11, 0.45)
+		ov.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		ov.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mc.add_child(ov)
+		var t1 := UITheme.make_label(mp["title"], 22, Color.WHITE)
+		t1.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		t1.offset_left = 14.0
+		t1.offset_top = -54.0
+		t1.offset_bottom = -28.0
+		mc.add_child(t1)
+		var t2 := UITheme.make_label(mp["sub"], 12, Color("#dde8ff"), HORIZONTAL_ALIGNMENT_LEFT, false)
+		t2.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		t2.offset_left = 14.0
+		t2.offset_top = -28.0
+		t2.offset_bottom = -8.0
+		mc.add_child(t2)
+		var hb := Button.new()
+		hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		hb.flat = true
+		hb.focus_mode = Control.FOCUS_NONE
+		var mp_copy: String = mpid
+		hb.pressed.connect(func():
+			AudioManager.play_ui("ui_click")
+			ProfileData.selected_map = mp_copy
+			ProfileData.save_profile()
+			_refresh_mode_overlay()
+			_refresh_home_summary()
+		)
+		mc.add_child(hb)
+		maprow.add_child(mc)
+		_map_btns[mpid] = mc
+
+	var frow := HBoxContainer.new()
+	frow.add_theme_constant_override("separation", 12)
+	frow.alignment = BoxContainer.ALIGNMENT_END
+	v.add_child(frow)
+	var ok_b := Button.new()
+	ok_b.text = "SEÇ & KAPAT"
+	ok_b.custom_minimum_size = Vector2(180, 48)
+	UITheme.style_button(ok_b, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, UITheme.SO2_CARD, 2, 14)
+	ok_b.pressed.connect(func(): _mode_overlay.visible = false)
+	frow.add_child(ok_b)
+	var go_b := Button.new()
+	go_b.text = "HEMEN OYNA"
+	go_b.custom_minimum_size = Vector2(210, 48)
+	UITheme.style_button(go_b, UITheme.SO2_GREEN_CTA, Color(0.5, 0.95, 0.6, 0.6), UITheme.SO2_GREEN_CTA.lightened(0.1), 2, 16, Color.WHITE)
+	go_b.pressed.connect(func():
+		AudioManager.play_ui("ui_confirm")
+		get_tree().change_scene_to_file("res://scenes/match.tscn")
+	)
+	frow.add_child(go_b)
+
+func _open_mode_overlay() -> void:
+	_refresh_mode_overlay()
+	_mode_overlay.visible = true
+
+func _refresh_mode_overlay() -> void:
+	for mid in _mode_btns:
+		var act: bool = (ProfileData.selected_mode == str(mid))
+		UITheme.style_so2_segment(_mode_btns[mid], act, 14)
+	for mpid in _map_btns:
+		var act: bool = (ProfileData.selected_map == str(mpid))
+		var mc: Panel = _map_btns[mpid]
+		mc.add_theme_stylebox_override("panel", UITheme.panel(UITheme.SO2_CARD, UITheme.SO2_GREEN_CTA if act else UITheme.SO2_LINE, 3, 3 if act else 1, 0))
+
+func _build_missions_overlay() -> void:
+	_missions_overlay = Control.new()
+	_missions_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_missions_overlay.visible = false
+	_missions_overlay.z_index = 42
+	_ui.add_child(_missions_overlay)
+	_missions_overlay.add_child(UITheme.make_fullscreen_blur(Color(0.05, 0.06, 0.12, 0.78), 1.7))
+
+	var card := PanelContainer.new()
+	card.set_anchors_preset(Control.PRESET_CENTER)
+	card.offset_left = -430.0
+	card.offset_right = 430.0
+	card.offset_top = -275.0
+	card.offset_bottom = 275.0
+	UITheme.apply_lite_glass(card, UITheme.SO2_PANEL, UITheme.SO2_ACCENT, 4, 1, 22)
+	UITheme.add_panel_grain(card, 0.06)
+	_missions_overlay.add_child(card)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	card.add_child(v)
+	var hdr := HBoxContainer.new()
+	var hl: Label = UITheme.make_label("KARİYER  &  GÖREVLER", 22, Color.WHITE)
+	hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hdr.add_child(hl)
+	var cls := Button.new()
+	cls.text = "✕"
+	cls.custom_minimum_size = Vector2(40, 36)
+	UITheme.style_button(cls, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, Color(0.45, 0.15, 0.15, 0.9), 2, 16)
+	cls.pressed.connect(func():
+		_missions_overlay.visible = false
+		_refresh_home_summary()
+	)
+	hdr.add_child(cls)
+	v.add_child(hdr)
+
+	_missions_rank_lbl = UITheme.make_label("", 15, UITheme.SO2_GOLD)
+	v.add_child(_missions_rank_lbl)
+	_missions_xp_bar = ProgressBar.new()
+	_missions_xp_bar.custom_minimum_size = Vector2(0, 10)
+	_missions_xp_bar.show_percentage = false
+	_missions_xp_bar.add_theme_stylebox_override("background", UITheme.panel(UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, 2, 1, 0))
+	_missions_xp_bar.add_theme_stylebox_override("fill", UITheme.panel(UITheme.SO2_GOLD, Color(0, 0, 0, 0), 2, 0, 0))
+	v.add_child(_missions_xp_bar)
+	_career_stats_lbl = UITheme.make_label("", 13, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_LEFT, false)
+	v.add_child(_career_stats_lbl)
+	v.add_child(_make_divider())
+
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(sc)
+	_missions_list_host = VBoxContainer.new()
+	_missions_list_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_missions_list_host.add_theme_constant_override("separation", 8)
+	sc.add_child(_missions_list_host)
+
+func _open_missions_overlay() -> void:
+	_refresh_missions_overlay()
+	_missions_overlay.visible = true
+
+func _refresh_missions_overlay() -> void:
+	if not is_instance_valid(ProfileData):
+		return
+	var ri: Dictionary = ProfileData.get_rank_info()
+	_missions_rank_lbl.text = "%s  •  %d / %d XP" % [str(ri["name"]), int(ri["xp"]), int(ri["next_xp"])]
+	_missions_rank_lbl.add_theme_color_override("font_color", ri["color"])
+	_missions_xp_bar.value = float(ri["progress"]) * 100.0
+	var kd: float = float(ProfileData.total_kills) / maxf(float(ProfileData.total_deaths), 1.0)
+	var hs_pct: float = (float(ProfileData.total_headshots) / maxf(float(ProfileData.total_kills), 1.0)) * 100.0
+	_career_stats_lbl.text = "Leş: %d  •  Ölüm: %d  •  K/D: %.2f  •  HS: %%%.0f  •  C4 Kurma: %d  •  İmha: %d  •  Galibiyet: %d" % [
+		ProfileData.total_kills, ProfileData.total_deaths, kd, hs_pct, ProfileData.total_plants, ProfileData.total_defuses, ProfileData.total_wins
+	]
+	for ch in _missions_list_host.get_children():
+		ch.queue_free()
+	for m in ProfileData.MISSIONS:
+		var md: Dictionary = m
+		var mid: String = str(md["id"])
+		var prog: int = ProfileData.get_mission_progress(str(md["stat"]))
+		var goal: int = int(md["goal"])
+		var claimed: bool = ProfileData.claimed_missions.has(mid)
+		var ready_claim: bool = (not claimed and prog >= goal)
+		var row_p := PanelContainer.new()
+		UITheme.apply_lite_glass(row_p, UITheme.SO2_CARD, UITheme.SO2_GREEN_CTA if ready_claim else UITheme.SO2_LINE, 2, 1, 10)
+		var rh := HBoxContainer.new()
+		rh.add_theme_constant_override("separation", 12)
+		row_p.add_child(rh)
+		var lv := VBoxContainer.new()
+		lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lv.add_child(UITheme.make_label("%s  (%d/%d)" % [str(md["title"]), mini(prog, goal), goal], 14, Color.WHITE))
+		lv.add_child(UITheme.make_label(str(md["desc"]), 12, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_LEFT, false))
+		rh.add_child(lv)
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(120, 36)
+		if claimed:
+			btn.text = "ALINDI ✓"
+			btn.disabled = true
+			UITheme.style_button(btn, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, UITheme.SO2_DARK_OPT, 2, 12, UITheme.TEXT_DIM)
+		elif ready_claim:
+			btn.text = "ÖDÜLÜ AL"
+			UITheme.style_button(btn, UITheme.SO2_GREEN_CTA, Color(0.5, 0.95, 0.6, 0.6), UITheme.SO2_GREEN_CTA.lightened(0.1), 2, 12, Color.WHITE)
+			btn.pressed.connect(func():
+				AudioManager.play_ui("ui_confirm")
+				ProfileData.claim_mission(mid)
+				_refresh_missions_overlay()
+				_refresh_home_summary()
+				_show_toast("Görev tamamlandı!")
+			)
+		else:
+			btn.text = "DEVAM"
+			btn.disabled = true
+			UITheme.style_button(btn, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, UITheme.SO2_DARK_OPT, 2, 12, UITheme.TEXT_DIM)
+		rh.add_child(btn)
+		_missions_list_host.add_child(row_p)
+
+# ------------------------------------------------------------------------------
+# TOAST
+# ------------------------------------------------------------------------------
+func _build_toast() -> void:
+	_toast_panel = PanelContainer.new()
+	_toast_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_toast_panel.offset_left = -220.0
+	_toast_panel.offset_right = 220.0
+	_toast_panel.offset_top = -68.0
+	_toast_panel.offset_bottom = -26.0
+	_toast_panel.visible = false
+	_toast_panel.z_index = 90
+	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UITheme.apply_lite_glass(_toast_panel, Color(0.08, 0.10, 0.18, 0.92), UITheme.SO2_ACCENT, 3, 1, 8)
+	_toast_lbl = UITheme.make_label("", 13, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	_toast_panel.add_child(_toast_lbl)
+	_ui.add_child(_toast_panel)
+
+func _show_toast(msg: String) -> void:
+	if not is_instance_valid(_toast_panel):
+		return
+	_toast_lbl.text = msg
+	_toast_panel.visible = true
+	_toast_panel.modulate.a = 1.0
+	if is_instance_valid(_toast_tween):
+		_toast_tween.kill()
+	_toast_tween = create_tween()
+	_toast_tween.tween_interval(1.8)
+	_toast_tween.tween_property(_toast_panel, "modulate:a", 0.0, 0.35)
+	_toast_tween.tween_callback(func(): _toast_panel.visible = false)

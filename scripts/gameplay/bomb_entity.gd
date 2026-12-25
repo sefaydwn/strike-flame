@@ -103,5 +103,5 @@ func trigger_explosion() -> void:
 			var f: float = 1.0 - (dist / 18.0)
 			var dmg: int = int(round(120.0 * f * f))
 			if dmg > 4:
-				c.apply_damage(dmg, -1, null, false, "he_grenade")
+				c.apply_damage(dmg, -1, null, false, "c4")
 	visible = false

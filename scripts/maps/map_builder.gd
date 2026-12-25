@@ -441,6 +441,7 @@ func add_crate_cover(node_name: String, pos: Vector3, size: Vector3, mat: Materi
 	add_box(node_name + "_BandTop", pos + Vector3(0, size.y - 0.07, 0), Vector3(size.x + 0.05, 0.10, size.z + 0.05), band, false, false, false, Vector3(0.0, rot_y_deg, 0.0))
 	add_box(node_name + "_BandBot", pos + Vector3(0, 0.07, 0), Vector3(size.x + 0.05, 0.10, size.z + 0.05), band, false, false, false, Vector3(0.0, rot_y_deg, 0.0))
 	body.set_meta("cover_type", "wood")
+	body.set_meta("surface", "wood")
 
 func place_prop(prop_id: String, pos: Vector3, yaw_deg: float = 0.0, target_height: float = 1.0, collide: bool = true) -> void:
 	var path: String = "res://assets/props/%s.glb" % prop_id
