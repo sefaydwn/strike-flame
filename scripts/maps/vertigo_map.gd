@@ -186,3 +186,22 @@ func _ready() -> void:
 	add_atmosphere(Color(0.84, 0.92, 1.0, 0.20), 22, Vector3(40, 12, 40), Vector3(1.4, -0.05, 0.5))
 
 	bake_navigation()
+
+func get_callout_name(pos: Vector3) -> String:
+	if pos.y < 1.8:
+		if pos.z > 18.0 and pos.x < 10.0:
+			return "T BAŞLANGIÇ"
+		if pos.x >= 10.0:
+			return "ALT A RAMP"
+		if pos.x <= -14.0:
+			return "B MERDİVEN ALT"
+		return "ALT KAT"
+	if pos.x > 8.0 and pos.z > -12.0:
+		return "A BÖLGESİ"
+	if pos.x < -10.0 and pos.z < -6.0:
+		return "B BÖLGESİ"
+	if pos.x >= -10.0 and pos.x <= 10.0 and pos.z < -12.0:
+		return "CT / ASANSÖR"
+	if pos.x < -10.0 and pos.z >= -6.0:
+		return "B MERDİVEN"
+	return "ORTA (MID)"

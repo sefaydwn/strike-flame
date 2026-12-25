@@ -249,3 +249,22 @@ func _ready() -> void:
 	add_atmosphere(Color(0.96, 0.86, 0.66, 0.24), 24, Vector3(44, 10, 44), Vector3(0.85, -0.10, 0.35))
 
 	bake_navigation()
+
+func get_callout_name(pos: Vector3) -> String:
+	if pos.z > 24.0:
+		return "T BAŞLANGIÇ"
+	if pos.z < -26.0 and pos.x > -8.0 and pos.x < 14.0:
+		return "CT BAŞLANGIÇ"
+	if pos.x > 16.0 and pos.z < -14.0:
+		return "A BÖLGESİ"
+	if pos.x > 18.0 and pos.z >= -14.0 and pos.z < 12.0:
+		return "UZUN A (LONG)"
+	if pos.x > 10.0 and pos.x <= 18.0 and pos.z < -6.0:
+		return "KISA A (SHORT)"
+	if pos.x <= -14.0 and pos.z < -12.0:
+		return "B BÖLGESİ"
+	if pos.x <= -14.0 and pos.z >= -12.0 and pos.z <= 24.0:
+		return "B TÜNEL"
+	if pos.x > -6.0 and pos.x <= 8.0 and pos.z >= -26.0 and pos.z <= -8.0:
+		return "ORTA KAPILAR"
+	return "ORTA (MID)"

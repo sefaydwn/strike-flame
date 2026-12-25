@@ -15,6 +15,7 @@ var weapon_id := "ak47"
 var health := 100
 var armor := 50
 var has_helmet := false
+var has_defuse_kit := false
 var squad_slot := 0
 var assigned_site := "A"
 var stationary_target := false
@@ -84,8 +85,10 @@ func apply_flash(seconds: float) -> void:
 func reset_bot(spawn_pos: Vector3, yaw: float, new_weapon: String) -> void:
 	_alive = true
 	health = 100
-	armor = 50
-	has_helmet = new_weapon in ["ak47", "m4a4", "m4a1_s", "awp"]
+	var is_pistol: bool = new_weapon in ["usp_s", "glock_18", "desert_eagle"]
+	armor = 0 if is_pistol else 100
+	has_helmet = new_weapon in ["ak47", "m4a4", "m4a1_s", "famas", "awp", "ssg08", "p90"]
+	has_defuse_kit = (team == 0 and not is_pistol and randf() < 0.55)
 	weapon_id = new_weapon
 	_target = null
 	_blind_timer = 0.0
@@ -427,7 +430,7 @@ func _handle_bomb_objective(mm: MatchManager) -> void:
 				return
 	elif team != mm.attacking_team and mm.bomb_planted and not _is_defusing:
 		if global_position.distance_to(mm.bomb_pos) < 3.4:
-			_is_defusing = mm.begin_defuse(team, false)
+			_is_defusing = mm.begin_defuse(team, has_defuse_kit)
 
 func _find_target() -> Node3D:
 	var best: Node3D = null
@@ -576,5 +579,10 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, i
 			_death_tween.tween_property(_visual_root, "rotation:x", deg_to_rad(-88.0), 0.32)
 			_death_tween.parallel().tween_property(_visual_root, "position:y", 0.14, 0.32)
 		if is_instance_valid(mm):
+			if (mm.mode == "5v5" or mm.mode == "2v2") and str(WeaponDB.get_weapon(weapon_id).get("slot", "")) == "primary":
+				var dw := DroppedWeapon.new()
+				dw.weapon_id = weapon_id
+				dw.position = Vector3(global_position.x, maxf(global_position.y, 0.0) + 0.02, global_position.z)
+				get_tree().current_scene.add_child(dw)
 			mm.on_elimination(attacker, self, is_headshot, w_id)
 		bot_died.emit(self)

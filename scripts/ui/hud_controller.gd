@@ -79,6 +79,9 @@ var _last_armor_val: int = 0
 var _last_helm_val: bool = false
 var _last_kit_val: bool = false
 var _last_c4_val: bool = false
+var _callout_lbl: Label
+var _dmg_popups: Array = [] # {pos: Vector3, text: String, col: Color, life: float}
+var _dmg_vignette_alpha: float = 0.0
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -132,6 +135,19 @@ func _build_radar_bg() -> void:
 	rbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UITheme.apply_lite_glass(rbg, Color(0.032, 0.056, 0.088, 0.70), Color(0.24, 0.83, 0.90, 0.50), 12, 1, 0)
 	add_child(rbg)
+
+	# CS2 Callout location pill right below radar
+	var cp := PanelContainer.new()
+	cp.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	cp.offset_left = 14.0
+	cp.offset_top = 158.0
+	cp.offset_right = 156.0
+	cp.offset_bottom = 184.0
+	cp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UITheme.apply_lite_glass(cp, Color(0.035, 0.062, 0.096, 0.72), Color(0.24, 0.83, 0.90, 0.34), 8, 1, 2)
+	add_child(cp)
+	_callout_lbl = UITheme.make_label("ORTA (MID)", 11, UITheme.CYAN, HORIZONTAL_ALIGNMENT_CENTER)
+	cp.add_child(_callout_lbl)
 
 func _make_top_icon_btn(icon_key: String, l: float, r: float, t: float, bt: float, cb: Callable) -> Button:
 	var b := Button.new()
@@ -929,15 +945,21 @@ func _on_weapon_state(w_id: String, mag: int, res: int, scope_lv: int, reloading
 	_refresh_slot_strip()
 	touch_controls.visible = true
 
-func _on_hit(is_hs: bool, is_kill: bool, _dmg: int, _pos: Vector3) -> void:
+func _on_hit(is_hs: bool, is_kill: bool, dmg: int, hit_pos: Vector3) -> void:
 	_hit_timer = 0.24 if is_kill else 0.16
 	_hit_is_hs = is_hs
 	_hit_is_kill = is_kill
 	if is_kill:
 		_kill_icon_timer = 0.72
 		_kill_icon_hs = is_hs
+	if dmg > 0:
+		var p_txt: String = ("-%d HS" % dmg) if is_hs else ("-%d" % dmg)
+		var p_col: Color = Color("#ffcf56") if is_hs else (Color("#ff5442") if is_kill else Color.WHITE)
+		_dmg_popups.append({"pos": hit_pos + Vector3.UP * 0.22, "text": p_txt, "col": p_col, "life": 0.65})
+		if _dmg_popups.size() > 8:
+			_dmg_popups.pop_front()
 
-func _on_damaged(attacker_pos: Vector3, _amt: int) -> void:
+func _on_damaged(attacker_pos: Vector3, amt: int) -> void:
 	if not is_instance_valid(player):
 		return
 	var to_a: Vector3 = attacker_pos - player.global_position
@@ -945,6 +967,7 @@ func _on_damaged(attacker_pos: Vector3, _amt: int) -> void:
 	var local_dir: Vector3 = player.global_basis.inverse() * to_a
 	_dmg_angle = atan2(local_dir.x, -local_dir.z)
 	_dmg_arc_timer = 0.65
+	_dmg_vignette_alpha = minf(_dmg_vignette_alpha + clampf(float(amt) / 55.0, 0.22, 0.55), 0.72)
 
 func _on_killfeed(k_name: String, k_team: int, v_name: String, v_team: int, w_id: String, is_hs: bool) -> void:
 	var pill := PanelContainer.new()
@@ -1040,7 +1063,16 @@ func _process(delta: float) -> void:
 	_hit_timer = maxf(_hit_timer - delta, 0.0)
 	_kill_icon_timer = maxf(_kill_icon_timer - delta, 0.0)
 	_dmg_arc_timer = maxf(_dmg_arc_timer - delta, 0.0)
+	_dmg_vignette_alpha = maxf(_dmg_vignette_alpha - delta * 1.15, 0.0)
+	for i in range(_dmg_popups.size() - 1, -1, -1):
+		var pop: Dictionary = _dmg_popups[i]
+		pop["life"] = float(pop["life"]) - delta
+		pop["pos"] = (pop["pos"] as Vector3) + Vector3.UP * (0.95 * delta)
+		if float(pop["life"]) <= 0.0:
+			_dmg_popups.remove_at(i)
 	if is_instance_valid(player):
+		if is_instance_valid(_callout_lbl) and is_instance_valid(mm) and is_instance_valid(mm.map_node):
+			_callout_lbl.text = mm.map_node.get_callout_name(player.global_position)
 		var spectating: bool = player._spectating
 		if is_instance_valid(_spec_bar):
 			_spec_bar.visible = spectating and not _end_overlay.visible
@@ -1143,6 +1175,11 @@ func _draw() -> void:
 		var ang: float = _dmg_angle - PI * 0.5
 		draw_arc(center, 78.0, ang - 0.42, ang + 0.42, 18, Color(1.0, 0.24, 0.18, da * 0.85), 5.0)
 
+	# 4b. Low-HP / Damage red vignette + 3D Objective/Teammate markers + floating damage popups
+	_draw_vignette(vs)
+	_draw_world_markers(vs)
+	_draw_dmg_popups()
+
 	# 5. Live Top-Left Tactical Radar Minimap (drawn inside lite-glass frame)
 	_draw_radar(Rect2(16, 14, 138, 138))
 
@@ -1241,3 +1278,108 @@ func _draw_radar(rect: Rect2) -> void:
 		var f2: Vector2 = Vector2(fwd.x, fwd.z).normalized()
 		draw_line(pp, pp + f2 * 13.0, Color(0.24, 0.91, 0.60, 0.90), 2.0)
 		draw_circle(pp, 4.2, UITheme.GREEN)
+
+func _draw_vignette(vs: Vector2) -> void:
+	var low_hp_a: float = 0.0
+	if is_instance_valid(player) and player.is_alive() and player.health <= 32:
+		var pulse: float = 0.55 + 0.45 * sin(Time.get_ticks_msec() * 0.008)
+		low_hp_a = clampf((32.0 - float(player.health)) / 32.0, 0.15, 1.0) * 0.34 * pulse
+	var a: float = maxf(_dmg_vignette_alpha, low_hp_a)
+	if a <= 0.01:
+		return
+	var edge: float = 54.0
+	var c_edge := Color(0.92, 0.08, 0.06, a * 0.55)
+	var c_clear := Color(0.92, 0.08, 0.06, 0.0)
+	draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(vs.x, 0), Vector2(vs.x, edge), Vector2(0, edge)]), PackedColorArray([c_edge, c_edge, c_clear, c_clear]))
+	draw_polygon(PackedVector2Array([Vector2(0, vs.y - edge), Vector2(vs.x, vs.y - edge), Vector2(vs.x, vs.y), Vector2(0, vs.y)]), PackedColorArray([c_clear, c_clear, c_edge, c_edge]))
+	draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(edge, 0), Vector2(edge, vs.y), Vector2(0, vs.y)]), PackedColorArray([c_edge, c_clear, c_clear, c_edge]))
+	draw_polygon(PackedVector2Array([Vector2(vs.x - edge, 0), Vector2(vs.x, 0), Vector2(vs.x, vs.y), Vector2(vs.x - edge, vs.y)]), PackedColorArray([c_clear, c_edge, c_edge, c_clear]))
+
+func _project_marker(cam: Camera3D, wp: Vector3, vs: Vector2) -> Dictionary:
+	var behind: bool = cam.is_position_behind(wp)
+	var sp: Vector2 = cam.unproject_position(wp)
+	if behind:
+		sp = vs - sp
+	var margin: float = 58.0
+	var on_screen: bool = (not behind and sp.x > margin and sp.x < vs.x - margin and sp.y > margin and sp.y < vs.y - margin)
+	sp.x = clampf(sp.x, margin, vs.x - margin)
+	sp.y = clampf(sp.y, margin, vs.y - margin)
+	return {"pos": sp, "on_screen": on_screen}
+
+func _draw_world_markers(vs: Vector2) -> void:
+	if _scope_level > 0 or not is_instance_valid(player) or not is_instance_valid(player.camera) or not is_instance_valid(mm):
+		return
+	var cam: Camera3D = player.camera
+	var font: Font = ThemeDB.fallback_font
+	var cam_p: Vector3 = cam.global_position
+
+	# Bombsite A / B 3D markers (in 5v5 / 2v2 when bomb not planted)
+	if (mm.mode == "5v5" or mm.mode == "2v2") and not mm.bomb_planted and is_instance_valid(mm.map_node):
+		var sites: Dictionary = mm.map_node.get_bombsite_positions()
+		for sk in sites:
+			var sp_world: Vector3 = (sites[sk] as Vector3) + Vector3.UP * 2.2
+			var dist: float = cam_p.distance_to(sp_world)
+			if dist < 6.5:
+				continue
+			var pr: Dictionary = _project_marker(cam, sp_world, vs)
+			var pt: Vector2 = pr["pos"]
+			var col: Color = UITheme.AMBER if str(sk) == "A" else UITheme.CYAN
+			var diam := PackedVector2Array([pt + Vector2(0, -13), pt + Vector2(13, 0), pt + Vector2(0, 13), pt + Vector2(-13, 0)])
+			draw_colored_polygon(diam, Color(0.03, 0.06, 0.10, 0.72))
+			draw_polyline(PackedVector2Array([diam[0], diam[1], diam[2], diam[3], diam[0]]), Color(col, 0.85), 1.6)
+			draw_string(font, pt + Vector2(-4, 4), str(sk), HORIZONTAL_ALIGNMENT_CENTER, -1, 12, col)
+
+	# Planted C4 / Dropped C4 3D beacon
+	if mm.bomb_planted:
+		var bp_w: Vector3 = mm.bomb_pos + Vector3.UP * 1.15
+		var pr_b: Dictionary = _project_marker(cam, bp_w, vs)
+		var pt_b: Vector2 = pr_b["pos"]
+		var pulse: float = 0.60 + 0.40 * sin(Time.get_ticks_msec() * 0.012)
+		var bcol := Color(1.0, 0.25, 0.22, pulse)
+		draw_circle(pt_b, 15.0, Color(0.24, 0.04, 0.04, 0.80))
+		draw_arc(pt_b, 15.0, 0.0, TAU, 18, bcol, 2.2)
+		draw_string(font, pt_b + Vector2(-9, 4), "C4", HORIZONTAL_ALIGNMENT_CENTER, -1, 11, Color("#ffd4cf"))
+	elif mm.bomb_dropped:
+		var dp_w: Vector3 = mm.dropped_bomb_pos + Vector3.UP * 0.85
+		var pr_d: Dictionary = _project_marker(cam, dp_w, vs)
+		var pt_d: Vector2 = pr_d["pos"]
+		draw_circle(pt_d, 13.0, Color(0.18, 0.12, 0.02, 0.82))
+		draw_arc(pt_d, 13.0, 0.0, TAU, 16, UITheme.AMBER, 2.0)
+		draw_string(font, pt_d + Vector2(-8, 4), "C4", HORIZONTAL_ALIGNMENT_CENTER, -1, 11, UITheme.AMBER)
+
+	# Allied teammates floating chevron + name + mini HP bar
+	for b in mm.bots:
+		if not is_instance_valid(b) or not b.is_alive() or b.team != player.team:
+			continue
+		var tp: Vector3 = b.global_position + Vector3.UP * 2.05
+		if cam.is_position_behind(tp):
+			continue
+		var dist_t: float = cam_p.distance_to(tp)
+		if dist_t > 48.0:
+			continue
+		var spt: Vector2 = cam.unproject_position(tp)
+		if spt.x < 24.0 or spt.x > vs.x - 24.0 or spt.y < 24.0 or spt.y > vs.y - 24.0:
+			continue
+		var al: float = clampf(1.0 - (dist_t - 18.0) / 30.0, 0.35, 0.92)
+		draw_string(font, spt + Vector2(-20, -6), b.bot_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.24, 0.83, 0.90, al))
+		var hpr: float = clampf(float(b.health) / 100.0, 0.0, 1.0)
+		draw_rect(Rect2(spt.x - 18, spt.y - 3, 36, 4), Color(0, 0, 0, 0.55 * al), true)
+		draw_rect(Rect2(spt.x - 17, spt.y - 2, 34.0 * hpr, 2), Color(0.24, 0.91, 0.60, al), true)
+
+func _draw_dmg_popups() -> void:
+	if _dmg_popups.is_empty() or not is_instance_valid(player) or not is_instance_valid(player.camera):
+		return
+	var cam: Camera3D = player.camera
+	var font: Font = ThemeDB.fallback_font
+	for p in _dmg_popups:
+		var pop: Dictionary = p
+		var wp: Vector3 = pop["pos"]
+		if cam.is_position_behind(wp):
+			continue
+		var sp: Vector2 = cam.unproject_position(wp)
+		var a: float = clampf(float(pop["life"]) / 0.35, 0.0, 1.0)
+		var col: Color = pop["col"]
+		col.a = a
+		draw_string(font, sp + Vector2(-12, 1), str(pop["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0, 0, 0, a * 0.72))
+		draw_string(font, sp + Vector2(-13, 0), str(pop["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
+

@@ -590,6 +590,9 @@ func get_spawns(team: int, count: int) -> Array[Vector3]:
 func get_bombsite_positions() -> Dictionary:
 	return {"A": site_a, "B": site_b}
 
+func get_callout_name(_pos: Vector3) -> String:
+	return map_id.to_upper()
+
 func get_radar_data() -> Dictionary:
 	return {
 		"bounds": map_bounds,

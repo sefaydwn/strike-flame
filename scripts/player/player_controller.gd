@@ -417,6 +417,12 @@ func try_bomb_action(pressed: bool) -> void:
 				return
 		if mm.can_player_defuse(global_position):
 			_defusing = mm.begin_defuse(team, has_defuse_kit)
+			if _defusing:
+				return
+		for dw in get_tree().get_nodes_in_group("dropped_weapons"):
+			if is_instance_valid(dw) and dw is DroppedWeapon and global_position.distance_to((dw as Node3D).global_position) < 2.6:
+				(dw as DroppedWeapon).pickup(self)
+				return
 	else:
 		if _defusing:
 			mm.cancel_defuse(team)

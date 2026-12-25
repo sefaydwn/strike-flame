@@ -168,6 +168,8 @@ func _begin_round(first: bool = false, is_halftime: bool = false) -> void:
 		sc.queue_free()
 	for fz in get_tree().get_nodes_in_group("fire_zones"):
 		fz.queue_free()
+	for dw in get_tree().get_nodes_in_group("dropped_weapons"):
+		dw.queue_free()
 
 	var ct_side: int = 0 if attacking_team == 1 else 1
 	var p_spawn_side: int = 0 if attacking_team == 1 else 1
