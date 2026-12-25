@@ -23,7 +23,8 @@ var _alive := true
 var _nav: NavigationAgent3D
 var _visual_root: Node3D
 var _skeleton: Skeleton3D
-var _bone_ids := {}
+var _bone_ids: Dictionary = {}
+var _bone_rest_rots: Dictionary = {}
 var _weapon_node: Node3D
 var _muzzle_flash: MeshInstance3D
 var _flash_timer := 0.0
@@ -119,7 +120,6 @@ func _build_character_visual() -> void:
 		var mesh_i := mi as MeshInstance3D
 		if mesh_i.mesh == null:
 			continue
-		var xf := inst.global_transform.affine_inverse() * mesh_i.global_transform if inst.is_inside_tree() else mesh_i.transform
 		var aabb := mesh_i.get_aabb()
 		for corner_idx in range(8):
 			var c := aabb.get_endpoint(corner_idx)
@@ -200,8 +200,7 @@ func _build_character_visual() -> void:
 		marker.position = Vector3(0, 2.08, 0)
 		_visual_root.add_child(marker)
 
-	# Cache skeleton bones for procedural animation
-	var skel := inst.find_child("*", true, false)
+	# Cache skeleton bones & rest rotations for safe procedural animation
 	for child in inst.find_children("*", "Skeleton3D", true, false):
 		_skeleton = child as Skeleton3D
 		break
@@ -210,6 +209,7 @@ func _build_character_visual() -> void:
 			var idx := _skeleton.find_bone(bname)
 			if idx >= 0:
 				_bone_ids[bname] = idx
+				_bone_rest_rots[bname] = _skeleton.get_bone_rest(idx).basis.get_rotation_quaternion()
 
 func _equip_weapon_visual(w_id: String) -> void:
 	if is_instance_valid(_weapon_node):
@@ -265,15 +265,19 @@ func _animate_skeleton(delta: float) -> void:
 	var hspd := Vector2(velocity.x, velocity.z).length()
 	var m := clampf(hspd / 4.2, 0.0, 1.0)
 	_gait += delta * lerpf(1.5, 9.5, m)
-	var swing := sin(_gait) * m * 0.58
+	var swing := sin(_gait) * m * 0.42
 	if _bone_ids.has("UpperLeg.L"):
-		_skeleton.set_bone_pose_rotation(_bone_ids["UpperLeg.L"], Quaternion.from_euler(Vector3(swing, 0, 0)))
+		var r: Quaternion = _bone_rest_rots["UpperLeg.L"]
+		_skeleton.set_bone_pose_rotation(_bone_ids["UpperLeg.L"], r * Quaternion.from_euler(Vector3(swing, 0, 0)))
 	if _bone_ids.has("UpperLeg.R"):
-		_skeleton.set_bone_pose_rotation(_bone_ids["UpperLeg.R"], Quaternion.from_euler(Vector3(-swing, 0, 0)))
+		var r: Quaternion = _bone_rest_rots["UpperLeg.R"]
+		_skeleton.set_bone_pose_rotation(_bone_ids["UpperLeg.R"], r * Quaternion.from_euler(Vector3(-swing, 0, 0)))
 	if _bone_ids.has("UpperArm.R"):
-		_skeleton.set_bone_pose_rotation(_bone_ids["UpperArm.R"], Quaternion.from_euler(Vector3(-1.25, 0.0, -0.15)))
+		var r: Quaternion = _bone_rest_rots["UpperArm.R"]
+		_skeleton.set_bone_pose_rotation(_bone_ids["UpperArm.R"], r * Quaternion.from_euler(Vector3(-0.35, 0.0, 0.0)))
 	if _bone_ids.has("UpperArm.L"):
-		_skeleton.set_bone_pose_rotation(_bone_ids["UpperArm.L"], Quaternion.from_euler(Vector3(-1.15, 0.28, 0.25)))
+		var r: Quaternion = _bone_rest_rots["UpperArm.L"]
+		_skeleton.set_bone_pose_rotation(_bone_ids["UpperArm.L"], r * Quaternion.from_euler(Vector3(-0.30, 0.15, 0.0)))
 
 func _physics_process(delta: float) -> void:
 	if not _alive:

@@ -171,13 +171,15 @@ func _draw() -> void:
 	if sr.size.x <= 0.0:
 		return
 	var s := minf(sr.size.x, sr.size.y)
-	# Subtle translucent joystick base
+	# Subtle Standoff 2 glassmorphic joystick
 	var j_center := _joy_origin if _joy_touch != -1 else sr.position + Vector2(sr.size.x * (0.82 if GameSettings.left_handed else 0.17), sr.size.y * 0.74)
 	var j_rad := s * 0.115
-	draw_circle(j_center, j_rad, Color(0.05, 0.08, 0.12, 0.24))
-	draw_arc(j_center, j_rad, 0.0, TAU, 48, Color(1, 1, 1, 0.26), 2.0)
-	draw_circle(j_center + _joy_vec * j_rad, j_rad * 0.36, Color(1, 1, 1, 0.42 if _joy_touch != -1 else 0.26))
-	draw_arc(j_center + _joy_vec * j_rad, j_rad * 0.36, 0.0, TAU, 32, Color(1, 1, 1, 0.55), 1.6)
+	draw_circle(j_center, j_rad, Color(0.04, 0.065, 0.10, 0.22))
+	draw_arc(j_center, j_rad, 0.0, TAU, 48, Color(0.88, 0.95, 1.0, 0.22), 1.8)
+	draw_arc(j_center, j_rad - 2.0, -PI * 0.85, -PI * 0.15, 24, Color(1.0, 1.0, 1.0, 0.18), 1.4)
+	var thumb := j_center + _joy_vec * j_rad
+	draw_circle(thumb, j_rad * 0.36, Color(0.90, 0.96, 1.0, 0.36 if _joy_touch != -1 else 0.20))
+	draw_arc(thumb, j_rad * 0.36, 0.0, TAU, 32, Color(1.0, 1.0, 1.0, 0.58), 1.6)
 
 	var show_use := is_instance_valid(player) and (player._can_plant_here or player._can_defuse_here)
 	var show_nade := is_instance_valid(player) and player.total_grenades() > 0
@@ -192,10 +194,14 @@ func _draw() -> void:
 		var active := _btn_touches.values().has(key)
 		var accent: Color = BTN_DEFS[key]["accent"]
 		var is_fire := key == "fire" or key == "fire_l"
-		var bg_a := 0.58 if active else (0.34 if is_fire else 0.26)
-		draw_circle(c, r, Color(0.04, 0.06, 0.09, bg_a))
-		draw_arc(c, r, 0.0, TAU, 40, Color(accent, 0.92 if (active or is_fire or key == "use") else 0.38), 2.8 if (active or is_fire) else 1.8)
+		var bg_a := 0.52 if active else (0.30 if is_fire else 0.22)
+		# Soft outer shadow ring for depth
+		draw_circle(c, r + 2.5, Color(0.0, 0.0, 0.0, 0.18))
+		draw_circle(c, r, Color(0.045, 0.07, 0.11, bg_a))
+		# Top specular glass crescent highlight
+		draw_arc(c, r - 2.0, -PI * 0.84, -PI * 0.16, 22, Color(1.0, 1.0, 1.0, 0.28 if not active else 0.48), 1.6)
+		draw_arc(c, r, 0.0, TAU, 40, Color(accent, 0.92 if (active or is_fire or key == "use") else 0.34), 2.4 if (active or is_fire) else 1.5)
 		var tex: Texture2D = _icons.get(key)
 		if tex != null:
-			var isz := r * 1.15
-			draw_texture_rect(tex, Rect2(c - Vector2(isz, isz) * 0.5, Vector2(isz, isz)), false, Color(accent if (active or key == "use") else Color.WHITE, 0.95 if active else 0.88))
+			var isz := r * 1.12
+			draw_texture_rect(tex, Rect2(c - Vector2(isz, isz) * 0.5, Vector2(isz, isz)), false, Color(accent if (active or key == "use") else Color.WHITE, 0.96 if active else 0.90))

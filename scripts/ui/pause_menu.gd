@@ -1,6 +1,6 @@
 extends Control
 class_name PauseMenu
-## Clean translucent pause menu with live sensitivity/audio sliders, restart, and lobby return.
+## Frosted-glass Standoff 2 / CS2 pause menu with live sensitivity/audio sliders.
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -8,29 +8,36 @@ func _ready() -> void:
 	visible = false
 	z_index = 80
 
-	var dim := ColorRect.new()
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.02, 0.035, 0.055, 0.72)
+	# Full-screen real-time frosted blur backdrop
+	var dim := UITheme.make_fullscreen_blur(Color(0.02, 0.035, 0.058, 0.62), 3.4)
 	add_child(dim)
 
 	var card := PanelContainer.new()
 	card.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	card.position = Vector2(-210, -210)
-	card.size = Vector2(420, 420)
-	card.add_theme_stylebox_override("panel", UITheme.panel(UITheme.BG_PANEL, UITheme.CYAN, 14, 2, 22))
+	card.position = Vector2(-220, -218)
+	card.size = Vector2(440, 436)
+	UITheme.apply_glass_panel(card, Color(0.055, 0.085, 0.125, 0.68), Color(0.24, 0.83, 0.90, 0.42), 16, 2, 24, 3.0, 0.10)
 	add_child(card)
 
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
+	v.add_theme_constant_override("separation", 13)
 	card.add_child(v)
 
-	v.add_child(UITheme.make_label("DURAKLATILDI", 26, UITheme.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
+	var header := UITheme.make_label("DURAKLATILDI", 28, UITheme.CYAN, HORIZONTAL_ALIGNMENT_CENTER)
+	v.add_child(header)
+	var sub := UITheme.make_label("STRIKE FLAME  •  AYARLAR", 11, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	v.add_child(sub)
 
-	v.add_child(_slider_row("Hassasiyet", 0.3, 2.5, GameSettings.look_sensitivity, func(val):
+	var sep := ColorRect.new()
+	sep.custom_minimum_size = Vector2(0, 1)
+	sep.color = Color(1, 1, 1, 0.12)
+	v.add_child(sep)
+
+	v.add_child(_slider_row("Hassasiyet", 0.3, 2.5, GameSettings.look_sensitivity, func(val: float):
 		GameSettings.look_sensitivity = val
 		GameSettings.save_settings()
 	))
-	v.add_child(_slider_row("Ses Seviyesi", 0.0, 1.0, GameSettings.master_volume, func(val):
+	v.add_child(_slider_row("Ses Seviyesi", 0.0, 1.0, GameSettings.master_volume, func(val: float):
 		GameSettings.master_volume = val
 		GameSettings.save_settings()
 	))
@@ -39,16 +46,21 @@ func _ready() -> void:
 	aa.text = "Dokunmatik Nişan Yardımı"
 	aa.button_pressed = GameSettings.aim_assist
 	aa.add_theme_font_size_override("font_size", 15)
-	aa.toggled.connect(func(on):
+	aa.add_theme_color_override("font_color", UITheme.TEXT_HI)
+	aa.toggled.connect(func(on: bool):
 		GameSettings.aim_assist = on
 		GameSettings.save_settings()
 	)
 	v.add_child(aa)
 
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(spacer)
+
 	var resume := Button.new()
 	resume.text = "DEVAM ET"
-	resume.custom_minimum_size = Vector2(0, 48)
-	UITheme.style_button(resume, Color("#143c4a"), UITheme.CYAN, Color("#1d5568"), 10, 17, Color.WHITE)
+	resume.custom_minimum_size = Vector2(0, 50)
+	UITheme.style_button(resume, Color(0.10, 0.42, 0.52, 0.85), UITheme.CYAN, Color(0.14, 0.54, 0.66, 0.96), 10, 17, Color.WHITE)
 	resume.pressed.connect(func():
 		AudioManager.play_ui("ui_click")
 		visible = false
@@ -61,7 +73,7 @@ func _ready() -> void:
 	var restart := Button.new()
 	restart.text = "MAÇI YENİDEN BAŞLAT"
 	restart.custom_minimum_size = Vector2(0, 44)
-	UITheme.style_button(restart, UITheme.BG_CARD, Color(1, 1, 1, 0.16), Color("#263544"), 10, 15)
+	UITheme.style_button(restart, Color(0.12, 0.16, 0.22, 0.66), UITheme.BORDER_GLASS, Color(0.18, 0.25, 0.34, 0.86), 10, 14)
 	restart.pressed.connect(func():
 		get_tree().paused = false
 		get_tree().reload_current_scene()
@@ -71,7 +83,7 @@ func _ready() -> void:
 	var lobby := Button.new()
 	lobby.text = "ANA MENÜYE DÖN"
 	lobby.custom_minimum_size = Vector2(0, 44)
-	UITheme.style_button(lobby, Color("#2c1919"), UITheme.RED, Color("#4a2222"), 10, 15, Color("#ffd4cf"))
+	UITheme.style_button(lobby, Color(0.24, 0.08, 0.09, 0.68), Color(1.0, 0.3, 0.24, 0.55), Color(0.38, 0.12, 0.12, 0.88), 10, 14, Color("#ffd4cf"))
 	lobby.pressed.connect(func():
 		get_tree().paused = false
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -83,7 +95,7 @@ func _slider_row(label: String, min_v: float, max_v: float, cur: float, cb: Call
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
 	var l := UITheme.make_label(label, 14, UITheme.TEXT_MID)
-	l.custom_minimum_size = Vector2(120, 24)
+	l.custom_minimum_size = Vector2(124, 24)
 	h.add_child(l)
 	var s := HSlider.new()
 	s.min_value = min_v

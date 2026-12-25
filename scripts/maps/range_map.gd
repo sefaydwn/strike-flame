@@ -14,15 +14,15 @@ func _ready() -> void:
 	]
 	setup_roots()
 	build_sky_and_sun(
-		Color("#316ca8"), Color("#dae0d9"), Color("#baa68a"),
-		Vector3(-44.0, -28.0, 0.0), Color("#fff4dc"), 1.6,
-		Color("#c0d0e0"), 0.72, Color("#d4cab4"), 0.0045
+		Color("#24578a"), Color("#9cb6cc"), Color("#7f7566"),
+		Vector3(-42.0, -28.0, 0.0), Color("#fff0d4"), 0.95,
+		Color("#8fa4b8"), 0.34, Color("#9ca6b0"), 0.004
 	)
-	var floor_mat := make_pbr("concrete_floor", Color("#b8b4aa"), 0.28, 0.90)
-	var wall_mat := make_pbr("sandstone_wall", Color("#dcc6a4"), 0.28, 0.88)
-	var dark_mat := make_pbr("concrete_wall", Color("#55626d"), 0.30, 0.84)
-	var wood_mat := make_pbr("wood_crate", Color("#c6a072"), 0.45, 0.85)
-	var accent := make_solid(Color("#3cd3e6"), 0.45, 0.2, Color("#3cd3e6"), 0.45)
+	var floor_mat := make_pbr("concrete_floor", Color("#6e6c66"), 0.28, 0.92)
+	var wall_mat := make_pbr("sandstone_wall", Color("#9a886f"), 0.28, 0.90)
+	var dark_mat := make_pbr("concrete_wall", Color("#46515b"), 0.30, 0.86)
+	var wood_mat := make_pbr("wood_crate", Color("#967450"), 0.45, 0.88)
+	var accent := make_solid(Color("#3cd3e6"), 0.45, 0.2, Color("#3cd3e6"), 0.35)
 
 	add_box("Floor", Vector3(0, -0.5, -5), Vector3(44, 1.0, 46), floor_mat, true, false, false)
 	add_wall("Perim_N", -21.5, -27.5, 21.5, -26.5, 6.2, wall_mat, dark_mat)

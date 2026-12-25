@@ -96,9 +96,12 @@ func _apply_viewmodel_materials(root: Node3D, s_id: String) -> void:
 			continue
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var n := mi.name.to_lower()
-		var is_hand := n.contains("hand") or n.contains("finger") or n.contains("wrist") or n.contains("forearm") or n.contains("thumb")
-		var is_body := n.contains("receiver") or n.contains("dustcover") or n.contains("handguard") or n.contains("stock") or n.contains("chassis") or n.contains("frame") or n.contains("slide") or n.contains("blade")
-		var is_accent := n.contains("mag") or n.contains("suppressor") or n.contains("grip") or n.contains("scope")
+		var is_hand: bool = n.contains("hand") or n.contains("finger") or n.contains("wrist") or n.contains("forearm") or n.contains("thumb")
+		if is_hand:
+			mi.visible = false
+			continue
+		var is_body: bool = n.contains("receiver") or n.contains("dustcover") or n.contains("handguard") or n.contains("stock") or n.contains("chassis") or n.contains("frame") or n.contains("slide") or n.contains("blade")
+		var is_accent: bool = n.contains("mag") or n.contains("suppressor") or n.contains("grip") or n.contains("scope")
 		for si in range(mi.mesh.get_surface_count()):
 			var src := mi.mesh.surface_get_material(si)
 			var mat: StandardMaterial3D
@@ -109,7 +112,7 @@ func _apply_viewmodel_materials(root: Node3D, s_id: String) -> void:
 			# Godot 4.5 Z-clip prevents weapons from poking through walls!
 			mat.use_z_clip_scale = true
 			mat.z_clip_scale = 0.08
-			if use_skin and not is_hand:
+			if use_skin:
 				if is_body:
 					mat.albedo_color = skin.get("tint", mat.albedo_color)
 					if float(skin.get("metallic", -1.0)) >= 0.0:

@@ -271,11 +271,11 @@ func build_sky_and_sun(sky_top: Color, sky_horizon: Color, ground_horizon: Color
 	sky.sky_material = sm
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 0.45
+	env.ambient_light_sky_contribution = 0.28
 	env.ambient_light_color = ambient_color
 	env.ambient_light_energy = ambient_energy
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.05
+	env.tonemap_exposure = 0.88
 	env.fog_enabled = true
 	env.fog_light_color = fog_color
 	env.fog_density = fog_density

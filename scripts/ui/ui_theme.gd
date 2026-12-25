@@ -1,35 +1,106 @@
 extends RefCounted
 class_name UITheme
-## Unified CS2 / Standoff 2 dark-glass tactical palette and StyleBoxFlat builders.
+## Unified CS2 Panorama / Standoff 2 frosted-glass dark tactical design system.
 
-const BG_GLASS := Color(0.045, 0.068, 0.098, 0.78)
-const BG_PANEL := Color(0.055, 0.082, 0.118, 0.94)
-const BG_CARD := Color(0.085, 0.122, 0.168, 0.92)
+const BG_GLASS := Color(0.048, 0.072, 0.105, 0.52)
+const BG_PANEL := Color(0.045, 0.068, 0.098, 0.72)
+const BG_CARD := Color(0.095, 0.135, 0.185, 0.58)
+const BORDER_GLASS := Color(0.84, 0.93, 1.0, 0.22)
 const CYAN := Color("#3cd3e6")
 const AMBER := Color("#ffab38")
 const GREEN := Color("#3de89a")
 const RED := Color("#ff4d3d")
-const TEXT_HI := Color("#f0f6fa")
-const TEXT_MID := Color("#9fb3c4")
-const TEXT_DIM := Color("#657b8d")
+const TEXT_HI := Color("#f3f8fc")
+const TEXT_MID := Color("#a8bccd")
+const TEXT_DIM := Color("#6a8093")
 
-static func panel(bg: Color = BG_GLASS, border: Color = Color(1, 1, 1, 0.14), radius: int = 10, bw: int = 1, pad: int = 10) -> StyleBoxFlat:
+const BLUR_SHADER_PATH := "res://assets/shaders/frosted_glass.gdshader"
+static var _blur_shader: Shader = null
+
+static func _get_blur_shader() -> Shader:
+	if _blur_shader == null and ResourceLoader.exists(BLUR_SHADER_PATH):
+		_blur_shader = ResourceLoader.load(BLUR_SHADER_PATH) as Shader
+	return _blur_shader
+
+static func make_blur_material(tint: Color = BG_GLASS, border: Color = BORDER_GLASS, blur_lod: float = 2.6, radius: float = 12.0, bw: float = 1.2, sheen: float = 0.08, sz: Vector2 = Vector2(256.0, 128.0)) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = _get_blur_shader()
+	mat.set_shader_parameter("tint_color", tint)
+	mat.set_shader_parameter("border_color", border)
+	mat.set_shader_parameter("blur_lod", blur_lod)
+	mat.set_shader_parameter("corner_radius", radius)
+	mat.set_shader_parameter("border_width", bw)
+	mat.set_shader_parameter("sheen_strength", sheen)
+	mat.set_shader_parameter("panel_size", sz)
+	return mat
+
+static func apply_glass_panel(target: PanelContainer, tint: Color = BG_GLASS, border: Color = BORDER_GLASS, radius: int = 12, bw: int = 1, pad: int = 12, blur_lod: float = 2.5, sheen: float = 0.08) -> void:
+	# Clear solid background stylebox so the frosted shader behind it renders cleanly
+	var pad_box := StyleBoxEmpty.new()
+	pad_box.content_margin_left = float(pad)
+	pad_box.content_margin_right = float(pad)
+	pad_box.content_margin_top = float(pad)
+	pad_box.content_margin_bottom = float(pad)
+	target.add_theme_stylebox_override("panel", pad_box)
+
+	var old_bg := target.get_node_or_null("GlassBlurBG")
+	if is_instance_valid(old_bg):
+		old_bg.queue_free()
+
+	var blur_rect := ColorRect.new()
+	blur_rect.name = "GlassBlurBG"
+	blur_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	blur_rect.show_behind_parent = true
+	blur_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var mat := make_blur_material(tint, border, blur_lod, float(radius), float(bw), sheen, target.size if target.size.x > 4.0 else Vector2(256.0, 128.0))
+	blur_rect.material = mat
+	target.add_child(blur_rect)
+	target.move_child(blur_rect, 0)
+
+	# Keep SDF corner dimensions synced when panel resizes
+	if not target.resized.is_connected(_sync_glass_size.bind(target, blur_rect)):
+		target.resized.connect(_sync_glass_size.bind(target, blur_rect))
+
+static func update_glass_border(target: PanelContainer, tint: Color, border: Color) -> void:
+	var bg := target.get_node_or_null("GlassBlurBG") as ColorRect
+	if is_instance_valid(bg) and bg.material is ShaderMaterial:
+		var sm := bg.material as ShaderMaterial
+		sm.set_shader_parameter("tint_color", tint)
+		sm.set_shader_parameter("border_color", border)
+
+static func _sync_glass_size(target: Control, blur_rect: ColorRect) -> void:
+	if is_instance_valid(target) and is_instance_valid(blur_rect) and blur_rect.material is ShaderMaterial:
+		var sm := blur_rect.material as ShaderMaterial
+		sm.set_shader_parameter("panel_size", target.size)
+
+static func make_fullscreen_blur(tint: Color = Color(0.025, 0.04, 0.065, 0.58), blur_lod: float = 3.2) -> ColorRect:
+	var rect := ColorRect.new()
+	rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_STOP
+	rect.material = make_blur_material(tint, Color(0, 0, 0, 0), blur_lod, 0.0, 0.0, 0.02, Vector2(1920.0, 1080.0))
+	return rect
+
+static func panel(bg: Color = BG_GLASS, border: Color = BORDER_GLASS, radius: int = 10, bw: int = 1, pad: int = 10) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = bg
 	s.border_color = border
 	s.set_border_width_all(bw)
 	s.set_corner_radius_all(radius)
-	s.content_margin_left = pad
-	s.content_margin_right = pad
-	s.content_margin_top = pad
-	s.content_margin_bottom = pad
+	s.content_margin_left = float(pad)
+	s.content_margin_right = float(pad)
+	s.content_margin_top = float(pad)
+	s.content_margin_bottom = float(pad)
 	return s
 
-static func style_button(btn: Button, bg: Color = BG_CARD, border: Color = Color(1, 1, 1, 0.16), hover_bg: Color = Color(0.14, 0.21, 0.28, 0.96), radius: int = 8, font_size: int = 16, font_color: Color = TEXT_HI) -> void:
-	btn.add_theme_stylebox_override("normal", panel(bg, border, radius, 1, 10))
-	btn.add_theme_stylebox_override("hover", panel(hover_bg, CYAN, radius, 2, 10))
-	btn.add_theme_stylebox_override("pressed", panel(hover_bg.darkened(0.2), AMBER, radius, 2, 10))
-	btn.add_theme_stylebox_override("disabled", panel(Color(0.06, 0.08, 0.1, 0.55), Color(1, 1, 1, 0.06), radius, 1, 10))
+static func style_button(btn: Button, bg: Color = BG_CARD, border: Color = BORDER_GLASS, hover_bg: Color = Color(0.16, 0.24, 0.32, 0.78), radius: int = 10, font_size: int = 15, font_color: Color = TEXT_HI) -> void:
+	var norm := panel(bg, border, radius, 1, 10)
+	var hov := panel(hover_bg, CYAN, radius, 2, 10)
+	var prs := panel(hover_bg.darkened(0.22), AMBER, radius, 2, 10)
+	var dis := panel(Color(0.05, 0.07, 0.09, 0.42), Color(1, 1, 1, 0.06), radius, 1, 10)
+	btn.add_theme_stylebox_override("normal", norm)
+	btn.add_theme_stylebox_override("hover", hov)
+	btn.add_theme_stylebox_override("pressed", prs)
+	btn.add_theme_stylebox_override("disabled", dis)
 	btn.add_theme_font_size_override("font_size", font_size)
 	btn.add_theme_color_override("font_color", font_color)
 	btn.add_theme_color_override("font_hover_color", Color.WHITE)
@@ -43,7 +114,7 @@ static func make_label(text: String, size: int = 16, color: Color = TEXT_HI, ali
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
-	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.65))
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.72))
 	l.add_theme_constant_override("shadow_offset_x", 0)
 	l.add_theme_constant_override("shadow_offset_y", 1)
 	return l
