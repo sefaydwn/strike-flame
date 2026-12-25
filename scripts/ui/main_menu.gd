@@ -354,8 +354,8 @@ func _pose_lobby_arms(skel: Skeleton3D) -> void:
 		skel.set_bone_pose_rotation(int(ids[ua]), (r_q[ua] as Quaternion) * u_lq)
 		skel.set_bone_pose_rotation(int(ids[fa]), (r_q[fa] as Quaternion) * f_lq)
 	# Skeleton space facing +Z toward camera (+X=Left, -X=Right, +Y=Up)
-	apply_chain.call("RightArm", "RightForeArm", "RightHand", Vector3(0.08, -0.22, 0.24), Vector3(0.14, 0.04, 0.24))
-	apply_chain.call("LeftArm", "LeftForeArm", "LeftHand", Vector3(-0.08, -0.22, 0.24), Vector3(-0.22, 0.08, 0.22))
+	apply_chain.call("RightArm", "RightForeArm", "RightHand", Vector3(-0.10, -0.78, 0.62), Vector3(0.83, -0.39, 0.39))
+	apply_chain.call("LeftArm", "LeftForeArm", "LeftHand", Vector3(0.28, -0.82, 0.50), Vector3(-0.35, -0.06, 0.93))
 
 func _attach_showcase_weapon(w_id: String) -> void:
 	if is_instance_valid(_op_weapon):
@@ -396,9 +396,14 @@ func _attach_showcase_weapon(w_id: String) -> void:
 			mi.set_surface_override_material(si, mat)
 	# Positioned naturally across chest in operator's hands (facing +Z toward camera)
 	var is_pistol: bool = str(wd.get("slot", "")) == "secondary" or w_id == "knife"
-	inst.position = Vector3(-0.08, 1.19 if _showcase_team == 0 else 1.14, 0.28)
-	inst.rotation_degrees = Vector3(-6.0, -76.0 if not is_pistol else -38.0, 10.0)
-	inst.scale = Vector3.ONE * (0.94 if not is_pistol else 1.05)
+	if is_pistol:
+		inst.position = Vector3(-0.03, 1.12 if _showcase_team == 0 else 1.09, 0.30)
+		inst.rotation_degrees = Vector3(8.0, -145.0, -4.0)
+		inst.scale = Vector3.ONE * 1.02
+	else:
+		inst.position = Vector3(0.02, 1.15 if _showcase_team == 0 else 1.12, 0.30)
+		inst.rotation_degrees = Vector3(6.0, -108.0, -4.0)
+		inst.scale = Vector3.ONE * 0.90
 	_op_pivot.add_child(inst)
 	_op_weapon = inst
 
@@ -693,8 +698,11 @@ func _build_page_home() -> void:
 
 	# Bottom-Left 3 compact icon+label buttons
 	var bl := VBoxContainer.new()
-	bl.position = Vector2(18, 534)
-	bl.size = Vector2(218, 168)
+	bl.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	bl.offset_left = 18.0
+	bl.offset_right = 236.0
+	bl.offset_top = -186.0
+	bl.offset_bottom = -18.0
 	bl.add_theme_constant_override("separation", 8)
 	root.add_child(bl)
 	bl.add_child(_make_home_quick_btn("icon_trophy", "LİDERLER", func(): _open_missions_overlay()))

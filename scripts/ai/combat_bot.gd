@@ -238,9 +238,9 @@ func _equip_weapon_visual(w_id: String) -> void:
 		var n: String = mi.name.to_lower()
 		if (not n.contains("handguard")) and (n.contains("hand") or n.contains("finger") or n.contains("wrist") or n.contains("forearm") or n.contains("thumb") or n.contains("glove") or n.contains("sleeve") or n.contains("knuckle") or n.contains("cuff")):
 			mi.visible = false
-	inst.position = Vector3(0.09, 1.18, -0.34)
-	inst.rotation_degrees = Vector3(0.0, 6.0, 0.0)
-	inst.scale = Vector3.ONE * 0.92
+	inst.position = Vector3(0.08, 1.23, -0.28)
+	inst.rotation_degrees = Vector3(0.0, 4.0, 0.0)
+	inst.scale = Vector3.ONE * 0.90
 	_visual_root.add_child(inst)
 	_weapon_node = inst
 
@@ -257,7 +257,7 @@ func _equip_weapon_visual(w_id: String) -> void:
 	fm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	fm.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	_muzzle_flash.material_override = fm
-	_muzzle_flash.position = Vector3(0.05, 1.22, -0.96)
+	_muzzle_flash.position = Vector3(0.05, 1.24, -0.92)
 	_muzzle_flash.visible = false
 	_visual_root.add_child(_muzzle_flash)
 
@@ -309,8 +309,8 @@ func _animate_skeleton(delta: float) -> void:
 
 	# Layer exact forward tactical rifle-holding pose cleanly onto Grab3D arms
 	# Skeleton space: +X=Left, -X=Right, +Y=Up, +Z=Forward
-	_aim_arm_chain("RightArm", "RightForeArm", Vector3(0.11, -0.20, 0.28), Vector3(0.06, -0.02, 0.30))
-	_aim_arm_chain("LeftArm", "LeftForeArm", Vector3(-0.06, -0.22, 0.26), Vector3(-0.20, 0.04, 0.26))
+	_aim_arm_chain("RightArm", "RightForeArm", Vector3(-0.14, -0.92, 0.36), Vector3(0.55, 0.04, 0.83))
+	_aim_arm_chain("LeftArm", "LeftForeArm", Vector3(-0.26, -0.52, 0.81), Vector3(-0.62, -0.14, 0.77))
 
 	# Audible 3D spatial surface-aware bot footsteps (lets player read pushes like real CS2!)
 	if is_on_floor() and hspd > 1.8:

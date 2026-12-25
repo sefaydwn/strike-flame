@@ -210,6 +210,7 @@ static func add_panel_grain(target: Control, alpha: float = 0.08) -> void:
 	var tr := TextureRect.new()
 	tr.name = "PanelGrain"
 	tr.texture = tex
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_TILE
 	tr.modulate = Color(1.0, 1.0, 1.0, alpha)
 	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
