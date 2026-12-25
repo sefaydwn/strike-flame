@@ -14,6 +14,8 @@ var aim_assist := true
 var dynamic_joystick := true
 var left_handed := false
 var fire_drag_aim := true # Standoff 2 style: hold fire button and drag to track targets
+var btn_scale: float = 1.0 # 0.75 - 1.35 touch button scale
+var btn_opacity: float = 0.90 # 0.35 - 1.0 touch button opacity
 
 # Crosshair customization
 var crosshair_color := Color("#3de89a")
@@ -47,6 +49,8 @@ func load_settings() -> void:
 	dynamic_joystick = bool(cfg.get_value("controls", "dynamic_joystick", dynamic_joystick))
 	left_handed = bool(cfg.get_value("controls", "left_handed", left_handed))
 	fire_drag_aim = bool(cfg.get_value("controls", "fire_drag_aim", fire_drag_aim))
+	btn_scale = clampf(float(cfg.get_value("controls", "btn_scale", btn_scale)), 0.75, 1.35)
+	btn_opacity = clampf(float(cfg.get_value("controls", "btn_opacity", btn_opacity)), 0.35, 1.0)
 	crosshair_color = cfg.get_value("crosshair", "color", crosshair_color)
 	crosshair_size = float(cfg.get_value("crosshair", "size", crosshair_size))
 	crosshair_gap = float(cfg.get_value("crosshair", "gap", crosshair_gap))
@@ -70,6 +74,8 @@ func save_settings() -> void:
 	cfg.set_value("controls", "dynamic_joystick", dynamic_joystick)
 	cfg.set_value("controls", "left_handed", left_handed)
 	cfg.set_value("controls", "fire_drag_aim", fire_drag_aim)
+	cfg.set_value("controls", "btn_scale", btn_scale)
+	cfg.set_value("controls", "btn_opacity", btn_opacity)
 	cfg.set_value("crosshair", "color", crosshair_color)
 	cfg.set_value("crosshair", "size", crosshair_size)
 	cfg.set_value("crosshair", "gap", crosshair_gap)

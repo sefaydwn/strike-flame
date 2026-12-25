@@ -80,6 +80,8 @@ var _last_helm_val: bool = false
 var _last_kit_val: bool = false
 var _last_c4_val: bool = false
 var _callout_lbl: Label
+var _killer_card: PanelContainer
+var _killer_lbl: Label
 var _dmg_popups: Array = [] # {pos: Vector3, text: String, col: Color, life: float}
 var _dmg_vignette_alpha: float = 0.0
 
@@ -482,6 +484,19 @@ func _build_spectator_bar() -> void:
 			AudioManager.play_ui("ui_click")
 	)
 	h.add_child(next_b)
+
+	_killer_card = PanelContainer.new()
+	_killer_card.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_killer_card.offset_left = -238.0
+	_killer_card.offset_right = 238.0
+	_killer_card.offset_top = -158.0
+	_killer_card.offset_bottom = -120.0
+	_killer_card.visible = false
+	_killer_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UITheme.apply_lite_glass(_killer_card, Color(0.18, 0.04, 0.05, 0.82), Color(1.0, 0.34, 0.28, 0.72), 11, 1, 6)
+	add_child(_killer_card)
+	_killer_lbl = UITheme.make_label("", 13, Color("#ffdcd8"), HORIZONTAL_ALIGNMENT_CENTER)
+	_killer_card.add_child(_killer_lbl)
 
 func _build_banner() -> void:
 	_banner_panel = PanelContainer.new()
@@ -1078,6 +1093,17 @@ func _process(delta: float) -> void:
 			_spec_bar.visible = spectating and not _end_overlay.visible
 			if _spec_bar.visible and is_instance_valid(_spec_name_lbl):
 				_spec_name_lbl.text = "İZLENİYOR: %s" % player.get_spectator_name()
+		if is_instance_valid(_killer_card) and is_instance_valid(mm):
+			var ki: Dictionary = mm.last_killer_info
+			var show_k: bool = spectating and not _end_overlay.visible and not ki.is_empty()
+			_killer_card.visible = show_k
+			if show_k and is_instance_valid(_killer_lbl):
+				var kw_id: String = str(ki.get("weapon", ""))
+				var kw_name: String = str(WeaponDB.get_weapon(kw_id).get("name", ""))
+				if kw_name.is_empty():
+					kw_name = "Molotov" if kw_id == "molotov" else ("El Bombası" if kw_id == "he_grenade" else kw_id.to_upper())
+				var hs_tag: String = " [HS]" if bool(ki.get("is_hs", false)) else ""
+				_killer_lbl.text = "SENİ VURAN: %s  •  %s%s  •  Kalan Can: %d HP" % [str(ki.get("name", "RAKİP")), kw_name, hs_tag, int(ki.get("hp_left", 0))]
 		if is_instance_valid(_slot_strip):
 			_slot_strip.visible = not spectating
 		if is_instance_valid(_radio_btn):

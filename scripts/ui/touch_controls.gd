@@ -20,6 +20,7 @@ var _joy_vec: Vector2 = Vector2.ZERO
 var _look_touch: int = -1
 var _btn_touches: Dictionary = {} # touch_idx -> action_name
 var _fire_drag_touch: int = -1
+var _last_ui_sig: String = ""
 
 # Normalized inside SafeArea rect (x, y, radius fraction of short edge, icon key)
 const BTN_DEFS := {
@@ -47,6 +48,8 @@ func _ready() -> void:
 	_nade_icons["flashbang"] = UITheme.load_icon("w_flash")
 	_nade_icons["smoke_grenade"] = UITheme.load_icon("w_smoke")
 	_nade_icons["molotov"] = UITheme.load_icon("w_molotov")
+	if is_instance_valid(GameSettings):
+		GameSettings.settings_changed.connect(queue_redraw)
 	queue_redraw()
 
 func _notification(what: int) -> void:
@@ -76,7 +79,9 @@ func _process(delta: float) -> void:
 		var g: Vector3 = Input.get_gyroscope()
 		if g.length_squared() > 0.0004:
 			player.apply_gyro(g, delta)
-	if player._reloading or player._can_plant_here or player._can_defuse_here:
+	var ui_sig: String = "%s|%s|%s|%s" % [player._reloading, player._can_plant_here, player._can_defuse_here, player._near_weapon_name]
+	if ui_sig != _last_ui_sig or player._reloading or player._can_plant_here or player._can_defuse_here or not player._near_weapon_name.is_empty():
+		_last_ui_sig = ui_sig
 		queue_redraw()
 
 func _input(event: InputEvent) -> void:
@@ -106,7 +111,8 @@ func _btn_center(key: String, sr: Rect2) -> Vector2:
 
 func _btn_rad(key: String, sr: Rect2) -> float:
 	var def: Dictionary = BTN_DEFS[key]
-	return float(def["r"]) * minf(sr.size.x, sr.size.y)
+	var sc: float = GameSettings.btn_scale if is_instance_valid(GameSettings) else 1.0
+	return float(def["r"]) * minf(sr.size.x, sr.size.y) * sc
 
 func _on_touch_down(idx: int, pos: Vector2) -> void:
 	var vp: Vector2 = get_viewport_rect().size
@@ -119,7 +125,7 @@ func _on_touch_down(idx: int, pos: Vector2) -> void:
 	var sr: Rect2 = SAFE.get_rect(vp)
 	for raw_key in BTN_DEFS:
 		var key: String = str(raw_key)
-		if key == "use" and not (player._can_plant_here or player._can_defuse_here):
+		if key == "use" and not (player._can_plant_here or player._can_defuse_here or not player._near_weapon_name.is_empty()):
 			continue
 		if key == "grenade" and player.total_grenades() <= 0:
 			continue
@@ -206,19 +212,21 @@ func _draw() -> void:
 	if sr.size.x <= 0.0:
 		return
 	var s: float = minf(sr.size.x, sr.size.y)
+	var op: float = GameSettings.btn_opacity if is_instance_valid(GameSettings) else 0.90
 	# Sleek Standoff 2 glassmorphic movement joystick
 	var j_center: Vector2 = _joy_origin if _joy_touch != -1 else sr.position + Vector2(sr.size.x * (0.82 if GameSettings.left_handed else 0.16), sr.size.y * 0.72)
 	var j_rad: float = s * 0.125
-	draw_circle(j_center, j_rad, Color(0.03, 0.055, 0.09, 0.30))
-	draw_arc(j_center, j_rad, 0.0, TAU, 48, Color(0.88, 0.95, 1.0, 0.34), 2.2)
-	draw_arc(j_center, j_rad - 2.0, -PI * 0.85, -PI * 0.15, 24, Color(1.0, 1.0, 1.0, 0.28), 1.6)
+	draw_circle(j_center, j_rad, Color(0.03, 0.055, 0.09, 0.30 * op))
+	draw_arc(j_center, j_rad, 0.0, TAU, 48, Color(0.88, 0.95, 1.0, 0.34 * op), 2.2)
+	draw_arc(j_center, j_rad - 2.0, -PI * 0.85, -PI * 0.15, 24, Color(1.0, 1.0, 1.0, 0.28 * op), 1.6)
 	var thumb: Vector2 = j_center + _joy_vec * j_rad
-	draw_circle(thumb, j_rad * 0.38, Color(0.92, 0.97, 1.0, 0.44 if _joy_touch != -1 else 0.26))
-	draw_arc(thumb, j_rad * 0.38, 0.0, TAU, 32, Color(1.0, 1.0, 1.0, 0.72), 2.0)
+	draw_circle(thumb, j_rad * 0.38, Color(0.92, 0.97, 1.0, (0.44 if _joy_touch != -1 else 0.26) * op))
+	draw_arc(thumb, j_rad * 0.38, 0.0, TAU, 32, Color(1.0, 1.0, 1.0, 0.72 * op), 2.0)
 
 	var show_plant: bool = is_instance_valid(player) and player._can_plant_here
 	var show_defuse: bool = is_instance_valid(player) and player._can_defuse_here
-	var show_use: bool = show_plant or show_defuse
+	var show_pickup: bool = is_instance_valid(player) and not show_plant and not show_defuse and not player._near_weapon_name.is_empty()
+	var show_use: bool = show_plant or show_defuse or show_pickup
 	var show_nade: bool = is_instance_valid(player) and player.total_grenades() > 0
 	var ads_on: bool = is_instance_valid(player) and (player._ads_active or player._scope_level > 0)
 	var rel_prog: float = player.get_reload_progress() if is_instance_valid(player) else 0.0
@@ -236,18 +244,18 @@ func _draw() -> void:
 		var r: float = base_r * (0.92 if pressed_now else 1.0)
 		var active: bool = pressed_now or (key == "aim" and ads_on)
 		var def: Dictionary = BTN_DEFS[key]
-		var accent: Color = Color("#3cd3e6") if (key == "use" and show_defuse) else def["accent"]
+		var accent: Color = Color("#3de89a") if (key == "use" and show_pickup) else (Color("#3cd3e6") if (key == "use" and show_defuse) else def["accent"])
 		var is_fire: bool = (key == "fire" or key == "fire_l")
-		var bg_a: float = 0.62 if active else (0.38 if is_fire else 0.30)
-		# Pulsing beacon halo around active C4 KUR / İMHA button
+		var bg_a: float = (0.62 if active else (0.38 if is_fire else 0.30)) * op
+		# Pulsing beacon halo around active C4 KUR / İMHA / AL button
 		if key == "use":
-			draw_arc(c, r + 5.0 + pulse_u * 6.0, 0.0, TAU, 36, Color(accent, (1.0 - pulse_u) * 0.65), 2.5)
+			draw_arc(c, r + 5.0 + pulse_u * 6.0, 0.0, TAU, 36, Color(accent, (1.0 - pulse_u) * 0.65 * op), 2.5)
 		# Soft outer shadow ring for depth
-		draw_circle(c, r + 2.5, Color(0.0, 0.0, 0.0, 0.24))
-		draw_circle(c, r, Color(0.06, 0.16, 0.22, 0.56) if (key == "aim" and ads_on) else Color(0.04, 0.068, 0.11, bg_a))
+		draw_circle(c, r + 2.5, Color(0.0, 0.0, 0.0, 0.24 * op))
+		draw_circle(c, r, Color(0.06, 0.16, 0.22, 0.56 * op) if (key == "aim" and ads_on) else Color(0.04, 0.068, 0.11, bg_a))
 		# Top specular glass crescent highlight
-		draw_arc(c, r - 2.0, -PI * 0.84, -PI * 0.16, 22, Color(1.0, 1.0, 1.0, 0.34 if not active else 0.58), 1.8)
-		draw_arc(c, r, 0.0, TAU, 40, Color(accent, 0.96 if (active or is_fire or key == "use") else 0.44), 2.8 if (active or is_fire or key == "use") else 1.8)
+		draw_arc(c, r - 2.0, -PI * 0.84, -PI * 0.16, 22, Color(1.0, 1.0, 1.0, (0.34 if not active else 0.58) * op), 1.8)
+		draw_arc(c, r, 0.0, TAU, 40, Color(accent, (0.96 if (active or is_fire or key == "use") else 0.44) * op), 2.8 if (active or is_fire or key == "use") else 1.8)
 		# Circular reload progress arc around reload button
 		if key == "reload" and rel_prog > 0.0:
 			draw_arc(c, r + 4.5, -PI * 0.5, -PI * 0.5 + TAU * rel_prog, 32, Color("#3cd3e6"), 3.4)
@@ -259,7 +267,7 @@ func _draw() -> void:
 		if tex != null:
 			var isz: float = r * (0.94 if key == "use" else 1.16)
 			var iy_off: float = -r * 0.16 if key == "use" else 0.0
-			draw_texture_rect(tex, Rect2(c + Vector2(-isz * 0.5, -isz * 0.5 + iy_off), Vector2(isz, isz)), false, Color(accent if (active or key == "use") else Color.WHITE, 0.98 if active else 0.94))
+			draw_texture_rect(tex, Rect2(c + Vector2(-isz * 0.5, -isz * 0.5 + iy_off), Vector2(isz, isz)), false, Color(accent if (active or key == "use") else Color.WHITE, (0.98 if active else 0.94) * op))
 		if key == "use":
-			var lbl: String = "İMHA" if show_defuse else "KUR"
-			draw_string(ThemeDB.fallback_font, c + Vector2(-18.0, r * 0.62), lbl, HORIZONTAL_ALIGNMENT_CENTER, 36.0, 12, accent)
+			var lbl: String = "İMHA" if show_defuse else ("KUR" if show_plant else "AL")
+			draw_string(ThemeDB.fallback_font, c + Vector2(-18.0, r * 0.62), lbl, HORIZONTAL_ALIGNMENT_CENTER, 36.0, 12, Color(accent, op))

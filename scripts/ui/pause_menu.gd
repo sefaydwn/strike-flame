@@ -14,15 +14,15 @@ func _ready() -> void:
 
 	var card := PanelContainer.new()
 	card.set_anchors_preset(Control.PRESET_CENTER)
-	card.offset_left = -220.0
-	card.offset_right = 220.0
-	card.offset_top = -220.0
-	card.offset_bottom = 220.0
+	card.offset_left = -228.0
+	card.offset_right = 228.0
+	card.offset_top = -256.0
+	card.offset_bottom = 256.0
 	UITheme.apply_lite_glass(card, Color(0.055, 0.085, 0.125, 0.84), Color(0.24, 0.83, 0.90, 0.50), 16, 2, 24)
 	add_child(card)
 
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 13)
+	v.add_theme_constant_override("separation", 11)
 	card.add_child(v)
 
 	var header: Label = UITheme.make_label("DURAKLATILDI", 28, UITheme.CYAN, HORIZONTAL_ALIGNMENT_CENTER)
@@ -37,6 +37,14 @@ func _ready() -> void:
 
 	v.add_child(_slider_row("Hassasiyet", 0.3, 2.5, GameSettings.look_sensitivity, func(val: float):
 		GameSettings.look_sensitivity = val
+		GameSettings.save_settings()
+	))
+	v.add_child(_slider_row("Buton Boyutu", 0.75, 1.35, GameSettings.btn_scale, func(val: float):
+		GameSettings.btn_scale = val
+		GameSettings.save_settings()
+	))
+	v.add_child(_slider_row("Şeffaflık", 0.35, 1.0, GameSettings.btn_opacity, func(val: float):
+		GameSettings.btn_opacity = val
 		GameSettings.save_settings()
 	))
 	v.add_child(_slider_row("Ses Seviyesi", 0.0, 1.0, GameSettings.master_volume, func(val: float):

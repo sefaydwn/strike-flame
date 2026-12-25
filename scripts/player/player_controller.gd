@@ -58,6 +58,7 @@ var _flash_alpha := 0.0
 var _defusing := false
 var _can_plant_here := false
 var _can_defuse_here := false
+var _near_weapon_name: String = ""
 var _trigger_held_last := false
 
 var head: Node3D
@@ -491,6 +492,12 @@ func _process(delta: float) -> void:
 	if is_instance_valid(mm):
 		_can_plant_here = mm.can_player_plant(global_position)
 		_can_defuse_here = mm.can_player_defuse(global_position)
+		_near_weapon_name = ""
+		if not _can_plant_here and not _can_defuse_here:
+			for dw in get_tree().get_nodes_in_group("dropped_weapons"):
+				if is_instance_valid(dw) and dw is DroppedWeapon and global_position.distance_to((dw as Node3D).global_position) < 2.6:
+					_near_weapon_name = str(WeaponDB.get_weapon((dw as DroppedWeapon).weapon_id).get("name", ""))
+					break
 		if _defusing and (not mm.bomb_planted or global_position.distance_to(mm.bomb_pos) > 4.2):
 			mm.cancel_defuse(team)
 			_defusing = false
@@ -704,6 +711,50 @@ func _fire_ray(w_id: String, w: Dictionary, spray_deg: Vector2, spread: float, m
 			fx.spawn_bullet_hole(hit_pos, hit_nrm)
 			fx.spawn_impact_sparks(hit_pos, hit_nrm, false, false, surf)
 			AudioManager.play_surface_impact(hit_pos, surf)
+		# CS2-style Wallbang penetration through thin wood/metal cover for high-power guns!
+		var can_pen: bool = (not is_knife) and (w_id in ["ak47", "m4a4", "m4a1_s", "famas", "awp", "ssg08", "desert_eagle"]) and (surf == "wood" or surf == "metal")
+		if can_pen:
+			var space_wb := get_world_3d().direct_space_state
+			var max_thick: float = 1.15 if (w_id == "awp" or w_id == "ssg08") else 0.72
+			var pen_start: Vector3 = hit_pos + dir * max_thick
+			var q_exit := PhysicsRayQueryParameters3D.create(pen_start, hit_pos + dir * 0.04)
+			q_exit.collision_mask = 1
+			var ex_hit: Dictionary = space_wb.intersect_ray(q_exit)
+			if not ex_hit.is_empty() and ex_hit.get("collider") == collider:
+				var exit_pos: Vector3 = ex_hit.get("position", pen_start)
+				var exit_nrm: Vector3 = ex_hit.get("normal", -dir)
+				if is_instance_valid(fx):
+					fx.spawn_bullet_hole(exit_pos, exit_nrm)
+				var q_start: Vector3 = exit_pos + dir * 0.04
+				if origin.distance_to(q_start) < max_r:
+					var wb_excl: Array[RID] = [get_rid()]
+					var ex_rid: Variant = ex_hit.get("rid")
+					if ex_rid is RID:
+						wb_excl.append(ex_rid as RID)
+					var q_wb := PhysicsRayQueryParameters3D.create(q_start, dest)
+					q_wb.collision_mask = 1 | 2
+					q_wb.exclude = wb_excl
+					var wb_hit: Dictionary = space_wb.intersect_ray(q_wb)
+					if not wb_hit.is_empty():
+						var wb_pos: Vector3 = wb_hit.get("position", dest)
+						var wb_nrm: Vector3 = wb_hit.get("normal", Vector3.UP)
+						var wb_col: Node = wb_hit.get("collider") as Node
+						var wb_actor := _find_damageable(wb_col)
+						if wb_actor != null and wb_actor != self and (wb_actor.get("team") == null or int(wb_actor.team) != team):
+							var wb_ly: float = (wb_actor as Node3D).to_local(wb_pos).y
+							var wb_hs: bool = wb_ly >= 1.38
+							var wb_mult: float = 0.62 if (w_id == "awp" or w_id == "ssg08") else (0.50 if surf == "wood" else 0.36)
+							var wb_dmg: int = maxi(int(round(float(_calc_damage(w, origin.distance_to(wb_pos), wb_hs)) * wb_mult)), 1)
+							var was_al: bool = wb_actor.has_method("is_alive") and wb_actor.is_alive()
+							wb_actor.apply_damage(wb_dmg, team, self, wb_hs, w_id)
+							var wb_kill: bool = was_al and wb_actor.has_method("is_alive") and not wb_actor.is_alive()
+							AudioManager.play_2d("headshot_dink" if wb_hs else "hit_body", -1.5, 0.04)
+							if wb_kill:
+								AudioManager.play_2d("kill_confirm", -2.5, 0.02)
+							if is_instance_valid(fx):
+								fx.spawn_tracer(exit_pos, wb_pos)
+								fx.spawn_impact_sparks(wb_pos, wb_nrm, true, wb_hs)
+							hit_event.emit(wb_hs, wb_kill, wb_dmg, wb_pos)
 
 func _calc_damage(w: Dictionary, dist: float, is_hs: bool) -> int:
 	var base := float(w.get("damage", 25))

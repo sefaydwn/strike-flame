@@ -43,6 +43,7 @@ var _hud_emit_timer: float = 0.0
 var _round_player_kills: int = 0
 var _match_cr_earned: int = 0
 var _last_radio_msec: int = 0
+var last_killer_info: Dictionary = {} # {name, weapon, is_hs, hp_left}
 
 func _ready() -> void:
 	add_to_group("match_manager")
@@ -149,6 +150,7 @@ func buy_gear(g_id: String) -> bool:
 
 func _begin_round(first: bool = false, is_halftime: bool = false) -> void:
 	_round_player_kills = 0
+	last_killer_info.clear()
 	if first:
 		_match_cr_earned = 0
 	if is_instance_valid(bomb_entity):
@@ -287,6 +289,7 @@ func _process(delta: float) -> void:
 						money = mini(money + 300, 16000)
 						_match_cr_earned += 50
 						ProfileData.record_defuse()
+					AudioManager.play_2d("c4_defused", -1.5, 0.0)
 					_end_round(1 - attacking_team, "BOMBA İMHA EDİLDİ")
 					return
 			if bomb_timer <= 0.0:
@@ -426,6 +429,7 @@ func begin_defuse(d_team: int, has_kit: bool) -> bool:
 	defuse_progress = 0.0
 	if is_instance_valid(bomb_entity):
 		bomb_entity.set_defusing(true)
+	AudioManager.play_3d("c4_defuse_start", bomb_pos, 0.5, 0.02, 42.0)
 	_emit_hud()
 	return true
 
@@ -451,16 +455,26 @@ func on_elimination(attacker: Node, victim: Node, is_hs: bool, w_id: String) -> 
 			ProfileData.record_kill(is_hs)
 			if mode != "tdm":
 				match _round_player_kills:
-					2: round_banner.emit("İKİLİ ÖLDÜRME!", "Harika tempo — devam et!", Color("#3cd3e6"))
-					3: round_banner.emit("ÜÇLÜ SERİ!", "Raunt kontrolü sende!", Color("#a78bfa"))
-					4: round_banner.emit("DÖRTLÜ SERİ!", "Bir kişi kaldı!", Color("#ffab38"))
-					5: round_banner.emit("ACE!", "Tüm rakip takımı eledin!", Color("#ffcf56"))
+					2:
+						AudioManager.play_2d("kill_double", -2.5, 0.0)
+						round_banner.emit("İKİLİ ÖLDÜRME!", "Harika tempo — devam et!", Color("#3cd3e6"))
+					3:
+						AudioManager.play_2d("kill_triple", -2.0, 0.0)
+						round_banner.emit("ÜÇLÜ SERİ!", "Raunt kontrolü sende!", Color("#a78bfa"))
+					4:
+						AudioManager.play_2d("kill_quad", -1.5, 0.0)
+						round_banner.emit("DÖRTLÜ SERİ!", "Bir kişi kaldı!", Color("#ffab38"))
+					5:
+						AudioManager.play_2d("kill_ace", -1.0, 0.0)
+						round_banner.emit("ACE!", "Tüm rakip takımı eledin!", Color("#ffcf56"))
 		elif attacker is CombatBot:
 			k_name = (attacker as CombatBot).bot_name
 			k_team = (attacker as CombatBot).team
 	var v_name: String = "SEN" if victim == player else ((victim as CombatBot).bot_name if victim is CombatBot else "BOT")
 	var v_team: int = int(victim.team) if victim.get("team") != null else -1
 	if victim == player:
+		var k_hp: int = int(attacker.health) if (is_instance_valid(attacker) and attacker.get("health") != null) else 0
+		last_killer_info = {"name": k_name, "weapon": w_id, "is_hs": is_hs, "hp_left": k_hp}
 		ProfileData.record_death()
 
 	if stats.has(k_name):

@@ -52,6 +52,12 @@ const SOUND_PATHS := {
 	"c4_plant": "res://assets/audio/combat/c4_plant.wav",
 	"c4_drop": "res://assets/audio/combat/c4_drop.wav",
 	"c4_pickup": "res://assets/audio/combat/c4_pickup.wav",
+	"c4_defuse_start": "res://assets/audio/combat/c4_defuse_start.wav",
+	"c4_defused": "res://assets/audio/combat/c4_defused.wav",
+	"kill_double": "res://assets/audio/combat/kill_double.wav",
+	"kill_triple": "res://assets/audio/combat/kill_triple.wav",
+	"kill_quad": "res://assets/audio/combat/kill_quad.wav",
+	"kill_ace": "res://assets/audio/combat/kill_ace.wav",
 	"round_win": "res://assets/audio/combat/round_win.wav",
 	"round_lose": "res://assets/audio/combat/round_lose.wav",
 	# UI (Kenney CC0)

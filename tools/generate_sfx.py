@@ -478,6 +478,44 @@ def generate_all() -> None:
                   (math.sin(2 * math.pi * 990 * (t - 0.055)) * math.exp(-(t - 0.055) / 0.09) * 0.55 if t >= 0.055 else 0.0))
     save_wav("combat/c4_pickup.wav", c4p, 0.72)
 
+    # --- Kill-streak stingers (2K / 3K / 4K / ACE) ---
+    for name, notes, dur_tot in [
+        ("kill_double", [(523.25, 0.0, 0.34), (659.25, 0.08, 0.42)], 0.56),
+        ("kill_triple", [(523.25, 0.0, 0.32), (659.25, 0.075, 0.34), (783.99, 0.15, 0.48)], 0.72),
+        ("kill_quad", [(440.0, 0.0, 0.40), (554.37, 0.07, 0.40), (659.25, 0.14, 0.44), (880.0, 0.21, 0.56)], 0.88),
+        ("kill_ace", [(523.25, 0.0, 0.52), (659.25, 0.08, 0.52), (783.99, 0.16, 0.56), (1046.5, 0.25, 0.88)], 1.24),
+    ]:
+        sb = make_buf(dur_tot)
+        for freq, off, dlen in notes:
+            for i in range(int(dlen * SR)):
+                t = i / SR
+                idx = int(off * SR) + i
+                if idx < len(sb):
+                    ev = min(1.0, t / 0.014) * math.exp(-t / (dlen * 0.48))
+                    sb[idx] += (
+                        math.sin(2 * math.pi * freq * t) * 0.52
+                        + math.sin(2 * math.pi * freq * 2.0 * t) * 0.22
+                        + math.sin(2 * math.pi * freq * 0.5 * t) * 0.20
+                    ) * ev
+        save_wav(f"combat/{name}.wav", add_slapback(sb, 0.11, 0.24, 0.22, 3200.0), 0.76)
+
+    # --- C4 defuse start wire-snip + defused unlock chime ---
+    cds = make_buf(0.32)
+    mix_into(cds, make_metallic_click(0.09, 3200, 1100, 860, 0.65), 0.85, 0.0)
+    for i in range(int(0.14 * SR)):
+        t = i / SR
+        cds[int(0.08 * SR) + i] += math.sin(2 * math.pi * (1450.0 + 700.0 * (t / 0.14)) * t) * min(1.0, t / 0.01) * math.exp(-t / 0.065) * 0.5
+    save_wav("combat/c4_defuse_start.wav", cds, 0.76)
+
+    cdf = make_buf(0.75)
+    for freq, off, dlen in [(587.33, 0.0, 0.34), (783.99, 0.11, 0.38), (1174.66, 0.22, 0.50)]:
+        for i in range(int(dlen * SR)):
+            t = i / SR
+            idx = int(off * SR) + i
+            if idx < len(cdf):
+                cdf[idx] += (math.sin(2 * math.pi * freq * t) + 0.2 * math.sin(4 * math.pi * freq * t)) * min(1.0, t / 0.015) * math.exp(-t / 0.24) * 0.44
+    save_wav("combat/c4_defused.wav", cdf, 0.76)
+
     print("Generated all layered FPS SFX into", OUT)
 
 

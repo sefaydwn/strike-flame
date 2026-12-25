@@ -386,6 +386,70 @@ def build_floodlight_tripod():
     export_glb("floodlight_tripod.glb")
 
 
+def build_dust2_minaret():
+    clear_scene()
+    sand = make_mat("TowerSand", (0.76, 0.65, 0.49), 0.88, 0.0)
+    trim = make_mat("TowerTrim", (0.58, 0.47, 0.34), 0.86, 0.0)
+    dome = make_mat("TowerDome", (0.24, 0.44, 0.48), 0.48, 0.35)
+    bm_s = bmesh.new()
+    add_box_bm(bm_s, (0, 0, 5.0), (4.6, 4.6, 10.0))
+    add_cyl_bm(bm_s, (0, 0, 15.5), 1.65, 1.35, 12.0, 10)
+    add_cyl_bm(bm_s, (0, 0, 23.0), 1.20, 1.05, 4.0, 10)
+    add_mesh_obj("MinaretBody", bm_s, sand)
+    bm_t = bmesh.new()
+    add_box_bm(bm_t, (0, 0, 10.1), (5.2, 5.2, 0.7))
+    add_cyl_bm(bm_t, (0, 0, 21.2), 2.15, 2.05, 0.6, 10)
+    add_mesh_obj("MinaretTrim", bm_t, trim)
+    bm_d = bmesh.new()
+    add_cyl_bm(bm_d, (0, 0, 26.2), 1.25, 0.15, 3.2, 12)
+    add_cyl_bm(bm_d, (0, 0, 28.4), 0.08, 0.04, 1.8, 6)
+    add_mesh_obj("MinaretDome", bm_d, dome)
+    export_glb("dust2_minaret.glb")
+
+
+def build_inferno_belltower():
+    clear_scene()
+    stucco = make_mat("BellStucco", (0.80, 0.67, 0.50), 0.86, 0.0)
+    tile = make_mat("BellTile", (0.64, 0.28, 0.18), 0.78, 0.0)
+    bronze = make_mat("BellBronze", (0.36, 0.28, 0.16), 0.42, 0.72)
+    bm_w = bmesh.new()
+    add_box_bm(bm_w, (0, 0, 9.0), (5.2, 5.2, 18.0))
+    # 4 corner belfry piers around open bell arch chamber
+    for px in (-1.9, 1.9):
+        for py in (-1.9, 1.9):
+            add_box_bm(bm_w, (px, py, 20.5), (1.3, 1.3, 5.2))
+    add_mesh_obj("BellTowerBody", bm_w, stucco)
+    bm_r = bmesh.new()
+    add_cyl_bm(bm_r, (0, 0, 24.4), 3.9, 0.25, 3.4, 4, (0, 0, math.pi / 4.0))
+    add_box_bm(bm_r, (0, 0, 18.0), (5.8, 5.8, 0.55))
+    add_mesh_obj("BellTowerRoof", bm_r, tile)
+    bm_b = bmesh.new()
+    add_cyl_bm(bm_b, (0, 0, 20.2), 1.05, 0.55, 1.6, 10)
+    add_mesh_obj("BellBronze", bm_b, bronze)
+    export_glb("inferno_belltower.glb")
+
+
+def build_vertigo_banner():
+    clear_scene()
+    steel = make_mat("GantrySteel", (0.20, 0.24, 0.28), 0.52, 0.72)
+    y_mat = make_mat("GantryYellow", (0.92, 0.68, 0.10), 0.55, 0.12)
+    d_mat = make_mat("GantryDark", (0.12, 0.15, 0.18), 0.78, 0.10)
+    bm_s = bmesh.new()
+    add_box_bm(bm_s, (-2.8, 0, 2.2), (0.22, 0.22, 4.4))
+    add_box_bm(bm_s, (2.8, 0, 2.2), (0.22, 0.22, 4.4))
+    add_box_bm(bm_s, (0, 0, 4.2), (6.0, 0.18, 0.22))
+    add_box_bm(bm_s, (0, 0, 2.8), (6.0, 0.18, 0.18))
+    add_mesh_obj("GantryFrame", bm_s, steel)
+    bm_y = bmesh.new()
+    add_box_bm(bm_y, (0, 0, 3.5), (5.2, 0.08, 1.15))
+    add_mesh_obj("GantrySign", bm_y, y_mat)
+    bm_d = bmesh.new()
+    for i in range(5):
+        add_box_bm(bm_d, (-2.0 + i * 1.0, -0.05, 3.5), (0.36, 0.04, 1.12), (0, 0.42, 0))
+    add_mesh_obj("GantryStripes", bm_d, d_mat)
+    export_glb("vertigo_banner.glb")
+
+
 if __name__ == "__main__":
     build_inferno_fountain()
     build_dust2_palm()
@@ -398,3 +462,6 @@ if __name__ == "__main__":
     build_oil_barrel()
     build_traffic_cone()
     build_floodlight_tripod()
+    build_dust2_minaret()
+    build_inferno_belltower()
+    build_vertigo_banner()

@@ -187,6 +187,8 @@ func _ready() -> void:
 	place_prop("oil_barrel", Vector3(-24.8, 0.0, 11.2), 12.0, 1.0, false)
 	place_prop("oil_barrel", Vector3(31.2, 0.14, 1.2), 55.0, 1.0, false)
 	place_prop("floodlight_tripod", Vector3(19.0, 0.14, 7.6), -40.0, 2.05, false)
+	place_prop("inferno_belltower", Vector3(8.0, 0.0, -44.5), 14.0, 26.0, false)
+	place_prop("inferno_belltower", Vector3(-42.0, 0.0, -24.0), -25.0, 21.0, false)
 	add_atmosphere(Color(1.0, 0.90, 0.68, 0.22), 22, Vector3(42, 10, 42), Vector3(0.45, -0.18, 0.25))
 
 	bake_navigation()

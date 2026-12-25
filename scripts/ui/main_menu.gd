@@ -922,6 +922,8 @@ func _build_set_panel() -> PanelContainer:
 	v.add_child(_mk_slider("Bakış Hızı", 0.3, 2.5, 0.05, GameSettings.look_sensitivity, "%.2f", func(x: float): GameSettings.look_sensitivity = x; GameSettings.save_settings()))
 	v.add_child(_mk_slider("Dürbün Hızı", 0.2, 1.5, 0.05, GameSettings.scope_sensitivity, "%.2f", func(x: float): GameSettings.scope_sensitivity = x; GameSettings.save_settings()))
 	v.add_child(_mk_slider("Görüş Açısı (FOV)", 70.0, 102.0, 1.0, GameSettings.fov, "%.0f°", func(x: float): GameSettings.fov = x; GameSettings.save_settings()))
+	v.add_child(_mk_slider("Buton Boyutu", 0.75, 1.35, 0.05, GameSettings.btn_scale, "%.2f×", func(x: float): GameSettings.btn_scale = x; GameSettings.save_settings()))
+	v.add_child(_mk_slider("Buton Şeffaflığı", 35.0, 100.0, 5.0, GameSettings.btn_opacity * 100.0, "%.0f%%", func(x: float): GameSettings.btn_opacity = x / 100.0; GameSettings.save_settings()))
 	v.add_child(_mk_toggle("Nişan Yardımı (Aim Assist)", GameSettings.aim_assist, func(x: bool): GameSettings.aim_assist = x; GameSettings.save_settings()))
 	v.add_child(_mk_toggle("Jiroskop Nişan", GameSettings.gyro_enabled, func(x: bool): GameSettings.gyro_enabled = x; GameSettings.save_settings()))
 	v.add_child(_mk_toggle("Dinamik Joystick", GameSettings.dynamic_joystick, func(x: bool): GameSettings.dynamic_joystick = x; GameSettings.save_settings()))
