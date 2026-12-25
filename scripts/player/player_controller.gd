@@ -613,7 +613,7 @@ func _try_fire() -> void:
 	var fx := get_tree().get_first_node_in_group("fx_pool") as FXPool
 	var muzzle_pos := weapon_rig.get_muzzle_world_pos()
 	if not is_knife and is_instance_valid(fx):
-		fx.spawn_shell_casing(muzzle_pos - camera.global_basis.z * -0.45 + camera.global_basis.x * 0.12, camera.global_basis.x, camera.global_basis.y)
+		fx.spawn_shell_casing(muzzle_pos - camera.global_basis.z * -0.45 + camera.global_basis.x * 0.12, camera.global_basis.x, camera.global_basis.y, global_position.y + 0.02)
 
 	for _p in range(pellets):
 		_fire_ray(w_id, w, spray, spread, muzzle_pos, fx, is_knife)

@@ -66,15 +66,25 @@ func _detonate() -> void:
 			AudioManager.play_3d("explosion", pos, 3.0, 0.05, 78.0)
 			if is_instance_valid(fx):
 				fx.spawn_explosion(pos, 5.4, false)
+			var space_he := get_world_3d().direct_space_state
 			for c in get_tree().get_nodes_in_group("combatants"):
 				if not is_instance_valid(c) or not (c is Node3D):
 					continue
+				var cpos: Vector3 = (c as Node3D).global_position + Vector3.UP * 0.9
+				var dist: float = pos.distance_to(cpos)
+				if c.has_method("add_camera_shake") and dist < 16.0:
+					c.add_camera_shake(clampf(1.0 - dist / 16.0, 0.1, 1.0) * 3.4)
 				if not c.has_method("apply_damage"):
 					continue
-				var dist: float = pos.distance_to((c as Node3D).global_position + Vector3.UP * 0.9)
-				if dist < 8.5:
-					var falloff: float = 1.0 - (dist / 8.5)
-					var dmg: int = int(round(92.0 * falloff * falloff))
+				if dist < 9.0:
+					var falloff: float = 1.0 - (dist / 9.0)
+					var dmg_f: float = 96.0 * falloff * falloff
+					# Thick walls dampen HE blast significantly (authentic CS2 tactical play!)
+					var q_he := PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 0.25, cpos)
+					q_he.collision_mask = 1
+					if not space_he.intersect_ray(q_he).is_empty():
+						dmg_f *= 0.22
+					var dmg: int = int(round(dmg_f))
 					if dmg > 2:
 						c.apply_damage(dmg, owner_team, owner_actor, false, "he_grenade")
 			queue_free()
@@ -83,16 +93,28 @@ func _detonate() -> void:
 			AudioManager.play_3d("flashbang", pos, 2.0, 0.04, 65.0)
 			if is_instance_valid(fx):
 				fx.spawn_explosion(pos, 2.8, true)
-			var player := get_tree().get_first_node_in_group("local_player")
-			if is_instance_valid(player) and player.has_method("apply_flash"):
-				var dist_p: float = pos.distance_to(player.global_position + Vector3.UP * 1.4)
-				if dist_p < 22.0:
-					var strength: float = clampf(1.0 - (dist_p / 22.0), 0.18, 1.0)
-					player.apply_flash(strength * 2.6)
+			var space_fl := get_world_3d().direct_space_state
+			var player := get_tree().get_first_node_in_group("local_player") as PlayerController
+			if is_instance_valid(player) and is_instance_valid(player.camera):
+				var eye: Vector3 = player.camera.global_position
+				var dist_p: float = pos.distance_to(eye)
+				if dist_p < 24.0:
+					var q_fl := PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 0.15, eye)
+					q_fl.collision_mask = 1
+					if space_fl.intersect_ray(q_fl).is_empty():
+						var to_flash: Vector3 = (pos - eye).normalized()
+						var look_dot: float = (-player.camera.global_basis.z).dot(to_flash)
+						var angle_mult: float = 1.0 if look_dot > 0.35 else (0.55 if look_dot > -0.2 else 0.22)
+						var strength: float = clampf(1.0 - (dist_p / 24.0), 0.22, 1.0)
+						player.apply_flash(strength * angle_mult * 2.8)
 			for b in get_tree().get_nodes_in_group("bots"):
 				if is_instance_valid(b) and b.has_method("apply_flash"):
-					if pos.distance_to(b.global_position + Vector3.UP * 1.4) < 16.0:
-						b.apply_flash(2.8)
+					var b_eye: Vector3 = (b as Node3D).global_position + Vector3.UP * 1.4
+					if pos.distance_to(b_eye) < 18.0:
+						var q_bf := PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 0.15, b_eye)
+						q_bf.collision_mask = 1
+						if space_fl.intersect_ray(q_bf).is_empty():
+							b.apply_flash(2.9)
 			queue_free()
 
 		"smoke_grenade":
@@ -109,7 +131,6 @@ func _spawn_smoke_cloud(pos: Vector3) -> void:
 	cloud.global_position = pos + Vector3.UP * 1.05
 
 	var puff_tex: ImageTexture = FXPool.get_soft_puff_texture()
-	var mats: Array[StandardMaterial3D] = []
 
 	# Two shared tint palettes (cool CS2 upper highlight + softer lower shadow) for depth & fast rendering
 	var upper_mat := StandardMaterial3D.new()
@@ -119,7 +140,6 @@ func _spawn_smoke_cloud(pos: Vector3) -> void:
 	upper_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	upper_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	upper_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	mats.append(upper_mat)
 
 	var lower_mat := StandardMaterial3D.new()
 	lower_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -128,7 +148,6 @@ func _spawn_smoke_cloud(pos: Vector3) -> void:
 	lower_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	lower_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	lower_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	mats.append(lower_mat)
 
 	# 16 overlapping soft volumetric billboard puffs arranged in a natural billowing dome
 	var puff_count: int = 16
@@ -146,12 +165,14 @@ func _spawn_smoke_cloud(pos: Vector3) -> void:
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		cloud.add_child(m)
 
-	# Smooth expansion bloom + slow gentle rotation + soft fade-out
+	# Authentic ~15.2s CS2 smoke lifecycle: fast 0.85s bloom, 12.2s hold, 2.2s smooth dissolve
 	cloud.scale = Vector3.ONE * 0.16
-	var tw: Tween = cloud.create_tween()
-	tw.tween_property(cloud, "scale", Vector3.ONE, 0.85).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	tw.parallel().tween_property(cloud, "rotation:y", randf_range(0.35, 0.75), 14.0)
-	tw.tween_interval(12.2)
-	tw.tween_property(upper_mat, "albedo_color:a", 0.0, 2.0)
-	tw.parallel().tween_property(lower_mat, "albedo_color:a", 0.0, 2.0)
-	tw.tween_callback(cloud.queue_free)
+	var rot_tw: Tween = cloud.create_tween()
+	rot_tw.tween_property(cloud, "rotation:y", randf_range(0.45, 0.85), 15.2)
+
+	var life_tw: Tween = cloud.create_tween()
+	life_tw.tween_property(cloud, "scale", Vector3.ONE, 0.85).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	life_tw.tween_interval(12.15)
+	life_tw.tween_property(upper_mat, "albedo_color:a", 0.0, 2.2)
+	life_tw.parallel().tween_property(lower_mat, "albedo_color:a", 0.0, 2.2)
+	life_tw.tween_callback(cloud.queue_free)

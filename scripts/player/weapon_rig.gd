@@ -50,6 +50,9 @@ func equip(new_weapon_id: String, new_skin_id: String = "") -> void:
 	_reloading = false
 	_inspecting = false
 	_ads_target = 0.0
+	if is_instance_valid(flash_root) and flash_root.get_parent() != self:
+		flash_root.reparent(self, false)
+		flash_root.visible = false
 	if is_instance_valid(model_root):
 		model_root.queue_free()
 		model_root = null
@@ -134,26 +137,28 @@ func _build_muzzle_flash() -> void:
 
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(1.0, 0.76, 0.28, 0.95)
+	mat.albedo_texture = FXPool.get_muzzle_flash_texture()
+	mat.albedo_color = Color(1.0, 0.92, 0.78, 0.98)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 
-	# Crossed 3-fin star flash silhouette (way crisper than a bare orange ball!)
-	for i in range(3):
+	# Crossed fiery radial star muzzle flare
+	for i in range(2):
 		var q := MeshInstance3D.new()
 		var qm := QuadMesh.new()
-		qm.size = Vector2(0.24, 0.24)
+		qm.size = Vector2(0.32, 0.32)
 		q.mesh = qm
 		q.material_override = mat
-		q.rotation_degrees = Vector3(0, 0, i * 60.0)
+		q.rotation_degrees = Vector3(0, 0, i * 45.0)
 		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		flash_root.add_child(q)
 
 	flash_light = OmniLight3D.new()
 	flash_light.light_color = Color(1.0, 0.72, 0.30)
-	flash_light.light_energy = 4.0
-	flash_light.omni_range = 6.5
+	flash_light.light_energy = 4.2
+	flash_light.omni_range = 7.0
 	flash_light.shadow_enabled = false
 	flash_root.add_child(flash_light)
 

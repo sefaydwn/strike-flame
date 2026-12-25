@@ -42,9 +42,10 @@ var _is_defusing: bool = false
 var _spotted_timer: float = 0.0 # for radar blip visibility
 var _death_tween: Tween
 var _flinch_tween: Tween
+var _has_nade: bool = true
 
-var _char_cache: Dictionary = {}
-var _wpn_cache: Dictionary = {}
+static var _shared_char_cache: Dictionary = {}
+static var _shared_wpn_cache: Dictionary = {}
 
 func _ready() -> void:
 	add_to_group("bots")
@@ -92,6 +93,7 @@ func reset_bot(spawn_pos: Vector3, yaw: float, new_weapon: String) -> void:
 	_spotted_timer = 0.0
 	_shot_timer = randf_range(0.55, 1.1)
 	_burst_left = 0
+	_has_nade = true
 	global_position = spawn_pos
 	rotation = Vector3(0, yaw, 0)
 	velocity = Vector3.ZERO
@@ -111,10 +113,12 @@ func reset_bot(spawn_pos: Vector3, yaw: float, new_weapon: String) -> void:
 	_equip_weapon_visual(weapon_id)
 
 func _build_character_visual() -> void:
-	var model_path := "res://assets/characters/alpha_swat.glb" if team == 0 else "res://assets/characters/bravo_soldier.glb"
+	var model_path: String = "res://assets/characters/alpha_swat.glb" if team == 0 else "res://assets/characters/bravo_soldier.glb"
 	if not ResourceLoader.exists(model_path):
 		return
-	var packed: PackedScene = ResourceLoader.load(model_path)
+	if not _shared_char_cache.has(model_path):
+		_shared_char_cache[model_path] = ResourceLoader.load(model_path)
+	var packed: PackedScene = _shared_char_cache[model_path]
 	if packed == null:
 		return
 	_visual_root = Node3D.new()
@@ -208,7 +212,9 @@ func _equip_weapon_visual(w_id: String) -> void:
 	var path: String = str(w.get("model", ""))
 	if path.is_empty() or not ResourceLoader.exists(path):
 		return
-	var packed: PackedScene = ResourceLoader.load(path)
+	if not _shared_wpn_cache.has(path):
+		_shared_wpn_cache[path] = ResourceLoader.load(path)
+	var packed: PackedScene = _shared_wpn_cache[path]
 	if packed == null:
 		return
 	var inst := packed.instantiate() as Node3D
@@ -226,14 +232,16 @@ func _equip_weapon_visual(w_id: String) -> void:
 
 	_muzzle_flash = MeshInstance3D.new()
 	var qm := QuadMesh.new()
-	qm.size = Vector2(0.32, 0.32)
+	qm.size = Vector2(0.42, 0.42)
 	_muzzle_flash.mesh = qm
 	var fm := StandardMaterial3D.new()
 	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	fm.albedo_color = Color(1.0, 0.78, 0.30, 0.95)
+	fm.albedo_texture = FXPool.get_muzzle_flash_texture()
+	fm.albedo_color = Color(1.0, 0.92, 0.78, 0.98)
 	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	fm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	fm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	fm.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	_muzzle_flash.material_override = fm
 	_muzzle_flash.position = Vector3(0.0, 1.20, -1.02)
 	_muzzle_flash.visible = false
@@ -266,9 +274,13 @@ func _animate_skeleton(delta: float) -> void:
 	var m: float = clampf(hspd / 4.2, 0.0, 1.0)
 	_gait += delta * lerpf(1.5, 9.5, m)
 	var swing: float = sin(_gait) * m * 0.45
-	# Stride legs strictly forward/back around skeleton +X axis (verified across SWAT & Soldier rigs)
+	var knee_l: float = maxf(-sin(_gait), 0.0) * m * 0.58
+	var knee_r: float = maxf(sin(_gait), 0.0) * m * 0.58
+	# Stride legs + natural backward knee bend around skeleton +X (cross(+X, -Z) = +Y back)
 	_pose_bone("UpperLeg.L", Quaternion(Vector3(1.0, 0.0, 0.0), swing))
 	_pose_bone("UpperLeg.R", Quaternion(Vector3(1.0, 0.0, 0.0), -swing))
+	_pose_bone("LowerLeg.L", Quaternion(Vector3(1.0, 0.0, 0.0), knee_l))
+	_pose_bone("LowerLeg.R", Quaternion(Vector3(1.0, 0.0, 0.0), knee_r))
 	# Verified downward+forward tactical rifle-holding pose (hands at ~1.12m height, 0.35m forward)
 	var q_arm_r: Quaternion = Quaternion(Vector3(0.0, 0.0, 1.0), 0.92) * Quaternion(Vector3(0.0, -1.0, 0.0), 0.85)
 	var q_fore_r: Quaternion = Quaternion(Vector3(0.0, 0.0, 1.0), 0.65) * Quaternion(Vector3(1.0, 0.0, 0.0), -0.35)
@@ -278,6 +290,15 @@ func _animate_skeleton(delta: float) -> void:
 	_pose_bone("LowerArm.R", q_fore_r)
 	_pose_bone("UpperArm.L", q_arm_l)
 	_pose_bone("LowerArm.L", q_fore_l)
+
+	# Audible 3D spatial bot footsteps when moving on floor (lets player read pushes like real CS2!)
+	if is_on_floor() and hspd > 1.8:
+		_step_timer -= delta
+		if _step_timer <= 0.0:
+			_step_timer = clampf(0.50 - hspd * 0.025, 0.30, 0.48)
+			AudioManager.play_footstep(global_position, false, false)
+	else:
+		_step_timer = 0.16
 
 func _physics_process(delta: float) -> void:
 	if not _alive:
@@ -431,6 +452,20 @@ func _has_los(target: Node3D) -> bool:
 	q.exclude = [get_rid()]
 	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
+func _throw_tactical_grenade(target_pos: Vector3) -> void:
+	var g := GrenadeEntity.new()
+	var roll: float = randf()
+	g.kind = "smoke_grenade" if roll < 0.35 else ("flashbang" if roll < 0.70 else "he_grenade")
+	g.owner_actor = self
+	g.owner_team = team
+	get_tree().current_scene.add_child(g)
+	var start_p: Vector3 = global_position + Vector3.UP * 1.45 - global_basis.z * 0.5
+	var to_t: Vector3 = target_pos - start_p
+	var d: float = clampf(to_t.length(), 8.0, 22.0)
+	g.global_position = start_p
+	g.linear_velocity = to_t.normalized() * (d * 0.72) + Vector3.UP * 4.2
+	AudioManager.play_3d("grenade_pin", start_p, -6.0, 0.06, 26.0)
+
 func _fire_at_target(target: Node3D, dist: float, diff: int) -> void:
 	var w := WeaponDB.get_weapon(weapon_id)
 	var base_int := float(w.get("fire_rate", 0.14))
@@ -440,6 +475,12 @@ func _fire_at_target(target: Node3D, dist: float, diff: int) -> void:
 		_shot_timer += (0.55 if diff == 0 else (0.32 if diff == 1 else 0.18))
 	_burst_left -= 1
 
+	if _has_nade and diff >= 1 and dist > 12.0 and dist < 26.0 and randf() < 0.08:
+		_has_nade = false
+		_throw_tactical_grenade(target.global_position)
+		_shot_timer = 0.85
+		return
+
 	var muzzle := global_position + Vector3.UP * 1.28 - global_basis.z * 0.72
 	var aim_pt := target.global_position + Vector3.UP * randf_range(1.0, 1.5)
 	var spread := (0.14 if diff == 0 else (0.085 if diff == 1 else 0.048)) * (1.0 + dist * 0.01)
@@ -448,6 +489,7 @@ func _fire_at_target(target: Node3D, dist: float, diff: int) -> void:
 
 	if is_instance_valid(_muzzle_flash):
 		_muzzle_flash.visible = true
+		_muzzle_flash.scale = Vector3.ONE * randf_range(0.85, 1.25)
 		_flash_timer = 0.045
 	AudioManager.play_3d(str(w.get("sfx", "ak47")), muzzle, -4.5, 0.06, 56.0)
 

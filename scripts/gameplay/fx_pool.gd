@@ -10,6 +10,7 @@ const MAX_CASINGS: int = 16
 
 static var _soft_tex: ImageTexture = null
 static var _ring_tex: ImageTexture = null
+static var _muzzle_tex: ImageTexture = null
 
 var _holes: Array[MeshInstance3D] = []
 var _hole_idx: int = 0
@@ -22,6 +23,28 @@ var _dust_mat: StandardMaterial3D
 var _casing_mesh: CylinderMesh
 var _casing_mat: StandardMaterial3D
 var _casings: Array[Dictionary] = []
+
+static func get_muzzle_flash_texture() -> ImageTexture:
+	if _muzzle_tex != null:
+		return _muzzle_tex
+	var sz: int = 64
+	var img: Image = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	var half: float = float(sz) * 0.5
+	for y in range(sz):
+		for x in range(sz):
+			var dx: float = (float(x) - half + 0.5) / half
+			var dy: float = (float(y) - half + 0.5) / half
+			var r: float = sqrt(dx * dx + dy * dy)
+			var ang: float = atan2(dy, dx)
+			var spikes: float = pow(absf(cos(ang * 3.0)), 4.0) * 0.55 + pow(absf(sin(ang * 2.0 + 0.4)), 6.0) * 0.25
+			var rad_lim: float = 0.36 + spikes * 0.62
+			var core: float = clampf(1.0 - smoothstep(0.05, 0.42, r), 0.0, 1.0)
+			var flame: float = clampf(1.0 - smoothstep(0.0, rad_lim, r), 0.0, 1.0)
+			var a: float = clampf(core * 0.9 + flame * 0.88, 0.0, 1.0)
+			var col := Color(1.0, lerpf(0.46, 0.98, core), lerpf(0.08, 0.85, core * core), a * a)
+			img.set_pixel(x, y, col)
+	_muzzle_tex = ImageTexture.create_from_image(img)
+	return _muzzle_tex
 
 static func get_soft_puff_texture() -> ImageTexture:
 	if _soft_tex != null:
@@ -123,7 +146,7 @@ func _ready() -> void:
 		c.visible = false
 		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(c)
-		_casings.append({"node": c, "vel": Vector3.ZERO, "rot": Vector3.ZERO, "life": 0.0})
+		_casings.append({"node": c, "vel": Vector3.ZERO, "rot": Vector3.ZERO, "life": 0.0, "floor_y": 0.02})
 
 func _process(delta: float) -> void:
 	for c in _casings:
@@ -139,8 +162,9 @@ func _process(delta: float) -> void:
 		var vel: Vector3 = c["vel"]
 		vel.y -= 15.0 * delta
 		node.global_position += vel * delta
-		if node.global_position.y < 0.02 and vel.y < 0.0:
-			node.global_position.y = 0.02
+		var fy: float = float(c["floor_y"])
+		if node.global_position.y < fy and vel.y < 0.0:
+			node.global_position.y = fy
 			vel.y *= -0.35
 			vel.x *= 0.65
 			vel.z *= 0.65
@@ -220,7 +244,7 @@ func spawn_impact_sparks(pos: Vector3, normal: Vector3, is_flesh: bool = false, 
 		tw.tween_property(dm, "albedo_color:a", 0.0, 0.36)
 		tw.chain().tween_callback(puff.queue_free)
 
-func spawn_shell_casing(world_pos: Vector3, right_dir: Vector3, up_dir: Vector3) -> void:
+func spawn_shell_casing(world_pos: Vector3, right_dir: Vector3, up_dir: Vector3, floor_y: float = -999.0) -> void:
 	for c in _casings:
 		if float(c["life"]) <= 0.0:
 			var n: MeshInstance3D = c["node"]
@@ -229,6 +253,7 @@ func spawn_shell_casing(world_pos: Vector3, right_dir: Vector3, up_dir: Vector3)
 			n.visible = true
 			c["vel"] = right_dir * randf_range(1.9, 3.2) + up_dir * randf_range(1.6, 2.5)
 			c["rot"] = Vector3(randf_range(-16, 16), randf_range(-14, 14), randf_range(-12, 12))
+			c["floor_y"] = floor_y if floor_y > -500.0 else maxf(world_pos.y - 1.48, 0.02)
 			c["life"] = 1.35
 			return
 
@@ -330,3 +355,8 @@ func spawn_explosion(pos: Vector3, radius: float = 4.5, is_flash: bool = false) 
 func clear_holes() -> void:
 	for h in _holes:
 		h.visible = false
+	for c in _casings:
+		c["life"] = 0.0
+		var n: MeshInstance3D = c["node"]
+		if is_instance_valid(n):
+			n.visible = false
