@@ -1,54 +1,101 @@
 extends Node3D
 class_name FXPool
-## Mobile-safe pooled VFX manager: tracers, bullet holes, sparks, brass casings, hit bursts, explosions.
+## Mobile-safe pooled CS2-quality VFX manager:
+## - Soft procedural radial puff texture (used for smoke, explosion fireballs, wall dust, flash pop)
+## - Glowing tapered tracers, bullet holes, impact dust/sparks, headshot flare, brass casings
+## - Multi-layer HE explosions (flash core + fireball puffs + shockwave ring + debris smoke + sparks)
 
-const MAX_HOLES := 48
-const MAX_TRACERS := 16
-const MAX_CASINGS := 14
+const MAX_HOLES: int = 56
+const MAX_CASINGS: int = 16
+
+static var _soft_tex: ImageTexture = null
+static var _ring_tex: ImageTexture = null
 
 var _holes: Array[MeshInstance3D] = []
-var _hole_idx := 0
+var _hole_idx: int = 0
 var _hole_mat: StandardMaterial3D
 var _hole_mesh: QuadMesh
 var _tracer_mat: StandardMaterial3D
 var _spark_mat: StandardMaterial3D
 var _blood_mat: StandardMaterial3D
-var _smoke_mat: StandardMaterial3D
+var _dust_mat: StandardMaterial3D
 var _casing_mesh: CylinderMesh
 var _casing_mat: StandardMaterial3D
 var _casings: Array[Dictionary] = []
 
+static func get_soft_puff_texture() -> ImageTexture:
+	if _soft_tex != null:
+		return _soft_tex
+	var sz: int = 64
+	var img: Image = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	var half: float = float(sz) * 0.5
+	for y in range(sz):
+		for x in range(sz):
+			var dx: float = (float(x) - half + 0.5) / half
+			var dy: float = (float(y) - half + 0.5) / half
+			var r: float = sqrt(dx * dx + dy * dy)
+			var n: float = sin(float(x) * 0.34 + float(y) * 0.21) * 0.08 + cos(float(x) * 0.22 - float(y) * 0.38) * 0.06
+			var a: float = clampf(1.0 - smoothstep(0.18, 0.96, r + n), 0.0, 1.0)
+			a = a * a * (3.0 - 2.0 * a)
+			var shade: float = clampf(0.92 - dy * 0.14 - r * 0.10, 0.68, 1.0)
+			img.set_pixel(x, y, Color(shade, shade, shade, a))
+	_soft_tex = ImageTexture.create_from_image(img)
+	return _soft_tex
+
+static func get_ring_texture() -> ImageTexture:
+	if _ring_tex != null:
+		return _ring_tex
+	var sz: int = 64
+	var img: Image = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	var half: float = float(sz) * 0.5
+	for y in range(sz):
+		for x in range(sz):
+			var dx: float = (float(x) - half + 0.5) / half
+			var dy: float = (float(y) - half + 0.5) / half
+			var r: float = sqrt(dx * dx + dy * dy)
+			var band: float = 1.0 - clampf(absf(r - 0.72) / 0.18, 0.0, 1.0)
+			var a: float = band * band
+			img.set_pixel(x, y, Color(1.0, 0.88, 0.66, a))
+	_ring_tex = ImageTexture.create_from_image(img)
+	return _ring_tex
+
 func _ready() -> void:
 	add_to_group("fx_pool")
+	var puff: ImageTexture = get_soft_puff_texture()
+
 	_hole_mesh = QuadMesh.new()
-	_hole_mesh.size = Vector2(0.085, 0.085)
+	_hole_mesh.size = Vector2(0.095, 0.095)
 	_hole_mat = StandardMaterial3D.new()
-	_hole_mat.albedo_color = Color(0.06, 0.055, 0.05, 0.92)
+	_hole_mat.albedo_texture = puff
+	_hole_mat.albedo_color = Color(0.05, 0.045, 0.04, 0.94)
 	_hole_mat.roughness = 0.95
 	_hole_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_hole_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 	_tracer_mat = StandardMaterial3D.new()
 	_tracer_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_tracer_mat.albedo_color = Color(1.0, 0.85, 0.45, 0.85)
+	_tracer_mat.albedo_color = Color(1.0, 0.86, 0.42, 0.92)
 	_tracer_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_tracer_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 
 	_spark_mat = StandardMaterial3D.new()
 	_spark_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_spark_mat.albedo_color = Color(1.0, 0.72, 0.25, 1.0)
+	_spark_mat.albedo_color = Color(1.0, 0.76, 0.28, 1.0)
 	_spark_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 
 	_blood_mat = StandardMaterial3D.new()
 	_blood_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_blood_mat.albedo_color = Color(0.85, 0.14, 0.12, 0.9)
+	_blood_mat.albedo_texture = puff
+	_blood_mat.albedo_color = Color(0.76, 0.10, 0.08, 0.88)
 	_blood_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_blood_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 
-	_smoke_mat = StandardMaterial3D.new()
-	_smoke_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
-	_smoke_mat.albedo_color = Color(0.76, 0.79, 0.82, 0.90)
-	_smoke_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_smoke_mat.roughness = 1.0
+	_dust_mat = StandardMaterial3D.new()
+	_dust_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_dust_mat.albedo_texture = puff
+	_dust_mat.albedo_color = Color(0.76, 0.72, 0.64, 0.52)
+	_dust_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_dust_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 
 	_casing_mesh = CylinderMesh.new()
 	_casing_mesh.top_radius = 0.0045
@@ -80,7 +127,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	for c in _casings:
-		var life: float = c["life"]
+		var life: float = float(c["life"])
 		if life <= 0.0:
 			continue
 		life -= delta
@@ -102,57 +149,76 @@ func _process(delta: float) -> void:
 		node.rotation += r * delta
 
 func spawn_tracer(from_pos: Vector3, to_pos: Vector3) -> void:
-	var dist := from_pos.distance_to(to_pos)
+	var dist: float = from_pos.distance_to(to_pos)
 	if dist < 0.8:
 		return
 	var mesh_inst := MeshInstance3D.new()
 	var box := BoxMesh.new()
-	var seg_len := minf(dist * 0.45, 7.5)
-	box.size = Vector3(0.016, 0.016, seg_len)
+	var seg_len: float = minf(dist * 0.48, 8.8)
+	box.size = Vector3(0.019, 0.019, seg_len)
 	mesh_inst.mesh = box
 	mesh_inst.material_override = _tracer_mat
 	mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mesh_inst)
-	mesh_inst.global_position = from_pos.lerp(to_pos, 0.15)
+	mesh_inst.global_position = from_pos.lerp(to_pos, 0.14)
 	mesh_inst.look_at(to_pos, Vector3.UP)
-	var tw := create_tween()
-	tw.tween_property(mesh_inst, "global_position", to_pos, clampf(dist / 130.0, 0.04, 0.12))
-	tw.parallel().tween_property(mesh_inst, "scale", Vector3(0.4, 0.4, 0.6), clampf(dist / 130.0, 0.04, 0.12))
+	var dur: float = clampf(dist / 145.0, 0.038, 0.11)
+	var tw: Tween = create_tween()
+	tw.tween_property(mesh_inst, "global_position", to_pos, dur)
+	tw.parallel().tween_property(mesh_inst, "scale", Vector3(0.35, 0.35, 0.55), dur)
 	tw.tween_callback(mesh_inst.queue_free)
 
 func spawn_bullet_hole(pos: Vector3, normal: Vector3) -> void:
-	var h := _holes[_hole_idx]
+	var h: MeshInstance3D = _holes[_hole_idx]
 	_hole_idx = (_hole_idx + 1) % _holes.size()
-	var n := normal.normalized()
-	h.global_position = pos + n * 0.014
+	var n: Vector3 = normal.normalized()
+	h.global_position = pos + n * 0.015
 	if absf(n.dot(Vector3.UP)) > 0.98:
 		h.look_at(h.global_position + n, Vector3.FORWARD)
 	else:
 		h.look_at(h.global_position + n, Vector3.UP)
 	h.rotate_object_local(Vector3.FORWARD, randf() * TAU)
-	h.scale = Vector3.ONE * randf_range(0.85, 1.35)
+	h.scale = Vector3.ONE * randf_range(0.85, 1.38)
 	h.visible = true
 
 func spawn_impact_sparks(pos: Vector3, normal: Vector3, is_flesh: bool = false, is_headshot: bool = false) -> void:
+	var n: Vector3 = normal.normalized()
 	var p := CPUParticles3D.new()
 	p.one_shot = true
 	p.explosiveness = 1.0
-	p.amount = 14 if is_headshot else (9 if is_flesh else 7)
+	p.amount = 14 if is_headshot else (8 if is_flesh else 7)
 	p.lifetime = 0.28 if is_headshot else 0.22
-	p.direction = normal.normalized()
-	p.spread = 55.0 if is_headshot else 42.0
+	p.direction = n
+	p.spread = 58.0 if is_headshot else 44.0
 	p.initial_velocity_min = 3.2 if is_headshot else 2.2
-	p.initial_velocity_max = 7.5 if is_headshot else 5.2
+	p.initial_velocity_max = 7.8 if is_headshot else 5.2
 	p.gravity = Vector3(0, -14.0, 0)
 	var m := BoxMesh.new()
-	m.size = Vector3.ONE * (0.065 if is_headshot else 0.045)
+	m.size = Vector3(0.032, 0.032, 0.095) if not is_flesh else Vector3.ONE * 0.085
 	p.mesh = m
 	p.material_override = _spark_mat if (is_headshot or not is_flesh) else _blood_mat
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(p)
 	p.global_position = pos
 	p.emitting = true
-	get_tree().create_timer(0.5).timeout.connect(p.queue_free)
+	get_tree().create_timer(0.45).timeout.connect(p.queue_free)
+
+	# Soft wall dust puff (CS2 feel!)
+	if not is_flesh:
+		var puff := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(0.32, 0.32)
+		puff.mesh = qm
+		var dm := _dust_mat.duplicate() as StandardMaterial3D
+		puff.material_override = dm
+		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(puff)
+		puff.global_position = pos + n * 0.08
+		var tw: Tween = create_tween().set_parallel(true)
+		tw.tween_property(puff, "scale", Vector3.ONE * 2.1, 0.36).set_ease(Tween.EASE_OUT)
+		tw.tween_property(puff, "global_position", puff.global_position + n * 0.28 + Vector3.UP * 0.14, 0.36)
+		tw.tween_property(dm, "albedo_color:a", 0.0, 0.36)
+		tw.chain().tween_callback(puff.queue_free)
 
 func spawn_shell_casing(world_pos: Vector3, right_dir: Vector3, up_dir: Vector3) -> void:
 	for c in _casings:
@@ -166,42 +232,100 @@ func spawn_shell_casing(world_pos: Vector3, right_dir: Vector3, up_dir: Vector3)
 			c["life"] = 1.35
 			return
 
-func spawn_explosion(pos: Vector3, radius: float = 4.5) -> void:
-	var ball := MeshInstance3D.new()
-	var sph := SphereMesh.new()
-	sph.radius = 0.65
-	sph.height = 1.3
-	ball.mesh = sph
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(1.0, 0.62, 0.18, 0.95)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	ball.material_override = mat
-	add_child(ball)
-	ball.global_position = pos + Vector3.UP * 0.4
-	var tw := create_tween()
-	tw.tween_property(ball, "scale", Vector3.ONE * (radius * 0.85), 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
-	tw.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.38)
-	tw.tween_callback(ball.queue_free)
+func spawn_explosion(pos: Vector3, radius: float = 4.5, is_flash: bool = false) -> void:
+	var puff_tex: ImageTexture = get_soft_puff_texture()
 
+	# 1. Core bright flash billboard
+	var flash := MeshInstance3D.new()
+	var fq := QuadMesh.new()
+	fq.size = Vector2(radius * 0.9, radius * 0.9)
+	flash.mesh = fq
+	var fm := StandardMaterial3D.new()
+	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fm.albedo_texture = puff_tex
+	fm.albedo_color = Color(1.0, 0.96, 0.85, 0.96) if is_flash else Color(1.0, 0.72, 0.24, 0.96)
+	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	fm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	flash.material_override = fm
+	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(flash)
+	flash.global_position = pos + Vector3.UP * 0.45
+	var ftw: Tween = create_tween().set_parallel(true)
+	ftw.tween_property(flash, "scale", Vector3.ONE * (1.8 if is_flash else 2.2), 0.16).set_ease(Tween.EASE_OUT)
+	ftw.tween_property(fm, "albedo_color:a", 0.0, 0.26)
+	ftw.chain().tween_callback(flash.queue_free)
+
+	if is_flash:
+		return
+
+	# 2. Ground shockwave ring
+	var ring := MeshInstance3D.new()
+	var rq := QuadMesh.new()
+	rq.size = Vector2(radius * 0.9, radius * 0.9)
+	rq.orientation = PlaneMesh.FACE_Y
+	ring.mesh = rq
+	var rm := StandardMaterial3D.new()
+	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rm.albedo_texture = get_ring_texture()
+	rm.albedo_color = Color(1.0, 0.82, 0.48, 0.75)
+	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	rm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	ring.material_override = rm
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ring)
+	ring.global_position = Vector3(pos.x, maxf(pos.y, 0.06), pos.z)
+	var rtw: Tween = create_tween().set_parallel(true)
+	rtw.tween_property(ring, "scale", Vector3.ONE * 2.5, 0.34).set_ease(Tween.EASE_OUT)
+	rtw.tween_property(rm, "albedo_color:a", 0.0, 0.36)
+	rtw.chain().tween_callback(ring.queue_free)
+
+	# 3. Layered fiery + dark debris smoke puffs
+	for i in range(6):
+		var s := MeshInstance3D.new()
+		var sq := QuadMesh.new()
+		var base_sz: float = randf_range(1.5, 2.4)
+		sq.size = Vector2(base_sz, base_sz)
+		s.mesh = sq
+		var sm := StandardMaterial3D.new()
+		sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		sm.albedo_texture = puff_tex
+		var is_fire: bool = (i < 3)
+		sm.albedo_color = Color(1.0, 0.42, 0.10, 0.88) if is_fire else Color(0.18, 0.17, 0.16, 0.78)
+		sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		sm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		s.material_override = sm
+		s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(s)
+		var off := Vector3(randf_range(-0.9, 0.9), randf_range(0.2, 0.9), randf_range(-0.9, 0.9))
+		s.global_position = pos + off
+		var dur: float = randf_range(0.42, 0.62) if is_fire else randf_range(1.05, 1.55)
+		var stw: Tween = create_tween().set_parallel(true)
+		stw.tween_property(s, "scale", Vector3.ONE * randf_range(1.9, 2.8), dur).set_ease(Tween.EASE_OUT)
+		stw.tween_property(s, "global_position", s.global_position + Vector3(off.x * 0.9, randf_range(1.2, 2.6), off.z * 0.9), dur)
+		stw.tween_property(sm, "albedo_color:a", 0.0, dur)
+		stw.chain().tween_callback(s.queue_free)
+
+	# 4. Crisp spark debris burst
 	var p := CPUParticles3D.new()
 	p.one_shot = true
 	p.explosiveness = 1.0
-	p.amount = 24
-	p.lifetime = 0.65
+	p.amount = 22
+	p.lifetime = 0.62
 	p.spread = 180.0
 	p.initial_velocity_min = 4.5
-	p.initial_velocity_max = 12.0
-	p.gravity = Vector3(0, -12, 0)
+	p.initial_velocity_max = 12.5
+	p.gravity = Vector3(0, -14, 0)
 	var bm := BoxMesh.new()
-	bm.size = Vector3.ONE * 0.18
+	bm.size = Vector3(0.06, 0.06, 0.22)
 	p.mesh = bm
 	p.material_override = _spark_mat
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(p)
 	p.global_position = pos + Vector3.UP * 0.35
 	p.emitting = true
-	get_tree().create_timer(1.0).timeout.connect(p.queue_free)
+	get_tree().create_timer(0.9).timeout.connect(p.queue_free)
 
 func clear_holes() -> void:
 	for h in _holes:

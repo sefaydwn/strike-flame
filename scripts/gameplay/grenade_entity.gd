@@ -1,13 +1,14 @@
 extends RigidBody3D
 class_name GrenadeEntity
-## Physical bouncing tactical grenade: HE, Flashbang, or Smoke (smoke blocks bot LOS!).
+## Physical bouncing tactical grenade: HE, Flashbang, or CS2-style volumetric billboard Smoke
+## (uses soft layered billboard quads for authentic dense smoke with minimal mobile GPU cost).
 
-@export var kind := "he_grenade" # "he_grenade", "flashbang", "smoke_grenade"
+@export var kind: String = "he_grenade" # "he_grenade", "flashbang", "smoke_grenade"
 var owner_actor: Node = null
-var owner_team := 0
-var _fuse := 1.65
-var _detonated := false
-var _bounced_recently := 0.0
+var owner_team: int = 0
+var _fuse: float = 1.65
+var _detonated: bool = false
+var _bounced_recently: float = 0.0
 
 func _ready() -> void:
 	mass = 0.45
@@ -16,7 +17,7 @@ func _ready() -> void:
 	max_contacts_reported = 2
 	body_entered.connect(_on_bounce)
 	var pm := PhysicsMaterial.new()
-	pm.bounce = 0.52
+	pm.bounce = 0.50
 	pm.friction = 0.65
 	physics_material_override = pm
 
@@ -26,12 +27,12 @@ func _ready() -> void:
 	col.shape = sph
 	add_child(col)
 
-	var path := "res://assets/weapons/grenade.glb"
+	var path: String = "res://assets/weapons/grenade.glb"
 	if ResourceLoader.exists(path):
 		var m := (ResourceLoader.load(path) as PackedScene).instantiate() as Node3D
 		if m:
 			m.scale = Vector3.ONE * 1.45
-			var tint := Color("#4f5e36") if kind == "he_grenade" else (Color("#d2d7dc") if kind == "flashbang" else Color("#537d8c"))
+			var tint: Color = Color("#4f5e36") if kind == "he_grenade" else (Color("#d2d7dc") if kind == "flashbang" else Color("#4b7b8e"))
 			for mi in m.find_children("*", "MeshInstance3D", true, false):
 				var mat := StandardMaterial3D.new()
 				mat.albedo_color = tint
@@ -57,23 +58,23 @@ func _detonate() -> void:
 	_detonated = true
 	visible = false
 	freeze = true
-	var pos := global_position
+	var pos: Vector3 = global_position
 	var fx := get_tree().get_first_node_in_group("fx_pool") as FXPool
 
 	match kind:
 		"he_grenade":
 			AudioManager.play_3d("explosion", pos, 3.0, 0.05, 78.0)
 			if is_instance_valid(fx):
-				fx.spawn_explosion(pos, 5.2)
+				fx.spawn_explosion(pos, 5.4, false)
 			for c in get_tree().get_nodes_in_group("combatants"):
 				if not is_instance_valid(c) or not (c is Node3D):
 					continue
 				if not c.has_method("apply_damage"):
 					continue
-				var dist := pos.distance_to((c as Node3D).global_position + Vector3.UP * 0.9)
+				var dist: float = pos.distance_to((c as Node3D).global_position + Vector3.UP * 0.9)
 				if dist < 8.5:
-					var falloff := 1.0 - (dist / 8.5)
-					var dmg := int(round(92.0 * falloff * falloff))
+					var falloff: float = 1.0 - (dist / 8.5)
+					var dmg: int = int(round(92.0 * falloff * falloff))
 					if dmg > 2:
 						c.apply_damage(dmg, owner_team, owner_actor, false, "he_grenade")
 			queue_free()
@@ -81,12 +82,12 @@ func _detonate() -> void:
 		"flashbang":
 			AudioManager.play_3d("flashbang", pos, 2.0, 0.04, 65.0)
 			if is_instance_valid(fx):
-				fx.spawn_explosion(pos, 1.8)
+				fx.spawn_explosion(pos, 2.8, true)
 			var player := get_tree().get_first_node_in_group("local_player")
 			if is_instance_valid(player) and player.has_method("apply_flash"):
-				var dist_p := pos.distance_to(player.global_position + Vector3.UP * 1.4)
+				var dist_p: float = pos.distance_to(player.global_position + Vector3.UP * 1.4)
 				if dist_p < 22.0:
-					var strength := clampf(1.0 - (dist_p / 22.0), 0.18, 1.0)
+					var strength: float = clampf(1.0 - (dist_p / 22.0), 0.18, 1.0)
 					player.apply_flash(strength * 2.6)
 			for b in get_tree().get_nodes_in_group("bots"):
 				if is_instance_valid(b) and b.has_method("apply_flash"):
@@ -103,35 +104,54 @@ func _spawn_smoke_cloud(pos: Vector3) -> void:
 	var cloud := Node3D.new()
 	cloud.name = "ActiveSmokeCloud"
 	cloud.add_to_group("smoke_clouds")
-	cloud.set_meta("radius", 4.1)
+	cloud.set_meta("radius", 4.35)
 	get_tree().current_scene.add_child(cloud)
-	cloud.global_position = pos + Vector3.UP * 1.2
+	cloud.global_position = pos + Vector3.UP * 1.05
 
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
-	mat.albedo_color = Color(0.76, 0.80, 0.83, 0.90)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.roughness = 1.0
-	var offsets := [
-		Vector3.ZERO, Vector3(1.5, -0.1, 1.0), Vector3(-1.4, -0.2, 0.9),
-		Vector3(0.9, 0.2, -1.5), Vector3(-1.2, 0.1, -1.2), Vector3(0.0, 1.35, 0.0),
-	]
-	for off in offsets:
+	var puff_tex: ImageTexture = FXPool.get_soft_puff_texture()
+	var mats: Array[StandardMaterial3D] = []
+
+	# Two shared tint palettes (cool CS2 upper highlight + softer lower shadow) for depth & fast rendering
+	var upper_mat := StandardMaterial3D.new()
+	upper_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	upper_mat.albedo_texture = puff_tex
+	upper_mat.albedo_color = Color(0.84, 0.88, 0.90, 0.94)
+	upper_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	upper_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	upper_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	mats.append(upper_mat)
+
+	var lower_mat := StandardMaterial3D.new()
+	lower_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lower_mat.albedo_texture = puff_tex
+	lower_mat.albedo_color = Color(0.56, 0.62, 0.67, 0.92)
+	lower_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	lower_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	lower_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	mats.append(lower_mat)
+
+	# 16 overlapping soft volumetric billboard puffs arranged in a natural billowing dome
+	var puff_count: int = 16
+	for i in range(puff_count):
+		var angle: float = float(i) * (TAU / float(puff_count)) + randf_range(-0.22, 0.22)
+		var ring_r: float = randf_range(0.0, 2.35) if i < 11 else randf_range(0.4, 1.35)
+		var y_off: float = randf_range(-0.35, 1.15) if i < 11 else randf_range(1.15, 2.15)
+		var sz: float = randf_range(3.6, 5.1)
+		var qm := QuadMesh.new()
+		qm.size = Vector2(sz, sz)
 		var m := MeshInstance3D.new()
-		var s := SphereMesh.new()
-		s.radius = randf_range(1.65, 2.25)
-		s.height = s.radius * 1.75
-		s.radial_segments = 12
-		s.rings = 7
-		m.mesh = s
-		m.material_override = mat
-		m.position = off
+		m.mesh = qm
+		m.material_override = upper_mat if y_off > 0.45 else lower_mat
+		m.position = Vector3(cos(angle) * ring_r, y_off, sin(angle) * ring_r)
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		cloud.add_child(m)
 
-	cloud.scale = Vector3.ONE * 0.15
-	var tw := cloud.create_tween()
-	tw.tween_property(cloud, "scale", Vector3.ONE, 0.75).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	tw.tween_interval(12.0)
-	tw.tween_property(mat, "albedo_color:a", 0.0, 1.8)
+	# Smooth expansion bloom + slow gentle rotation + soft fade-out
+	cloud.scale = Vector3.ONE * 0.16
+	var tw: Tween = cloud.create_tween()
+	tw.tween_property(cloud, "scale", Vector3.ONE, 0.85).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.parallel().tween_property(cloud, "rotation:y", randf_range(0.35, 0.75), 14.0)
+	tw.tween_interval(12.2)
+	tw.tween_property(upper_mat, "albedo_color:a", 0.0, 2.0)
+	tw.parallel().tween_property(lower_mat, "albedo_color:a", 0.0, 2.0)
 	tw.tween_callback(cloud.queue_free)

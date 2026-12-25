@@ -406,12 +406,16 @@ func _build_play_panel() -> PanelContainer:
 
 	v.add_child(UITheme.make_label("HARİTA SEÇİMİ", 12, UITheme.CYAN))
 	var map_row := HBoxContainer.new()
-	map_row.add_theme_constant_override("separation", 10)
+	map_row.add_theme_constant_override("separation", 8)
 	v.add_child(map_row)
-	for item in [["solaris", "SOLARIS\nÇöl & Kemer"], ["bastion", "BASTION\nGece Depo"]]:
+	for item in [
+		["dust2", "DUST 2\nÇöl & Mid"],
+		["inferno", "INFERNO\nKöy & Muz"],
+		["vertigo", "VERTIGO\nGökdelen"],
+	]:
 		var b := Button.new()
 		b.text = str(item[1])
-		b.custom_minimum_size = Vector2(198, 70)
+		b.custom_minimum_size = Vector2(128, 72)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var mp: String = str(item[0])
 		b.pressed.connect(func():

@@ -53,12 +53,20 @@ func start_match(selected_mode: String, selected_map: String) -> void:
 
 	# Build selected map
 	match map_id:
+		"dust2":
+			map_node = Dust2Map.new()
+		"inferno":
+			map_node = InfernoMap.new()
+		"vertigo":
+			map_node = VertigoMap.new()
 		"bastion":
 			map_node = BastionMap.new()
+		"solaris":
+			map_node = SolarisMap.new()
 		"range":
 			map_node = RangeMap.new()
 		_:
-			map_node = SolarisMap.new()
+			map_node = Dust2Map.new()
 	get_parent().add_child(map_node)
 
 	# Spawn local player

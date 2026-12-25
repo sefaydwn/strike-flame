@@ -12,7 +12,7 @@ var total_wins := 0
 var matches_played := 0
 
 var selected_mode := "5v5" # "5v5", "2v2", "tdm", "range"
-var selected_map := "solaris" # "solaris", "bastion", "range"
+var selected_map: String = "dust2" # "solaris", "bastion", "range"
 var showcase_weapon := "ak47"
 
 # Unlocked skin IDs per weapon ("all" starts with default + desert_camo + carbon unlocked for immediate fun!)
