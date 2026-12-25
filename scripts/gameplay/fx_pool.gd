@@ -205,22 +205,48 @@ func spawn_bullet_hole(pos: Vector3, normal: Vector3) -> void:
 	h.scale = Vector3.ONE * randf_range(0.85, 1.38)
 	h.visible = true
 
-func spawn_impact_sparks(pos: Vector3, normal: Vector3, is_flesh: bool = false, is_headshot: bool = false) -> void:
+static func detect_surface(node: Node) -> String:
+	if not is_instance_valid(node):
+		return "concrete"
+	if node.has_meta("surface"):
+		return str(node.get_meta("surface"))
+	var nm: String = node.name.to_lower()
+	if nm.contains("metal") or nm.contains("steel") or nm.contains("door") or nm.contains("container") or nm.contains("truck") or nm.contains("beam") or nm.contains("railing") or nm.contains("crane") or nm.contains("car") or nm.contains("gen") or nm.contains("power"):
+		return "metal"
+	if nm.contains("wood") or nm.contains("crate") or nm.contains("box") or nm.contains("pallet") or nm.contains("plank") or nm.contains("scaffold") or nm.contains("bench") or nm.contains("cart"):
+		return "wood"
+	if nm.contains("sand") or nm.contains("dust") or nm.contains("dirt"):
+		return "sand"
+	if nm.contains("tile") or nm.contains("cobble") or nm.contains("fountain") or nm.contains("plaza") or nm.contains("marble"):
+		return "tile"
+	return "concrete"
+
+func spawn_impact_sparks(pos: Vector3, normal: Vector3, is_flesh: bool = false, is_headshot: bool = false, surface: String = "stone") -> void:
 	var n: Vector3 = normal.normalized()
+	var is_metal: bool = (not is_flesh and surface == "metal")
+	var is_wood: bool = (not is_flesh and surface == "wood")
 	var p := CPUParticles3D.new()
 	p.one_shot = true
 	p.explosiveness = 1.0
-	p.amount = 14 if is_headshot else (8 if is_flesh else 7)
-	p.lifetime = 0.28 if is_headshot else 0.22
+	p.amount = 14 if is_headshot else (12 if is_metal else (8 if is_flesh else 7))
+	p.lifetime = 0.30 if (is_headshot or is_metal) else 0.22
 	p.direction = n
-	p.spread = 58.0 if is_headshot else 44.0
-	p.initial_velocity_min = 3.2 if is_headshot else 2.2
-	p.initial_velocity_max = 7.8 if is_headshot else 5.2
+	p.spread = 58.0 if (is_headshot or is_metal) else 44.0
+	p.initial_velocity_min = 3.2 if (is_headshot or is_metal) else 2.2
+	p.initial_velocity_max = 8.4 if (is_headshot or is_metal) else 5.2
 	p.gravity = Vector3(0, -14.0, 0)
 	var m := BoxMesh.new()
-	m.size = Vector3(0.032, 0.032, 0.095) if not is_flesh else Vector3.ONE * 0.085
+	m.size = Vector3(0.032, 0.032, 0.095) if (not is_flesh and not is_wood) else (Vector3(0.04, 0.02, 0.11) if is_wood else Vector3.ONE * 0.085)
 	p.mesh = m
-	p.material_override = _spark_mat if (is_headshot or not is_flesh) else _blood_mat
+	if is_headshot or is_metal or (not is_flesh and not is_wood):
+		p.material_override = _spark_mat
+	elif is_wood:
+		var wm := StandardMaterial3D.new()
+		wm.albedo_color = Color("#8f6236")
+		wm.roughness = 0.85
+		p.material_override = wm
+	else:
+		p.material_override = _blood_mat
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(p)
 	p.global_position = pos
@@ -234,6 +260,12 @@ func spawn_impact_sparks(pos: Vector3, normal: Vector3, is_flesh: bool = false, 
 		qm.size = Vector2(0.32, 0.32)
 		puff.mesh = qm
 		var dm := _dust_mat.duplicate() as StandardMaterial3D
+		if surface == "sand":
+			dm.albedo_color = Color(0.84, 0.72, 0.50, 0.58)
+		elif is_wood:
+			dm.albedo_color = Color(0.68, 0.52, 0.34, 0.48)
+		elif is_metal:
+			dm.albedo_color = Color(0.85, 0.88, 0.92, 0.32)
 		puff.material_override = dm
 		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(puff)

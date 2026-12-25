@@ -23,6 +23,10 @@ var timer := 10.0
 var bomb_planted := false
 var bomb_pos := Vector3.ZERO
 var bomb_timer := 40.0
+var bomb_carrier: Node = null
+var bomb_dropped := false
+var dropped_bomb_pos := Vector3.ZERO
+var dropped_bomb_node: Node3D = null
 var defusing := false
 var defuse_team := -1
 var defuse_progress := 0.0
@@ -150,13 +154,20 @@ func _begin_round(first: bool = false, is_halftime: bool = false) -> void:
 	if is_instance_valid(bomb_entity):
 		bomb_entity.queue_free()
 		bomb_entity = null
+	if is_instance_valid(dropped_bomb_node):
+		dropped_bomb_node.queue_free()
+		dropped_bomb_node = null
 	bomb_planted = false
+	bomb_dropped = false
+	bomb_carrier = null
 	defusing = false
 	defuse_progress = 0.0
 	if is_instance_valid(fx_pool):
 		fx_pool.clear_holes()
 	for sc in get_tree().get_nodes_in_group("smoke_clouds"):
 		sc.queue_free()
+	for fz in get_tree().get_nodes_in_group("fire_zones"):
+		fz.queue_free()
 
 	var ct_side: int = 0 if attacking_team == 1 else 1
 	var p_spawn_side: int = 0 if attacking_team == 1 else 1
@@ -171,6 +182,7 @@ func _begin_round(first: bool = false, is_halftime: bool = false) -> void:
 
 	var a_idx: int = 1
 	var b_idx: int = 0
+	var atk_bots: Array[CombatBot] = []
 	for b in bots:
 		var is_ally: bool = b.team == 0
 		var pos: Vector3 = p_spawns[a_idx % p_spawns.size()] if is_ally else e_spawns[b_idx % e_spawns.size()]
@@ -181,6 +193,14 @@ func _begin_round(first: bool = false, is_halftime: bool = false) -> void:
 		var yaw: float = p_yaw if is_ally else e_yaw
 		var bot_gun: String = _pick_bot_weapon(b.team, is_pistol_round)
 		b.reset_bot(pos, yaw, bot_gun)
+		if b.team == attacking_team:
+			atk_bots.append(b)
+
+	if mode == "5v5" or mode == "2v2":
+		if player.team == attacking_team:
+			bomb_carrier = player
+		elif not atk_bots.is_empty():
+			bomb_carrier = atk_bots[randi() % atk_bots.size()]
 
 	if mode == "tdm":
 		state = "LIVE"
@@ -273,6 +293,8 @@ func _process(delta: float) -> void:
 				_end_round(attacking_team, "BOMBA PATLADI")
 				return
 		elif mode == "5v5" or mode == "2v2":
+			if bomb_dropped:
+				_check_dropped_bomb_pickup()
 			timer -= delta
 			if timer <= 0.0:
 				_end_round(1 - attacking_team, "SÜRE DOLDU — SAVUNMA KAZANDI")
@@ -300,8 +322,66 @@ func _process(delta: float) -> void:
 		_hud_emit_timer = 0.0
 		_emit_hud()
 
+func _drop_bomb(pos: Vector3) -> void:
+	if bomb_planted or bomb_dropped:
+		return
+	bomb_carrier = null
+	bomb_dropped = true
+	dropped_bomb_pos = Vector3(pos.x, maxf(pos.y, 0.0) + 0.08, pos.z)
+	if is_instance_valid(dropped_bomb_node):
+		dropped_bomb_node.queue_free()
+	dropped_bomb_node = Node3D.new()
+	dropped_bomb_node.name = "DroppedC4"
+	dropped_bomb_node.position = dropped_bomb_pos
+	var path: String = "res://assets/weapons/c4.glb"
+	if ResourceLoader.exists(path):
+		var m := (ResourceLoader.load(path) as PackedScene).instantiate() as Node3D
+		if m:
+			m.scale = Vector3.ONE * 2.2
+			dropped_bomb_node.add_child(m)
+	var beacon := MeshInstance3D.new()
+	var sph := SphereMesh.new()
+	sph.radius = 0.12
+	sph.height = 0.24
+	beacon.mesh = sph
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color("#ffab38")
+	beacon.material_override = mat
+	beacon.position = Vector3(0.0, 0.28, 0.0)
+	dropped_bomb_node.add_child(beacon)
+	get_parent().add_child(dropped_bomb_node)
+	AudioManager.play_3d("c4_drop", dropped_bomb_pos, 0.5, 0.04, 48.0)
+	round_banner.emit("C4 DÜŞÜRÜLDÜ!", "Saldıran takım radardan alıp kurabilir", Color("#ffab38"))
+	_emit_hud()
+
+func _check_dropped_bomb_pickup() -> void:
+	if is_instance_valid(player) and player.team == attacking_team and player.is_alive():
+		if player.global_position.distance_to(dropped_bomb_pos) < 2.25:
+			_pickup_bomb(player)
+			return
+	for b in bots:
+		if is_instance_valid(b) and b.team == attacking_team and b.is_alive():
+			if b.global_position.distance_to(dropped_bomb_pos) < 2.25:
+				_pickup_bomb(b)
+				return
+
+func _pickup_bomb(actor: Node) -> void:
+	bomb_dropped = false
+	bomb_carrier = actor
+	if is_instance_valid(dropped_bomb_node):
+		dropped_bomb_node.queue_free()
+		dropped_bomb_node = null
+	var ppos: Vector3 = (actor as Node3D).global_position if actor is Node3D else dropped_bomb_pos
+	AudioManager.play_3d("c4_pickup", ppos, 0.5, 0.02, 42.0)
+	if actor == player:
+		round_banner.emit("C4 SENDE!", "A veya B bölgesinde KUR butonuna bas", Color("#3de89a"))
+	else:
+		round_banner.emit("C4 ALINDI!", "Takım arkadaşı bombayı taşıyor", Color("#ffab38"))
+	_emit_hud()
+
 func can_player_plant(pos: Vector3) -> bool:
-	if state != "LIVE" or bomb_planted or player.team != attacking_team:
+	if state != "LIVE" or bomb_planted or player.team != attacking_team or bomb_carrier != player:
 		return false
 	for s in map_node.get_bombsite_positions().values():
 		var sv: Vector3 = s
@@ -316,6 +396,11 @@ func plant_bomb(p_team: int, pos: Vector3) -> bool:
 	if state != "LIVE" or bomb_planted or p_team != attacking_team:
 		return false
 	bomb_planted = true
+	bomb_dropped = false
+	bomb_carrier = null
+	if is_instance_valid(dropped_bomb_node):
+		dropped_bomb_node.queue_free()
+		dropped_bomb_node = null
 	bomb_pos = Vector3(pos.x, maxf(pos.y, 0.0) + 0.04, pos.z)
 	bomb_timer = 40.0
 	bomb_entity = BombEntity.new()
@@ -384,6 +469,9 @@ func on_elimination(attacker: Node, victim: Node, is_hs: bool, w_id: String) -> 
 		stats[v_name]["deaths"] += 1
 
 	killfeed_event.emit(k_name, k_team, v_name, v_team, w_id, is_hs)
+
+	if (mode == "5v5" or mode == "2v2") and not bomb_planted and victim == bomb_carrier and is_instance_valid(victim) and victim is Node3D:
+		_drop_bomb((victim as Node3D).global_position)
 
 	if mode == "tdm":
 		if k_team == 0:

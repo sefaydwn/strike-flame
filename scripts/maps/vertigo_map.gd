@@ -174,4 +174,15 @@ func _ready() -> void:
 	add_callout_sign("↑ B MERDİVEN", Vector3(-22.0, 3.6, 8.5), Color("#3cd3e6"), 0.0)
 	add_callout_sign("ASANSÖR", Vector3(-1.5, 8.0, -20.0), Color("#ffcf56"), 0.0)
 
+	# Construction site props (v0.6.0) + high-altitude skyscraper wind wisps
+	place_prop("traffic_cone", Vector3(10.5, 0.0, 20.5), 0.0, 0.78, false)
+	place_prop("traffic_cone", Vector3(12.2, 0.0, 19.6), 40.0, 0.78, false)
+	place_prop("traffic_cone", Vector3(-17.8, 4.0, -8.8), 15.0, 0.78, false)
+	place_prop("traffic_cone", Vector3(24.0, 4.0, 5.2), 80.0, 0.78, false)
+	place_prop("floodlight_tripod", Vector3(20.5, 4.0, -5.8), 32.0, 2.2, false)
+	place_prop("floodlight_tripod", Vector3(-13.5, 4.0, -18.8), -52.0, 2.2, false)
+	place_prop("oil_barrel", Vector3(29.2, 4.0, -8.5), 25.0, 1.0, false)
+	place_prop("oil_barrel", Vector3(-25.8, 4.0, -24.2), 95.0, 1.0, false)
+	add_atmosphere(Color(0.84, 0.92, 1.0, 0.20), 22, Vector3(40, 12, 40), Vector3(1.4, -0.05, 0.5))
+
 	bake_navigation()

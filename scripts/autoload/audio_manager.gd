@@ -38,8 +38,20 @@ const SOUND_PATHS := {
 	"explosion": "res://assets/audio/combat/explosion.wav",
 	"flashbang": "res://assets/audio/combat/flashbang.wav",
 	"smoke_pop": "res://assets/audio/combat/smoke_pop.wav",
+	"molotov_break": "res://assets/audio/combat/molotov_break.wav",
+	"molotov_burn": "res://assets/audio/combat/molotov_burn.wav",
+	"smoke_extinguish": "res://assets/audio/combat/smoke_extinguish.wav",
+	"step_sand": "res://assets/audio/combat/step_sand.wav",
+	"step_metal": "res://assets/audio/combat/step_metal.wav",
+	"step_wood": "res://assets/audio/combat/step_wood.wav",
+	"step_tile": "res://assets/audio/combat/step_tile.wav",
+	"impact_metal": "res://assets/audio/combat/impact_metal.wav",
+	"impact_wood": "res://assets/audio/combat/impact_wood.wav",
+	"impact_stone": "res://assets/audio/combat/impact_stone.wav",
 	"c4_beep": "res://assets/audio/combat/c4_beep.wav",
 	"c4_plant": "res://assets/audio/combat/c4_plant.wav",
+	"c4_drop": "res://assets/audio/combat/c4_drop.wav",
+	"c4_pickup": "res://assets/audio/combat/c4_pickup.wav",
 	"round_win": "res://assets/audio/combat/round_win.wav",
 	"round_lose": "res://assets/audio/combat/round_lose.wav",
 	# UI (Kenney CC0)
@@ -106,13 +118,30 @@ func play_3d(key: String, world_pos: Vector3, volume_db: float = 0.0, pitch_jitt
 	p.pitch_scale = pitch_base * (randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter) if pitch_jitter > 0.0 else 1.0)
 	p.play()
 
-func play_footstep(world_pos: Vector3 = Vector3.ZERO, is_local: bool = true, crouching: bool = false) -> void:
-	var key := "footstep_%d" % randi_range(0, 3)
+func play_footstep(world_pos: Vector3 = Vector3.ZERO, is_local: bool = true, crouching: bool = false, surface: String = "concrete") -> void:
+	var key: String = "footstep_%d" % randi_range(0, 3)
+	match surface:
+		"sand":
+			key = "step_sand"
+		"metal":
+			key = "step_metal"
+		"wood":
+			key = "step_wood"
+		"tile":
+			key = "step_tile"
 	var vol := -15.0 if crouching else (-7.5 if is_local else -9.0)
 	if is_local:
 		play_2d(key, vol, 0.08)
 	else:
 		play_3d(key, world_pos, vol, 0.09, 28.0)
+
+func play_surface_impact(world_pos: Vector3, surface: String = "stone") -> void:
+	var key: String = "impact_stone"
+	if surface == "metal":
+		key = "impact_metal"
+	elif surface == "wood":
+		key = "impact_wood"
+	play_3d(key, world_pos, -8.5, 0.09, 32.0)
 
 func stop_all_3d() -> void:
 	for p in _pool_3d:

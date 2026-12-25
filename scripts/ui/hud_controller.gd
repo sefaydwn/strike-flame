@@ -78,6 +78,7 @@ var _last_nade_sig: String = ""
 var _last_armor_val: int = 0
 var _last_helm_val: bool = false
 var _last_kit_val: bool = false
+var _last_c4_val: bool = false
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -358,7 +359,7 @@ func _refresh_nade_pill() -> void:
 	_last_nade_sig = sig
 	_nade_btn.visible = total > 0
 	if total > 0:
-		var ico_map: Dictionary = {"he_grenade": "w_he", "flashbang": "w_flash", "smoke_grenade": "w_smoke"}
+		var ico_map: Dictionary = {"he_grenade": "w_he", "flashbang": "w_flash", "smoke_grenade": "w_smoke", "molotov": "w_molotov"}
 		var ik: String = str(ico_map.get(player.selected_grenade, "w_he"))
 		_nade_btn.icon = UITheme.load_icon(ik)
 		_nade_btn.text = str(total)
@@ -619,7 +620,7 @@ func _is_item_owned(id: String, is_gear: bool) -> bool:
 				return player.armor >= 100 and player.has_helmet
 			"defusekit":
 				return player.has_defuse_kit
-			"he_grenade", "flashbang", "smoke_grenade":
+			"he_grenade", "flashbang", "smoke_grenade", "molotov":
 				return int(player.grenades.get(id, 0)) > 0
 		return false
 	return str(player.owned_slots.get("primary", "")) == id or str(player.owned_slots.get("secondary", "")) == id
@@ -895,11 +896,14 @@ func _refresh_armor_label() -> void:
 	if not is_instance_valid(_armor_lbl):
 		return
 	var kit: bool = is_instance_valid(player) and player.has_defuse_kit
+	var has_c4: bool = is_instance_valid(mm) and is_instance_valid(player) and mm.bomb_carrier == player and not mm.bomb_planted
 	var extra: String = ""
 	if _last_helm_val and _last_armor_val > 0:
 		extra += " KASK"
 	if kit:
 		extra += " KİT"
+	if has_c4:
+		extra += " [C4]"
 	_armor_lbl.text = "%d%s" % [_last_armor_val, extra]
 
 func _on_health(hp: int, arm: int, helm: bool) -> void:
@@ -954,7 +958,9 @@ func _on_killfeed(k_name: String, k_team: int, v_name: String, v_team: int, w_id
 	pill.add_child(h)
 	h.add_child(UITheme.make_label(k_name, 12, UITheme.CYAN if k_team == 0 else UITheme.AMBER))
 	var w: Dictionary = WeaponDB.get_weapon(w_id)
-	var ico_path: String = str(w.get("icon", "res://assets/icons/w_he.svg"))
+	var ico_path: String = str(w.get("icon", ""))
+	if ico_path.is_empty():
+		ico_path = "res://assets/icons/w_molotov.svg" if w_id == "molotov" else "res://assets/icons/w_he.svg"
 	if ResourceLoader.exists(ico_path):
 		var tr := TextureRect.new()
 		tr.texture = ResourceLoader.load(ico_path)
@@ -1046,8 +1052,10 @@ func _process(delta: float) -> void:
 			_radio_btn.visible = not spectating and not _end_overlay.visible
 		if spectating and is_instance_valid(_radio_panel) and _radio_panel.visible:
 			_radio_panel.visible = false
-		if player.has_defuse_kit != _last_kit_val:
+		var has_c4: bool = is_instance_valid(mm) and mm.bomb_carrier == player and not mm.bomb_planted
+		if player.has_defuse_kit != _last_kit_val or has_c4 != _last_c4_val:
 			_last_kit_val = player.has_defuse_kit
+			_last_c4_val = has_c4
 			_refresh_armor_label()
 	if is_instance_valid(_top_bar):
 		var tb_sb: StyleBoxFlat = _top_bar.get_theme_stylebox("panel") as StyleBoxFlat
@@ -1213,6 +1221,18 @@ func _draw_radar(rect: Rect2) -> void:
 			var pulse_t: float = fmod(Time.get_ticks_msec() * 0.0022, 1.0)
 			draw_arc(bp, 4.0 + pulse_t * 9.0, 0.0, TAU, 16, Color(1.0, 0.25, 0.20, 1.0 - pulse_t), 1.6)
 			draw_circle(bp, 4.4, Color("#ff3b30"))
+		elif mm.bomb_dropped:
+			var dp: Vector2 = map_to_ui.call(mm.dropped_bomb_pos)
+			var dp_t: float = 0.55 + 0.45 * sin(Time.get_ticks_msec() * 0.01)
+			draw_rect(Rect2(dp - Vector2(4.2, 4.2), Vector2(8.4, 8.4)), Color(1.0, 0.67, 0.22, dp_t), true)
+			draw_rect(Rect2(dp - Vector2(4.5, 4.5), Vector2(9.0, 9.0)), Color.WHITE, false, 1.0)
+
+	# Active Molotov fire pools on tactical radar
+	for fz in get_tree().get_nodes_in_group("fire_zones"):
+		if is_instance_valid(fz) and fz is Node3D:
+			var fp: Vector2 = map_to_ui.call((fz as Node3D).global_position)
+			draw_circle(fp, 5.2, Color(1.0, 0.42, 0.12, 0.52))
+			draw_arc(fp, 5.2, 0.0, TAU, 12, Color(1.0, 0.72, 0.22, 0.80), 1.0)
 
 	# Player position + facing cone
 	if is_instance_valid(player) and player.is_alive():

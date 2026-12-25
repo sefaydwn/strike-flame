@@ -291,12 +291,18 @@ func _animate_skeleton(delta: float) -> void:
 	_pose_bone("UpperArm.L", q_arm_l)
 	_pose_bone("LowerArm.L", q_fore_l)
 
-	# Audible 3D spatial bot footsteps when moving on floor (lets player read pushes like real CS2!)
+	# Audible 3D spatial surface-aware bot footsteps (lets player read pushes like real CS2!)
 	if is_on_floor() and hspd > 1.8:
 		_step_timer -= delta
 		if _step_timer <= 0.0:
 			_step_timer = clampf(0.50 - hspd * 0.025, 0.30, 0.48)
-			AudioManager.play_footstep(global_position, false, false)
+			var surf: String = "concrete"
+			var qs := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.25, global_position + Vector3.DOWN * 0.5)
+			qs.collision_mask = 1
+			var hs: Dictionary = get_world_3d().direct_space_state.intersect_ray(qs)
+			if not hs.is_empty():
+				surf = FXPool.detect_surface(hs.get("collider") as Node)
+			AudioManager.play_footstep(global_position, false, false, surf)
 	else:
 		_step_timer = 0.16
 
@@ -365,12 +371,17 @@ func _physics_process(delta: float) -> void:
 		_handle_bomb_objective(mm)
 
 	move_and_slide()
-	var hspd := Vector2(velocity.x, velocity.z).length()
-	if is_on_floor() and hspd > 2.0:
-		_step_timer -= delta
-		if _step_timer <= 0.0:
-			_step_timer = 0.42
-			AudioManager.play_footstep(global_position, false, false)
+
+	# Escape active Molotov fire pools swiftly instead of standing inside flames!
+	for fz in get_tree().get_nodes_in_group("fire_zones"):
+		if is_instance_valid(fz) and fz is Node3D:
+			var fp: Vector3 = (fz as Node3D).global_position
+			var diff_f := global_position - fp
+			diff_f.y = 0.0
+			if diff_f.length() < 4.1 and absf(global_position.y - fp.y) < 1.35:
+				var away := diff_f.normalized() if diff_f.length_squared() > 0.01 else Vector3(1, 0, 0)
+				velocity.x = move_toward(velocity.x, away.x * move_spd * 1.15, 22.0 * delta)
+				velocity.z = move_toward(velocity.z, away.z * move_spd * 1.15, 22.0 * delta)
 
 func _move_toward_point(pt: Vector3, spd: float, delta: float) -> void:
 	_nav.target_position = pt
@@ -397,6 +408,8 @@ func _get_objective_pos(mm: MatchManager) -> Vector3:
 	var sites := map.get_bombsite_positions()
 	if is_instance_valid(mm) and mm.bomb_planted:
 		return mm.bomb_pos
+	if is_instance_valid(mm) and mm.bomb_dropped and team == mm.attacking_team:
+		return mm.dropped_bomb_pos
 	var offset := Vector3(cos(squad_slot * 1.4) * 2.4, 0, sin(squad_slot * 1.4) * 2.4)
 	return sites.get(assigned_site, Vector3.ZERO) + offset
 
@@ -406,7 +419,7 @@ func _handle_bomb_objective(mm: MatchManager) -> void:
 	var map := get_tree().get_first_node_in_group("tactical_map") as MapBuilder
 	if not is_instance_valid(map):
 		return
-	if team == mm.attacking_team and not mm.bomb_planted:
+	if team == mm.attacking_team and not mm.bomb_planted and mm.bomb_carrier == self:
 		for s in map.get_bombsite_positions().values():
 			var sv: Vector3 = s
 			if Vector2(global_position.x - sv.x, global_position.z - sv.z).length() < 4.5 and absf(global_position.y - sv.y) < 1.6:
@@ -455,7 +468,7 @@ func _has_los(target: Node3D) -> bool:
 func _throw_tactical_grenade(target_pos: Vector3) -> void:
 	var g := GrenadeEntity.new()
 	var roll: float = randf()
-	g.kind = "smoke_grenade" if roll < 0.35 else ("flashbang" if roll < 0.70 else "he_grenade")
+	g.kind = "smoke_grenade" if roll < 0.28 else ("flashbang" if roll < 0.56 else ("molotov" if roll < 0.78 else "he_grenade"))
 	g.owner_actor = self
 	g.owner_team = team
 	get_tree().current_scene.add_child(g)
@@ -514,9 +527,11 @@ func _fire_at_target(target: Node3D, dist: float, diff: int) -> void:
 		if is_instance_valid(fx):
 			fx.spawn_impact_sparks(hpos, hnrm, true, is_hs)
 	else:
+		var surf: String = FXPool.detect_surface(col_node)
 		if is_instance_valid(fx):
 			fx.spawn_bullet_hole(hpos, hnrm)
-			fx.spawn_impact_sparks(hpos, hnrm, false, false)
+			fx.spawn_impact_sparks(hpos, hnrm, false, false, surf)
+		AudioManager.play_surface_impact(hpos, surf)
 
 func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, is_headshot: bool = false, w_id: String = "ak47") -> void:
 	if amount <= 0 or not _alive or attacker_team == team:

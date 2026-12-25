@@ -46,6 +46,7 @@ func _ready() -> void:
 	_nade_icons["he_grenade"] = UITheme.load_icon("w_he")
 	_nade_icons["flashbang"] = UITheme.load_icon("w_flash")
 	_nade_icons["smoke_grenade"] = UITheme.load_icon("w_smoke")
+	_nade_icons["molotov"] = UITheme.load_icon("w_molotov")
 	queue_redraw()
 
 func _notification(what: int) -> void:

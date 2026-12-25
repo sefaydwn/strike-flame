@@ -181,4 +181,12 @@ func _ready() -> void:
 	add_callout_sign("B ←", Vector3(-5.0, 4.8, -27.5), Color("#3cd3e6"), 90.0)
 	add_callout_sign("A →", Vector3(14.5, 4.8, -8.5), Color("#ffab38"), 90.0)
 
+	# Environmental storytelling props (v0.6.0) + warm Italian courtyard pollen motes
+	place_prop("ac_unit", Vector3(16.2, 3.3, 22.8), 180.0, 1.15, false)
+	place_prop("ac_unit", Vector3(-10.8, 3.1, -18.5), 90.0, 1.15, false)
+	place_prop("oil_barrel", Vector3(-24.8, 0.0, 11.2), 12.0, 1.0, false)
+	place_prop("oil_barrel", Vector3(31.2, 0.14, 1.2), 55.0, 1.0, false)
+	place_prop("floodlight_tripod", Vector3(19.0, 0.14, 7.6), -40.0, 2.05, false)
+	add_atmosphere(Color(1.0, 0.90, 0.68, 0.22), 22, Vector3(42, 10, 42), Vector3(0.45, -0.18, 0.25))
+
 	bake_navigation()

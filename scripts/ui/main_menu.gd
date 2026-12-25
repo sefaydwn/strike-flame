@@ -347,7 +347,6 @@ func _refresh_showcase_weapon() -> void:
 	if inst == null:
 		return
 	var s_id: String = ProfileData.get_equipped_skin(wid)
-	var skin: Dictionary = WeaponDB.get_skin(s_id)
 	for mi in inst.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
 		var nm: String = m.name.to_lower()
@@ -361,13 +360,9 @@ func _refresh_showcase_weapon() -> void:
 				var src := m.mesh.surface_get_material(si)
 				var mat := (src.duplicate() as StandardMaterial3D) if (src is StandardMaterial3D) else StandardMaterial3D.new()
 				if is_body:
-					mat.albedo_color = skin.get("tint", mat.albedo_color)
-					if float(skin.get("metallic", -1.0)) >= 0.0:
-						mat.metallic = float(skin.get("metallic"))
-					if float(skin.get("roughness", -1.0)) >= 0.0:
-						mat.roughness = float(skin.get("roughness"))
+					SkinVisuals.apply_to_material(mat, s_id, false)
 				elif is_acc:
-					mat.albedo_color = mat.albedo_color.lerp(skin.get("accent", mat.albedo_color), 0.72)
+					SkinVisuals.apply_to_material(mat, s_id, true)
 				m.set_surface_override_material(si, mat)
 	inst.scale = Vector3.ONE * (1.06 if wid != "knife" else 1.4)
 	_weapon_slot.add_child(inst)

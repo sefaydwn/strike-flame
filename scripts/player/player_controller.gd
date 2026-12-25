@@ -27,7 +27,7 @@ var health := 100
 var armor := 0
 var has_helmet := false
 var has_defuse_kit := false
-var grenades := {"he_grenade": 0, "flashbang": 0, "smoke_grenade": 0}
+var grenades := {"he_grenade": 0, "flashbang": 0, "smoke_grenade": 0, "molotov": 0}
 var selected_grenade := "he_grenade"
 
 var owned_slots := {"primary": "", "secondary": "usp_s", "knife": "knife"}
@@ -138,7 +138,7 @@ func reset_for_round(spawn_pos: Vector3, yaw: float, keep_gear: bool, starter_pi
 		has_defuse_kit = false
 		owned_slots["primary"] = ""
 		owned_slots["secondary"] = starter_pistol
-		grenades = {"he_grenade": 0, "flashbang": 0, "smoke_grenade": 0}
+		grenades = {"he_grenade": 0, "flashbang": 0, "smoke_grenade": 0, "molotov": 0}
 	if not grant_rifle.is_empty():
 		owned_slots["primary"] = grant_rifle
 		_init_ammo(grant_rifle)
@@ -210,7 +210,7 @@ func grant_gear(gear_id: String) -> bool:
 		"defusekit":
 			if has_defuse_kit: return false
 			has_defuse_kit = true
-		"he_grenade", "flashbang", "smoke_grenade":
+		"he_grenade", "flashbang", "smoke_grenade", "molotov":
 			if int(grenades.get(gear_id, 0)) >= 1: return false
 			grenades[gear_id] = 1
 			selected_grenade = gear_id
@@ -220,7 +220,7 @@ func grant_gear(gear_id: String) -> bool:
 	return true
 
 func total_grenades() -> int:
-	return int(grenades["he_grenade"]) + int(grenades["flashbang"]) + int(grenades["smoke_grenade"])
+	return int(grenades["he_grenade"]) + int(grenades["flashbang"]) + int(grenades["smoke_grenade"]) + int(grenades["molotov"])
 
 func request_jump() -> void:
 	if not _spectating and health > 0:
@@ -256,12 +256,12 @@ func get_reload_progress() -> float:
 	return clampf(_reload_elapsed / _reload_duration, 0.0, 1.0)
 
 func cycle_grenade() -> String:
-	var order: Array[String] = ["he_grenade", "flashbang", "smoke_grenade"]
+	var order: Array[String] = ["he_grenade", "flashbang", "smoke_grenade", "molotov"]
 	var cur_idx: int = order.find(selected_grenade)
 	if cur_idx < 0:
 		cur_idx = 0
-	for i in range(1, 4):
-		var cand: String = order[(cur_idx + i) % 3]
+	for i in range(1, order.size() + 1):
+		var cand: String = order[(cur_idx + i) % order.size()]
 		if int(grenades.get(cand, 0)) > 0:
 			selected_grenade = cand
 			AudioManager.play_2d("ui_click", -6.0, 0.05)
@@ -390,7 +390,7 @@ func throw_grenade() -> void:
 	if _spectating:
 		return
 	if int(grenades.get(selected_grenade, 0)) <= 0:
-		for k in ["he_grenade", "flashbang", "smoke_grenade"]:
+		for k in ["he_grenade", "flashbang", "smoke_grenade", "molotov"]:
 			if int(grenades.get(k, 0)) > 0:
 				selected_grenade = k
 				break
@@ -561,13 +561,19 @@ func _physics_process(delta: float) -> void:
 	velocity.z = move_toward(velocity.z, dir.z * max_spd, accel * delta)
 	move_and_slide()
 
-	# Crisp footsteps when moving on ground (silent when shift-walking or crouching!)
+	# Crisp surface-aware footsteps when moving on ground (silent when shift-walking or crouching!)
 	var hspd := Vector2(velocity.x, velocity.z).length()
 	if grounded and hspd > 2.2 and not Input.is_action_pressed("walk") and not _crouching:
 		_step_timer -= delta
 		if _step_timer <= 0.0:
 			_step_timer = clampf(0.46 - hspd * 0.024, 0.28, 0.44)
-			AudioManager.play_footstep(global_position, true, _crouching)
+			var surf: String = "concrete"
+			var qs := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.25, global_position + Vector3.DOWN * 0.5)
+			qs.collision_mask = 1
+			var hs: Dictionary = get_world_3d().direct_space_state.intersect_ray(qs)
+			if not hs.is_empty():
+				surf = FXPool.detect_surface(hs.get("collider") as Node)
+			AudioManager.play_footstep(global_position, true, _crouching, surf)
 	else:
 		_step_timer = 0.12
 
@@ -687,9 +693,11 @@ func _fire_ray(w_id: String, w: Dictionary, spray_deg: Vector2, spread: float, m
 			fx.spawn_impact_sparks(hit_pos, hit_nrm, true, is_hs)
 		hit_event.emit(is_hs, killed, dmg, hit_pos)
 	else:
+		var surf: String = FXPool.detect_surface(collider)
 		if not is_knife and is_instance_valid(fx):
 			fx.spawn_bullet_hole(hit_pos, hit_nrm)
-			fx.spawn_impact_sparks(hit_pos, hit_nrm, false, false)
+			fx.spawn_impact_sparks(hit_pos, hit_nrm, false, false, surf)
+			AudioManager.play_surface_impact(hit_pos, surf)
 
 func _calc_damage(w: Dictionary, dist: float, is_hs: bool) -> int:
 	var base := float(w.get("damage", 25))

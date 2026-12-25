@@ -240,4 +240,12 @@ func _ready() -> void:
 	add_callout_sign("SHORT A ↑", Vector3(11.5, 4.2, -1.0), Color("#ffab38"), 0.0)
 	add_callout_sign("← B", Vector3(-12.5, 4.1, -21.5), Color("#3cd3e6"), 90.0)
 
+	# Environmental storytelling props (v0.6.0) + subtle drifting desert sand dust
+	place_prop("ac_unit", Vector3(16.0, 2.7, 13.8), 180.0, 1.15, false)
+	place_prop("ac_unit", Vector3(-12.0, 2.9, -11.6), 0.0, 1.15, false)
+	place_prop("oil_barrel", Vector3(31.8, 2.0, -24.2), 18.0, 1.0, false)
+	place_prop("oil_barrel", Vector3(-28.0, 0.0, -14.8), 64.0, 1.0, false)
+	place_prop("floodlight_tripod", Vector3(-25.8, 0.0, -31.8), 35.0, 2.15, false)
+	add_atmosphere(Color(0.96, 0.86, 0.66, 0.24), 24, Vector3(44, 10, 44), Vector3(0.85, -0.10, 0.35))
+
 	bake_navigation()

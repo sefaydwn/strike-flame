@@ -314,6 +314,78 @@ def build_market_cart():
     export_glb("market_cart.glb")
 
 
+def build_ac_unit():
+    clear_scene()
+    casing = make_mat("ACCasing", (0.76, 0.74, 0.69), 0.72, 0.15)
+    dark = make_mat("ACGrille", (0.14, 0.16, 0.18), 0.65, 0.55)
+    bm_c = bmesh.new()
+    add_box_bm(bm_c, (0, 0, 0.36), (0.94, 0.38, 0.66))
+    add_box_bm(bm_c, (-0.36, 0, 0.03), (0.10, 0.44, 0.06))
+    add_box_bm(bm_c, (0.36, 0, 0.03), (0.10, 0.44, 0.06))
+    add_mesh_obj("ACBody", bm_c, casing)
+    bm_g = bmesh.new()
+    add_cyl_bm(bm_g, (-0.12, -0.195, 0.36), 0.24, 0.24, 0.04, 14, (math.pi / 2.0, 0, 0))
+    for k in range(4):
+        add_box_bm(bm_g, (0.28, -0.195, 0.20 + k * 0.10), (0.24, 0.03, 0.04))
+    add_mesh_obj("ACGrille", bm_g, dark)
+    export_glb("ac_unit.glb")
+
+
+def build_oil_barrel():
+    clear_scene()
+    paint = make_mat("BarrelRed", (0.62, 0.16, 0.12), 0.52, 0.42)
+    rim = make_mat("BarrelSteel", (0.24, 0.26, 0.29), 0.48, 0.78)
+    bm_b = bmesh.new()
+    add_cyl_bm(bm_b, (0, 0, 0.45), 0.30, 0.30, 0.90, 14)
+    add_mesh_obj("BarrelBody", bm_b, paint)
+    bm_r = bmesh.new()
+    for rz in (0.04, 0.30, 0.60, 0.86):
+        add_cyl_bm(bm_r, (0, 0, rz), 0.316, 0.316, 0.045, 14)
+    add_cyl_bm(bm_r, (0.14, 0.06, 0.91), 0.04, 0.04, 0.04, 8)
+    add_mesh_obj("BarrelRims", bm_r, rim)
+    export_glb("oil_barrel.glb")
+
+
+def build_traffic_cone():
+    clear_scene()
+    orange = make_mat("ConeOrange", (0.94, 0.34, 0.05), 0.52, 0.0)
+    stripe = make_mat("ConeWhite", (0.94, 0.95, 0.96), 0.35, 0.1)
+    base = make_mat("ConeBase", (0.10, 0.11, 0.12), 0.82, 0.0)
+    bm_o = bmesh.new()
+    add_cyl_bm(bm_o, (0, 0, 0.36), 0.16, 0.045, 0.66, 10)
+    add_mesh_obj("ConeBody", bm_o, orange)
+    bm_s = bmesh.new()
+    add_cyl_bm(bm_s, (0, 0, 0.46), 0.125, 0.095, 0.13, 10)
+    add_mesh_obj("ConeStripe", bm_s, stripe)
+    bm_b = bmesh.new()
+    add_box_bm(bm_b, (0, 0, 0.025), (0.38, 0.38, 0.05))
+    add_mesh_obj("ConeBase", bm_b, base)
+    export_glb("traffic_cone.glb")
+
+
+def build_floodlight_tripod():
+    clear_scene()
+    yellow = make_mat("LampYellow", (0.92, 0.68, 0.10), 0.45, 0.35)
+    steel = make_mat("LampSteel", (0.18, 0.21, 0.24), 0.55, 0.72)
+    lens = make_mat("LampGlow", (1.0, 0.95, 0.82), 0.12, 0.0, (1.0, 0.90, 0.66), 2.4)
+    bm_s = bmesh.new()
+    add_cyl_bm(bm_s, (0, 0, 1.15), 0.035, 0.03, 1.65, 8)
+    for i in range(3):
+        ang = i * math.tau / 3.0
+        add_box_bm(bm_s, (math.cos(ang) * 0.28, math.sin(ang) * 0.28, 0.32), (0.68, 0.04, 0.04), (0, 0.92, ang))
+    add_box_bm(bm_s, (0, 0, 1.98), (0.72, 0.05, 0.05))
+    add_mesh_obj("LampStand", bm_s, steel)
+    bm_y = bmesh.new()
+    add_box_bm(bm_y, (-0.22, 0, 2.12), (0.28, 0.16, 0.22))
+    add_box_bm(bm_y, (0.22, 0, 2.12), (0.28, 0.16, 0.22))
+    add_mesh_obj("LampHeads", bm_y, yellow)
+    bm_l = bmesh.new()
+    add_box_bm(bm_l, (-0.22, -0.088, 2.12), (0.22, 0.02, 0.16))
+    add_box_bm(bm_l, (0.22, -0.088, 2.12), (0.22, 0.02, 0.16))
+    add_mesh_obj("LampLenses", bm_l, lens)
+    export_glb("floodlight_tripod.glb")
+
+
 if __name__ == "__main__":
     build_inferno_fountain()
     build_dust2_palm()
@@ -322,3 +394,7 @@ if __name__ == "__main__":
     build_flatbed_truck()
     build_vertigo_crane()
     build_market_cart()
+    build_ac_unit()
+    build_oil_barrel()
+    build_traffic_cone()
+    build_floodlight_tripod()

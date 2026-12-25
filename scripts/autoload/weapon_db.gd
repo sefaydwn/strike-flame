@@ -485,6 +485,7 @@ const GEAR := {
 	"he_grenade": {"name": "El Bombası", "category": "BOMBA", "price": 300, "icon": "res://assets/icons/w_he.svg"},
 	"flashbang": {"name": "Flaş Bombası", "category": "BOMBA", "price": 200, "icon": "res://assets/icons/w_flash.svg"},
 	"smoke_grenade": {"name": "Sis Bombası", "category": "BOMBA", "price": 300, "icon": "res://assets/icons/w_smoke.svg"},
+	"molotov": {"name": "Molotov", "category": "BOMBA", "price": 400, "icon": "res://assets/icons/w_molotov.svg"},
 }
 
 const CATEGORIES := ["TABANCA", "SMG", "POMPALI", "TÜFEK", "NİŞANCI", "EKİPMAN"]

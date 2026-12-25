@@ -85,6 +85,12 @@ write("w_c4", '<rect x="36" y="10" width="56" height="28" rx="4" fill="#fff" fil
 write("w_he", '<ellipse cx="64" cy="27" rx="11" ry="13" fill="#fff"/><path d="M58 14v-5h12v5M70 10h7l3 7" stroke="#fff" stroke-width="3" fill="none"/>', "0 0 128 48")
 write("w_flash", '<rect x="55" y="13" width="18" height="24" rx="5" fill="#fff"/><path d="M59 13V8h10v5M64 3v3M46 24h5M77 24h5" stroke="#fff" stroke-width="3" stroke-linecap="round"/>', "0 0 128 48")
 write("w_smoke", '<rect x="55" y="14" width="18" height="24" rx="4" fill="#fff"/><path d="M59 14V9h10v5" stroke="#fff" stroke-width="3"/><circle cx="78" cy="14" r="4" fill="#9cc4d4" fill-opacity="0.7"/>', "0 0 128 48")
+write("w_molotov", '<path d="M58 14h12v7l6 8v10a4 4 0 0 1-4 4H56a4 4 0 0 1-4-4V29l6-8z" fill="#fff" fill-opacity="0.88"/>'
+      '<path d="M64 14c0-4 3-7 7-9-1 4 2 6 3 9-2 2-6 3-10 0z" fill="#ff7a1f"/>'
+      '<circle cx="67" cy="10" r="2.2" fill="#ffe066"/>', "0 0 128 48")
+write("c4_icon", '<rect x="10" y="18" width="44" height="30" rx="5" fill="#ff9f2e" fill-opacity="0.25" stroke="#ffab38" stroke-width="3.5"/>'
+      '<rect x="20" y="25" width="24" height="10" rx="2" fill="#3cd3e6"/>'
+      '<circle cx="44" cy="40" r="3" fill="#ff4d3d"/>')
 write("w_famas", '<path d="M10 22h18l6-7h34v4h30v4H72v3H54l-2 12h-6l2-12H36l-3 10h-6l2-10H10z" fill="#fff"/><rect x="34" y="12" width="28" height="3" fill="#fff"/>', "0 0 128 48")
 write("w_p90", '<path d="M22 18h54l8 5v11H66l-2 5h-8l1-5H36l-3 7h-8l3-7H22z" fill="#fff"/><rect x="34" y="12" width="38" height="5" rx="1.5" fill="#9fe7f5"/>', "0 0 128 48")
 write("w_ssg08", '<path d="M6 25h24l10-5h12l2-5h20l2 5h4v2h42v3H76v3H52l-2 11h-6l2-11H34l-14 6-14-1z" fill="#fff"/>', "0 0 128 48")

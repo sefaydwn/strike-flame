@@ -97,7 +97,6 @@ func equip(new_weapon_id: String, new_skin_id: String = "") -> void:
 	play_draw()
 
 func _apply_viewmodel_materials(root: Node3D, s_id: String) -> void:
-	var skin := WeaponDB.get_skin(s_id)
 	var use_skin := s_id != "default"
 	for node in root.find_children("*", "MeshInstance3D", true, false):
 		var mi := node as MeshInstance3D
@@ -120,13 +119,9 @@ func _apply_viewmodel_materials(root: Node3D, s_id: String) -> void:
 			mat.z_clip_scale = 0.08
 			if use_skin and not is_hand:
 				if is_body:
-					mat.albedo_color = skin.get("tint", mat.albedo_color)
-					if float(skin.get("metallic", -1.0)) >= 0.0:
-						mat.metallic = float(skin.get("metallic"))
-					if float(skin.get("roughness", -1.0)) >= 0.0:
-						mat.roughness = float(skin.get("roughness"))
+					SkinVisuals.apply_to_material(mat, s_id, false)
 				elif is_accent:
-					mat.albedo_color = mat.albedo_color.lerp(skin.get("accent", mat.albedo_color), 0.72)
+					SkinVisuals.apply_to_material(mat, s_id, true)
 			mi.set_surface_override_material(si, mat)
 
 func _build_muzzle_flash() -> void:

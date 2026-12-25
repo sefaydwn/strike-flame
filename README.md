@@ -2,22 +2,26 @@
 
 Godot 4.5.1 (GL Compatibility) ile Android için geliştirilmiş, çevrimdışı çalışan **CS2 / Standoff 2** tarzı taktiksel 3D FPS oyunu.
 
-## Öne Çıkan Özellikler
-- **3 İkonik Harita:** `Dust 2`, `Inferno` ve `Vertigo` (CC0 PBR dokular, dengeli mobil ışıklandırma).
-- **Oyun Modları:** `5v5 Rekabetçi` (bomba imha & ekonomi), `2v2 Wingman` ve `Ölüm Maçı (TDM)`.
-- **Mobil Öncelikli Arayüz (1280×720):** Hafif tek-tap frosted-glass shader, sıfır shader maliyetli *lite-glass* oyun içi HUD, büyütülmüş dokunmatik kontroller (dinamik joystick, çift ateş butonu, eğilme, zıplama, şarjör, bomba, inceleme).
-- **Silahlar & Efektler:** 16 katmanlı billboard sis bombası, şok dalgalı HE patlamaları, flashbang, parlak mermi izleri (tracers), toz/kıvılcım vuruş efektleri, geri tepme ve animasyonlu şarjör değiştirme.
-- **Canlı 3D Hangar Ana Menü:** Kuşanılan silah ve kaplamayla döndürülebilir operatör vitrini, hızlı mod/harita seçimi ve envanter.
+## Öne Çıkan Özellikler (`v0.6.0`)
+- **3 Tam Ölçekli, Çok Katlı Harita:**
+  - `Dust 2` (96×92m — Long A, Catwalk/Short, Mid Doors, Upper/Lower Tunnels, A/B siteler, palmiyeler ve kum atmosferi)
+  - `Inferno` (92×88m — Kavisli açılı Banana, Apartments + Balkon, Çeşmeli B Site, Kamyonlu A Site, selviler)
+  - `Vertigo` (80×80m — Çift katlı `y=0`/`y=4` gökdelen inşaatı, A Ramp, Scaffold, Mid/Ladder/B Merdiven, kule vinç, trafik konileri)
+- **Oyun Modları:** `5v5 Rekabetçi` (MR12 Defuse, ekonomi, C4 düşürme/yerden alma, devre arası taraf değişimi), `2v2 Wingman` ve `Ölüm Maçı (TDM)`.
+- **12 Silah + Taktiksel Bombalar:** `AK-47`, `M4A1-S`, `M4A4`, `FAMAS`, `AWP`, `SSG 08`, `MP9`, `P90`, `Nova`, `Desert Eagle`, `USP-S`, `Glock-18`, `Bıçak` + **HE**, **Flaş**, **Sis** ve **Molotov** (*sis bombası aktif yangını buharla söndürür!*).
+- **Prosedürel Silah Kaplamaları:** Karbon Fiber, Çöl Kum, Kızıl Devre, Siber Buz, Vektör Beyaz, Zümrüt Neon ve Altın Kaplama desenleri (hem 3D Hangar vitrininde hem FPS kamerasında).
+- **Yüzeye Duyarlı Ses & Efektler:** Kum, beton, ahşap, metal ve seramik zeminlere göre ayak sesleri ve mermi kıvılcım/kıymık/toz efektleri.
+- **Mobil Arayüz & İlerleme:** Hafif tek-tap frosted-glass tema, 6 kademeli XP rütbe sistemi, 8 ödüllü görev, `KASA AÇ` kaplama kasası, `TELSİZ` takım komutu menüsü, ölü iken izleyici geçiş çubuğu, maç sonu MVP/K-D-HS/CR özeti, `KASK`/`KİT`/`[C4]` rozetleri.
 
 ## Proje Yapısı
 ```text
 assets/
-  audio/        # Silah, çatışma ve arayüz ses efektleri (WAV)
+  audio/        # Silah, yüzey, bomba, çatışma ve arayüz sesleri (WAV)
   characters/   # Riglenmiş düşük poligon operatör modelleri (GLB)
   icons/        # Mobil HUD, silah ve marka simgeleri (SVG)
-  props/        # Kullanılan harita objeleri (barrel_03, concrete_road_barrier)
+  props/        # CC0 Poly Haven + orijinal Blender harita objeleri (GLB)
   shaders/      # Hafif mobil frosted_glass.gdshader
-  textures/     # CC0 PBR zemin ve duvar dokuları
+  textures/     # 18 CC0 PBR zemin ve duvar dokusu
   weapons/      # 3D silah, bomba ve C4 modelleri (GLB)
 scenes/
   main_menu.tscn
@@ -25,14 +29,13 @@ scenes/
 scripts/
   ai/           # Taktiksel bot yapay zekası (CombatBot)
   autoload/     # WeaponDB, GameSettings, ProfileData, AudioManager
-  gameplay/     # MatchManager, FXPool, GrenadeEntity, BombEntity
-  maps/         # MapBuilder, Dust2Map, InfernoMap, VertigoMap, RangeMap
-  player/       # PlayerController, WeaponRig
+  gameplay/     # MatchManager, FXPool, GrenadeEntity, FireZone, BombEntity
+  maps/         # MapBuilder, Dust2Map, InfernoMap, VertigoMap
+  player/       # PlayerController, WeaponRig, SkinVisuals
   ui/           # UITheme, MainMenu, HUDController, TouchControls, PauseMenu, SafeArea
-tests/
-  smoke_test.gd
 tools/
   generate_icons.py
+  generate_map_landmarks.py
   generate_sfx.py
   generate_weapons.py
 docs/
@@ -42,4 +45,4 @@ docs/
 
 ## Derleme & APK
 - GitHub Actions workflow: `.github/workflows/android-apk.yml` (her tetiklemede imzalı debug APK üretir).
-- Tasarım çözünürlüğü: `1280×720` (`canvas_items`, `expand`), `msaa_3d = 0`, gölge haritası `1024`, gölge mesafesi `38m`.
+- Tasarım çözünürlüğü: `1280×720` (`canvas_items`, `expand`), `msaa_3d = 0`, gölge mesafesi `40m`.

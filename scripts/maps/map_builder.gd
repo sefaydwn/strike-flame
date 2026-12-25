@@ -539,6 +539,34 @@ func build_sky_and_sun(sky_top: Color, sky_horizon: Color, ground_horizon: Color
 	sun.directional_shadow_max_distance = 40.0
 	add_child(sun)
 
+func add_atmosphere(mote_color: Color, amount: int = 24, extents: Vector3 = Vector3(44, 12, 44), drift: Vector3 = Vector3(0.6, -0.15, 0.35)) -> void:
+	var p := CPUParticles3D.new()
+	p.name = "AtmosphereMotes"
+	p.amount = amount
+	p.lifetime = 8.0
+	p.preprocess = 3.0
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = extents
+	p.direction = drift.normalized()
+	p.spread = 32.0
+	p.initial_velocity_min = 0.25
+	p.initial_velocity_max = 0.95
+	p.gravity = Vector3(0, drift.y, 0)
+	var bm := QuadMesh.new()
+	bm.size = Vector2(0.18, 0.18)
+	p.mesh = bm
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_texture = FXPool.get_soft_puff_texture()
+	m.albedo_color = mote_color
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	p.material_override = m
+	p.position = Vector3(0, 5.0, 0)
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	decor_root.add_child(p)
+
 func bake_navigation() -> void:
 	var nm := NavigationMesh.new()
 	nm.agent_radius = 0.40

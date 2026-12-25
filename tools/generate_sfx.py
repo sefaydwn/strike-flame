@@ -392,6 +392,92 @@ def generate_all() -> None:
                 lose[idx] += (math.sin(2 * math.pi * f * t) + 0.3 * math.sin(3 * math.pi * f * t)) * ev * 0.42
     save_wav("combat/round_lose.wav", lose, 0.72)
 
+    # --- Molotov break + fire crackle + smoke extinguish steam hiss ---
+    mb = make_buf(0.85)
+    # Glass shatter shards
+    for s_idx in range(5):
+        sh = bandpass(white_noise(0.18, 700 + s_idx), 3200 + s_idx * 450, 9500)
+        se = env_exp(len(sh), 0.0008, 0.025 + s_idx * 0.006)
+        mix_into(mb, [sh[i] * se[i] for i in range(len(sh))], 0.72, s_idx * 0.018)
+    # Whoosh ignition flare
+    ign = bandpass(white_noise(0.75, 710), 220, 2100)
+    for i in range(len(ign)):
+        t = i / SR
+        ign[i] *= min(1.0, t / 0.07) * math.exp(-max(0.0, t - 0.08) / 0.28)
+    mix_into(mb, ign, 1.15, 0.02)
+    mix_into(mb, pitch_sweep(0.28, 165, 58, 0.09, 1.6), 0.85, 0.01)
+    save_wav("combat/molotov_break.wav", mb, 0.90)
+
+    burn = make_buf(1.4)
+    brn = bandpass(white_noise(1.4, 720), 180, 1450)
+    rng_b = random.Random(721)
+    for i in range(len(burn)):
+        t = i / SR
+        fade = min(1.0, t / 0.08) * min(1.0, (1.4 - t) / 0.14)
+        crackle = 1.0 + (1.8 if rng_b.random() < 0.002 else 0.0)
+        burn[i] = brn[i] * fade * crackle * 0.55
+    save_wav("combat/molotov_burn.wav", burn, 0.65)
+
+    ext = make_buf(0.95)
+    en_s = bandpass(white_noise(0.95, 730), 2200, 7800)
+    for i in range(len(ext)):
+        t = i / SR
+        ext[i] = en_s[i] * min(1.0, t / 0.03) * math.exp(-t / 0.28)
+    save_wav("combat/smoke_extinguish.wav", ext, 0.78)
+
+    # --- Surface-aware footsteps (sand, metal, wood, tile) ---
+    for surf, seed_s, lo, hi, p0, p1, pk in [
+        ("sand", 801, 450, 3200, 95, 42, 0.48),
+        ("metal", 802, 1200, 6400, 340, 185, 0.62),
+        ("wood", 803, 180, 1450, 165, 68, 0.60),
+        ("tile", 804, 650, 3800, 220, 95, 0.56),
+    ]:
+        sf = make_buf(0.16)
+        nz = bandpass(white_noise(0.16, seed_s), lo, hi)
+        ev = env_exp(len(nz), 0.006 if surf != "sand" else 0.018, 0.028 if surf != "sand" else 0.048)
+        mix_into(sf, [nz[i] * ev[i] for i in range(len(nz))], 0.85)
+        mix_into(sf, pitch_sweep(0.11, p0, p1, 0.025, 1.3), 0.65 if surf != "metal" else 0.52)
+        if surf == "metal":
+            for i in range(len(sf)):
+                t = i / SR
+                sf[i] += math.sin(2 * math.pi * 620 * t) * math.exp(-t / 0.045) * 0.25
+        save_wav(f"combat/step_{surf}.wav", sf, pk)
+
+    # --- Surface-aware bullet impacts ---
+    im_m = make_buf(0.22)
+    mix_into(im_m, make_metallic_click(0.16, 2650, 1180, 821, 0.72), 0.9)
+    for i in range(len(im_m)):
+        t = i / SR
+        im_m[i] += math.sin(2 * math.pi * 1950 * t) * math.exp(-t / 0.055) * 0.35
+    save_wav("combat/impact_metal.wav", im_m, 0.76)
+
+    im_w = make_buf(0.16)
+    mix_into(im_w, pitch_sweep(0.11, 210, 72, 0.032, 1.6), 0.85)
+    wn = bandpass(white_noise(0.12, 822), 380, 2200)
+    we = env_exp(len(wn), 0.001, 0.022)
+    mix_into(im_w, [wn[i] * we[i] for i in range(len(wn))], 0.75)
+    save_wav("combat/impact_wood.wav", im_w, 0.72)
+
+    im_st = make_buf(0.16)
+    sn_i = bandpass(white_noise(0.14, 823), 900, 4800)
+    se_i = env_exp(len(sn_i), 0.001, 0.026)
+    mix_into(im_st, [sn_i[i] * se_i[i] for i in range(len(sn_i))], 0.82)
+    mix_into(im_st, pitch_sweep(0.08, 150, 52, 0.022, 1.5), 0.65)
+    save_wav("combat/impact_stone.wav", im_st, 0.70)
+
+    # --- C4 drop & pickup cues ---
+    c4d = make_buf(0.24)
+    mix_into(c4d, pitch_sweep(0.16, 145, 52, 0.045, 1.4), 0.9)
+    mix_into(c4d, make_metallic_click(0.10, 980, 420, 840, 0.5), 0.55, 0.03)
+    save_wav("combat/c4_drop.wav", c4d, 0.74)
+
+    c4p = make_buf(0.26)
+    for i in range(len(c4p)):
+        t = i / SR
+        c4p[i] = (math.sin(2 * math.pi * 660 * t) * math.exp(-t / 0.07) * 0.45 +
+                  (math.sin(2 * math.pi * 990 * (t - 0.055)) * math.exp(-(t - 0.055) / 0.09) * 0.55 if t >= 0.055 else 0.0))
+    save_wav("combat/c4_pickup.wav", c4p, 0.72)
+
     print("Generated all layered FPS SFX into", OUT)
 
 
