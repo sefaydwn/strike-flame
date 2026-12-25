@@ -216,6 +216,21 @@ def generate_all() -> None:
         0.66, 109, (800, 6200), (95, 1650), 175, 34, 0.14, 0.175,
         crack_gain=1.25, body_gain=1.6, sub_gain=1.45, tail_wet=0.44, tail_delay=0.115, mech_gain=0.25
     ))
+    # FAMAS: high-tempo tight bullpup 5.56mm bark
+    save_wav("weapons/famas.wav", make_gunshot(
+        0.34, 110, (2150, 9600), (340, 2900), 285, 66, 0.048, 0.056,
+        crack_gain=1.28, body_gain=1.08, sub_gain=0.82, tail_wet=0.26, tail_delay=0.075, mech_gain=0.52
+    ))
+    # P90: snappy rapid 5.7mm crack
+    save_wav("weapons/p90.wav", make_gunshot(
+        0.21, 111, (2650, 9800), (460, 3200), 360, 96, 0.026, 0.032,
+        crack_gain=1.18, body_gain=0.88, sub_gain=0.55, tail_wet=0.13, tail_delay=0.055, mech_gain=0.62
+    ))
+    # SSG 08 (Scout): sharp crisp lightweight sniper snap
+    save_wav("weapons/ssg08.wav", make_gunshot(
+        0.74, 112, (1350, 8800), (185, 2200), 220, 44, 0.12, 0.145,
+        crack_gain=1.42, body_gain=1.32, sub_gain=1.05, tail_wet=0.46, tail_delay=0.115, mech_gain=0.40
+    ))
     # Knife swing & hit
     k_swing = make_buf(0.22)
     kn = bandpass(white_noise(0.22, 201), 650, 3200)

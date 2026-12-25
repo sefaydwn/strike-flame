@@ -61,6 +61,12 @@ var _end_overlay: Control
 var _end_panel: PanelContainer
 var _end_title: Label
 var _end_score: Label
+var _end_summary_lbl: Label
+var _radio_btn: Button
+var _radio_panel: PanelContainer
+var _spec_bar: PanelContainer
+var _spec_name_lbl: Label
+var _slot_strip: HBoxContainer
 var _alive_a: Array = []
 var _alive_b: Array = []
 var _bomb_planted: bool = false
@@ -69,6 +75,9 @@ var _cur_weapon_id: String = "usp_s"
 var _cur_money: int = 800
 var _last_slot_sig: String = ""
 var _last_nade_sig: String = ""
+var _last_armor_val: int = 0
+var _last_helm_val: bool = false
+var _last_kit_val: bool = false
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -85,6 +94,8 @@ func _ready() -> void:
 	_build_bottom_left()
 	_build_bottom_right()
 	_build_killfeed()
+	_build_radio_ui()
+	_build_spectator_bar()
 	_build_banner()
 	_build_defuse_ui()
 	_build_buy_panel()
@@ -173,7 +184,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _sync_modal_block() -> void:
 	if is_instance_valid(touch_controls):
 		var paused_open: bool = is_instance_valid(_pause_menu) and _pause_menu.visible
-		touch_controls.input_blocked = _buy_overlay.visible or _score_overlay.visible or _end_overlay.visible or paused_open
+		var radio_open: bool = is_instance_valid(_radio_panel) and _radio_panel.visible
+		touch_controls.input_blocked = _buy_overlay.visible or _score_overlay.visible or _end_overlay.visible or paused_open or radio_open
 
 func _build_top_bar() -> void:
 	_top_bar = PanelContainer.new()
@@ -210,7 +222,7 @@ func _build_bottom_left() -> void:
 	var box := PanelContainer.new()
 	box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	box.offset_left = 18.0
-	box.offset_right = 262.0
+	box.offset_right = 282.0
 	box.offset_top = -94.0
 	box.offset_bottom = -14.0
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -231,13 +243,13 @@ func _build_bottom_left() -> void:
 	row1.add_child(_hp_bar)
 
 	var row2 := HBoxContainer.new()
-	row2.add_theme_constant_override("separation", 10)
+	row2.add_theme_constant_override("separation", 8)
 	v.add_child(row2)
-	_armor_lbl = UITheme.make_label("0", 13, UITheme.CYAN)
-	_armor_lbl.custom_minimum_size = Vector2(46, 16)
+	_armor_lbl = UITheme.make_label("0", 12, UITheme.CYAN)
+	_armor_lbl.custom_minimum_size = Vector2(102, 16)
 	row2.add_child(_armor_lbl)
 	_armor_bar = _make_bar(UITheme.CYAN, 100.0)
-	_armor_bar.custom_minimum_size = Vector2(100, 6)
+	_armor_bar.custom_minimum_size = Vector2(88, 6)
 	row2.add_child(_armor_bar)
 
 	# Glass money pill beside radar
@@ -297,15 +309,15 @@ func _build_bottom_right() -> void:
 	ammo_row.add_child(_ammo_res_lbl)
 
 	# Bottom-center glass weapon slot pills + grenade cycler pill (explicit anchor offsets!)
-	var strip := HBoxContainer.new()
-	strip.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	strip.offset_left = -228.0
-	strip.offset_right = 228.0
-	strip.offset_top = -64.0
-	strip.offset_bottom = -14.0
-	strip.alignment = BoxContainer.ALIGNMENT_CENTER
-	strip.add_theme_constant_override("separation", 8)
-	add_child(strip)
+	_slot_strip = HBoxContainer.new()
+	_slot_strip.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_slot_strip.offset_left = -228.0
+	_slot_strip.offset_right = 228.0
+	_slot_strip.offset_top = -64.0
+	_slot_strip.offset_bottom = -14.0
+	_slot_strip.alignment = BoxContainer.ALIGNMENT_CENTER
+	_slot_strip.add_theme_constant_override("separation", 8)
+	add_child(_slot_strip)
 
 	for slot in ["primary", "secondary", "knife"]:
 		var s_key: String = str(slot)
@@ -318,7 +330,7 @@ func _build_bottom_right() -> void:
 			if is_instance_valid(player):
 				player.switch_to_slot(s_key)
 		)
-		strip.add_child(b)
+		_slot_strip.add_child(b)
 		_slot_btns[s_key] = b
 
 	_nade_btn = Button.new()
@@ -334,7 +346,7 @@ func _build_bottom_right() -> void:
 				touch_controls.queue_redraw()
 			_refresh_nade_pill()
 	)
-	strip.add_child(_nade_btn)
+	_slot_strip.add_child(_nade_btn)
 
 func _refresh_nade_pill() -> void:
 	if not is_instance_valid(_nade_btn) or not is_instance_valid(player):
@@ -361,6 +373,98 @@ func _build_killfeed() -> void:
 	_killfeed_box.add_theme_constant_override("separation", 6)
 	_killfeed_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_killfeed_box)
+
+func _build_radio_ui() -> void:
+	_radio_btn = Button.new()
+	_radio_btn.text = "TELSİZ"
+	_radio_btn.icon = UITheme.load_icon("radio")
+	_radio_btn.expand_icon = true
+	UITheme.style_button(_radio_btn, Color(0.055, 0.095, 0.145, 0.72), Color(0.24, 0.83, 0.90, 0.45), Color(0.10, 0.24, 0.34, 0.92), 10, 12, UITheme.CYAN)
+	_radio_btn.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_radio_btn.offset_left = 168.0
+	_radio_btn.offset_right = 278.0
+	_radio_btn.offset_top = 58.0
+	_radio_btn.offset_bottom = 94.0
+	_radio_btn.pressed.connect(func():
+		if is_instance_valid(_radio_panel):
+			_radio_panel.visible = not _radio_panel.visible
+			AudioManager.play_ui("ui_click")
+			_sync_modal_block()
+	)
+	add_child(_radio_btn)
+
+	_radio_panel = PanelContainer.new()
+	_radio_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_radio_panel.offset_left = 168.0
+	_radio_panel.offset_right = 314.0
+	_radio_panel.offset_top = 100.0
+	_radio_panel.offset_bottom = 228.0
+	_radio_panel.visible = false
+	_radio_panel.z_index = 25
+	UITheme.apply_lite_glass(_radio_panel, Color(0.04, 0.072, 0.112, 0.86), UITheme.CYAN, 12, 1, 8)
+	add_child(_radio_panel)
+
+	var rv := VBoxContainer.new()
+	rv.add_theme_constant_override("separation", 6)
+	_radio_panel.add_child(rv)
+	for entry in [["A'YA GİT", "A", UITheme.AMBER], ["B'YE GİT", "B", UITheme.CYAN], ["DESTEK!", "HELP", UITheme.GREEN]]:
+		var lbl: String = str(entry[0])
+		var cmd: String = str(entry[1])
+		var col: Color = entry[2]
+		var rb := Button.new()
+		rb.text = lbl
+		rb.custom_minimum_size = Vector2(126, 32)
+		UITheme.style_button(rb, Color(0.08, 0.13, 0.19, 0.82), Color(col, 0.55), Color(0.14, 0.25, 0.34, 0.94), 8, 12, col)
+		rb.pressed.connect(func():
+			if is_instance_valid(mm):
+				mm.command_allies(cmd)
+			_radio_panel.visible = false
+			AudioManager.play_ui("ui_select")
+			_sync_modal_block()
+		)
+		rv.add_child(rb)
+
+func _build_spectator_bar() -> void:
+	_spec_bar = PanelContainer.new()
+	_spec_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_spec_bar.offset_left = -168.0
+	_spec_bar.offset_right = 168.0
+	_spec_bar.offset_top = -114.0
+	_spec_bar.offset_bottom = -64.0
+	_spec_bar.visible = false
+	UITheme.apply_lite_glass(_spec_bar, Color(0.04, 0.068, 0.105, 0.82), UITheme.CYAN, 14, 1, 8)
+	add_child(_spec_bar)
+
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 10)
+	_spec_bar.add_child(h)
+
+	var prev_b := Button.new()
+	prev_b.text = "◀"
+	prev_b.custom_minimum_size = Vector2(44, 34)
+	UITheme.style_button(prev_b, Color(0.09, 0.15, 0.22, 0.86), UITheme.BORDER_GLASS, Color(0.15, 0.28, 0.38, 0.96), 9, 14, UITheme.CYAN)
+	prev_b.pressed.connect(func():
+		if is_instance_valid(player):
+			player.cycle_spectator(-1)
+			AudioManager.play_ui("ui_click")
+	)
+	h.add_child(prev_b)
+
+	_spec_name_lbl = UITheme.make_label("İZLENİYOR", 14, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	_spec_name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(_spec_name_lbl)
+
+	var next_b := Button.new()
+	next_b.text = "▶"
+	next_b.custom_minimum_size = Vector2(44, 34)
+	UITheme.style_button(next_b, Color(0.09, 0.15, 0.22, 0.86), UITheme.BORDER_GLASS, Color(0.15, 0.28, 0.38, 0.96), 9, 14, UITheme.CYAN)
+	next_b.pressed.connect(func():
+		if is_instance_valid(player):
+			player.cycle_spectator(1)
+			AudioManager.play_ui("ui_click")
+	)
+	h.add_child(next_b)
 
 func _build_banner() -> void:
 	_banner_panel = PanelContainer.new()
@@ -642,20 +746,22 @@ func _build_end_panel() -> void:
 
 	_end_panel = PanelContainer.new()
 	_end_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_end_panel.offset_left = -240.0
-	_end_panel.offset_right = 240.0
-	_end_panel.offset_top = -160.0
-	_end_panel.offset_bottom = 160.0
+	_end_panel.offset_left = -268.0
+	_end_panel.offset_right = 268.0
+	_end_panel.offset_top = -182.0
+	_end_panel.offset_bottom = 182.0
 	UITheme.apply_lite_glass(_end_panel, Color(0.048, 0.078, 0.118, 0.88), UITheme.AMBER, 20, 2, 24)
 	_end_overlay.add_child(_end_panel)
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 16)
+	v.add_theme_constant_override("separation", 14)
 	_end_panel.add_child(v)
 	_end_title = UITheme.make_label("ZAFER!", 40, UITheme.CYAN, HORIZONTAL_ALIGNMENT_CENTER)
 	_end_score = UITheme.make_label("7 : 3", 30, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	_end_summary_lbl = UITheme.make_label("", 14, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(_end_title)
 	v.add_child(_end_score)
+	v.add_child(_end_summary_lbl)
 	var btn_row := HBoxContainer.new()
 	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	btn_row.add_theme_constant_override("separation", 12)
@@ -785,12 +891,25 @@ func _refresh_slot_strip() -> void:
 				)
 	_refresh_nade_pill()
 
+func _refresh_armor_label() -> void:
+	if not is_instance_valid(_armor_lbl):
+		return
+	var kit: bool = is_instance_valid(player) and player.has_defuse_kit
+	var extra: String = ""
+	if _last_helm_val and _last_armor_val > 0:
+		extra += " KASK"
+	if kit:
+		extra += " KİT"
+	_armor_lbl.text = "%d%s" % [_last_armor_val, extra]
+
 func _on_health(hp: int, arm: int, helm: bool) -> void:
 	_hp_lbl.text = str(hp)
 	_hp_bar.value = hp
 	var hc: Color = UITheme.GREEN if hp > 55 else (UITheme.AMBER if hp > 28 else UITheme.RED)
 	_hp_lbl.add_theme_color_override("font_color", hc)
-	_armor_lbl.text = ("%d%s" % [arm, "H" if helm else ""]) if arm > 0 else "0"
+	_last_armor_val = arm
+	_last_helm_val = helm
+	_refresh_armor_label()
 	_armor_bar.value = arm
 
 func _on_weapon_state(w_id: String, mag: int, res: int, scope_lv: int, reloading: bool) -> void:
@@ -887,7 +1006,18 @@ func _on_match_over(won: bool, sa: int, sb: int) -> void:
 	if style != null:
 		style.border_color = col
 	_end_score.text = "%d  :  %d" % [sa, sb]
+	if is_instance_valid(_end_summary_lbl) and is_instance_valid(mm):
+		var sum: Dictionary = mm.get_match_summary()
+		_end_summary_lbl.text = "MVP: %s  •  Skorun: %d/%d (%d HS)  •  +%d CR" % [
+			str(sum.get("mvp_name", "SEN")),
+			int(sum.get("kills", 0)),
+			int(sum.get("deaths", 0)),
+			int(sum.get("hs", 0)),
+			int(sum.get("cr_earned", 0))
+		]
 	_end_overlay.visible = true
+	if is_instance_valid(_radio_panel):
+		_radio_panel.visible = false
 	_sync_modal_block()
 	_end_panel.modulate.a = 0.0
 	var tw: Tween = create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
@@ -904,6 +1034,21 @@ func _process(delta: float) -> void:
 	_hit_timer = maxf(_hit_timer - delta, 0.0)
 	_kill_icon_timer = maxf(_kill_icon_timer - delta, 0.0)
 	_dmg_arc_timer = maxf(_dmg_arc_timer - delta, 0.0)
+	if is_instance_valid(player):
+		var spectating: bool = player._spectating
+		if is_instance_valid(_spec_bar):
+			_spec_bar.visible = spectating and not _end_overlay.visible
+			if _spec_bar.visible and is_instance_valid(_spec_name_lbl):
+				_spec_name_lbl.text = "İZLENİYOR: %s" % player.get_spectator_name()
+		if is_instance_valid(_slot_strip):
+			_slot_strip.visible = not spectating
+		if is_instance_valid(_radio_btn):
+			_radio_btn.visible = not spectating and not _end_overlay.visible
+		if spectating and is_instance_valid(_radio_panel) and _radio_panel.visible:
+			_radio_panel.visible = false
+		if player.has_defuse_kit != _last_kit_val:
+			_last_kit_val = player.has_defuse_kit
+			_refresh_armor_label()
 	if is_instance_valid(_top_bar):
 		var tb_sb: StyleBoxFlat = _top_bar.get_theme_stylebox("panel") as StyleBoxFlat
 		if tb_sb != null:

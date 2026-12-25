@@ -85,6 +85,16 @@ write("w_c4", '<rect x="36" y="10" width="56" height="28" rx="4" fill="#fff" fil
 write("w_he", '<ellipse cx="64" cy="27" rx="11" ry="13" fill="#fff"/><path d="M58 14v-5h12v5M70 10h7l3 7" stroke="#fff" stroke-width="3" fill="none"/>', "0 0 128 48")
 write("w_flash", '<rect x="55" y="13" width="18" height="24" rx="5" fill="#fff"/><path d="M59 13V8h10v5M64 3v3M46 24h5M77 24h5" stroke="#fff" stroke-width="3" stroke-linecap="round"/>', "0 0 128 48")
 write("w_smoke", '<rect x="55" y="14" width="18" height="24" rx="4" fill="#fff"/><path d="M59 14V9h10v5" stroke="#fff" stroke-width="3"/><circle cx="78" cy="14" r="4" fill="#9cc4d4" fill-opacity="0.7"/>', "0 0 128 48")
+write("w_famas", '<path d="M10 22h18l6-7h34v4h30v4H72v3H54l-2 12h-6l2-12H36l-3 10h-6l2-10H10z" fill="#fff"/><rect x="34" y="12" width="28" height="3" fill="#fff"/>', "0 0 128 48")
+write("w_p90", '<path d="M22 18h54l8 5v11H66l-2 5h-8l1-5H36l-3 7h-8l3-7H22z" fill="#fff"/><rect x="34" y="12" width="38" height="5" rx="1.5" fill="#9fe7f5"/>', "0 0 128 48")
+write("w_ssg08", '<path d="M6 25h24l10-5h12l2-5h20l2 5h4v2h42v3H76v3H52l-2 11h-6l2-11H34l-14 6-14-1z" fill="#fff"/>', "0 0 128 48")
+
+write("radio", '<path d="M16 44V26a16 16 0 0 1 32 0v18" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>'
+      '<rect x="10" y="28" width="10" height="18" rx="4" fill="#fff"/><rect x="44" y="28" width="10" height="18" rx="4" fill="#fff"/>'
+      '<path d="M44 46c-2 6-8 8-14 8" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>')
+
+write("case_box", '<rect x="10" y="18" width="44" height="32" rx="5" fill="#fff" fill-opacity="0.2" stroke="#fff" stroke-width="3.5"/>'
+      '<path d="M10 30h44M26 18v-5h12v5M28 30v7h8v-7" fill="none" stroke="#fff" stroke-width="3.5" stroke-linejoin="round"/>')
 
 # Brand wordmark emblem (sharp geometric flame/crosshair shard)
 write("brand_mark", '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#3cd3e6"/><stop offset="100%" stop-color="#ff9b2f"/></linearGradient></defs>'

@@ -70,6 +70,23 @@ var _inv_mag_val: Label
 var _xhair_preview: CrosshairPreview
 var _active_tab: String = "play"
 var _panel_tween: Tween
+var _rim_light: OmniLight3D
+var _ring_in_mat: StandardMaterial3D
+var _missions_panel: PanelContainer
+var _missions_list: VBoxContainer
+var _mission_xp_bar: ProgressBar
+var _mission_rank_lbl: Label
+var _mission_stats_lbl: Label
+var _mission_badge: Label
+var _case_overlay: Control
+var _case_panel: PanelContainer
+var _case_rar: Label
+var _case_title: Label
+var _case_sub: Label
+var _case_swatch: ColorRect
+var _case_skin_id: String = ""
+var _case_btn: Button
+var _xhair_swatches: Dictionary = {}
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -142,10 +159,10 @@ func _build_3d_hangar() -> void:
 	rm1.height = 0.025
 	rm1.radial_segments = 6
 	ring_in.mesh = rm1
-	var rmat_c := StandardMaterial3D.new()
-	rmat_c.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	rmat_c.albedo_color = Color("#3cd3e6")
-	ring_in.material_override = rmat_c
+	_ring_in_mat = StandardMaterial3D.new()
+	_ring_in_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_ring_in_mat.albedo_color = Color("#3cd3e6")
+	ring_in.material_override = _ring_in_mat
 	ring_in.position = Vector3(0.86, 0.165, 0.0)
 	_stage.add_child(ring_in)
 
@@ -189,7 +206,7 @@ func _build_3d_hangar() -> void:
 	strip_a.albedo_color = Color("#ff9b2f")
 	_add_mesh_box(Vector3(3.0, 2.5, -5.45), Vector3(0.09, 3.8, 0.09), strip_a)
 
-	# 3-point studio lighting (cyan key + amber rim + soft front fill)
+	# 3-point studio lighting (cyan key + map-tinted rim + soft front fill)
 	var key := OmniLight3D.new()
 	key.position = Vector3(-1.2, 2.8, 2.4)
 	key.light_color = Color("#74e4f4")
@@ -197,12 +214,12 @@ func _build_3d_hangar() -> void:
 	key.omni_range = 13.0
 	add_child(key)
 
-	var rim := OmniLight3D.new()
-	rim.position = Vector3(2.8, 2.4, -1.5)
-	rim.light_color = Color("#ffab44")
-	rim.light_energy = 5.8
-	rim.omni_range = 13.0
-	add_child(rim)
+	_rim_light = OmniLight3D.new()
+	_rim_light.position = Vector3(2.8, 2.4, -1.5)
+	_rim_light.light_color = Color("#ffab44")
+	_rim_light.light_energy = 5.8
+	_rim_light.omni_range = 13.0
+	add_child(_rim_light)
 
 	var fill := DirectionalLight3D.new()
 	fill.rotation_degrees = Vector3(-28, -22, 0)
@@ -210,6 +227,28 @@ func _build_3d_hangar() -> void:
 	fill.light_energy = 0.85
 	fill.shadow_enabled = true
 	add_child(fill)
+
+	# Subtle floating atmospheric hangar dust motes
+	var motes := CPUParticles3D.new()
+	motes.position = Vector3(0.8, 1.8, 0.2)
+	motes.amount = 26
+	motes.lifetime = 6.5
+	motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	motes.emission_box_extents = Vector3(3.2, 1.9, 2.2)
+	motes.gravity = Vector3(0.0, 0.03, 0.0)
+	motes.initial_velocity_min = 0.04
+	motes.initial_velocity_max = 0.14
+	motes.spread = 180.0
+	var mq := QuadMesh.new()
+	mq.size = Vector2(0.038, 0.038)
+	motes.mesh = mq
+	var mm := StandardMaterial3D.new()
+	mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mm.albedo_color = Color(0.82, 0.94, 1.0, 0.34)
+	mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	motes.material_override = mm
+	add_child(motes)
 
 func _add_mesh_box(pos: Vector3, sz: Vector3, mat: Material) -> void:
 	var m := MeshInstance3D.new()
@@ -398,13 +437,13 @@ func _build_ui() -> void:
 
 	# Center nav tabs with glowing cyan bottom bar
 	var nav := HBoxContainer.new()
-	nav.add_theme_constant_override("separation", 10)
+	nav.add_theme_constant_override("separation", 8)
 	th.add_child(nav)
-	for entry in [["play", "OYNA"], ["inv", "ENVANTER"], ["set", "AYARLAR"]]:
+	for entry in [["play", "OYNA"], ["inv", "ENVANTER"], ["mis", "GÖREVLER"], ["set", "AYARLAR"]]:
 		var tab_key: String = str(entry[0])
 		var tab_lbl: String = str(entry[1])
 		var tw := Control.new()
-		tw.custom_minimum_size = Vector2(126, 42)
+		tw.custom_minimum_size = Vector2(114, 42)
 		var b := Button.new()
 		b.text = tab_lbl
 		b.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -419,6 +458,18 @@ func _build_ui() -> void:
 		bar.offset_top = -3.0
 		bar.offset_bottom = 0.0
 		tw.add_child(bar)
+		if tab_key == "mis":
+			_mission_badge = UITheme.make_label("", 10, Color("#081016"), HORIZONTAL_ALIGNMENT_CENTER)
+			var mp_b := PanelContainer.new()
+			mp_b.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			mp_b.offset_left = -22.0
+			mp_b.offset_right = -2.0
+			mp_b.offset_top = 2.0
+			mp_b.offset_bottom = 20.0
+			mp_b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			UITheme.apply_lite_glass(mp_b, UITheme.AMBER, Color.WHITE, 9, 1, 1)
+			mp_b.add_child(_mission_badge)
+			tw.add_child(mp_b)
 		nav.add_child(tw)
 		_tab_btns[tab_key] = b
 		_tab_lines[tab_key] = bar
@@ -435,7 +486,7 @@ func _build_ui() -> void:
 	ph.add_theme_constant_override("separation", 12)
 	ph.alignment = BoxContainer.ALIGNMENT_CENTER
 	prof_bar.add_child(ph)
-	_rank_lbl = UITheme.make_label("ÇAYLAK", 12, UITheme.CYAN)
+	_rank_lbl = UITheme.make_label("ÇAYLAK I", 12, UITheme.CYAN)
 	_credits_lbl = UITheme.make_label("2500 CR", 15, UITheme.AMBER)
 	_stats_lbl = UITheme.make_label("0 KİLL • 0 HS", 12, UITheme.TEXT_MID)
 	ph.add_child(_rank_lbl)
@@ -445,10 +496,13 @@ func _build_ui() -> void:
 	# Left floating glass cards sized cleanly for 1280x720
 	_play_panel = _build_play_panel()
 	_inv_panel = _build_inv_panel()
+	_missions_panel = _build_missions_panel()
 	_set_panel = _build_set_panel()
 	_ui.add_child(_play_panel)
 	_ui.add_child(_inv_panel)
+	_ui.add_child(_missions_panel)
 	_ui.add_child(_set_panel)
+	_build_case_overlay()
 
 	# Operator toggle pill (ALPHA SWAT / BRAVO SOLDIER) anchored bottom-center-right
 	_team_btn = Button.new()
@@ -663,13 +717,27 @@ func _build_inv_panel() -> PanelContainer:
 	v.add_theme_constant_override("separation", 9)
 	p.add_child(v)
 
-	v.add_child(UITheme.make_label("SİLAH SEÇ  •  CANLI 3D ÖNİZLEME", 12, UITheme.CYAN))
+	var inv_hdr := HBoxContainer.new()
+	inv_hdr.add_theme_constant_override("separation", 8)
+	v.add_child(inv_hdr)
+	var inv_t := UITheme.make_label("SİLAH SEÇ  •  CANLI 3D ÖNİZLEME", 12, UITheme.CYAN)
+	inv_t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inv_hdr.add_child(inv_t)
+	_case_btn = Button.new()
+	_case_btn.text = "KASA AÇ (500 CR)"
+	_case_btn.icon = UITheme.load_icon("case_box")
+	_case_btn.expand_icon = true
+	_case_btn.custom_minimum_size = Vector2(168, 34)
+	UITheme.style_button(_case_btn, Color(0.28, 0.16, 0.04, 0.88), UITheme.AMBER, Color(0.42, 0.24, 0.06, 0.96), 9, 12, UITheme.AMBER)
+	_case_btn.pressed.connect(_on_open_case)
+	inv_hdr.add_child(_case_btn)
+
 	var w_grid := GridContainer.new()
 	w_grid.columns = 3
 	w_grid.add_theme_constant_override("h_separation", 8)
-	w_grid.add_theme_constant_override("v_separation", 8)
+	w_grid.add_theme_constant_override("v_separation", 6)
 	v.add_child(w_grid)
-	for wid in ["ak47", "m4a1_s", "m4a4", "awp", "desert_eagle", "mp9", "nova", "usp_s", "knife"]:
+	for wid in ["ak47", "m4a1_s", "m4a4", "famas", "awp", "ssg08", "mp9", "p90", "nova", "desert_eagle", "usp_s", "knife"]:
 		var cw: String = str(wid)
 		var w: Dictionary = WeaponDB.get_weapon(cw)
 		var b := Button.new()
@@ -678,7 +746,7 @@ func _build_inv_panel() -> PanelContainer:
 		if ResourceLoader.exists(ico_path):
 			b.icon = ResourceLoader.load(ico_path)
 			b.expand_icon = true
-		b.custom_minimum_size = Vector2(162, 42)
+		b.custom_minimum_size = Vector2(162, 36)
 		b.pressed.connect(func():
 			AudioManager.play_ui("ui_select")
 			_inv_weapon = cw
@@ -871,6 +939,27 @@ func _build_set_panel() -> PanelContainer:
 	v.add_child(_xhair_preview)
 	v.add_child(_mk_slider("Boyut", 3.0, 16.0, 0.5, GameSettings.crosshair_size, "%.1f px", func(x: float): GameSettings.crosshair_size = x; GameSettings.save_settings(); _xhair_preview.queue_redraw()))
 	v.add_child(_mk_slider("Aralık", 1.0, 12.0, 0.5, GameSettings.crosshair_gap, "%.1f px", func(x: float): GameSettings.crosshair_gap = x; GameSettings.save_settings(); _xhair_preview.queue_redraw()))
+	# Live crosshair color swatches
+	var sw_row := HBoxContainer.new()
+	sw_row.add_theme_constant_override("separation", 8)
+	var sw_lbl := UITheme.make_label("Nişangah Rengi", 13, UITheme.TEXT_MID)
+	sw_lbl.custom_minimum_size = Vector2(150, 24)
+	sw_row.add_child(sw_lbl)
+	for hex_c in ["#3de89a", "#3cd3e6", "#ffab38", "#ff4d3d", "#f8fafc", "#c084fc"]:
+		var col_c: Color = Color(str(hex_c))
+		var sb := Button.new()
+		sb.custom_minimum_size = Vector2(40, 28)
+		sb.pressed.connect(func():
+			AudioManager.play_ui("ui_select")
+			GameSettings.crosshair_color = col_c
+			GameSettings.save_settings()
+			_refresh_xhair_swatches()
+			_xhair_preview.queue_redraw()
+		)
+		sw_row.add_child(sb)
+		_xhair_swatches[str(hex_c)] = sb
+	v.add_child(sw_row)
+	_refresh_xhair_swatches()
 	v.add_child(_mk_toggle("Merkez Nokta", GameSettings.crosshair_dot, func(x: bool): GameSettings.crosshair_dot = x; GameSettings.save_settings(); _xhair_preview.queue_redraw()))
 	v.add_child(_mk_toggle("Dinamik Hareket", GameSettings.crosshair_dynamic, func(x: bool): GameSettings.crosshair_dynamic = x; GameSettings.save_settings()))
 
@@ -880,6 +969,231 @@ func _build_set_panel() -> PanelContainer:
 	v.add_child(_mk_slider("Efekt Sesi (SFX)", 0.0, 1.0, 0.05, GameSettings.sfx_volume, "%.0f%%", func(x: float): GameSettings.sfx_volume = x; GameSettings.save_settings(), 100.0))
 	v.add_child(_mk_enum_slider("Bot Zorluğu", ["Kolay", "Normal", "Zor"], GameSettings.bot_difficulty, func(idx: int): GameSettings.bot_difficulty = idx; GameSettings.save_settings()))
 	return p
+
+func _refresh_xhair_swatches() -> void:
+	for k in _xhair_swatches:
+		var c: Color = Color(str(k))
+		var sel: bool = c.is_equal_approx(GameSettings.crosshair_color)
+		UITheme.style_button(_xhair_swatches[k], c, Color.WHITE if sel else Color(0, 0, 0, 0.45), c.lightened(0.15), 7, 10)
+
+func _build_missions_panel() -> PanelContainer:
+	var p := PanelContainer.new()
+	p.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	p.offset_left = 18.0
+	p.offset_top = 86.0
+	p.offset_right = 566.0
+	p.offset_bottom = 696.0
+	UITheme.apply_glass_panel(p, Color(0.045, 0.075, 0.115, 0.56), UITheme.BORDER_GLASS, 16, 1, 16, 1.4, 0.06)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	p.add_child(v)
+
+	v.add_child(UITheme.make_label("KARİYER, RÜTBE & GÖREVLER", 12, UITheme.CYAN))
+	var rank_card := PanelContainer.new()
+	UITheme.apply_lite_glass(rank_card, Color(0.06, 0.10, 0.15, 0.72), Color(0.24, 0.83, 0.90, 0.42), 12, 1, 12)
+	v.add_child(rank_card)
+	var rv := VBoxContainer.new()
+	rv.add_theme_constant_override("separation", 6)
+	rank_card.add_child(rv)
+	_mission_rank_lbl = UITheme.make_label("ÇAYLAK I  •  0 XP", 16, UITheme.CYAN)
+	rv.add_child(_mission_rank_lbl)
+	_mission_xp_bar = ProgressBar.new()
+	_mission_xp_bar.max_value = 1.0
+	_mission_xp_bar.show_percentage = false
+	_mission_xp_bar.custom_minimum_size = Vector2(0, 10)
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0, 0, 0, 0.45)
+	bg.set_corner_radius_all(5)
+	var fg := StyleBoxFlat.new()
+	fg.bg_color = UITheme.AMBER
+	fg.set_corner_radius_all(5)
+	_mission_xp_bar.add_theme_stylebox_override("background", bg)
+	_mission_xp_bar.add_theme_stylebox_override("fill", fg)
+	rv.add_child(_mission_xp_bar)
+	_mission_stats_lbl = UITheme.make_label("K/D: 0.00  •  HS: 0%  •  Galibiyet: 0  •  C4: 0/0", 12, UITheme.TEXT_MID)
+	rv.add_child(_mission_stats_lbl)
+
+	v.add_child(UITheme.make_label("AKTİF GÖREVLER & ÖDÜLLER", 12, UITheme.AMBER))
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(sc)
+	_missions_list = VBoxContainer.new()
+	_missions_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_missions_list.add_theme_constant_override("separation", 8)
+	sc.add_child(_missions_list)
+	_refresh_missions()
+	return p
+
+func _refresh_missions() -> void:
+	if not is_instance_valid(_missions_list):
+		return
+	var rinfo: Dictionary = ProfileData.get_rank_info()
+	if is_instance_valid(_mission_rank_lbl):
+		var max_txt: String = "MAKSİMUM RÜTBE" if bool(rinfo["maxed"]) else ("%d / %d XP" % [int(rinfo["xp"]), int(rinfo["next_xp"])])
+		_mission_rank_lbl.text = "%s   •   %s" % [str(rinfo["name"]), max_txt]
+		_mission_rank_lbl.add_theme_color_override("font_color", rinfo["color"])
+	if is_instance_valid(_mission_xp_bar):
+		_mission_xp_bar.value = float(rinfo["progress"])
+	if is_instance_valid(_mission_stats_lbl):
+		var kd: float = float(ProfileData.total_kills) / maxf(float(ProfileData.total_deaths), 1.0)
+		var hs_pct: int = int(round(100.0 * float(ProfileData.total_headshots) / maxf(float(ProfileData.total_kills), 1.0)))
+		_mission_stats_lbl.text = "K/D: %.2f   •   HS: %%%d   •   Galibiyet: %d   •   C4: %d/%d" % [kd, hs_pct, ProfileData.total_wins, ProfileData.total_plants, ProfileData.total_defuses]
+
+	for c in _missions_list.get_children():
+		c.queue_free()
+	for m in ProfileData.MISSIONS:
+		var md: Dictionary = m
+		var mid: String = str(md["id"])
+		var cur: int = ProfileData.get_mission_progress(str(md["stat"]))
+		var goal: int = int(md["goal"])
+		var claimed: bool = ProfileData.claimed_missions.has(mid)
+		var ready: bool = (not claimed) and (cur >= goal)
+		var card := PanelContainer.new()
+		UITheme.apply_lite_glass(
+			card,
+			Color(0.06, 0.16, 0.12, 0.72) if ready else Color(0.07, 0.10, 0.14, 0.68),
+			UITheme.GREEN if ready else (Color(1, 1, 1, 0.10) if claimed else UITheme.BORDER_GLASS),
+			10, 1, 10
+		)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 10)
+		card.add_child(h)
+		var col_v := VBoxContainer.new()
+		col_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col_v.add_theme_constant_override("separation", 2)
+		col_v.add_child(UITheme.make_label(str(md["title"]), 14, Color.WHITE if not claimed else UITheme.TEXT_DIM))
+		col_v.add_child(UITheme.make_label("%s  (%d / %d)" % [str(md["desc"]), mini(cur, goal), goal], 11, UITheme.TEXT_MID if not claimed else UITheme.TEXT_DIM))
+		var pb := ProgressBar.new()
+		pb.max_value = float(goal)
+		pb.value = minf(float(cur), float(goal))
+		pb.show_percentage = false
+		pb.custom_minimum_size = Vector2(0, 6)
+		var pbg := StyleBoxFlat.new()
+		pbg.bg_color = Color(0, 0, 0, 0.45)
+		pbg.set_corner_radius_all(3)
+		var pfg := StyleBoxFlat.new()
+		pfg.bg_color = UITheme.GREEN if (ready or claimed) else UITheme.CYAN
+		pfg.set_corner_radius_all(3)
+		pb.add_theme_stylebox_override("background", pbg)
+		pb.add_theme_stylebox_override("fill", pfg)
+		col_v.add_child(pb)
+		h.add_child(col_v)
+
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(126, 40)
+		if claimed:
+			btn.text = "ALINDI ✓"
+			btn.disabled = true
+			UITheme.style_button(btn, Color(0.08, 0.12, 0.14, 0.5), Color(1, 1, 1, 0.12), Color(0.08, 0.12, 0.14, 0.5), 9, 12, UITheme.TEXT_DIM)
+		elif ready:
+			btn.text = "AL +%d CR" % int(md["reward"])
+			UITheme.style_button(btn, Color(0.10, 0.38, 0.24, 0.92), UITheme.GREEN, Color(0.14, 0.50, 0.32, 0.98), 9, 12, Color.WHITE)
+			btn.pressed.connect(func():
+				if ProfileData.claim_mission(mid) > 0:
+					AudioManager.play_ui("ui_buy")
+					_refresh_missions()
+					_refresh_profile_bar()
+					_refresh_inv_skins()
+			)
+		else:
+			btn.text = "%d CR" % int(md["reward"])
+			btn.disabled = true
+			UITheme.style_button(btn, Color(0.10, 0.12, 0.16, 0.6), UITheme.BORDER_GLASS, Color(0.10, 0.12, 0.16, 0.6), 9, 12, UITheme.AMBER)
+		h.add_child(btn)
+		_missions_list.add_child(card)
+
+func _build_case_overlay() -> void:
+	_case_overlay = Control.new()
+	_case_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_case_overlay.visible = false
+	_case_overlay.z_index = 50
+	_ui.add_child(_case_overlay)
+	var dim: ColorRect = UITheme.make_fullscreen_blur(Color(0.02, 0.035, 0.06, 0.66), 1.8)
+	_case_overlay.add_child(dim)
+	_case_panel = PanelContainer.new()
+	_case_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_case_panel.offset_left = -220.0
+	_case_panel.offset_right = 220.0
+	_case_panel.offset_top = -170.0
+	_case_panel.offset_bottom = 170.0
+	UITheme.apply_lite_glass(_case_panel, Color(0.05, 0.08, 0.12, 0.90), UITheme.AMBER, 18, 2, 22)
+	_case_overlay.add_child(_case_panel)
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 12)
+	_case_panel.add_child(v)
+	_case_rar = UITheme.make_label("KASA ÖDÜLÜ", 13, UITheme.AMBER, HORIZONTAL_ALIGNMENT_CENTER)
+	v.add_child(_case_rar)
+	_case_swatch = ColorRect.new()
+	_case_swatch.custom_minimum_size = Vector2(220, 74)
+	_case_swatch.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(_case_swatch)
+	_case_title = UITheme.make_label("", 26, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	v.add_child(_case_title)
+	_case_sub = UITheme.make_label("", 13, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_CENTER)
+	v.add_child(_case_sub)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	v.add_child(row)
+	var eq_btn := Button.new()
+	eq_btn.text = "BU SİLAHA KUŞAN"
+	eq_btn.custom_minimum_size = Vector2(180, 44)
+	UITheme.style_button(eq_btn, Color(0.10, 0.42, 0.52, 0.92), UITheme.CYAN, Color(0.16, 0.52, 0.64, 0.98), 10, 14, Color.WHITE)
+	eq_btn.pressed.connect(func():
+		if not _case_skin_id.is_empty():
+			ProfileData.buy_or_equip_skin(_inv_weapon, _case_skin_id)
+			AudioManager.play_ui("ui_confirm")
+			_refresh_inv_skins()
+			_refresh_showcase_weapon()
+		_case_overlay.visible = false
+	)
+	row.add_child(eq_btn)
+	var ok_btn := Button.new()
+	ok_btn.text = "KAPAT"
+	ok_btn.custom_minimum_size = Vector2(110, 44)
+	UITheme.style_button(ok_btn, Color(0.12, 0.16, 0.22, 0.8), UITheme.BORDER_GLASS, Color(0.18, 0.24, 0.34, 0.92), 10, 14)
+	ok_btn.pressed.connect(func():
+		AudioManager.play_ui("ui_click")
+		_case_overlay.visible = false
+	)
+	row.add_child(ok_btn)
+
+func _on_open_case() -> void:
+	var res: Dictionary = ProfileData.open_skin_case(500)
+	if not bool(res.get("ok", false)):
+		AudioManager.play_ui("ui_error")
+		return
+	var sid: String = str(res["skin_id"])
+	_case_skin_id = sid
+	var sk: Dictionary = WeaponDB.get_skin(sid)
+	var rar_map: Dictionary = {
+		"COMMON": ["STANDART", Color("#94a3b8")],
+		"RARE": ["NADİR", Color("#38bdf8")],
+		"EPIC": ["EPİK", Color("#c084fc")],
+		"LEGENDARY": ["EFSANEVİ", Color("#fbbf24")],
+	}
+	var rp: Array = rar_map.get(str(sk.get("rarity", "COMMON")), ["STANDART", Color("#94a3b8")])
+	var r_col: Color = rp[1]
+	_case_rar.text = str(rp[0]) + " KAPLAMA ÇIKTI!"
+	_case_rar.add_theme_color_override("font_color", r_col)
+	_case_swatch.color = sk["swatch"]
+	_case_title.text = str(sk["name"])
+	if bool(res["duplicate"]):
+		_case_sub.text = "Zaten sahiptin  •  +%d CR iade edildi" % int(res["refund"])
+	else:
+		_case_sub.text = "Envanterine eklendi!"
+	var sb: StyleBoxFlat = _case_panel.get_theme_stylebox("panel") as StyleBoxFlat
+	if sb != null:
+		sb.border_color = r_col
+	_case_overlay.visible = true
+	_case_panel.scale = Vector2(0.82, 0.82)
+	_case_panel.pivot_offset = Vector2(220, 170)
+	var tw: Tween = create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	tw.tween_property(_case_panel, "scale", Vector2.ONE, 0.34)
+	AudioManager.play_ui("ui_buy")
+	_refresh_inv_skins()
+	_refresh_profile_bar()
 
 func _mk_enum_slider(lbl: String, options: Array, cur_idx: int, cb: Callable) -> Control:
 	var h := HBoxContainer.new()
@@ -942,6 +1256,7 @@ func _switch_tab(tab: String) -> void:
 	AudioManager.play_ui("ui_click")
 	_play_panel.visible = (tab == "play")
 	_inv_panel.visible = (tab == "inv")
+	_missions_panel.visible = (tab == "mis")
 	_set_panel.visible = (tab == "set")
 	for k in _tab_btns:
 		var sel: bool = (str(k) == tab)
@@ -950,11 +1265,11 @@ func _switch_tab(tab: String) -> void:
 			Color(0.11, 0.32, 0.44, 0.80) if sel else Color(0.08, 0.12, 0.17, 0.42),
 			UITheme.CYAN if sel else Color(1, 1, 1, 0.14),
 			Color(0.16, 0.42, 0.54, 0.90),
-			10, 14, Color.WHITE if sel else UITheme.TEXT_MID
+			10, 13, Color.WHITE if sel else UITheme.TEXT_MID
 		)
 		var bar: ColorRect = _tab_lines[k]
 		bar.visible = sel
-	var active_p: PanelContainer = _play_panel if tab == "play" else (_inv_panel if tab == "inv" else _set_panel)
+	var active_p: PanelContainer = _play_panel if tab == "play" else (_inv_panel if tab == "inv" else (_missions_panel if tab == "mis" else _set_panel))
 	if is_instance_valid(_panel_tween):
 		_panel_tween.kill()
 	active_p.modulate.a = 0.0
@@ -966,6 +1281,8 @@ func _switch_tab(tab: String) -> void:
 	_panel_tween.tween_property(active_p, "offset_right", 566.0, 0.22)
 	if tab == "set" and is_instance_valid(_xhair_preview):
 		_xhair_preview.queue_redraw()
+	if tab == "mis":
+		_refresh_missions()
 	_refresh_showcase_weapon()
 
 func _refresh_selection_styles() -> void:
@@ -1014,6 +1331,12 @@ func _refresh_selection_styles() -> void:
 		var badge: Control = _map_badges.get(mp)
 		if is_instance_valid(badge):
 			badge.visible = sel
+	# Dynamically tint Hangar rim light & inner pedestal ring to match selected map theme!
+	var theme_col: Color = map_colors.get(ProfileData.selected_map, UITheme.AMBER)
+	if is_instance_valid(_rim_light):
+		_rim_light.light_color = theme_col
+	if is_instance_valid(_ring_in_mat):
+		_ring_in_mat.albedo_color = theme_col
 	if is_instance_valid(_summary_lbl):
 		var mn: String = str(mode_names.get(ProfileData.selected_mode, "5v5 REKABETÇİ"))
 		var mpn: String = str(map_names.get(ProfileData.selected_map, "DUST 2"))
@@ -1021,20 +1344,16 @@ func _refresh_selection_styles() -> void:
 
 func _refresh_profile_bar() -> void:
 	if is_instance_valid(_rank_lbl):
-		var k: int = ProfileData.total_kills
-		if k >= 100:
-			_rank_lbl.text = "EFSANE"
-			_rank_lbl.add_theme_color_override("font_color", UITheme.AMBER)
-		elif k >= 40:
-			_rank_lbl.text = "ALTIN"
-			_rank_lbl.add_theme_color_override("font_color", Color("#ffd166"))
-		elif k >= 15:
-			_rank_lbl.text = "GÜMÜŞ"
-			_rank_lbl.add_theme_color_override("font_color", Color("#cbd5e1"))
-		else:
-			_rank_lbl.text = "ÇAYLAK"
-			_rank_lbl.add_theme_color_override("font_color", UITheme.CYAN)
+		var rinfo: Dictionary = ProfileData.get_rank_info()
+		_rank_lbl.text = str(rinfo["name"])
+		_rank_lbl.add_theme_color_override("font_color", rinfo["color"])
 	if is_instance_valid(_credits_lbl):
 		_credits_lbl.text = "%d CR" % ProfileData.credits
 	if is_instance_valid(_stats_lbl):
 		_stats_lbl.text = "%d KİLL  •  %d HS" % [ProfileData.total_kills, ProfileData.total_headshots]
+	if is_instance_valid(_mission_badge):
+		var uncl: int = ProfileData.get_unclaimed_mission_count()
+		_mission_badge.text = str(uncl) if uncl > 0 else ""
+		var parent_p := _mission_badge.get_parent() as Control
+		if is_instance_valid(parent_p):
+			parent_p.visible = uncl > 0

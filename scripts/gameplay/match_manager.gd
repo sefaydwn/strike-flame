@@ -36,6 +36,9 @@ var bomb_entity: BombEntity
 var stats := {} # actor_name -> {team, kills, deaths, hs}
 var _loss_streak: int = 0
 var _hud_emit_timer: float = 0.0
+var _round_player_kills: int = 0
+var _match_cr_earned: int = 0
+var _last_radio_msec: int = 0
 
 func _ready() -> void:
 	add_to_group("match_manager")
@@ -141,6 +144,9 @@ func buy_gear(g_id: String) -> bool:
 	return true
 
 func _begin_round(first: bool = false, is_halftime: bool = false) -> void:
+	_round_player_kills = 0
+	if first:
+		_match_cr_earned = 0
 	if is_instance_valid(bomb_entity):
 		bomb_entity.queue_free()
 		bomb_entity = null
@@ -190,10 +196,39 @@ func _begin_round(first: bool = false, is_halftime: bool = false) -> void:
 			round_banner.emit("RAUND %d" % round_num, role_txt + " • SATIN ALMA SÜRESİ", Color("#3cd3e6"))
 	_emit_hud()
 
+func command_allies(cmd: String) -> void:
+	var now: int = Time.get_ticks_msec()
+	if now - _last_radio_msec < 1200:
+		return
+	_last_radio_msec = now
+	AudioManager.play_ui("ui_confirm")
+	match cmd:
+		"A":
+			for b in bots:
+				if is_instance_valid(b) and b.team == player.team and b.is_alive():
+					b.assigned_site = "A"
+			round_banner.emit("TELSİZ: A BÖLGESİ", "Takım arkadaşları A'ya yönlendirildi", Color("#ffab38"))
+		"B":
+			for b in bots:
+				if is_instance_valid(b) and b.team == player.team and b.is_alive():
+					b.assigned_site = "B"
+			round_banner.emit("TELSİZ: B BÖLGESİ", "Takım arkadaşları B'ye yönlendirildi", Color("#3cd3e6"))
+		"HELP":
+			var near_site: String = "A"
+			if is_instance_valid(map_node) and is_instance_valid(player):
+				var sites: Dictionary = map_node.get_bombsite_positions()
+				var da: float = player.global_position.distance_to(sites.get("A", Vector3.ZERO))
+				var db: float = player.global_position.distance_to(sites.get("B", Vector3.ZERO))
+				near_site = "A" if da <= db else "B"
+			for b in bots:
+				if is_instance_valid(b) and b.team == player.team and b.is_alive():
+					b.assigned_site = near_site
+			round_banner.emit("TELSİZ: DESTEK GEREKİYOR!", "Takım %s bölgesine toplanıyor" % near_site, Color("#3de89a"))
+
 func _pick_bot_weapon(b_team: int, pistol_round: bool) -> String:
 	if pistol_round:
 		return "usp_s" if b_team == 0 else "glock_18"
-	var pool: Array[String] = ["m4a4", "m4a1_s", "mp9", "desert_eagle"] if b_team == 0 else ["ak47", "mp9", "awp", "nova"]
+	var pool: Array[String] = ["m4a4", "m4a1_s", "famas", "p90", "mp9", "ssg08", "desert_eagle"] if b_team == 0 else ["ak47", "p90", "mp9", "ssg08", "awp", "nova"]
 	return pool[randi() % pool.size()]
 
 func _half_round() -> int:
@@ -224,8 +259,12 @@ func _process(delta: float) -> void:
 				defuse_progress += delta / defuse_duration
 				if defuse_progress >= 1.0:
 					defusing = false
+					if is_instance_valid(bomb_entity):
+						bomb_entity.set_defusing(false)
 					if defuse_team == player.team:
 						money = mini(money + 300, 16000)
+						_match_cr_earned += 50
+						ProfileData.record_defuse()
 					_end_round(1 - attacking_team, "BOMBA İMHA EDİLDİ")
 					return
 			if bomb_timer <= 0.0:
@@ -285,6 +324,8 @@ func plant_bomb(p_team: int, pos: Vector3) -> bool:
 	get_parent().add_child(bomb_entity)
 	if p_team == player.team:
 		money = mini(money + 300, 16000)
+		_match_cr_earned += 35
+		ProfileData.record_plant()
 	round_banner.emit("BOMBA KURULDU!", "40 saniye kaldı!", Color("#ff5040"))
 	_emit_hud()
 	return true
@@ -296,6 +337,8 @@ func begin_defuse(d_team: int, has_kit: bool) -> bool:
 	defuse_team = d_team
 	defuse_duration = 5.0 if has_kit else 10.0
 	defuse_progress = 0.0
+	if is_instance_valid(bomb_entity):
+		bomb_entity.set_defusing(true)
 	_emit_hud()
 	return true
 
@@ -303,6 +346,8 @@ func cancel_defuse(d_team: int) -> void:
 	if defusing and defuse_team == d_team:
 		defusing = false
 		defuse_progress = 0.0
+		if is_instance_valid(bomb_entity):
+			bomb_entity.set_defusing(false)
 		_emit_hud()
 
 func on_elimination(attacker: Node, victim: Node, is_hs: bool, w_id: String) -> void:
@@ -314,12 +359,22 @@ func on_elimination(attacker: Node, victim: Node, is_hs: bool, w_id: String) -> 
 			k_team = player.team
 			var w: Dictionary = WeaponDB.get_weapon(w_id)
 			money = mini(money + int(w.get("kill_reward", 300)), 16000)
+			_match_cr_earned += (40 if is_hs else 25)
+			_round_player_kills += 1
 			ProfileData.record_kill(is_hs)
+			if mode != "tdm":
+				match _round_player_kills:
+					2: round_banner.emit("İKİLİ ÖLDÜRME!", "Harika tempo — devam et!", Color("#3cd3e6"))
+					3: round_banner.emit("ÜÇLÜ SERİ!", "Raunt kontrolü sende!", Color("#a78bfa"))
+					4: round_banner.emit("DÖRTLÜ SERİ!", "Bir kişi kaldı!", Color("#ffab38"))
+					5: round_banner.emit("ACE!", "Tüm rakip takımı eledin!", Color("#ffcf56"))
 		elif attacker is CombatBot:
 			k_name = (attacker as CombatBot).bot_name
 			k_team = (attacker as CombatBot).team
 	var v_name: String = "SEN" if victim == player else ((victim as CombatBot).bot_name if victim is CombatBot else "BOT")
 	var v_team: int = int(victim.team) if victim.get("team") != null else -1
+	if victim == player:
+		ProfileData.record_death()
 
 	if stats.has(k_name):
 		stats[k_name]["kills"] += 1
@@ -353,8 +408,7 @@ func on_elimination(attacker: Node, victim: Node, is_hs: bool, w_id: String) -> 
 		)
 		return
 
-	# CS2 elimination win rules:
-	# Winning team only ends the round immediately if bomb isn't planted OR that team is the ATTACKER (defenders can no longer defuse).
+	# CS2 elimination win rules
 	if state == "LIVE":
 		var a_alive: int = _count_alive(0)
 		var b_alive: int = _count_alive(1)
@@ -379,6 +433,8 @@ func _end_round(winner_team: int, reason: String) -> void:
 	state = "ROUND_END"
 	defusing = false
 	defuse_progress = 0.0
+	if is_instance_valid(bomb_entity):
+		bomb_entity.set_defusing(false)
 	timer = 3.6
 	if winner_team == 0:
 		score_alpha += 1
@@ -398,8 +454,30 @@ func _end_round(winner_team: int, reason: String) -> void:
 	if score_alpha >= _win_score() or score_bravo >= _win_score():
 		_finish_match(score_alpha > score_bravo)
 
+func get_match_summary() -> Dictionary:
+	var mvp_name: String = "SEN"
+	var mvp_score: int = -1
+	var mvp_team: int = 0
+	for nm in stats:
+		var r: Dictionary = stats[nm]
+		var sc: int = int(r["kills"]) * 3 + int(r["hs"])
+		if sc > mvp_score:
+			mvp_score = sc
+			mvp_name = str(nm)
+			mvp_team = int(r["team"])
+	var me: Dictionary = stats.get("SEN", {"kills": 0, "deaths": 0, "hs": 0})
+	return {
+		"mvp_name": mvp_name,
+		"mvp_team": mvp_team,
+		"kills": int(me["kills"]),
+		"deaths": int(me["deaths"]),
+		"hs": int(me["hs"]),
+		"cr_earned": _match_cr_earned,
+	}
+
 func _finish_match(won: bool) -> void:
 	state = "MATCH_END"
+	_match_cr_earned += (250 if won else 90)
 	ProfileData.record_match_result(won)
 	match_over.emit(won, score_alpha, score_bravo)
 	_emit_hud()

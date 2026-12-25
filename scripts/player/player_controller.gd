@@ -623,11 +623,12 @@ func _try_fire() -> void:
 	_view_punch.y = clampf(_view_punch.y + randf_range(-1.0, 1.0) * float(w.get("kick_yaw", 0.5)), -4.0, 4.0)
 	_bloom = minf(_bloom + 0.72, 2.4)
 
-	# AWP auto-unscopes briefly to play satisfying bolt cycle
-	if w_id == "awp":
+	# AWP & SSG 08 auto-unscope briefly to play satisfying bolt cycle
+	if w_id == "awp" or w_id == "ssg08":
 		_scope_level = 0
+		var bolt_w: String = w_id
 		get_tree().create_timer(0.28).timeout.connect(func():
-			if is_instance_valid(self) and active_weapon_id() == "awp" and is_alive():
+			if is_instance_valid(self) and active_weapon_id() == bolt_w and is_alive():
 				AudioManager.play_2d("awp_bolt", -4.0, 0.03)
 		)
 	elif w_id == "nova":
@@ -746,6 +747,31 @@ func _enter_spectator() -> void:
 	camera.top_level = true
 	camera.current = true
 	_spec_target = _pick_spectator_target()
+
+func cycle_spectator(step: int = 1) -> void:
+	if not _spectating:
+		return
+	var alive_list: Array[Node3D] = []
+	for grp in ["team_alpha", "team_bravo"]:
+		for c in get_tree().get_nodes_in_group(grp):
+			if c != self and c is Node3D and c.has_method("is_alive") and c.is_alive():
+				alive_list.append(c as Node3D)
+	if alive_list.is_empty():
+		return
+	var idx: int = alive_list.find(_spec_target)
+	if idx < 0:
+		idx = 0
+	else:
+		idx = (idx + step + alive_list.size()) % alive_list.size()
+	_spec_target = alive_list[idx]
+	AudioManager.play_ui("ui_select")
+
+func get_spectator_name() -> String:
+	if not is_instance_valid(_spec_target):
+		return ""
+	if _spec_target is CombatBot:
+		return (_spec_target as CombatBot).bot_name
+	return "TAKIM ARKADAŞI"
 
 func _pick_spectator_target() -> Node3D:
 	for grp in ["team_alpha", "team_bravo"]:

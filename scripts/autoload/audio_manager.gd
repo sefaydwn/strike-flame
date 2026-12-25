@@ -6,11 +6,14 @@ const SOUND_PATHS := {
 	"ak47": "res://assets/audio/weapons/ak47.wav",
 	"m4a4": "res://assets/audio/weapons/m4a4.wav",
 	"m4a1_s": "res://assets/audio/weapons/m4a1_s.wav",
+	"famas": "res://assets/audio/weapons/famas.wav",
 	"awp": "res://assets/audio/weapons/awp.wav",
+	"ssg08": "res://assets/audio/weapons/ssg08.wav",
 	"desert_eagle": "res://assets/audio/weapons/desert_eagle.wav",
 	"glock_18": "res://assets/audio/weapons/glock_18.wav",
 	"usp_s": "res://assets/audio/weapons/usp_s.wav",
 	"mp9": "res://assets/audio/weapons/mp9.wav",
+	"p90": "res://assets/audio/weapons/p90.wav",
 	"nova": "res://assets/audio/weapons/nova.wav",
 	"knife_swing": "res://assets/audio/weapons/knife_swing.wav",
 	"knife_hit": "res://assets/audio/weapons/knife_hit.wav",
@@ -86,7 +89,7 @@ func play_2d(key: String, volume_db: float = 0.0, pitch_jitter: float = 0.03) ->
 	p.pitch_scale = randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter) if pitch_jitter > 0.0 else 1.0
 	p.play()
 
-func play_3d(key: String, world_pos: Vector3, volume_db: float = 0.0, pitch_jitter: float = 0.05, max_dist: float = 62.0) -> void:
+func play_3d(key: String, world_pos: Vector3, volume_db: float = 0.0, pitch_jitter: float = 0.05, max_dist: float = 62.0, pitch_base: float = 1.0) -> void:
 	if not _streams.has(key) or _pool_3d.is_empty():
 		return
 	if not is_inside_tree():
@@ -100,7 +103,7 @@ func play_3d(key: String, world_pos: Vector3, volume_db: float = 0.0, pitch_jitt
 	p.global_position = world_pos
 	p.max_distance = max_dist
 	p.volume_db = volume_db + linear_to_db(maxf(sfx_vol, 0.001))
-	p.pitch_scale = randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter) if pitch_jitter > 0.0 else 1.0
+	p.pitch_scale = pitch_base * (randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter) if pitch_jitter > 0.0 else 1.0)
 	p.play()
 
 func play_footstep(world_pos: Vector3 = Vector3.ZERO, is_local: bool = true, crouching: bool = false) -> void:

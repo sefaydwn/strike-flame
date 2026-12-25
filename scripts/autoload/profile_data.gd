@@ -1,34 +1,63 @@
 extends Node
-## Persistent player profile: equipped skins, unlocked skins, credits, stats, and match selection.
+## Persistent player profile: credits, XP/rank tiers, K/D/plant/defuse stats,
+## claimable tactical missions, weapon skin case roulette, and match selections.
 
 const SAVE_PATH := "user://profile.cfg"
 
 signal profile_changed
 
-var credits := 2500
-var total_kills := 0
-var total_headshots := 0
-var total_wins := 0
-var matches_played := 0
+var credits: int = 2500
+var total_kills: int = 0
+var total_deaths: int = 0
+var total_headshots: int = 0
+var total_plants: int = 0
+var total_defuses: int = 0
+var total_wins: int = 0
+var matches_played: int = 0
+var cases_opened: int = 0
+var claimed_missions: Array[String] = []
 
 var selected_mode: String = "5v5" # "5v5", "2v2", "tdm"
 var selected_map: String = "dust2" # "dust2", "inferno", "vertigo"
-var showcase_weapon := "ak47"
+var showcase_weapon: String = "ak47"
 
-# Unlocked skin IDs per weapon ("all" starts with default + desert_camo + carbon unlocked for immediate fun!)
+# Unlocked skin IDs (starts with default + desert_camo + carbon + cyber_ice unlocked)
 var unlocked_skins: Array[String] = ["default", "desert_camo", "carbon", "cyber_ice"]
 var equipped_skins: Dictionary = {
 	"ak47": "carbon",
 	"m4a1_s": "cyber_ice",
 	"m4a4": "default",
+	"famas": "default",
 	"awp": "desert_camo",
+	"ssg08": "cyber_ice",
 	"mp9": "default",
+	"p90": "carbon",
 	"nova": "default",
 	"desert_eagle": "carbon",
 	"usp_s": "default",
 	"glock_18": "default",
 	"knife": "cyber_ice",
 }
+
+const MISSIONS := [
+	{"id": "k10", "title": "Keskin Başlangıç", "desc": "Toplam 10 rakip ele", "stat": "kills", "goal": 10, "reward": 350},
+	{"id": "hs5", "title": "Kafadan Avcı", "desc": "Toplam 5 kafadan vuruş yap", "stat": "hs", "goal": 5, "reward": 400},
+	{"id": "win2", "title": "Takım Kaptanı", "desc": "2 maç kazan", "stat": "wins", "goal": 2, "reward": 600},
+	{"id": "plant2", "title": "Sabotajcı", "desc": "2 kez C4 kur", "stat": "plants", "goal": 2, "reward": 450},
+	{"id": "def2", "title": "Bomba Uzmanı", "desc": "2 kez C4 imha et", "stat": "defuses", "goal": 2, "reward": 500},
+	{"id": "k40", "title": "Usta Nişancı", "desc": "Toplam 40 rakip ele", "stat": "kills", "goal": 40, "reward": 950},
+	{"id": "hs20", "title": "Cerrahi İsabet", "desc": "Toplam 20 kafadan vuruş yap", "stat": "hs", "goal": 20, "reward": 1000},
+	{"id": "win8", "title": "Efsane Seri", "desc": "8 maç kazan", "stat": "wins", "goal": 8, "reward": 1400},
+]
+
+const RANK_TIERS := [
+	{"name": "ÇAYLAK I", "min_xp": 0, "color": Color("#8fa6b8")},
+	{"name": "GÜMÜŞ II", "min_xp": 250, "color": Color("#cbd5e1")},
+	{"name": "ALTIN III", "min_xp": 650, "color": Color("#ffd166")},
+	{"name": "USTA NİŞANCI", "min_xp": 1300, "color": Color("#3cd3e6")},
+	{"name": "ELMAS", "min_xp": 2200, "color": Color("#a78bfa")},
+	{"name": "EFSANE", "min_xp": 3500, "color": Color("#ffab38")},
+]
 
 func _ready() -> void:
 	load_profile()
@@ -39,9 +68,13 @@ func load_profile() -> void:
 		return
 	credits = int(cfg.get_value("stats", "credits", credits))
 	total_kills = int(cfg.get_value("stats", "kills", total_kills))
+	total_deaths = int(cfg.get_value("stats", "deaths", total_deaths))
 	total_headshots = int(cfg.get_value("stats", "headshots", total_headshots))
+	total_plants = int(cfg.get_value("stats", "plants", total_plants))
+	total_defuses = int(cfg.get_value("stats", "defuses", total_defuses))
 	total_wins = int(cfg.get_value("stats", "wins", total_wins))
 	matches_played = int(cfg.get_value("stats", "matches", matches_played))
+	cases_opened = int(cfg.get_value("stats", "cases_opened", cases_opened))
 	selected_mode = str(cfg.get_value("selection", "mode", selected_mode))
 	selected_map = str(cfg.get_value("selection", "map", selected_map))
 	if not (selected_mode in ["5v5", "2v2", "tdm"]):
@@ -49,6 +82,11 @@ func load_profile() -> void:
 	if not (selected_map in ["dust2", "inferno", "vertigo"]):
 		selected_map = "dust2"
 	showcase_weapon = str(cfg.get_value("selection", "showcase_weapon", showcase_weapon))
+	var saved_claimed: Variant = cfg.get_value("missions", "claimed", claimed_missions)
+	if saved_claimed is Array:
+		claimed_missions.clear()
+		for m in saved_claimed:
+			claimed_missions.append(str(m))
 	var saved_unlocked: Variant = cfg.get_value("skins", "unlocked", unlocked_skins)
 	if saved_unlocked is Array:
 		unlocked_skins.clear()
@@ -63,9 +101,14 @@ func save_profile() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("stats", "credits", credits)
 	cfg.set_value("stats", "kills", total_kills)
+	cfg.set_value("stats", "deaths", total_deaths)
 	cfg.set_value("stats", "headshots", total_headshots)
+	cfg.set_value("stats", "plants", total_plants)
+	cfg.set_value("stats", "defuses", total_defuses)
 	cfg.set_value("stats", "wins", total_wins)
 	cfg.set_value("stats", "matches", matches_played)
+	cfg.set_value("stats", "cases_opened", cases_opened)
+	cfg.set_value("missions", "claimed", claimed_missions)
 	cfg.set_value("selection", "mode", selected_mode)
 	cfg.set_value("selection", "map", selected_map)
 	cfg.set_value("selection", "showcase_weapon", showcase_weapon)
@@ -73,6 +116,53 @@ func save_profile() -> void:
 	cfg.set_value("skins", "equipped", equipped_skins)
 	cfg.save(SAVE_PATH)
 	profile_changed.emit()
+
+func get_total_xp() -> int:
+	return total_kills * 22 + total_headshots * 14 + total_plants * 30 + total_defuses * 40 + total_wins * 140 + matches_played * 35
+
+func get_rank_info() -> Dictionary:
+	var xp: int = get_total_xp()
+	var idx: int = 0
+	for i in range(RANK_TIERS.size()):
+		var t: Dictionary = RANK_TIERS[i]
+		if xp >= int(t["min_xp"]):
+			idx = i
+	var cur: Dictionary = RANK_TIERS[idx]
+	var nxt_xp: int = int(RANK_TIERS[mini(idx + 1, RANK_TIERS.size() - 1)]["min_xp"])
+	var prev_xp: int = int(cur["min_xp"])
+	var pct: float = 1.0 if idx == RANK_TIERS.size() - 1 else clampf(float(xp - prev_xp) / maxf(float(nxt_xp - prev_xp), 1.0), 0.0, 1.0)
+	return {"name": str(cur["name"]), "color": cur["color"], "xp": xp, "next_xp": nxt_xp, "progress": pct, "maxed": idx == RANK_TIERS.size() - 1}
+
+func get_mission_progress(stat_key: String) -> int:
+	match stat_key:
+		"kills": return total_kills
+		"hs": return total_headshots
+		"wins": return total_wins
+		"plants": return total_plants
+		"defuses": return total_defuses
+	return 0
+
+func claim_mission(m_id: String) -> int:
+	if claimed_missions.has(m_id):
+		return 0
+	for m in MISSIONS:
+		var md: Dictionary = m
+		if str(md["id"]) == m_id:
+			if get_mission_progress(str(md["stat"])) >= int(md["goal"]):
+				var rew: int = int(md["reward"])
+				claimed_missions.append(m_id)
+				credits += rew
+				save_profile()
+				return rew
+	return 0
+
+func get_unclaimed_mission_count() -> int:
+	var n: int = 0
+	for m in MISSIONS:
+		var md: Dictionary = m
+		if not claimed_missions.has(str(md["id"])) and get_mission_progress(str(md["stat"])) >= int(md["goal"]):
+			n += 1
+	return n
 
 func get_equipped_skin(weapon_id: String) -> String:
 	return str(equipped_skins.get(weapon_id, "default"))
@@ -84,7 +174,7 @@ func buy_or_equip_skin(weapon_id: String, skin_id: String) -> bool:
 	if not WeaponDB.SKINS.has(skin_id):
 		return false
 	if not is_skin_unlocked(skin_id):
-		var price := int(WeaponDB.SKINS[skin_id].get("price", 0))
+		var price: int = int(WeaponDB.SKINS[skin_id].get("price", 0))
 		if credits < price:
 			return false
 		credits -= price
@@ -93,11 +183,51 @@ func buy_or_equip_skin(weapon_id: String, skin_id: String) -> bool:
 	save_profile()
 	return true
 
+func open_skin_case(cost: int = 500) -> Dictionary:
+	if credits < cost:
+		return {"ok": false}
+	credits -= cost
+	cases_opened += 1
+	# Weighted CS2/Standoff 2 case drop probabilities
+	var roll: float = randf()
+	var pool: Array[String] = []
+	if roll < 0.09:
+		pool = ["gold", "vector_white"]
+	elif roll < 0.36:
+		pool = ["crimson", "emerald", "cyber_ice"]
+	else:
+		pool = ["carbon", "desert_camo"]
+	var skin_id: String = pool[randi() % pool.size()]
+	var is_dup: bool = unlocked_skins.has(skin_id)
+	var refund: int = 0
+	if is_dup:
+		var base_p: int = int(WeaponDB.SKINS[skin_id].get("price", 300))
+		refund = maxi(int(round(float(base_p) * 0.42)), 180)
+		credits += refund
+	else:
+		unlocked_skins.append(skin_id)
+	save_profile()
+	return {"ok": true, "skin_id": skin_id, "duplicate": is_dup, "refund": refund}
+
 func record_kill(is_headshot: bool) -> void:
 	total_kills += 1
 	credits += 40 if is_headshot else 25
 	if is_headshot:
 		total_headshots += 1
+	save_profile()
+
+func record_death() -> void:
+	total_deaths += 1
+	save_profile()
+
+func record_plant() -> void:
+	total_plants += 1
+	credits += 35
+	save_profile()
+
+func record_defuse() -> void:
+	total_defuses += 1
+	credits += 50
 	save_profile()
 
 func record_match_result(won: bool) -> void:

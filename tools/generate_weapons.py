@@ -510,15 +510,85 @@ def build_c4_and_grenade():
     export_glb("grenade.glb")
 
 
+def build_famas():
+    clear_scene()
+    m = std_mats()
+    # Bullpup receiver + iconic tall carry handle + rear mag + handguard
+    add_box("Receiver", (0.0, -0.02, 0.015), (0.046, 0.44, 0.072), m["dark_steel"], bevel=0.005)
+    add_box("CarryHandle", (0.0, 0.01, 0.088), (0.032, 0.30, 0.018), m["polymer"], bevel=0.003)
+    add_box("HandlePostF", (0.0, 0.13, 0.064), (0.026, 0.028, 0.038), m["polymer"], bevel=0.002)
+    add_box("HandlePostR", (0.0, -0.11, 0.064), (0.026, 0.028, 0.038), m["polymer"], bevel=0.002)
+    add_box("FrontSight", (0.0, 0.21, 0.068), (0.014, 0.016, 0.034), m["dark_steel"], bevel=0.001)
+    add_box("FrontTritium", (0.0, 0.21, 0.086), (0.005, 0.005, 0.006), m["tritium"], bevel=0.0)
+    add_cyl("Barrel", (0.0, 0.31, 0.022), 0.0095, 0.26, m["steel"], verts=14)
+    add_cyl("FlashHider", (0.0, 0.45, 0.022), 0.013, 0.055, m["dark_steel"], verts=12)
+    add_box("Slide", (0.0, 0.04, 0.048), (0.018, 0.065, 0.022), m["steel"], bevel=0.002)
+    add_box("Handguard", (0.0, 0.15, -0.004), (0.048, 0.15, 0.046), m["polymer"], bevel=0.005)
+    add_box("Stock", (0.0, -0.25, 0.002), (0.044, 0.12, 0.115), m["polymer"], bevel=0.006)
+    add_box("Grip", (0.0, -0.02, -0.068), (0.034, 0.042, 0.105), m["grip_tex"], rot=(math.radians(16), 0, 0), bevel=0.005)
+    # Bullpup magazine seated behind grip
+    add_box("Magazine", (0.0, -0.15, -0.072), (0.028, 0.062, 0.145), m["dark_steel"], bevel=0.003)
+    add_gloved_hands(m, grip_loc=(0.0, -0.02, -0.062), foregrip_loc=(0.0, 0.155, -0.032))
+    add_empty("MuzzlePoint", (0.0, 0.485, 0.022))
+    export_glb("famas.glb")
+
+
+def build_p90():
+    clear_scene()
+    m = std_mats()
+    # Sleek futuristic bullpup thumbhole body + signature top-mounted horizontal magazine
+    add_extruded_poly("Receiver", [
+        (-0.22, -0.075), (0.06, -0.075), (0.14, -0.055), (0.20, -0.018),
+        (0.20, 0.038), (-0.08, 0.040), (-0.22, 0.024)
+    ], 0.046, m["polymer"], bevel=0.007)
+    add_box("UpperRail", (0.08, 0.12, 0.056), (0.032, 0.14, 0.022), m["dark_steel"], bevel=0.002)
+    add_box("HoloFrame", (0.0, 0.12, 0.086), (0.034, 0.055, 0.036), m["dark_steel"], bevel=0.003)
+    add_box("HoloDot", (0.0, 0.12, 0.086), (0.005, 0.004, 0.005), m["red_dot"], bevel=0.0)
+    # Signature top horizontal magazine
+    add_box("Magazine", (0.0, -0.04, 0.052), (0.036, 0.24, 0.026), m["tan"], bevel=0.004)
+    add_box("Slide", (0.0, 0.10, 0.020), (0.050, 0.055, 0.016), m["steel"], bevel=0.002)
+    add_cyl("Barrel", (0.0, 0.23, 0.016), 0.010, 0.09, m["steel"], verts=14)
+    add_cyl("Compensator", (0.0, 0.275, 0.016), 0.013, 0.04, m["dark_steel"], verts=12)
+    add_gloved_hands(m, grip_loc=(0.0, -0.02, -0.050), foregrip_loc=(0.0, 0.125, -0.042))
+    add_empty("MuzzlePoint", (0.0, 0.305, 0.016))
+    export_glb("p90.glb")
+
+
+def build_ssg08():
+    clear_scene()
+    m = std_mats()
+    # Lightweight Scout bolt-action tactical rifle chassis
+    add_box("Receiver", (0.0, 0.02, 0.022), (0.042, 0.24, 0.056), m["dark_steel"], bevel=0.004)
+    add_box("Chassis", (0.0, 0.06, -0.012), (0.046, 0.44, 0.042), m["polymer"], bevel=0.005)
+    add_extruded_poly("Stock", [(-0.14, 0.020), (-0.14, -0.030), (-0.36, -0.072), (-0.36, 0.016)], 0.038, m["polymer"], bevel=0.005)
+    add_box("CheekRest", (0.0, -0.25, 0.026), (0.032, 0.12, 0.018), m["grip_tex"], bevel=0.003)
+    add_cyl("Barrel", (0.0, 0.44, 0.028), 0.010, 0.62, m["steel"], verts=14)
+    add_cyl("MuzzleBrake", (0.0, 0.76, 0.028), 0.015, 0.06, m["dark_steel"], verts=12)
+    add_box("Slide", (0.028, -0.03, 0.028), (0.038, 0.018, 0.018), m["steel"], bevel=0.002)
+    add_box("Magazine", (0.0, 0.04, -0.058), (0.024, 0.052, 0.076), m["dark_steel"], bevel=0.002)
+    add_box("Grip", (0.0, -0.10, -0.055), (0.032, 0.040, 0.098), m["grip_tex"], rot=(math.radians(22), 0, 0), bevel=0.004)
+    # Compact high-mount tactical scope
+    add_box("ScopeMount", (0.0, 0.01, 0.062), (0.024, 0.14, 0.024), m["dark_steel"], bevel=0.002)
+    add_cyl("ScopeTube", (0.0, 0.03, 0.090), 0.018, 0.24, m["dark_steel"], verts=16)
+    add_cyl("ScopeBellF", (0.0, 0.16, 0.090), 0.024, 0.075, m["dark_steel"], verts=16)
+    add_cyl("ScopeLensF", (0.0, 0.198, 0.090), 0.020, 0.006, m["lens"], verts=14)
+    add_gloved_hands(m, grip_loc=(0.0, -0.10, -0.052), foregrip_loc=(0.0, 0.18, -0.028))
+    add_empty("MuzzlePoint", (0.0, 0.80, 0.028))
+    export_glb("ssg08.glb")
+
+
 def main():
     build_ak47()
     build_m4(suppressed=True)
     build_m4(suppressed=False)
+    build_famas()
     build_awp()
+    build_ssg08()
     build_deagle()
     build_pistol("glock_18.glb", suppressed=False)
     build_pistol("usp_s.glb", suppressed=True)
     build_mp9()
+    build_p90()
     build_nova()
     build_knife()
     build_c4_and_grenade()
