@@ -53,7 +53,7 @@ func _run() -> void:
 
 	# Verify Solaris 5v5 Match instantiates & spawns player + 9 bots
 	pd.set("selected_mode", "5v5")
-	pd.set("selected_map", "solaris")
+	pd.set("selected_map", "dust2")
 	var match_ps := ResourceLoader.load("res://scenes/match.tscn") as PackedScene
 	_check(match_ps != null, "Match scene loads")
 	if match_ps:
@@ -96,7 +96,7 @@ func _run() -> void:
 
 	# Verify Bastion map loads cleanly
 	pd.set("selected_mode", "2v2")
-	pd.set("selected_map", "bastion")
+	pd.set("selected_map", "inferno")
 	var ms2 := match_ps.instantiate()
 	root.add_child(ms2)
 	for _i in range(5):

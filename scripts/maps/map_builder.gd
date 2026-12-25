@@ -3,7 +3,7 @@ class_name MapBuilder
 ## Shared PBR material factory, architectural builders, Poly Haven prop loader,
 ## radar geometry registry, and NavigationRegion3D baker.
 
-var map_id := "solaris"
+var map_id: String = "dust2"
 var map_bounds := Rect2(-34.0, -34.0, 68.0, 68.0)
 var alpha_spawns: Array[Vector3] = [] # CT / Defend side (north -Z)
 var bravo_spawns: Array[Vector3] = [] # T / Attack side (south +Z)
@@ -298,9 +298,9 @@ func build_sky_and_sun(sky_top: Color, sky_horizon: Color, ground_horizon: Color
 
 func bake_navigation() -> void:
 	var nm := NavigationMesh.new()
-	nm.agent_radius = 0.42
+	nm.agent_radius = 0.35
 	nm.agent_height = 1.75
-	nm.agent_max_climb = 0.45
+	nm.agent_max_climb = 0.50
 	nm.agent_max_slope = 45.0
 	nm.cell_size = 0.35
 	nm.cell_height = 0.25

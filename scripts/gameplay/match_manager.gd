@@ -12,7 +12,7 @@ signal round_banner(title: String, subtitle: String, color: Color)
 signal match_over(won: bool, score_a: int, score_b: int)
 
 var mode := "5v5"
-var map_id := "solaris"
+var map_id: String = "dust2"
 var state := "BUY" # "BUY", "LIVE", "ROUND_END", "MATCH_END"
 var round_num := 1
 var score_alpha := 0
@@ -59,10 +59,6 @@ func start_match(selected_mode: String, selected_map: String) -> void:
 			map_node = InfernoMap.new()
 		"vertigo":
 			map_node = VertigoMap.new()
-		"bastion":
-			map_node = BastionMap.new()
-		"solaris":
-			map_node = SolarisMap.new()
 		"range":
 			map_node = RangeMap.new()
 		_:
