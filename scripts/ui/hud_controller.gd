@@ -15,6 +15,7 @@ var player: PlayerController
 var touch_controls: TouchControls
 
 var _radar_data: Dictionary = {}
+var _top_bar: PanelContainer
 var _score_a_lbl: Label
 var _score_b_lbl: Label
 var _timer_lbl: Label
@@ -161,18 +162,20 @@ func _unhandled_input(event: InputEvent) -> void:
 			_toggle_pause()
 
 func _build_top_bar() -> void:
-	var bar := PanelContainer.new()
-	bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	bar.position = Vector2(-138, 10)
-	bar.size = Vector2(276, 54)
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_lite_glass(bar, Color(0.045, 0.072, 0.11, 0.62), UITheme.BORDER_GLASS, 14, 1, 8)
-	add_child(bar)
+	_top_bar = PanelContainer.new()
+	_top_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_top_bar.offset_left = -138.0
+	_top_bar.offset_right = 138.0
+	_top_bar.offset_top = 10.0
+	_top_bar.offset_bottom = 64.0
+	_top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UITheme.apply_lite_glass(_top_bar, Color(0.045, 0.072, 0.11, 0.68), UITheme.BORDER_GLASS, 14, 1, 8)
+	add_child(_top_bar)
 
 	var h := HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_theme_constant_override("separation", 14)
-	bar.add_child(h)
+	_top_bar.add_child(h)
 
 	_score_a_lbl = UITheme.make_label("0", 25, UITheme.CYAN, HORIZONTAL_ALIGNMENT_CENTER)
 	_score_a_lbl.custom_minimum_size = Vector2(46, 36)
@@ -191,11 +194,13 @@ func _build_top_bar() -> void:
 
 func _build_bottom_left() -> void:
 	var box := PanelContainer.new()
-	box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	box.position = Vector2(18, -96)
-	box.size = Vector2(244, 80)
+	box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	box.offset_left = 18.0
+	box.offset_right = 262.0
+	box.offset_top = -94.0
+	box.offset_bottom = -14.0
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_lite_glass(box, Color(0.045, 0.072, 0.11, 0.60), UITheme.BORDER_GLASS, 14, 1, 12)
+	UITheme.apply_lite_glass(box, Color(0.045, 0.072, 0.11, 0.66), UITheme.BORDER_GLASS, 14, 1, 12)
 	add_child(box)
 
 	var v := VBoxContainer.new()
@@ -223,11 +228,13 @@ func _build_bottom_left() -> void:
 
 	# Glass money pill beside radar
 	var mp := PanelContainer.new()
-	mp.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	mp.position = Vector2(174, 12)
-	mp.size = Vector2(108, 36)
+	mp.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	mp.offset_left = 168.0
+	mp.offset_right = 278.0
+	mp.offset_top = 12.0
+	mp.offset_bottom = 50.0
 	mp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_lite_glass(mp, Color(0.08, 0.10, 0.12, 0.62), Color(1.0, 0.67, 0.22, 0.42), 11, 1, 6)
+	UITheme.apply_lite_glass(mp, Color(0.08, 0.10, 0.12, 0.68), Color(1.0, 0.67, 0.22, 0.48), 11, 1, 6)
 	add_child(mp)
 	_money_lbl = UITheme.make_label("$800", 16, UITheme.AMBER, HORIZONTAL_ALIGNMENT_CENTER)
 	mp.add_child(_money_lbl)
@@ -252,11 +259,13 @@ func _make_bar(col: Color, max_v: float) -> ProgressBar:
 
 func _build_bottom_right() -> void:
 	var panel := PanelContainer.new()
-	panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	panel.position = Vector2(-252, -96)
-	panel.size = Vector2(234, 80)
+	panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	panel.offset_left = -252.0
+	panel.offset_right = -18.0
+	panel.offset_top = -94.0
+	panel.offset_bottom = -14.0
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_lite_glass(panel, Color(0.045, 0.072, 0.11, 0.60), UITheme.BORDER_GLASS, 14, 1, 12)
+	UITheme.apply_lite_glass(panel, Color(0.045, 0.072, 0.11, 0.66), UITheme.BORDER_GLASS, 14, 1, 12)
 	add_child(panel)
 
 	var v := VBoxContainer.new()
@@ -722,6 +731,18 @@ func _process(delta: float) -> void:
 			_banner_panel.visible = false
 	_hit_timer = maxf(_hit_timer - delta, 0.0)
 	_dmg_arc_timer = maxf(_dmg_arc_timer - delta, 0.0)
+	if is_instance_valid(_top_bar):
+		var tb_sb: StyleBoxFlat = _top_bar.get_theme_stylebox("panel") as StyleBoxFlat
+		if tb_sb != null:
+			if _bomb_planted:
+				var pulse: float = 0.55 + 0.45 * sin(Time.get_ticks_msec() * 0.012)
+				tb_sb.bg_color = Color(0.18, 0.04, 0.04, 0.72)
+				tb_sb.border_color = Color(1.0, 0.25, 0.22, pulse)
+				tb_sb.set_border_width_all(2)
+			else:
+				tb_sb.bg_color = Color(0.045, 0.072, 0.11, 0.68)
+				tb_sb.border_color = UITheme.BORDER_GLASS
+				tb_sb.set_border_width_all(1)
 	if is_instance_valid(_flash_rect) and is_instance_valid(player):
 		_flash_rect.color = Color(1, 1, 1, clampf(player._flash_alpha, 0.0, 1.0))
 	queue_redraw()

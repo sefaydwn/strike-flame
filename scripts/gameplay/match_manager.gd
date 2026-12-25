@@ -39,14 +39,14 @@ func _ready() -> void:
 	add_to_group("match_manager")
 
 func start_match(selected_mode: String, selected_map: String) -> void:
-	mode = selected_mode
-	map_id = "range" if mode == "range" else selected_map
+	mode = selected_mode if selected_mode in ["5v5", "2v2", "tdm"] else "5v5"
+	map_id = selected_map if selected_map in ["dust2", "inferno", "vertigo"] else "dust2"
 	state = "BUY"
 	round_num = 1
 	score_alpha = 0
 	score_bravo = 0
 	attacking_team = 1
-	money = 16000 if (mode == "range" or mode == "tdm") else 800
+	money = 16000 if mode == "tdm" else 800
 
 	fx_pool = FXPool.new()
 	get_parent().add_child(fx_pool)
@@ -59,8 +59,6 @@ func start_match(selected_mode: String, selected_map: String) -> void:
 			map_node = InfernoMap.new()
 		"vertigo":
 			map_node = VertigoMap.new()
-		"range":
-			map_node = RangeMap.new()
 		_:
 			map_node = Dust2Map.new()
 	get_parent().add_child(map_node)
@@ -72,19 +70,17 @@ func start_match(selected_mode: String, selected_map: String) -> void:
 	stats["SEN"] = {"team": 0, "kills": 0, "deaths": 0, "hs": 0}
 
 	# Spawn team rosters
-	var per_team := 1 if mode == "range" else (2 if mode == "2v2" else 5)
-	var allies := 0 if mode == "range" else (per_team - 1)
-	var enemies := 5 if mode == "range" else per_team
-	var alpha_names := ["KARTAL", "ŞAHİN", "BARS", "ATMACA"]
-	var bravo_names := ["KOBRA", "AKREP", "GÖLGE", "KURT", "VIPER"]
+	var per_team: int = 2 if mode == "2v2" else 5
+	var allies: int = per_team - 1
+	var enemies: int = per_team
+	var alpha_names: Array[String] = ["KARTAL", "ŞAHİN", "BARS", "ATMACA"]
+	var bravo_names: Array[String] = ["KOBRA", "AKREP", "GÖLGE", "KURT", "VIPER"]
 
 	for i in range(allies):
-		var b := _spawn_bot(0, alpha_names[i % alpha_names.size()], i)
+		var b: CombatBot = _spawn_bot(0, alpha_names[i % alpha_names.size()], i)
 		bots.append(b)
 	for i in range(enemies):
-		var b := _spawn_bot(1, bravo_names[i % bravo_names.size()], i)
-		if mode == "range":
-			b.stationary_target = (i % 2 == 0)
+		var b: CombatBot = _spawn_bot(1, bravo_names[i % bravo_names.size()], i)
 		bots.append(b)
 
 	await get_tree().process_frame
@@ -104,7 +100,7 @@ func is_buy_frozen() -> bool:
 	return state == "BUY" and (mode == "5v5" or mode == "2v2")
 
 func can_buy_now() -> bool:
-	if mode == "range" or mode == "tdm":
+	if mode == "tdm":
 		return true
 	return state == "BUY"
 
@@ -160,7 +156,7 @@ func _begin_round(first: bool = false) -> void:
 	var p_yaw := 0.0 if (0 == ct_side) else PI
 	var is_pistol_round := (mode == "5v5" or mode == "2v2") and (round_num == 1 or round_num == _half_round() + 1)
 	var starter_gun := "usp_s" if ct_side == 0 else "glock_18"
-	var grant_rifle := "ak47" if (mode == "range" or mode == "tdm") else ""
+	var grant_rifle: String = "ak47" if mode == "tdm" else ""
 	player.reset_for_round(p_spawns[0], p_yaw, not first and not is_pistol_round and player.is_alive(), starter_gun, grant_rifle)
 
 	var a_idx := 1
@@ -174,11 +170,7 @@ func _begin_round(first: bool = false) -> void:
 		var bot_gun := _pick_bot_weapon(b.team, is_pistol_round)
 		b.reset_bot(pos, yaw, bot_gun)
 
-	if mode == "range":
-		state = "LIVE"
-		timer = 999.0
-		round_banner.emit("EĞİTİM POLİGONU", "Tüm silahları ücretsiz dene • B = Market", Color("#3cd3e6"))
-	elif mode == "tdm":
+	if mode == "tdm":
 		state = "LIVE"
 		timer = 300.0
 		round_banner.emit("TAKIM ÖLÜM MAÇI", "İlk 30 skora ulaşan takım kazanır!", Color("#ffab38"))
@@ -192,9 +184,7 @@ func _begin_round(first: bool = false) -> void:
 func _pick_bot_weapon(b_team: int, pistol_round: bool) -> String:
 	if pistol_round:
 		return "usp_s" if b_team == 0 else "glock_18"
-	var pool := ["m4a4", "m4a1_s", "mp9", "desert_eagle"] if b_team == 0 else ["ak47", "mp9", "awp", "nova"]
-	if mode == "range":
-		pool = ["ak47", "m4a4"]
+	var pool: Array[String] = ["m4a4", "m4a1_s", "mp9", "desert_eagle"] if b_team == 0 else ["ak47", "mp9", "awp", "nova"]
 	return pool[randi() % pool.size()]
 
 func _half_round() -> int:
@@ -312,16 +302,6 @@ func on_elimination(attacker: Node, victim: Node, is_hs: bool, w_id: String) -> 
 		stats[v_name]["deaths"] += 1
 
 	killfeed_event.emit(k_name, k_team, v_name, v_team, w_id, is_hs)
-
-	if mode == "range":
-		if victim is CombatBot:
-			var bot := victim as CombatBot
-			get_tree().create_timer(1.6).timeout.connect(func():
-				if is_instance_valid(bot) and is_instance_valid(map_node):
-					var sp := map_node.get_spawns(1, 5)
-					bot.reset_bot(sp[randi() % sp.size()], PI, "ak47")
-			)
-		return
 
 	if mode == "tdm":
 		if k_team == 0: score_alpha += 1

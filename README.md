@@ -3,8 +3,8 @@
 Godot 4.5.1 (GL Compatibility) ile Android için geliştirilmiş, çevrimdışı çalışan **CS2 / Standoff 2** tarzı taktiksel 3D FPS oyunu.
 
 ## Öne Çıkan Özellikler
-- **3 İkonik Harita + Eğitim Poligonu:** `Dust 2`, `Inferno`, `Vertigo` ve `Poligon` (CC0 PBR dokular, dengeli mobil ışıklandırma).
-- **Oyun Modları:** `5v5 Rekabetçi` (bomba imha & ekonomi), `2v2 Wingman`, `Ölüm Maçı (TDM)` ve `Poligon`.
+- **3 İkonik Harita:** `Dust 2`, `Inferno` ve `Vertigo` (CC0 PBR dokular, dengeli mobil ışıklandırma).
+- **Oyun Modları:** `5v5 Rekabetçi` (bomba imha & ekonomi), `2v2 Wingman` ve `Ölüm Maçı (TDM)`.
 - **Mobil Öncelikli Arayüz (1280×720):** Hafif tek-tap frosted-glass shader, sıfır shader maliyetli *lite-glass* oyun içi HUD, büyütülmüş dokunmatik kontroller (dinamik joystick, çift ateş butonu, eğilme, zıplama, şarjör, bomba, inceleme).
 - **Silahlar & Efektler:** 16 katmanlı billboard sis bombası, şok dalgalı HE patlamaları, flashbang, parlak mermi izleri (tracers), toz/kıvılcım vuruş efektleri, geri tepme ve animasyonlu şarjör değiştirme.
 - **Canlı 3D Hangar Ana Menü:** Kuşanılan silah ve kaplamayla döndürülebilir operatör vitrini, hızlı mod/harita seçimi ve envanter.

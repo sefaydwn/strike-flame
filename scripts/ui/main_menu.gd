@@ -19,6 +19,7 @@ var _set_panel: PanelContainer
 var _play_cta: Button
 var _credits_lbl: Label
 var _stats_lbl: Label
+var _rank_lbl: Label
 var _mode_btns: Dictionary = {}
 var _map_btns: Dictionary = {}
 var _tab_btns: Dictionary = {}
@@ -26,6 +27,9 @@ var _inv_wpn_btns: Dictionary = {}
 var _inv_weapon: String = "ak47"
 var _inv_skin_grid: GridContainer
 var _inv_wpn_lbl: Label
+var _inv_dmg_bar: ProgressBar
+var _inv_rpm_bar: ProgressBar
+var _inv_mag_bar: ProgressBar
 var _active_tab: String = "play"
 var _panel_tween: Tween
 
@@ -325,8 +329,10 @@ func _build_ui() -> void:
 	ph.add_theme_constant_override("separation", 12)
 	ph.alignment = BoxContainer.ALIGNMENT_CENTER
 	prof_bar.add_child(ph)
+	_rank_lbl = UITheme.make_label("ÇAYLAK", 11, UITheme.CYAN)
 	_credits_lbl = UITheme.make_label("2,500 CR", 15, UITheme.AMBER)
 	_stats_lbl = UITheme.make_label("0 KİLL • 0 HS", 12, UITheme.TEXT_MID)
+	ph.add_child(_rank_lbl)
 	ph.add_child(_credits_lbl)
 	ph.add_child(_stats_lbl)
 
@@ -374,20 +380,17 @@ func _build_play_panel() -> PanelContainer:
 	p.add_child(v)
 
 	v.add_child(UITheme.make_label("OYUN MODU", 12, UITheme.CYAN))
-	var mg := GridContainer.new()
-	mg.columns = 2
-	mg.add_theme_constant_override("h_separation", 10)
-	mg.add_theme_constant_override("v_separation", 10)
+	var mg := VBoxContainer.new()
+	mg.add_theme_constant_override("separation", 8)
 	v.add_child(mg)
 	for item in [
-		["5v5", "5v5 REKABETÇİ\nBomba İmha"],
-		["2v2", "2v2 WINGMAN\nHızlı Düello"],
-		["tdm", "ÖLÜM MAÇI\nİlk 30 Skor"],
-		["range", "POLİGON\nNişan & Isınma"],
+		["5v5", "5v5 REKABETÇİ   •   Bomba İmha & Ekonomi"],
+		["2v2", "2v2 WINGMAN   •   Hızlı Taktiksel Düello"],
+		["tdm", "ÖLÜM MAÇI   •   İlk 30 Skor Kazanır"],
 	]:
 		var b := Button.new()
 		b.text = str(item[1])
-		b.custom_minimum_size = Vector2(200, 74)
+		b.custom_minimum_size = Vector2(0, 56)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var mid: String = str(item[0])
 		b.pressed.connect(func():
@@ -470,6 +473,14 @@ func _build_inv_panel() -> PanelContainer:
 		_inv_wpn_btns[cw] = b
 	_refresh_inv_weapon_styles()
 
+	# Live weapon stat preview bars
+	var stat_box := VBoxContainer.new()
+	stat_box.add_theme_constant_override("separation", 4)
+	v.add_child(stat_box)
+	_inv_dmg_bar = _mk_stat_row(stat_box, "HASAR", 115.0, UITheme.RED)
+	_inv_rpm_bar = _mk_stat_row(stat_box, "ATIŞ HIZI", 900.0, UITheme.AMBER)
+	_inv_mag_bar = _mk_stat_row(stat_box, "ŞARJÖR", 35.0, UITheme.CYAN)
+
 	_inv_wpn_lbl = UITheme.make_label("AK-47 KAPLAMALARI", 13, UITheme.AMBER)
 	v.add_child(_inv_wpn_lbl)
 
@@ -497,12 +508,42 @@ func _refresh_inv_weapon_styles() -> void:
 			9, 12, Color.WHITE if sel else UITheme.TEXT_MID
 		)
 
+func _mk_stat_row(parent: VBoxContainer, title: String, max_val: float, col: Color) -> ProgressBar:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	var l := UITheme.make_label(title, 10, UITheme.TEXT_MID)
+	l.custom_minimum_size = Vector2(72, 14)
+	h.add_child(l)
+	var pb := ProgressBar.new()
+	pb.max_value = max_val
+	pb.show_percentage = false
+	pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pb.custom_minimum_size = Vector2(0, 7)
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.0, 0.0, 0.0, 0.45)
+	bg.set_corner_radius_all(4)
+	var fg := StyleBoxFlat.new()
+	fg.bg_color = col
+	fg.set_corner_radius_all(4)
+	pb.add_theme_stylebox_override("background", bg)
+	pb.add_theme_stylebox_override("fill", fg)
+	h.add_child(pb)
+	parent.add_child(h)
+	return pb
+
 func _refresh_inv_skins() -> void:
 	if not is_instance_valid(_inv_skin_grid):
 		return
 	for c in _inv_skin_grid.get_children():
 		c.queue_free()
 	var w: Dictionary = WeaponDB.get_weapon(_inv_weapon)
+	if is_instance_valid(_inv_dmg_bar):
+		_inv_dmg_bar.value = float(w.get("damage", 0))
+	if is_instance_valid(_inv_rpm_bar):
+		_inv_rpm_bar.value = float(w.get("rpm", 0))
+	if is_instance_valid(_inv_mag_bar):
+		_inv_mag_bar.value = float(w.get("mag", 0))
 	_inv_wpn_lbl.text = "%s KAPLAMALARI" % str(w.get("name", _inv_weapon)).to_upper()
 	var eq: String = ProfileData.get_equipped_skin(_inv_weapon)
 	for sid in WeaponDB.SKINS:
@@ -614,7 +655,6 @@ func _refresh_selection_styles() -> void:
 		"5v5": Color("#3cd3e6"),
 		"2v2": Color("#9f7aea"),
 		"tdm": Color("#ff5c5c"),
-		"range": Color("#3de89a"),
 	}
 	for k in _mode_btns:
 		var mk: String = str(k)
@@ -645,6 +685,20 @@ func _refresh_selection_styles() -> void:
 		)
 
 func _refresh_profile_bar() -> void:
+	if is_instance_valid(_rank_lbl):
+		var k: int = ProfileData.total_kills
+		if k >= 100:
+			_rank_lbl.text = "EFSANE"
+			_rank_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+		elif k >= 40:
+			_rank_lbl.text = "ALTIN"
+			_rank_lbl.add_theme_color_override("font_color", Color("#ffd166"))
+		elif k >= 15:
+			_rank_lbl.text = "GÜMÜŞ"
+			_rank_lbl.add_theme_color_override("font_color", Color("#cbd5e1"))
+		else:
+			_rank_lbl.text = "ÇAYLAK"
+			_rank_lbl.add_theme_color_override("font_color", UITheme.CYAN)
 	if is_instance_valid(_credits_lbl):
 		_credits_lbl.text = "%d CR" % ProfileData.credits
 	if is_instance_valid(_stats_lbl):
