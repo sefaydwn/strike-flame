@@ -180,7 +180,7 @@ func can_buy_now() -> bool:
 	if state == "TEAM_SELECT":
 		return false
 	if mode == "tdm" or mode == "training":
-		return true
+		return state == "LIVE"
 	return state == "BUY"
 
 func buy_weapon(w_id: String) -> bool:
@@ -284,7 +284,7 @@ func _begin_round(first: bool = false, is_halftime: bool = false) -> void:
 	player.reset_for_round(
 		p_spawns[0],
 		p_yaw,
-		not first and not is_pistol_round and not is_halftime and player.is_alive(),
+		not first and not is_pistol_round and not is_halftime,
 		starter_gun,
 		grant_rifle
 	)

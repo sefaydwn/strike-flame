@@ -224,6 +224,13 @@ func _run() -> void:
 	_check(int(rules_probe.call("_win_score")) == 5, "2v2 MR8 is first to 5 rounds")
 	rules_probe.mode = "tdm"
 	_check(int(rules_probe.call("_win_score")) == 30, "TDM remains first to 30")
+	rules_probe.state = "LIVE"
+	_check(rules_probe.can_buy_now(), "TDM allows purchases while LIVE")
+	rules_probe.state = "MATCH_END"
+	_check(not rules_probe.can_buy_now(), "TDM closes purchases after match end")
+	rules_probe.mode = "training"
+	rules_probe.state = "LIVE"
+	_check(rules_probe.can_buy_now(), "Training keeps its live buy menu")
 	for locked_state in ["TEAM_SELECT", "BUY", "ROUND_END", "MATCH_END"]:
 		rules_probe.state = str(locked_state)
 		_check(rules_probe.is_combat_locked(), "Combat locked during " + str(locked_state))
@@ -347,6 +354,14 @@ func _run() -> void:
 			_check(hp_after < hp_before and hp_after > 75, "Helmet absorbed headshot damage (hp=%d)" % hp_after)
 			var sp: Vector2 = wdb.call("get_spray_offset", "ak47", 5) as Vector2
 			_check(sp.y > 1.0, "AK-47 spray rises vertically")
+
+			# Competitive dead players retain purchased equipment into the next normal round.
+			mm.set("round_num", 2)
+			player.set("health", 0)
+			mm.call("_begin_round", false, false)
+			_check(str(player.call("active_weapon_id")) == "ak47", "Dead player keeps primary weapon between normal rounds")
+			_check(int(player.get("armor")) > 0 and bool(player.get("has_helmet")), "Dead player keeps purchased armor and helmet")
+			_check(int((player.get("grenades") as Dictionary).get("he_grenade", 0)) == 1, "Dead player keeps purchased grenade")
 
 			# HUD slot strip non-inflation check
 			var max_slot_h: float = 0.0
