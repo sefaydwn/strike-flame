@@ -168,10 +168,13 @@ func _spawn_bot(team_i: int, bname: String, slot: int, is_passive: bool = false)
 	stats[bname] = {"team": team_i, "kills": 0, "deaths": 0, "hs": 0}
 	return b
 
+func is_combat_locked() -> bool:
+	# Combat is enabled only during LIVE; this also locks players and bots after round/match end.
+	return state != "LIVE"
+
 func is_buy_frozen() -> bool:
-	if state == "TEAM_SELECT":
-		return true
-	return state == "BUY" and (mode == "5v5" or mode == "2v2")
+	# Keep the existing API for player/bot callers while applying the full combat lock.
+	return is_combat_locked()
 
 func can_buy_now() -> bool:
 	if state == "TEAM_SELECT":
@@ -375,12 +378,14 @@ func _pick_bot_weapon(b_team: int, pistol_round: bool) -> String:
 	return pool[randi() % pool.size()]
 
 func _half_round() -> int:
-	return 4 if mode == "2v2" else 6
+	# MR12 changes sides after 12 rounds; Wingman MR8 changes after 4.
+	return 4 if mode == "2v2" else 12
 
 func _win_score() -> int:
 	if mode == "tdm":
 		return 30
-	return 5 if mode == "2v2" else 7
+	# First to 13 wins MR12; first to 5 wins MR8.
+	return 5 if mode == "2v2" else 13
 
 func _process(delta: float) -> void:
 	if state == "MATCH_END":
@@ -557,6 +562,9 @@ func cancel_defuse(d_team: int) -> void:
 		_emit_hud()
 
 func on_elimination(attacker: Node, victim: Node, is_hs: bool, w_id: String) -> void:
+	# Ignore delayed grenade/area damage after a round or match has already ended.
+	if state != "LIVE":
+		return
 	var k_name: String = "DÜŞÜŞ"
 	var k_team: int = -1
 	if is_instance_valid(attacker):

@@ -214,6 +214,25 @@ func _run() -> void:
 		quit(1)
 		return
 
+	# Match rules and combat-state regression checks.
+	var rules_probe: MatchManager = MatchManager.new()
+	rules_probe.mode = "5v5"
+	_check(int(rules_probe.call("_half_round")) == 12, "5v5 MR12 switches sides after 12 rounds")
+	_check(int(rules_probe.call("_win_score")) == 13, "5v5 MR12 is first to 13 rounds")
+	rules_probe.mode = "2v2"
+	_check(int(rules_probe.call("_half_round")) == 4, "2v2 MR8 switches sides after 4 rounds")
+	_check(int(rules_probe.call("_win_score")) == 5, "2v2 MR8 is first to 5 rounds")
+	rules_probe.mode = "tdm"
+	_check(int(rules_probe.call("_win_score")) == 30, "TDM remains first to 30")
+	for locked_state in ["TEAM_SELECT", "BUY", "ROUND_END", "MATCH_END"]:
+		rules_probe.state = str(locked_state)
+		_check(rules_probe.is_combat_locked(), "Combat locked during " + str(locked_state))
+		_check(rules_probe.is_buy_frozen(), "Legacy input-freeze API locks " + str(locked_state))
+	rules_probe.state = "LIVE"
+	_check(not rules_probe.is_combat_locked(), "Combat enabled during LIVE")
+	_check(not rules_probe.is_buy_frozen(), "Legacy input-freeze API permits LIVE")
+	rules_probe.free()
+
 	# Weapons, icons, and SFX
 	var weapons: Dictionary = wdb.get("WEAPONS") as Dictionary
 	var sound_paths: Dictionary = audio.get("SOUND_PATHS") as Dictionary
