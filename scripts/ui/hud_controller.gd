@@ -83,6 +83,8 @@ var _end_panel: PanelContainer
 var _end_title: Label
 var _end_score: Label
 var _end_summary_lbl: Label
+var _team_overlay: Control
+var _team_rule_lbl: Label
 var _radio_btn: Button
 var _radio_panel: PanelContainer
 var _spec_bar: PanelContainer
@@ -133,6 +135,7 @@ func _ready() -> void:
 	_build_buy_panel()
 	_build_scoreboard()
 	_build_end_panel()
+	_build_team_select_overlay()
 	_build_flash()
 
 	# Quick top-right action buttons (Market, Score, Pause)
@@ -210,8 +213,15 @@ func bind_match(match_mgr: MatchManager, p: PlayerController, pause_ctrl: Contro
 	if is_instance_valid(mm.map_node):
 		_radar_data = mm.map_node.get_radar_data()
 	_rebuild_buy_grid()
+	if is_instance_valid(_radio_btn):
+		_radio_btn.visible = (mm.mode == "5v5" or mm.mode == "2v2")
+	if mm.state == "TEAM_SELECT":
+		_show_team_select(true)
+	_sync_modal_block()
 
 func _unhandled_input(event: InputEvent) -> void:
+	if is_instance_valid(_team_overlay) and _team_overlay.visible:
+		return
 	if event.is_action_pressed("buy_menu"):
 		_toggle_buy()
 	elif event.is_action_pressed("scoreboard"):
@@ -232,7 +242,8 @@ func _sync_modal_block() -> void:
 	if is_instance_valid(touch_controls):
 		var paused_open: bool = is_instance_valid(_pause_menu) and _pause_menu.visible
 		var radio_open: bool = is_instance_valid(_radio_panel) and _radio_panel.visible
-		touch_controls.input_blocked = _buy_overlay.visible or _score_overlay.visible or _end_overlay.visible or paused_open or radio_open
+		var team_open: bool = is_instance_valid(_team_overlay) and _team_overlay.visible
+		touch_controls.input_blocked = _buy_overlay.visible or _score_overlay.visible or _end_overlay.visible or paused_open or radio_open or team_open
 
 func _build_top_bar() -> void:
 	_top_bar = PanelContainer.new()
@@ -745,9 +756,13 @@ func _rebuild_buy_grid() -> void:
 	var items: Array = []
 	if _buy_cat == "EKİPMAN":
 		for gid in WeaponDB.GEAR:
-			var g: Dictionary = WeaponDB.get_gear(str(gid))
+			var gid_s: String = str(gid)
+			if gid_s == "defusekit" and is_instance_valid(mm):
+				if mm.mode == "training" or mm.mode == "tdm" or (is_instance_valid(player) and player.team == mm.attacking_team):
+					continue
+			var g: Dictionary = WeaponDB.get_gear(gid_s)
 			items.append({
-				"id": str(gid),
+				"id": gid_s,
 				"gear": true,
 				"name": str(g["name"]),
 				"price": int(g["price"]),
@@ -958,11 +973,11 @@ func _refresh_scoreboard(st: Dictionary) -> void:
 	team_a.sort_custom(sort_fn)
 	team_b.sort_custom(sort_fn)
 
-	_append_score_team("ALPHA EKİBİ  (%d)" % sa, ALPHA_COL, team_a)
+	_append_score_team("CT • SAS EKİBİ  (%d)" % sa, ALPHA_COL, team_a)
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 6)
 	_score_rows_box.add_child(gap)
-	_append_score_team("BRAVO EKİBİ  (%d)" % sb, UITheme.SO2_GOLD, team_b)
+	_append_score_team("T • PHOENIX EKİBİ  (%d)" % sb, UITheme.SO2_GOLD, team_b)
 
 func _append_score_team(header_text: String, col: Color, rows: Array) -> void:
 	var hdr_p := PanelContainer.new()
@@ -1071,6 +1086,108 @@ func _build_end_panel() -> void:
 	)
 	btn_row.add_child(menu)
 
+func _build_team_select_overlay() -> void:
+	_team_overlay = Control.new()
+	_team_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_team_overlay.visible = false
+	_team_overlay.z_index = 86
+	add_child(_team_overlay)
+	_team_overlay.add_child(UITheme.make_fullscreen_blur(Color(0.04, 0.05, 0.11, 0.80), 1.7))
+
+	var card := PanelContainer.new()
+	card.set_anchors_preset(Control.PRESET_CENTER)
+	card.offset_left = -410.0
+	card.offset_right = 410.0
+	card.offset_top = -235.0
+	card.offset_bottom = 235.0
+	UITheme.apply_lite_glass(card, UITheme.SO2_PANEL, UITheme.SO2_ACCENT, 4, 1, 22)
+	UITheme.add_panel_grain(card, 0.06)
+	_team_overlay.add_child(card)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	card.add_child(v)
+
+	v.add_child(UITheme.make_label("TAKIM SEÇİMİ", 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER))
+	_team_rule_lbl = UITheme.make_label("Takımlar eşit dağıtılır (5v5) • Maks. fark: 1", 12, UITheme.SO2_SILVER, HORIZONTAL_ALIGNMENT_CENTER)
+	v.add_child(_team_rule_lbl)
+
+	var sides := HBoxContainer.new()
+	sides.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sides.add_theme_constant_override("separation", 16)
+	v.add_child(sides)
+
+	sides.add_child(_make_team_card(
+		"CT • SAS", "COUNTER-TERRORIST", "SAVUNMA • BOMBA İMHA",
+		"CT • SAS SEÇ", ALPHA_COL, 0
+	))
+	sides.add_child(_make_team_card(
+		"T • PHOENIX", "TERRORIST", "SALDIRI • C4 KURULUM",
+		"T • PHOENIX SEÇ", UITheme.SO2_GOLD, 1
+	))
+
+	var auto_btn := Button.new()
+	auto_btn.text = "OTOMATİK SEÇ (EŞİT DAĞIT)"
+	auto_btn.custom_minimum_size = Vector2(0, 48)
+	UITheme.style_button(auto_btn, UITheme.SO2_GREEN_CTA, Color(0.5, 0.95, 0.6, 0.62), UITheme.SO2_GREEN_CTA.lightened(0.12), 2, 16, Color.WHITE)
+	auto_btn.pressed.connect(func(): _pick_team(-1))
+	v.add_child(auto_btn)
+
+func _make_team_card(title: String, subtitle: String, role_txt: String, btn_txt: String, accent: Color, team_id: int) -> PanelContainer:
+	var pc := PanelContainer.new()
+	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	UITheme.apply_lite_glass(pc, Color(accent.r * 0.14, accent.g * 0.14, accent.b * 0.16, 0.88), accent, 3, 2, 18)
+
+	var cv := VBoxContainer.new()
+	cv.alignment = BoxContainer.ALIGNMENT_CENTER
+	cv.add_theme_constant_override("separation", 10)
+	pc.add_child(cv)
+
+	cv.add_child(UITheme.make_label(title, 26, accent, HORIZONTAL_ALIGNMENT_CENTER))
+	cv.add_child(UITheme.make_label(subtitle, 12, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER))
+	var badge := PanelContainer.new()
+	UITheme.apply_lite_glass(badge, Color(0.05, 0.07, 0.12, 0.72), Color(accent, 0.5), 2, 1, 8)
+	badge.add_child(UITheme.make_label(role_txt, 12, UITheme.SO2_SILVER, HORIZONTAL_ALIGNMENT_CENTER))
+	cv.add_child(badge)
+
+	var sp := Control.new()
+	sp.custom_minimum_size = Vector2(0, 12)
+	cv.add_child(sp)
+
+	var b := Button.new()
+	b.text = btn_txt
+	b.custom_minimum_size = Vector2(0, 44)
+	UITheme.style_button(b, Color(accent.r * 0.25, accent.g * 0.25, accent.b * 0.28, 0.92), accent, Color(accent.r * 0.36, accent.g * 0.36, accent.b * 0.40, 1.0), 2, 14, Color.WHITE)
+	b.pressed.connect(func(): _pick_team(team_id))
+	cv.add_child(b)
+	return pc
+
+func _pick_team(t: int) -> void:
+	AudioManager.play_ui("ui_confirm")
+	_show_team_select(false)
+	if is_instance_valid(mm):
+		mm.select_player_team(t)
+		_rebuild_buy_grid()
+
+func _show_team_select(show: bool) -> void:
+	if not is_instance_valid(_team_overlay):
+		return
+	_team_overlay.visible = show
+	if show:
+		_buy_overlay.visible = false
+		if is_instance_valid(_radio_panel):
+			_radio_panel.visible = false
+		if is_instance_valid(_team_rule_lbl) and is_instance_valid(mm):
+			_team_rule_lbl.text = "Takımlar eşit dağıtılır (%dv%d) • Maks. fark: 1" % [mm.per_team_size, mm.per_team_size]
+		if not OS.has_feature("mobile"):
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	else:
+		var any_modal: bool = _buy_overlay.visible or _score_overlay.visible or _end_overlay.visible or (is_instance_valid(_pause_menu) and _pause_menu.visible)
+		if not any_modal and not OS.has_feature("mobile"):
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_sync_modal_block()
+
 func _build_flash() -> void:
 	_flash_rect = ColorRect.new()
 	_flash_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1112,13 +1229,27 @@ func _on_hud_updated(st: Dictionary) -> void:
 	_score_a_lbl.text = str(st["score_a"])
 	_score_b_lbl.text = str(st["score_b"])
 	_bomb_planted = bool(st["bomb_planted"])
-	var t: int = int(ceil(maxf(float(st["timer"]), 0.0)))
-	_timer_lbl.text = "%d:%02d" % [t / 60, t % 60]
+	var md: String = str(st.get("mode", "5v5"))
 	var state_str: String = str(st["state"])
+	if is_instance_valid(_team_overlay):
+		var want_team: bool = (state_str == "TEAM_SELECT")
+		if _team_overlay.visible != want_team:
+			_show_team_select(want_team)
+	if md == "training":
+		_timer_lbl.text = "∞"
+	else:
+		var t: int = int(ceil(maxf(float(st["timer"]), 0.0)))
+		_timer_lbl.text = "%d:%02d" % [t / 60, t % 60]
 	_timer_lbl.add_theme_color_override("font_color", UITheme.RED if _bomb_planted else (UITheme.SO2_GOLD if state_str == "BUY" else Color.WHITE))
 	if is_instance_valid(_round_lbl):
-		var md: String = str(st.get("mode", "5v5"))
-		_round_lbl.text = "TDM" if md == "tdm" else ("C4 KURULU" if _bomb_planted else "RAUND %d" % int(st.get("round", 1)))
+		if md == "training":
+			_round_lbl.text = "POLİGON"
+		elif md == "tdm":
+			_round_lbl.text = "TDM"
+		elif state_str == "TEAM_SELECT":
+			_round_lbl.text = "TAKIM SEÇ"
+		else:
+			_round_lbl.text = "C4 KURULU" if _bomb_planted else "RAUND %d" % int(st.get("round", 1))
 		_round_lbl.add_theme_color_override("font_color", UITheme.RED if _bomb_planted else UITheme.SO2_ACCENT)
 	_cur_money = int(st["money"])
 	_money_lbl.text = "$%d" % _cur_money
@@ -1292,7 +1423,8 @@ func _on_banner(title: String, sub: String, col: Color) -> void:
 
 func _on_match_over(won: bool, sa: int, sb: int) -> void:
 	_end_title.text = "ZAFER!" if won else "MAĞLUBİYET"
-	var col: Color = ALPHA_COL if won else UITheme.RED
+	var p_col: Color = ALPHA_COL if (not is_instance_valid(player) or player.team == 0) else UITheme.SO2_GOLD
+	var col: Color = p_col if won else UITheme.RED
 	_end_title.add_theme_color_override("font_color", col)
 	var style: StyleBoxFlat = _end_panel.get_theme_stylebox("panel") as StyleBoxFlat
 	if style != null:
@@ -1538,9 +1670,10 @@ func _draw_radar(rect: Rect2) -> void:
 		for bot in mm.bots:
 			if not is_instance_valid(bot) or not bot.is_alive():
 				continue
-			if bot.team == 0:
-				draw_circle(map_to_ui.call(bot.global_position), 3.6, ALPHA_COL)
-			elif bot.is_spotted():
+			var p_team: int = player.team if is_instance_valid(player) else 0
+			if bot.team == p_team:
+				draw_circle(map_to_ui.call(bot.global_position), 3.6, ALPHA_COL if bot.team == 0 else UITheme.SO2_GOLD)
+			elif mm.mode == "training" or bot.is_spotted():
 				draw_circle(map_to_ui.call(bot.global_position), 3.8, UITheme.RED)
 		if mm.bomb_planted:
 			var bp: Vector2 = map_to_ui.call(mm.bomb_pos)
@@ -1647,7 +1780,8 @@ func _draw_world_markers(vs: Vector2) -> void:
 		if spt.x < 24.0 or spt.x > vs.x - 24.0 or spt.y < 24.0 or spt.y > vs.y - 24.0:
 			continue
 		var al: float = clampf(1.0 - (dist_t - 18.0) / 30.0, 0.35, 0.92)
-		draw_string(font, spt + Vector2(-20, -6), b.bot_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(ALPHA_COL, al))
+		var ally_col: Color = ALPHA_COL if b.team == 0 else UITheme.SO2_GOLD
+		draw_string(font, spt + Vector2(-20, -6), b.bot_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(ally_col, al))
 		var hpr: float = clampf(float(b.health) / 100.0, 0.0, 1.0)
 		draw_rect(Rect2(spt.x - 18, spt.y - 3, 36, 4), Color(0, 0, 0, 0.55 * al), true)
 		draw_rect(Rect2(spt.x - 17, spt.y - 2, 34.0 * hpr, 2), Color(0.24, 0.91, 0.60, al), true)

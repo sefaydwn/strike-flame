@@ -19,6 +19,7 @@ var has_defuse_kit := false
 var squad_slot := 0
 var assigned_site := "A"
 var stationary_target := false
+var passive_target: bool = false
 
 var _alive := true
 var _nav: NavigationAgent3D
@@ -52,6 +53,15 @@ var _has_nade: bool = true
 var _crouch_blend: float = 0.0
 var _combat_crouch: bool = false
 var _crouch_timer: float = 0.0
+var _nav_refresh_timer: float = 0.0
+var _nav_last_goal := Vector3(9999, 9999, 9999)
+var _whisker_frame: int = 0
+var _whisker_steer := Vector3.ZERO
+var _stuck_timer: float = 0.0
+var _unstick_timer: float = 0.0
+var _unstick_dir := Vector3.RIGHT
+var _last_pos_chk := Vector3.ZERO
+var _plant_timer: float = 0.0
 var _col_shape: CollisionShape3D
 var _cap_shape: CapsuleShape3D
 
@@ -64,15 +74,18 @@ func _ready() -> void:
 	add_to_group("team_alpha" if team == 0 else "team_bravo")
 	collision_layer = 2
 	collision_mask = 1
+	floor_stop_on_slope = true
+	floor_constant_speed = true
+	floor_snap_length = 0.45
+	floor_max_angle = deg_to_rad(55.0)
+	max_slides = 8
+	safe_margin = 0.015
 
 	_col_shape = CollisionShape3D.new()
 	_cap_shape = CapsuleShape3D.new()
 	_cap_shape.radius = 0.36
 	_cap_shape.height = 1.76
 	_col_shape.shape = _cap_shape
-	floor_snap_length = 0.45
-	floor_max_angle = deg_to_rad(55.0)
-	max_slides = 8
 	_col_shape.position = Vector3(0, 0.88, 0)
 	add_child(_col_shape)
 
@@ -116,6 +129,13 @@ func reset_bot(spawn_pos: Vector3, yaw: float, new_weapon: String) -> void:
 	_crouch_blend = 0.0
 	_combat_crouch = false
 	_crouch_timer = 0.0
+	_nav_refresh_timer = 0.0
+	_nav_last_goal = Vector3(9999, 9999, 9999)
+	_whisker_steer = Vector3.ZERO
+	_stuck_timer = 0.0
+	_unstick_timer = 0.0
+	_plant_timer = 0.0
+	_last_pos_chk = spawn_pos
 	if is_instance_valid(_cap_shape) and is_instance_valid(_col_shape):
 		_cap_shape.height = 1.76
 		_col_shape.position.y = 0.88
@@ -402,7 +422,22 @@ func _physics_process(delta: float) -> void:
 	if frozen or stationary_target:
 		velocity.x = 0.0
 		velocity.z = 0.0
-		move_and_slide()
+		_move_and_step(delta, 0.48)
+		return
+
+	# Training range passive strafing target (never shoots back!)
+	if passive_target:
+		_strafe_timer -= delta
+		if _strafe_timer <= 0.0 or is_on_wall():
+			_strafe_dir *= -1.0
+			_strafe_timer = randf_range(1.6, 3.0)
+		var p_side := Vector3(0.0, 0.0, _strafe_dir * 2.2)
+		if test_move(global_transform, p_side.normalized() * 0.65):
+			_strafe_dir *= -1.0
+			p_side = Vector3(0.0, 0.0, _strafe_dir * 2.2)
+		velocity.x = move_toward(velocity.x, 0.0, 12.0 * delta)
+		velocity.z = move_toward(velocity.z, p_side.z, 12.0 * delta)
+		_move_and_step(delta, 0.48)
 		return
 
 	_retarget_timer -= delta
@@ -412,61 +447,77 @@ func _physics_process(delta: float) -> void:
 
 	var diff := GameSettings.bot_difficulty if is_instance_valid(GameSettings) else 1
 	var move_spd := 3.85 if diff == 0 else (4.45 if diff == 1 else 4.95)
+	var on_plant_site: bool = _is_carrier_on_site(mm)
+	var has_enemy_los: bool = is_instance_valid(_target) and _blind_timer <= 0.0 and _has_los(_target)
+	var enemy_dist: float = global_position.distance_to(_target.global_position) if has_enemy_los else 999.0
 
-	if is_instance_valid(_target) and _blind_timer <= 0.0 and _has_los(_target):
+	# Reliable C4 planting on site even if a far enemy peeks (>13m)!
+	if on_plant_site and (not has_enemy_los or enemy_dist > 13.0):
+		_combat_crouch = true
+		velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
+		_plant_timer += delta
+		if _plant_timer >= 1.2:
+			_plant_timer = 0.0
+			mm.plant_bomb(team, global_position)
+			_combat_crouch = false
+	elif has_enemy_los:
+		_plant_timer = 0.0
 		_spotted_timer = 1.6
 		var tpos: Vector3 = _target.global_position
-		var dist: float = global_position.distance_to(tpos)
-		if _is_defusing and dist < 12.0 and is_instance_valid(mm):
+		if _is_defusing and enemy_dist < 12.0 and is_instance_valid(mm):
 			mm.cancel_defuse(team)
 			_is_defusing = false
 		if not _is_defusing:
 			look_at(Vector3(tpos.x, global_position.y, tpos.z), Vector3.UP)
-			if diff >= 1 and dist >= 7.0 and dist <= 22.0:
+			if diff >= 1 and enemy_dist >= 7.0 and enemy_dist <= 22.0:
 				_crouch_timer -= delta
 				if _crouch_timer <= 0.0:
 					_combat_crouch = (randf() < 0.30)
 					_crouch_timer = randf_range(1.3, 2.4)
 			else:
 				_combat_crouch = false
-			# Strafe smoothly in combat range (hold steady while crouching!), advance if far
 			if _combat_crouch:
 				velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
 				velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
-			elif dist < 24.0:
+			elif enemy_dist < 24.0:
 				_strafe_timer -= delta
 				if _strafe_timer <= 0.0:
 					_strafe_dir *= -1.0
 					_strafe_timer = randf_range(0.65, 1.45)
-				var side: Vector3 = global_basis.x * _strafe_dir * move_spd * 0.52
+				var side_dir: Vector3 = global_basis.x * _strafe_dir
+				if is_on_wall() or test_move(global_transform, side_dir * 0.55):
+					_strafe_dir *= -1.0
+					side_dir = global_basis.x * _strafe_dir
+				var side: Vector3 = side_dir * move_spd * 0.52
 				velocity.x = move_toward(velocity.x, side.x, 16.0 * delta)
 				velocity.z = move_toward(velocity.z, side.z, 16.0 * delta)
 			else:
 				_move_toward_point(tpos, move_spd, delta)
 
-			if _shot_timer <= 0.0 and dist < 44.0:
-				_fire_at_target(_target, dist, diff)
+			if _shot_timer <= 0.0 and enemy_dist < 44.0:
+				_fire_at_target(_target, enemy_dist, diff)
 		else:
 			_combat_crouch = false
 			velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
 			velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
 	elif _is_defusing:
+		_plant_timer = 0.0
 		_combat_crouch = false
-		# Stand still on the bomb while defusing!
 		velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
 		if is_instance_valid(mm) and not mm.bomb_planted:
 			_is_defusing = false
 	else:
+		_plant_timer = 0.0
 		_combat_crouch = false
-		# Objective / Patrol movement
 		var goal: Vector3 = _get_objective_pos(mm)
 		_move_toward_point(goal, move_spd, delta)
 		_handle_bomb_objective(mm)
 
-	move_and_slide()
+	_move_and_step(delta, 0.48)
 
-	# Escape active Molotov fire pools swiftly instead of standing inside flames!
+	# Escape active Molotov fire pools swiftly instead of standing inside flames
 	for fz in get_tree().get_nodes_in_group("fire_zones"):
 		if is_instance_valid(fz) and fz is Node3D:
 			var fp: Vector3 = (fz as Node3D).global_position
@@ -478,49 +529,195 @@ func _physics_process(delta: float) -> void:
 				velocity.x = move_toward(velocity.x, away.x * move_spd * 1.15, 22.0 * delta)
 				velocity.z = move_toward(velocity.z, away.z * move_spd * 1.15, 22.0 * delta)
 
+func _is_carrier_on_site(mm: MatchManager) -> bool:
+	if not is_instance_valid(mm) or (mm.mode != "5v5" and mm.mode != "2v2"):
+		return false
+	if team != mm.attacking_team or mm.bomb_planted or mm.bomb_carrier != self:
+		return false
+	var map := get_tree().get_first_node_in_group("tactical_map") as MapBuilder
+	if not is_instance_valid(map):
+		return false
+	for s in map.get_bombsite_positions().values():
+		var sv: Vector3 = s as Vector3
+		if Vector2(global_position.x - sv.x, global_position.z - sv.z).length() < 4.6 and absf(global_position.y - sv.y) < 1.8:
+			return true
+	return false
+
+func _move_and_step(delta: float, max_step_h: float = 0.48) -> float:
+	var was_on_floor: bool = is_on_floor()
+	var start_xf: Transform3D = global_transform
+	var want_xz := Vector3(velocity.x, 0.0, velocity.z) * delta
+	var want_len: float = Vector2(want_xz.x, want_xz.z).length()
+	move_and_slide()
+	if not was_on_floor or velocity.y > 0.25 or want_len < 0.002:
+		return 0.0
+	var slid_xz: float = Vector2(global_position.x - start_xf.origin.x, global_position.z - start_xf.origin.z).length()
+	if not is_on_wall() and slid_xz >= want_len * 0.72:
+		return 0.0
+
+	var rid: RID = get_rid()
+	var p := PhysicsTestMotionParameters3D.new()
+	var res := PhysicsTestMotionResult3D.new()
+	p.exclude_bodies = [rid]
+	p.margin = 0.015
+
+	p.from = start_xf
+	p.motion = Vector3.UP * max_step_h
+	var hit_up: bool = PhysicsServer3D.body_test_motion(rid, p, res)
+	var up_d: float = res.get_travel().y if hit_up else max_step_h
+	if up_d < 0.04:
+		return 0.0
+
+	var fwd_dir := want_xz.normalized()
+	var probe_dist: float = maxf(want_len, 0.16)
+	var fwd_xf := start_xf.translated(Vector3.UP * up_d)
+	p.from = fwd_xf
+	p.motion = fwd_dir * probe_dist
+	var hit_fwd: bool = PhysicsServer3D.body_test_motion(rid, p, res)
+	var moved_v: Vector3 = res.get_travel() if hit_fwd else p.motion
+	if hit_fwd and res.get_collision_count() > 0:
+		var wn: Vector3 = res.get_collision_normal(0)
+		if absf(wn.y) < 0.35:
+			var rem: Vector3 = p.motion - moved_v
+			var slid_rem: Vector3 = rem.slide(Vector3(wn.x, 0.0, wn.z).normalized())
+			p.from = fwd_xf.translated(moved_v)
+			p.motion = slid_rem
+			var hit_slide: bool = PhysicsServer3D.body_test_motion(rid, p, res)
+			moved_v += res.get_travel() if hit_slide else p.motion
+	var horiz_prog: float = Vector2(moved_v.x, moved_v.z).length()
+	if horiz_prog <= slid_xz + 0.012:
+		return 0.0
+	var max_adv: float = maxf(want_len * 1.15, 0.13)
+	if horiz_prog > max_adv:
+		moved_v *= (max_adv / horiz_prog)
+	fwd_xf = fwd_xf.translated(moved_v)
+
+	p.from = fwd_xf
+	p.motion = Vector3.DOWN * (up_d + 0.08)
+	var hit_down: bool = PhysicsServer3D.body_test_motion(rid, p, res)
+	if not hit_down or res.get_collision_count() == 0:
+		return 0.0
+	if res.get_collision_normal(0).y < 0.62:
+		return 0.0
+	var landed: Vector3 = fwd_xf.origin + res.get_travel()
+	var dy: float = landed.y - start_xf.origin.y
+	if dy <= 0.015 or dy > max_step_h + 0.02:
+		return 0.0
+	global_position = landed
+	velocity.y = 0.0
+	apply_floor_snap()
+	return dy
+
+func _update_whiskers(fwd_dir: Vector3) -> void:
+	_whisker_frame += 1
+	if (_whisker_frame + squad_slot) % 4 != 0:
+		return
+	var steer := Vector3.ZERO
+	var space := get_world_3d().direct_space_state
+	var origin: Vector3 = global_position + Vector3.UP * 0.75
+	for ang_deg in [0.0, 38.0, -38.0]:
+		var ray_dir: Vector3 = fwd_dir.rotated(Vector3.UP, deg_to_rad(float(ang_deg)))
+		var q := PhysicsRayQueryParameters3D.create(origin, origin + ray_dir * 0.95)
+		q.collision_mask = 1
+		q.exclude = [get_rid()]
+		var hit: Dictionary = space.intersect_ray(q)
+		if not hit.is_empty():
+			var hp: Vector3 = hit.get("position", origin) as Vector3
+			var hn: Vector3 = hit.get("normal", Vector3.ZERO) as Vector3
+			var dist_w: float = origin.distance_to(hp)
+			var w: float = clampf((0.95 - dist_w) / 0.95, 0.0, 1.0)
+			if absf(hn.y) < 0.45:
+				var push := Vector3(hn.x, 0.0, hn.z)
+				if push.length_squared() > 0.01:
+					steer += push.normalized() * w
+				if float(ang_deg) == 0.0:
+					steer += fwd_dir.cross(Vector3.UP).normalized() * _strafe_dir * 0.65 * w
+	_whisker_steer = steer
+
 func _move_toward_point(pt: Vector3, spd: float, delta: float) -> void:
-	_nav.target_position = pt
-	var nxt := _nav.get_next_path_position()
+	var nav_map: RID = get_world_3d().navigation_map
+	var safe_pt: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, pt) if nav_map.is_valid() else pt
+	_nav_refresh_timer -= delta
+	if _nav_refresh_timer <= 0.0 or safe_pt.distance_squared_to(_nav_last_goal) > 0.30:
+		_nav.target_position = safe_pt
+		_nav_last_goal = safe_pt
+		_nav_refresh_timer = 0.35
+
+	# Unstick lateral slide if blocked while attempting to navigate
+	if _unstick_timer > 0.0:
+		_unstick_timer -= delta
+		velocity.x = move_toward(velocity.x, _unstick_dir.x * spd * 0.85, 16.0 * delta)
+		velocity.z = move_toward(velocity.z, _unstick_dir.z * spd * 0.85, 16.0 * delta)
+		return
+
+	var nxt: Vector3 = _nav.get_next_path_position()
 	var d := nxt - global_position
 	d.y = 0.0
-	if d.length_squared() < 0.04:
-		d = pt - global_position
+	if d.length_squared() < 0.04 and _nav.is_navigation_finished() and global_position.distance_to(safe_pt) < 1.5:
+		d = safe_pt - global_position
 		d.y = 0.0
-	if d.length_squared() > 0.25:
+
+	if d.length_squared() > 0.16:
 		var dir := d.normalized()
+		_update_whiskers(dir)
+		var blended := dir + _whisker_steer * 0.72
+		blended.y = 0.0
+		if blended.length_squared() > 0.01:
+			dir = blended.normalized()
 		velocity.x = move_toward(velocity.x, dir.x * spd, 14.0 * delta)
 		velocity.z = move_toward(velocity.z, dir.z * spd, 14.0 * delta)
-		var yaw := atan2(-dir.x, -dir.z)
+		var yaw: float = atan2(-dir.x, -dir.z)
 		rotation.y = lerp_angle(rotation.y, yaw, 1.0 - exp(-9.0 * delta))
+
+		# Check real horizontal progress to break wall/corner stalls cleanly
+		_stuck_timer += delta
+		if _stuck_timer >= 0.65:
+			var moved_d: float = Vector2(global_position.x - _last_pos_chk.x, global_position.z - _last_pos_chk.z).length()
+			_last_pos_chk = global_position
+			_stuck_timer = 0.0
+			if moved_d < 0.20:
+				_strafe_dir *= -1.0
+				_unstick_dir = dir.cross(Vector3.UP).normalized() * _strafe_dir
+				_unstick_timer = 0.45
+				_nav_refresh_timer = 0.0
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, 14.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, 14.0 * delta)
+		_stuck_timer = 0.0
+		_last_pos_chk = global_position
 
 func _get_objective_pos(mm: MatchManager) -> Vector3:
 	var map := get_tree().get_first_node_in_group("tactical_map") as MapBuilder
 	if not is_instance_valid(map):
 		return global_position
-	var sites := map.get_bombsite_positions()
+	var sites: Dictionary = map.get_bombsite_positions()
 	if is_instance_valid(mm) and mm.bomb_planted:
 		return mm.bomb_pos
 	if is_instance_valid(mm) and mm.bomb_dropped and team == mm.attacking_team:
-		return mm.dropped_bomb_pos
-	var offset := Vector3(cos(squad_slot * 1.4) * 2.4, 0, sin(squad_slot * 1.4) * 2.4)
-	return sites.get(assigned_site, Vector3.ZERO) + offset
+		# Nearest alive attacking bot rushes to recover dropped C4
+		var best_bot: CombatBot = self
+		var best_d: float = global_position.distance_to(mm.dropped_bomb_pos)
+		for b in mm.bots:
+			if is_instance_valid(b) and b.is_alive() and b.team == team:
+				var bd: float = b.global_position.distance_to(mm.dropped_bomb_pos)
+				if bd < best_d:
+					best_d = bd
+					best_bot = b
+		if best_bot == self:
+			return mm.dropped_bomb_pos
+	if sites.is_empty():
+		return global_position
+	var sk: String = assigned_site if sites.has(assigned_site) else str(sites.keys()[0])
+	var site_pt: Vector3 = sites.get(sk, Vector3.ZERO) as Vector3
+	if is_instance_valid(mm) and mm.bomb_carrier == self:
+		return site_pt
+	var offset := Vector3(cos(squad_slot * 1.4) * 2.0, 0.0, sin(squad_slot * 1.4) * 2.0)
+	return site_pt + offset
 
 func _handle_bomb_objective(mm: MatchManager) -> void:
 	if not is_instance_valid(mm) or (mm.mode != "5v5" and mm.mode != "2v2"):
 		return
-	var map := get_tree().get_first_node_in_group("tactical_map") as MapBuilder
-	if not is_instance_valid(map):
-		return
-	if team == mm.attacking_team and not mm.bomb_planted and mm.bomb_carrier == self:
-		for s in map.get_bombsite_positions().values():
-			var sv: Vector3 = s
-			if Vector2(global_position.x - sv.x, global_position.z - sv.z).length() < 4.5 and absf(global_position.y - sv.y) < 1.6:
-				mm.plant_bomb(team, global_position)
-				return
-	elif team != mm.attacking_team and mm.bomb_planted and not _is_defusing:
+	if team != mm.attacking_team and mm.bomb_planted and not _is_defusing:
 		if global_position.distance_to(mm.bomb_pos) < 3.4:
 			_is_defusing = mm.begin_defuse(team, has_defuse_kit)
 
@@ -701,7 +898,7 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, i
 			if (mm.mode == "5v5" or mm.mode == "2v2") and str(WeaponDB.get_weapon(weapon_id).get("slot", "")) == "primary":
 				var dw := DroppedWeapon.new()
 				dw.weapon_id = weapon_id
-				dw.position = Vector3(global_position.x, maxf(global_position.y, 0.0) + 0.02, global_position.z)
+				dw.position = mm.snap_to_floor(global_position) + Vector3(0.0, 0.03, 0.0)
 				get_tree().current_scene.add_child(dw)
 			mm.on_elimination(attacker, self, is_headshot, w_id)
 		bot_died.emit(self)

@@ -484,17 +484,133 @@ def build_knife():
     export_glb("knife.glb")
 
 
-def build_c4_and_grenade():
+def build_c4():
     clear_scene()
     m = std_mats()
-    add_box("C4Pack", (0.0, 0.06, 0.0), (0.16, 0.11, 0.075), m["tan"], bevel=0.008)
-    add_box("C4StrapL", (-0.045, 0.06, 0.0), (0.018, 0.116, 0.082), m["polymer"], bevel=0.002)
-    add_box("C4StrapR", (0.045, 0.06, 0.0), (0.018, 0.116, 0.082), m["polymer"], bevel=0.002)
-    add_box("C4Keypad", (0.0, 0.06, 0.042), (0.072, 0.078, 0.012), m["dark_steel"], bevel=0.002)
-    add_box("C4Screen", (0.0, 0.082, 0.049), (0.056, 0.022, 0.004), m["lens"], bevel=0.001)
-    add_box("C4LED", (0.022, 0.045, 0.049), (0.010, 0.010, 0.006), m["red_dot"], bevel=0.0)
-    add_empty("MuzzlePoint", (0.0, 0.12, 0.04))
+    m_olive_c4 = make_mat("C4Olive", (0.38, 0.36, 0.24, 1.0), metallic=0.0, roughness=0.72)
+    m_tape = make_mat("C4Strap", (0.10, 0.10, 0.11, 1.0), metallic=0.0, roughness=0.82)
+    m_pcb = make_mat("C4PCB", (0.06, 0.26, 0.13, 1.0), metallic=0.12, roughness=0.45)
+    m_copper = make_mat("C4Copper", (0.76, 0.48, 0.22, 1.0), metallic=0.92, roughness=0.28)
+    m_ic = make_mat("C4IC", (0.05, 0.05, 0.06, 1.0), metallic=0.05, roughness=0.42)
+    m_wire_r = make_mat("C4WireR", (0.78, 0.10, 0.08, 1.0), metallic=0.0, roughness=0.42)
+    m_wire_b = make_mat("C4WireB", (0.10, 0.28, 0.78, 1.0), metallic=0.0, roughness=0.42)
+    m_wire_y = make_mat("C4WireY", (0.85, 0.68, 0.12, 1.0), metallic=0.0, roughness=0.42)
+    m_key = make_mat("C4Key", (0.20, 0.21, 0.24, 1.0), metallic=0.08, roughness=0.46)
+    m_key_red = make_mat("C4KeyRed", (0.58, 0.14, 0.12, 1.0), metallic=0.08, roughness=0.44)
+    m_led_off = make_mat("C4LEDHousing", (0.36, 0.04, 0.03, 1.0), metallic=0.2, roughness=0.25, emission=(0.8, 0.1, 0.06, 1.0), emission_strength=0.4)
+
+    # LCD texture ("7355608") generated beforehand at /tmp/c4_lcd.png
+    m_lcd = bpy.data.materials.new(name="C4LCD")
+    m_lcd.use_nodes = True
+    nt = m_lcd.node_tree
+    bsdf = nt.nodes.get("Principled BSDF")
+    lcd_path = "/tmp/c4_lcd.png"
+    if bsdf and os.path.exists(lcd_path):
+        tex = nt.nodes.new("ShaderNodeTexImage")
+        tex.image = bpy.data.images.load(lcd_path)
+        tex.image.colorspace_settings.name = "sRGB"
+        nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+        if "Emission Color" in bsdf.inputs:
+            nt.links.new(tex.outputs["Color"], bsdf.inputs["Emission Color"])
+            bsdf.inputs["Emission Strength"].default_value = 1.8
+        bsdf.inputs["Roughness"].default_value = 0.18
+    elif bsdf:
+        bsdf.inputs["Base Color"].default_value = (0.04, 0.06, 0.05, 1.0)
+        bsdf.inputs["Roughness"].default_value = 0.18
+
+    def add_wire(name, pts, rad, mat):
+        cu = bpy.data.curves.new(name + "_Curve", type="CURVE")
+        cu.dimensions = "3D"
+        cu.bevel_depth = rad
+        cu.bevel_resolution = 2
+        sp = cu.splines.new("POLY")
+        sp.points.add(len(pts) - 1)
+        for idx, (x, y, z) in enumerate(pts):
+            sp.points[idx].co = (x, y, z, 1.0)
+        obj = bpy.data.objects.new(name, cu)
+        bpy.context.collection.objects.link(obj)
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.convert(target="MESH")
+        obj = bpy.context.active_object
+        obj.data.materials.append(mat)
+        return obj
+
+    # Dual M112 explosive bricks resting flat at Z = 0
+    add_box("C4BrickL", (-0.068, 0.0, 0.034), (0.128, 0.172, 0.068), m_olive_c4, bevel=0.008)
+    add_box("C4BrickR", (0.068, 0.0, 0.034), (0.128, 0.172, 0.068), m_olive_c4, bevel=0.008)
+    add_box("C4Seam", (0.0, 0.0, 0.033), (0.012, 0.174, 0.062), m_tape, bevel=0.001)
+
+    # Molded side caps on brick outer faces
+    for sx in (-1.0, 1.0):
+        add_box(f"C4EndCap_{int(sx)}", (sx * 0.133, 0.0, 0.034), (0.008, 0.156, 0.056), m["dark_steel"], bevel=0.002)
+
+    # Two dark nylon / duct-tape straps + brushed steel buckles wrapping around Y
+    for sy in (-0.050, 0.050):
+        add_box(f"C4Strap_{int(sy*100)}", (0.0, sy, 0.035), (0.276, 0.022, 0.072), m_tape, bevel=0.002)
+        add_box(f"C4Buckle_{int(sy*100)}", (-0.095, sy, 0.073), (0.020, 0.026, 0.007), m["steel"], bevel=0.001)
+
+    # Green fiberglass PCB circuit board & electronics
+    add_box("C4PCB", (-0.058, 0.0, 0.074), (0.098, 0.126, 0.007), m_pcb, bevel=0.001)
+    add_box("C4IC1", (-0.076, 0.024, 0.081), (0.030, 0.030, 0.008), m_ic, bevel=0.001)
+    add_box("C4IC2", (-0.078, -0.026, 0.080), (0.024, 0.016, 0.006), m_ic, bevel=0.001)
+    add_cyl("C4Cap1", (-0.034, 0.032, 0.085), 0.007, 0.016, m["steel"], rot=(0.0, 0.0, 0.0), verts=10)
+    add_cyl("C4Cap2", (-0.034, -0.028, 0.084), 0.006, 0.014, m_copper, rot=(0.0, 0.0, 0.0), verts=10)
+    for py in (-0.044, -0.030, -0.016, 0.016, 0.030, 0.044):
+        add_box(f"C4Pad_{int(py*1000)}", (-0.016, py, 0.078), (0.009, 0.006, 0.002), m_copper, bevel=0.0)
+
+    # Raised keypad housing + 3x4 physical numeric buttons
+    add_box("C4Console", (0.062, 0.0, 0.079), (0.106, 0.138, 0.020), m["dark_steel"], bevel=0.003)
+    add_box("C4LCDBezel", (0.062, 0.042, 0.090), (0.084, 0.036, 0.005), m["polymer"], bevel=0.001)
+
+    # Exact UV-mapped LCD quad facing +Z (up)
+    lcd_mesh = bpy.data.meshes.new("C4LCD_Mesh")
+    lcd_verts = [
+        (0.025, 0.028, 0.0932),
+        (0.099, 0.028, 0.0932),
+        (0.099, 0.056, 0.0932),
+        (0.025, 0.056, 0.0932),
+    ]
+    lcd_mesh.from_pydata(lcd_verts, [], [(0, 1, 2, 3)])
+    uv_layer = lcd_mesh.uv_layers.new(name="UVMap")
+    uvs = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+    for li, uv in enumerate(uvs):
+        uv_layer.data[li].uv = uv
+    lcd_mesh.update()
+    lcd_obj = bpy.data.objects.new("C4LCD", lcd_mesh)
+    bpy.context.collection.objects.link(lcd_obj)
+    lcd_obj.data.materials.append(m_lcd)
+
+    # 3x4 physical keypad buttons
+    for row in range(4):
+        for col in range(3):
+            kx = 0.040 + col * 0.022
+            ky = 0.008 - row * 0.019
+            kmat = m_key_red if (row == 3 and col == 0) else m_key
+            add_box(f"C4Key_{row}_{col}", (kx, ky, 0.092), (0.015, 0.013, 0.007), kmat, bevel=0.0015, segs=1)
+
+    # Tiny 8mm LED housing + metal whip antenna
+    add_cyl("C4LEDHousing", (0.096, 0.020, 0.091), 0.0055, 0.006, m_led_off, rot=(0.0, 0.0, 0.0), verts=10)
+    add_cyl("C4AntennaBase", (-0.118, 0.072, 0.076), 0.006, 0.016, m["dark_steel"], rot=(0.0, 0.0, 0.0), verts=10)
+    add_cyl("C4Antenna", (-0.118, 0.072, 0.132), 0.0022, 0.105, m["steel"], rot=(0.0, 0.0, 0.0), verts=8)
+
+    # Blasting caps + curved Red/Blue/Yellow detonator wires
+    add_cyl("C4CapDetL", (-0.138, 0.012, 0.046), 0.006, 0.028, m_copper, rot=(math.radians(90), 0.0, 0.0), verts=10)
+    add_cyl("C4CapDetR", (0.138, -0.012, 0.046), 0.006, 0.028, m_copper, rot=(math.radians(90), 0.0, 0.0), verts=10)
+    add_wire("C4WireRed", [(-0.016, 0.044, 0.079), (0.002, 0.056, 0.096), (0.016, 0.042, 0.088)], 0.0032, m_wire_r)
+    add_wire("C4WireBlue", [(-0.016, 0.016, 0.079), (0.000, 0.004, 0.094), (0.014, -0.008, 0.086)], 0.0032, m_wire_b)
+    add_wire("C4WireYellow", [(-0.016, -0.030, 0.079), (-0.002, -0.058, 0.098), (0.012, -0.042, 0.086)], 0.0032, m_wire_y)
+    add_wire("C4WireSideL", [(-0.096, 0.038, 0.079), (-0.140, 0.056, 0.082), (-0.146, 0.024, 0.052)], 0.0028, m_wire_r)
+    add_wire("C4WireSideR", [(0.112, -0.040, 0.079), (0.144, -0.048, 0.080), (0.146, -0.022, 0.052)], 0.0028, m_wire_y)
+
+    add_empty("LEDPoint", (0.096, 0.020, 0.098))
+    add_empty("MuzzlePoint", (0.0, 0.0, 0.12))
     export_glb("c4.glb")
+
+
+def build_c4_and_grenade():
+    build_c4()
 
     clear_scene()
     m = std_mats()
@@ -578,6 +694,11 @@ def build_ssg08():
 
 
 def main():
+    import sys
+    if "--only-c4" in sys.argv:
+        build_c4()
+        print("C4 GLB REBUILT!")
+        return
     build_ak47()
     build_m4(suppressed=True)
     build_m4(suppressed=False)

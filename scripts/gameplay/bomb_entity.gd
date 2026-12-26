@@ -14,28 +14,33 @@ var exploded: bool = false
 func _ready() -> void:
 	add_to_group("planted_bomb")
 	var path: String = "res://assets/weapons/c4.glb"
+	var led_pos := Vector3(0.11, 0.112, -0.023)
 	if ResourceLoader.exists(path):
 		var m := (ResourceLoader.load(path) as PackedScene).instantiate() as Node3D
 		if m:
-			m.scale = Vector3.ONE * 2.2
+			m.scale = Vector3.ONE * 1.15
 			add_child(m)
+			var lp := m.find_child("LEDPoint", true, false) as Node3D
+			if lp != null:
+				led_pos = lp.position * 1.15
 	led_mesh = MeshInstance3D.new()
 	var sph := SphereMesh.new()
-	sph.radius = 0.065
-	sph.height = 0.13
+	sph.radius = 0.009
+	sph.height = 0.018
 	led_mesh.mesh = sph
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(1.0, 0.16, 0.12)
+	mat.albedo_color = Color(1.0, 0.14, 0.10)
 	led_mesh.material_override = mat
-	led_mesh.position = Vector3(0.05, 0.13, -0.05)
+	led_mesh.position = led_pos
+	led_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(led_mesh)
 
 	led_light = OmniLight3D.new()
-	led_light.light_color = Color(1.0, 0.18, 0.12)
-	led_light.light_energy = 4.0
-	led_light.omni_range = 5.2
-	led_light.position = Vector3(0.05, 0.22, -0.05)
+	led_light.light_color = Color(1.0, 0.16, 0.10)
+	led_light.light_energy = 1.1
+	led_light.omni_range = 1.6
+	led_light.position = led_pos + Vector3(0.0, 0.05, 0.0)
 	add_child(led_light)
 
 	_defuse_sparks = CPUParticles3D.new()

@@ -33,6 +33,8 @@ Domain runbook for Strike Flame gameplay, AI, ballistics, and verification. Chec
   3. Muzzle height `1.24 - 0.32 * _crouch_blend` and `get_headshot_height() = 1.38 - 0.34 * _crouch_blend`.
 - **Directional Death Fall:** Forward is `-global_basis.z`. Godot right-handed `R_x(+θ)` rotates `+Y` head toward `+Z` (back). Use `+84.0` when `fall_back` is true (shot from front) and `-86.0` when shot from behind.
 - **Clean Respawn (`reset_bot`):** Kill `_death_tween`/`_flinch_tween`, hide `_muzzle_flash`, reset `_crouch_blend`, `_cap_shape.height = 1.76`, `_col_shape.position.y = 0.88`, `_visual_root`, and `_skeleton.reset_bone_poses()`.
+- **Auto Stair-Stepping & Smooth Navigation (`_move_and_step`):** Both `PlayerController` and `CombatBot` use `floor_snap_length=0.38`, `floor_max_angle=47°`, and `_move_and_step(delta, 0.48)` (`PhysicsServer3D.body_test_motion` up + forward wall-slide + down tread probe) so stairs climb cleanly without jumping. Bots clamp targets onto baked `NavMesh`, use 3 staggered whisker rays (`0°`, `±38°`), recover from `0.65s` stalls with lateral unstick slides, prioritize site planting (`1.2s` crouched) when carrying C4, and recover dropped C4.
+- **Equal Team Balance & Training Mode (`MatchManager`):** `5v5`, `2v2`, and `tdm` start in `TEAM_SELECT` and enforce strict equal teams via `select_player_team(0|1|-1)` (max diff `1`). Never assume `player.team == 0`; always branch spawns, economy, HUD dots, and win checks on `player.team` / `attacking_team`. Use `MatchManager.snap_to_floor(pos)` for planted/dropped C4 and dropped weapons. `training` skips `TEAM_SELECT`, locks `money = 16000`, gives infinite reserve ammo, and spawns 5 `passive_target` bots that respawn in `1.3s`.
 
 ## 4. Mobile GL Compatibility Performance & Live Settings
 - Connect visual/FX tuning to `GameSettings.settings_changed` or read cached `GameSettings` levels:
@@ -42,6 +44,6 @@ Domain runbook for Strike Flame gameplay, AI, ballistics, and verification. Chec
 
 ## 5. Verification & Release Checklist
 1. Run quiet smoke test:
-   `timeout 45 /home/antigravity/.local/godot/godot --headless --path /home/antigravity/sefaydwn/strike-flame --script res://tests/smoke_test.gd`
+   `timeout 60 /home/antigravity/.local/godot/godot --headless --path /home/antigravity/sefaydwn/strike-flame --script res://tests/smoke_test.gd`
    Require 1-line `SMOKE_OK:` and exit `0`.
 2. For gameplay/UI milestones shipping a new APK, bump `version/code` (+1) and `version/name` in `export_presets.cfg`, push to `main`, confirm `godot-validate.yml` is green, then run `gh workflow run android-apk.yml -R sefaydwn/strike-flame --ref main`.

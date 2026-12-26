@@ -16,8 +16,8 @@ func _ready() -> void:
 	card.set_anchors_preset(Control.PRESET_CENTER)
 	card.offset_left = -228.0
 	card.offset_right = 228.0
-	card.offset_top = -256.0
-	card.offset_bottom = 256.0
+	card.offset_top = -280.0
+	card.offset_bottom = 280.0
 	UITheme.apply_lite_glass(card, UITheme.SO2_PANEL, UITheme.SO2_ACCENT, 3, 1, 24)
 	UITheme.add_panel_grain(card, 0.06)
 	add_child(card)
@@ -80,6 +80,24 @@ func _ready() -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	)
 	v.add_child(resume)
+
+	var switch_team := Button.new()
+	switch_team.text = "TAKIM DEĞİŞTİR"
+	switch_team.custom_minimum_size = Vector2(0, 42)
+	UITheme.style_button(switch_team, Color(0.11, 0.16, 0.25, 0.88), UITheme.SO2_ACCENT, UITheme.SO2_CARD, 2, 14, Color("#dceaff"))
+	switch_team.pressed.connect(func():
+		AudioManager.play_ui("ui_click")
+		visible = false
+		get_tree().paused = false
+		var mm_node: Node = get_tree().get_first_node_in_group("match_manager")
+		if mm_node is MatchManager:
+			(mm_node as MatchManager).request_team_select()
+	)
+	v.add_child(switch_team)
+	visibility_changed.connect(func():
+		var mm_node: Node = get_tree().get_first_node_in_group("match_manager")
+		switch_team.visible = (mm_node is MatchManager and (mm_node as MatchManager).mode != "training")
+	)
 
 	var restart := Button.new()
 	restart.text = "MAÇI YENİDEN BAŞLAT"

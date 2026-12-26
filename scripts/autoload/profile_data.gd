@@ -17,8 +17,15 @@ var matches_played: int = 0
 var cases_opened: int = 0
 var claimed_missions: Array[String] = []
 
-var selected_mode: String = "5v5" # "5v5", "2v2", "tdm"
-var selected_map: String = "sandstone" # "sandstone", "dust2", "inferno", "vertigo"
+const MODE_MAPS := {
+	"5v5": ["sandstone", "sakura", "nuke", "office"],
+	"2v2": ["dust2_short", "stornig"],
+	"tdm": ["sandstone", "sakura", "office", "dust2_short", "stornig"],
+	"training": ["polygon"],
+}
+
+var selected_mode: String = "5v5" # "5v5", "2v2", "tdm", "training"
+var selected_map: String = "sandstone" # category-filtered 3D GLB maps
 var showcase_weapon: String = "ak47"
 
 # Unlocked skin IDs (starts with default + desert_camo + carbon + cyber_ice unlocked)
@@ -62,6 +69,23 @@ const RANK_TIERS := [
 func _ready() -> void:
 	load_profile()
 
+func get_maps_for_mode(mode_id: String) -> Array[String]:
+	var out: Array[String] = []
+	var list_var: Variant = MODE_MAPS.get(mode_id, MODE_MAPS["5v5"])
+	if list_var is Array:
+		for item in (list_var as Array):
+			out.append(str(item))
+	if out.is_empty():
+		out.append("sandstone")
+	return out
+
+func ensure_valid_selection() -> void:
+	if not MODE_MAPS.has(selected_mode):
+		selected_mode = "5v5"
+	var allowed: Array[String] = get_maps_for_mode(selected_mode)
+	if not allowed.has(selected_map):
+		selected_map = allowed[0]
+
 func load_profile() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) != OK:
@@ -77,10 +101,7 @@ func load_profile() -> void:
 	cases_opened = int(cfg.get_value("stats", "cases_opened", cases_opened))
 	selected_mode = str(cfg.get_value("selection", "mode", selected_mode))
 	selected_map = str(cfg.get_value("selection", "map", selected_map))
-	if not (selected_mode in ["5v5", "2v2", "tdm"]):
-		selected_mode = "5v5"
-	if not (selected_map in ["sandstone", "dust2", "inferno", "vertigo"]):
-		selected_map = "sandstone"
+	ensure_valid_selection()
 	showcase_weapon = str(cfg.get_value("selection", "showcase_weapon", showcase_weapon))
 	var saved_claimed: Variant = cfg.get_value("missions", "claimed", claimed_missions)
 	if saved_claimed is Array:

@@ -38,15 +38,19 @@ const NAV_ICONS := {
 	"chat": "nav_chat",
 }
 const MODE_META := {
-	"5v5": {"title": "5v5 REKABETÇİ", "sub": "C4 İmha • İlk 13 Raunt"},
-	"2v2": {"title": "2v2 YOLDAS", "sub": "Tek Bölge • İlk 9 Raunt"},
-	"tdm": {"title": "ÖLÜM MAÇI", "sub": "Hızlı Doğuş • 5 Dakika"},
+	"5v5": {"title": "5v5 REKABETÇİ", "sub": "C4 İmha • İlk 7 Raunt"},
+	"2v2": {"title": "2v2 YOLDAŞ", "sub": "Tek Bölge • İlk 5 Raunt"},
+	"tdm": {"title": "ÖLÜM MAÇI", "sub": "Hızlı Doğuş • 30 Skor"},
+	"training": {"title": "ANTRENMAN", "sub": "Poligon • Sınırsız Silah"},
 }
 const MAP_META := {
 	"sandstone": {"title": "SANDSTONE", "sub": "3D Orijinal • Çeşme / Balkon"},
-	"dust2": {"title": "DUST II", "sub": "Çöl • Uzun / Orta / Tünel"},
-	"inferno": {"title": "INFERNO", "sub": "Taş Avlu • Muz / Daire"},
-	"vertigo": {"title": "VERTIGO", "sub": "Gökdelen • Rampa / İskele"},
+	"sakura": {"title": "SAKURA", "sub": "5v5 • Tapınak & Kiraz Bahçesi"},
+	"office": {"title": "CS OFFICE", "sub": "5v5 • Kış Ofis & Garaj"},
+	"nuke": {"title": "NUKE", "sub": "5v5 • Reaktör & Silo"},
+	"dust2_short": {"title": "DUST II SHORT", "sub": "2v2 • Tek Bölge (A)"},
+	"stornig": {"title": "STORNIG", "sub": "2v2 • Konteyner Avlusu"},
+	"polygon": {"title": "POLİGON", "sub": "Antrenman • Atış & Hedefler"},
 }
 const RARITY_COLOR := {
 	"COMMON": Color("#7c8ea8"),
@@ -138,6 +142,7 @@ var _chat_detail_host: VBoxContainer
 # Overlay dynamic refs
 var _mode_btns: Dictionary = {}
 var _map_btns: Dictionary = {}
+var _map_row: HBoxContainer
 var _missions_list_host: VBoxContainer
 var _career_stats_lbl: Label
 var _missions_rank_lbl: Label
@@ -2090,7 +2095,7 @@ func _build_mode_overlay() -> void:
 	var mrow := HBoxContainer.new()
 	mrow.add_theme_constant_override("separation", 12)
 	v.add_child(mrow)
-	for mid in ["5v5", "2v2", "tdm"]:
+	for mid in ["5v5", "2v2", "tdm", "training"]:
 		var md: Dictionary = MODE_META[mid]
 		var mb := Button.new()
 		mb.text = "%s\n%s" % [md["title"], md["sub"]]
@@ -2100,6 +2105,7 @@ func _build_mode_overlay() -> void:
 		mb.pressed.connect(func():
 			AudioManager.play_ui("ui_click")
 			ProfileData.selected_mode = m_copy
+			ProfileData.ensure_valid_selection()
 			ProfileData.save_profile()
 			_refresh_mode_overlay()
 			_refresh_home_summary()
@@ -2107,12 +2113,44 @@ func _build_mode_overlay() -> void:
 		mrow.add_child(mb)
 		_mode_btns[mid] = mb
 
-	var maprow := HBoxContainer.new()
-	maprow.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	maprow.add_theme_constant_override("separation", 12)
-	v.add_child(maprow)
-	for mpid in ["sandstone", "dust2", "inferno", "vertigo"]:
-		var mp: Dictionary = MAP_META[mpid]
+	_map_row = HBoxContainer.new()
+	_map_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_map_row.add_theme_constant_override("separation", 12)
+	v.add_child(_map_row)
+
+	var frow := HBoxContainer.new()
+	frow.add_theme_constant_override("separation", 12)
+	frow.alignment = BoxContainer.ALIGNMENT_END
+	v.add_child(frow)
+	var ok_b := Button.new()
+	ok_b.text = "SEÇ & KAPAT"
+	ok_b.custom_minimum_size = Vector2(180, 48)
+	UITheme.style_button(ok_b, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, UITheme.SO2_CARD, 2, 14)
+	ok_b.pressed.connect(func(): _mode_overlay.visible = false)
+	frow.add_child(ok_b)
+	var go_b := Button.new()
+	go_b.text = "HEMEN OYNA"
+	go_b.custom_minimum_size = Vector2(210, 48)
+	UITheme.style_button(go_b, UITheme.SO2_GREEN_CTA, Color(0.5, 0.95, 0.6, 0.6), UITheme.SO2_GREEN_CTA.lightened(0.1), 2, 16, Color.WHITE)
+	go_b.pressed.connect(func():
+		AudioManager.play_ui("ui_confirm")
+		ProfileData.ensure_valid_selection()
+		ProfileData.save_profile()
+		get_tree().change_scene_to_file("res://scenes/match.tscn")
+	)
+	frow.add_child(go_b)
+
+func _rebuild_mode_map_cards() -> void:
+	if not is_instance_valid(_map_row):
+		return
+	ProfileData.ensure_valid_selection()
+	_map_btns.clear()
+	for c in _map_row.get_children():
+		_map_row.remove_child(c)
+		c.queue_free()
+	var maps_for_mode: Array[String] = ProfileData.get_maps_for_mode(ProfileData.selected_mode)
+	for mpid in maps_for_mode:
+		var mp: Dictionary = MAP_META.get(mpid, MAP_META["sandstone"]) as Dictionary
 		var mc: Panel = _make_free_card(UITheme.SO2_CARD, UITheme.SO2_LINE, 3, 1)
 		mc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mc.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -2129,13 +2167,13 @@ func _build_mode_overlay() -> void:
 		ov.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		ov.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		mc.add_child(ov)
-		var t1 := UITheme.make_label(mp["title"], 19, Color.WHITE)
+		var t1 := UITheme.make_label(str(mp["title"]), 19, Color.WHITE)
 		t1.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 		t1.offset_left = 14.0
 		t1.offset_top = -54.0
 		t1.offset_bottom = -28.0
 		mc.add_child(t1)
-		var t2 := UITheme.make_label(mp["sub"], 12, Color("#dde8ff"), HORIZONTAL_ALIGNMENT_LEFT, false)
+		var t2 := UITheme.make_label(str(mp["sub"]), 12, Color("#dde8ff"), HORIZONTAL_ALIGNMENT_LEFT, false)
 		t2.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 		t2.offset_left = 14.0
 		t2.offset_top = -28.0
@@ -2154,34 +2192,15 @@ func _build_mode_overlay() -> void:
 			_refresh_home_summary()
 		)
 		mc.add_child(hb)
-		maprow.add_child(mc)
+		_map_row.add_child(mc)
 		_map_btns[mpid] = mc
-
-	var frow := HBoxContainer.new()
-	frow.add_theme_constant_override("separation", 12)
-	frow.alignment = BoxContainer.ALIGNMENT_END
-	v.add_child(frow)
-	var ok_b := Button.new()
-	ok_b.text = "SEÇ & KAPAT"
-	ok_b.custom_minimum_size = Vector2(180, 48)
-	UITheme.style_button(ok_b, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, UITheme.SO2_CARD, 2, 14)
-	ok_b.pressed.connect(func(): _mode_overlay.visible = false)
-	frow.add_child(ok_b)
-	var go_b := Button.new()
-	go_b.text = "HEMEN OYNA"
-	go_b.custom_minimum_size = Vector2(210, 48)
-	UITheme.style_button(go_b, UITheme.SO2_GREEN_CTA, Color(0.5, 0.95, 0.6, 0.6), UITheme.SO2_GREEN_CTA.lightened(0.1), 2, 16, Color.WHITE)
-	go_b.pressed.connect(func():
-		AudioManager.play_ui("ui_confirm")
-		get_tree().change_scene_to_file("res://scenes/match.tscn")
-	)
-	frow.add_child(go_b)
 
 func _open_mode_overlay() -> void:
 	_refresh_mode_overlay()
 	_mode_overlay.visible = true
 
 func _refresh_mode_overlay() -> void:
+	_rebuild_mode_map_cards()
 	for mid in _mode_btns:
 		var act: bool = (ProfileData.selected_mode == str(mid))
 		UITheme.style_so2_segment(_mode_btns[mid], act, 14)

@@ -24,20 +24,21 @@ Blender 4.0.2 on this VM lacks `bpy.ops.wm.usd_import`, and inheriting pyenv var
 - Use runtime scale `0.90` in both `main_menu.gd` and `combat_bot.gd` (~1.80m target height for 2.00m CS2 rigs).
 - Delete obsolete sidecar textures from replaced GLBs before reimporting so orphan files do not bloat the APK.
 
-## 3. 3D GLB Map Integration (`scripts/maps/sandstone_map.gd` pattern)
-- Export with `export_image_format="AUTO"` so alpha PNGs stay lossless on `Cutout` and `Decal` meshes while opaque atlases stay compact JPEGs.
-- Nudge decals `+0.004m` along vertex normals to stop z-fighting; skip duplicate lightmap-only meshes (e.g., `LightMap_Mesh_1`).
-- Some Sketchfab USDZ exports put base textures on `tex_emissive` with `diffuseColor=(0,0,0)` — inspect shader inputs in Phase A before assuming albedo is missing.
-- For solid geometry (`Solid_*`), build `StaticBody3D` trimesh colliders with **`shape.backface_collision = true`**, collision layer/mask `1`, and `set_meta("surface", "sand"|"stone"|"wood"|"metal")` for footsteps and wallbangs. Put cutouts/decals under non-colliding `decor_root`.
-- Verify every spawn (`alpha_spawns`, `bravo_spawns`) and bombsite (`site_a`, `site_b`) via ray/cylinder clearance checks before hardcoding coordinates.
-- Extract merged wall rectangles to `assets/maps/<id>_radar.json`, bake `NavigationMesh` via `bake_navigation()`, and render a `640×360` Cycles preview to `assets/ui/map_<id>.jpg`.
+## 3. 3D GLB Map Integration (`SandstoneMap` & `ImportedMap`)
+- **Hard Rule — No Procedural Maps:** Never author procedural maps (`dust2`/`inferno`/`vertigo` were removed in `v0.11.0`). Use **only** user-supplied 3D maps via `tools/import_usdz_assets.py` (`MAPS_CONFIG`).
+- Export with `export_image_format="AUTO"` so alpha PNGs stay lossless on `Cutout`, `Decal`, and `Glass` meshes while opaque atlases stay compact JPEGs.
+- **RGBA Alpha Fix (`_unlit_a.png`):** Sketchfab/USDZ alpha masks often store `(0,0,0)` RGB with the real mask in channel `A`. Always extract alpha with `.convert("RGBA").split()[3]` (never `.convert("L")`) and merge onto sibling `*_rgb.jpg`.
+- Nudge decals `+0.005m` along vertex normals to stop z-fighting; skip duplicate lightmap-only meshes (e.g., `LightMap_Mesh_1`). Some USDZ exports put base textures on `tex_emissive` with `diffuseColor=(0,0,0)` — inspect both shader inputs in Phase A.
+- For solid geometry, `MapBuilder.load_glb_scene()` builds `StaticBody3D` trimesh colliders with **`shape.backface_collision = true`**, collision layer/mask `1`, and `set_meta("surface", ...)` for footsteps and wallbangs. Put cutouts/decals/glass/water under non-colliding `decor_root`.
+- Verify every spawn (`alpha_spawns`, `bravo_spawns`) and bombsite (`site_a`, `site_b`) via `verify_point_on_floor()` (watch roof/canopy hits — re-probe with low `y_ceil` under awnings!).
+- Extract merged wall rectangles to `assets/maps/<id>_radar.json` (match `wall_y` to each map's real floor elevation, e.g. Sakura `3.8–5.5`), bake `NavigationMesh` via `bake_navigation()`, and render a `640×360` Cycles preview to `assets/ui/map_<id>.jpg`.
 
-## 4. Procedural Maps & Registering a New Map
-- Subclass `MapBuilder` (`scripts/maps/map_builder.gd`); reuse `make_pbr()`, `make_textured_solid()` (`"fabric"`, `"painted_metal"`), and `add_building()`/`add_awning()`/`add_crate_cover()`. Call `apply_visual_settings()` after `bake_navigation()`.
-- Register every map in: `profile_data.gd` (allowed list + default), `match_manager.gd` (instantiation branch), `main_menu.gd` (`MAP_META` + mode overlay loop), `README.md`, and `docs/ASSET_CREDITS.md`.
-- Keep all map callouts (`get_callout_name()`) in Turkish; keep `assets/` mobile-lean (`~31 MB` baseline).
+## 4. Registering a New Imported Map & Weapon Props
+- Add entry in `tools/import_usdz_assets.py` (`MAPS_CONFIG`), run with `--maps-only`, add coords/callouts/fill lights in `scripts/maps/imported_map.gd` (or `sandstone_map.gd`), and register in: `profile_data.gd` (`MODE_MAPS`), `main_menu.gd` (`MAP_META`), `tests/smoke_test.gd` (`ALL_MAPS`), `README.md`, and `docs/ASSET_CREDITS.md`.
+- For planted/dropped tactical props (e.g., `assets/weapons/c4.glb` via `tools/generate_weapons.py --only-c4`), author an empty anchor node (like `LEDPoint`) so Godot binds effects cleanly with exact scale (`1.15`).
+- Keep all map callouts (`get_callout_name()`) in Turkish; keep `assets/` mobile-lean (`<= 75 MB` ceiling for 7 GLB maps).
 
 ## 5. Import & Verify
-1. `timeout 90 /home/antigravity/.local/godot/godot --headless --editor --path /home/antigravity/sefaydwn/strike-flame --import --quit`
-2. Check generated sidecar textures & `.import` files are staged together with each `.glb` in git.
-3. Run `tests/smoke_test.gd` to confirm bones, textured surfaces, radar walls, callouts, and `SMOKE_OK:`.
+1. `timeout 120 /home/antigravity/.local/godot/godot --headless --editor --path /home/antigravity/sefaydwn/strike-flame --import --quit`
+2. Check generated sidecar textures & `.import` files are staged together with each `.glb` in git, and verify `du -sh assets/` stays `<= 75 MB`.
+3. Run `tests/smoke_test.gd` to confirm bones, textured surfaces, radar walls, NavMesh polygons, callouts, stair climbing, and `SMOKE_OK:`.

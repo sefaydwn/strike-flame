@@ -61,6 +61,8 @@ var _can_defuse_here := false
 var _near_weapon_name: String = ""
 var _trigger_held_last := false
 var _smooth_look_buf := Vector2.ZERO
+var _stair_eye_offset: float = 0.0
+var _eye_target_y: float = STAND_EYE
 
 var head: Node3D
 var camera: Camera3D
@@ -70,14 +72,16 @@ var col_shape: CollisionShape3D
 func _ready() -> void:
 	add_to_group("local_player")
 	add_to_group("combatants")
-	add_to_group("team_alpha")
+	add_to_group("team_alpha" if team == 0 else "team_bravo")
 	collision_layer = 2
 	collision_mask = 1
-	# A slightly longer snap and a realistic walkable slope help the capsule
-	# stay attached to the smooth stair ramps built by MapBuilder.
+	# Longer snap and walkable slope keep capsules attached to stair ramps and treads.
+	floor_stop_on_slope = true
+	floor_constant_speed = true
 	floor_snap_length = 0.45
 	floor_max_angle = deg_to_rad(55.0)
 	max_slides = 8
+	safe_margin = 0.015
 
 	col_shape = CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
@@ -121,6 +125,14 @@ func active_weapon_id() -> String:
 func is_alive() -> bool:
 	return health > 0 and not _spectating
 
+func set_team(new_team: int) -> void:
+	team = new_team
+	if is_in_group("team_alpha"):
+		remove_from_group("team_alpha")
+	if is_in_group("team_bravo"):
+		remove_from_group("team_bravo")
+	add_to_group("team_alpha" if team == 0 else "team_bravo")
+
 func reset_for_round(spawn_pos: Vector3, yaw: float, keep_gear: bool, starter_pistol: String = "usp_s", grant_rifle: String = "") -> void:
 	_cancel_reload()
 	_spectating = false
@@ -130,6 +142,8 @@ func reset_for_round(spawn_pos: Vector3, yaw: float, keep_gear: bool, starter_pi
 	_spray_index = 0
 	_view_punch = Vector2.ZERO
 	_smooth_look_buf = Vector2.ZERO
+	_stair_eye_offset = 0.0
+	_eye_target_y = STAND_EYE
 	_shake_amount = 0.0
 	_bloom = 0.0
 	_flash_alpha = 0.0
@@ -243,8 +257,7 @@ func toggle_crouch() -> void:
 	var cap := col_shape.shape as CapsuleShape3D
 	cap.height = CROUCH_HEIGHT if _crouching else STAND_HEIGHT
 	col_shape.position.y = cap.height * 0.5
-	var tw := create_tween()
-	tw.tween_property(head, "position:y", CROUCH_EYE if _crouching else STAND_EYE, 0.11)
+	_eye_target_y = CROUCH_EYE if _crouching else STAND_EYE
 
 func _has_standing_clearance() -> bool:
 	var cur := col_shape.shape as CapsuleShape3D
@@ -307,6 +320,11 @@ func start_reload() -> void:
 	var w := WeaponDB.get_weapon(w_id)
 	var a: Array = ammo_map.get(w_id, [0, 0])
 	var mag_size := int(w.get("mag", 0))
+	var mm_tr := get_tree().get_first_node_in_group("match_manager") as MatchManager
+	var is_training: bool = is_instance_valid(mm_tr) and mm_tr.mode == "training"
+	if is_training and int(a[1]) <= mag_size:
+		a[1] = int(w.get("reserve", mag_size * 4))
+		ammo_map[w_id] = a
 	if int(a[0]) >= mag_size or int(a[1]) <= 0:
 		return
 	_scope_level = 0
@@ -483,6 +501,10 @@ func _process(delta: float) -> void:
 		if raw_p_d <= -max_p_d or raw_p_d >= max_p_d:
 			_smooth_look_buf.y = 0.0
 
+	# Smooth eye height across crouch transitions and automatic stair climbing
+	_stair_eye_offset = lerpf(_stair_eye_offset, 0.0, 1.0 - exp(-22.0 * delta))
+	head.position.y = lerpf(head.position.y, _eye_target_y, 1.0 - exp(-18.0 * delta)) + _stair_eye_offset * 0.25
+
 	# Smooth spring-damped viewpunch recovery + damped explosion camera shake
 	_view_punch = _view_punch.lerp(Vector2.ZERO, 1.0 - exp(-11.0 * delta))
 	_shake_amount = maxf(_shake_amount - delta * 6.5, 0.0)
@@ -607,7 +629,9 @@ func _physics_process(delta: float) -> void:
 	var accel := 42.0 if grounded else 9.0 # crisp CS2 counter-strafe acceleration!
 	velocity.x = move_toward(velocity.x, dir.x * max_spd, accel * delta)
 	velocity.z = move_toward(velocity.z, dir.z * max_spd, accel * delta)
-	move_and_slide()
+	var step_dy: float = _move_and_step(delta, 0.48)
+	if step_dy > 0.015:
+		_stair_eye_offset = clampf(_stair_eye_offset - step_dy, -0.45, 0.35)
 
 	# Crisp surface-aware footsteps when moving on ground (silent when shift-walking or crouching!)
 	var hspd := Vector2(velocity.x, velocity.z).length()
@@ -850,14 +874,86 @@ func _enter_spectator() -> void:
 	camera.current = true
 	_spec_target = _pick_spectator_target()
 
+func _move_and_step(delta: float, max_step_h: float = 0.48) -> float:
+	var was_on_floor: bool = is_on_floor()
+	var start_xf: Transform3D = global_transform
+	var want_xz := Vector3(velocity.x, 0.0, velocity.z) * delta
+	var want_len: float = Vector2(want_xz.x, want_xz.z).length()
+	move_and_slide()
+	if not was_on_floor or velocity.y > 0.25 or want_len < 0.002:
+		return 0.0
+	var slid_xz: float = Vector2(global_position.x - start_xf.origin.x, global_position.z - start_xf.origin.z).length()
+	if not is_on_wall() and slid_xz >= want_len * 0.72:
+		return 0.0
+
+	var rid: RID = get_rid()
+	var p := PhysicsTestMotionParameters3D.new()
+	var res := PhysicsTestMotionResult3D.new()
+	p.exclude_bodies = [rid]
+	p.margin = 0.015
+
+	# 1. Probe UP
+	p.from = start_xf
+	p.motion = Vector3.UP * max_step_h
+	var hit_up: bool = PhysicsServer3D.body_test_motion(rid, p, res)
+	var up_d: float = res.get_travel().y if hit_up else max_step_h
+	if up_d < 0.04:
+		return 0.0
+
+	# 2. Probe FORWARD (with single horizontal wall-slide for diagonal stair approaches)
+	var fwd_dir := want_xz.normalized()
+	var probe_dist: float = maxf(want_len, 0.16)
+	var fwd_xf := start_xf.translated(Vector3.UP * up_d)
+	p.from = fwd_xf
+	p.motion = fwd_dir * probe_dist
+	var hit_fwd: bool = PhysicsServer3D.body_test_motion(rid, p, res)
+	var moved_v: Vector3 = res.get_travel() if hit_fwd else p.motion
+	if hit_fwd and res.get_collision_count() > 0:
+		var wn: Vector3 = res.get_collision_normal(0)
+		if absf(wn.y) < 0.35:
+			var rem: Vector3 = p.motion - moved_v
+			var slid_rem: Vector3 = rem.slide(Vector3(wn.x, 0.0, wn.z).normalized())
+			p.from = fwd_xf.translated(moved_v)
+			p.motion = slid_rem
+			var hit_slide: bool = PhysicsServer3D.body_test_motion(rid, p, res)
+			moved_v += res.get_travel() if hit_slide else p.motion
+	var horiz_prog: float = Vector2(moved_v.x, moved_v.z).length()
+	if horiz_prog <= slid_xz + 0.012:
+		return 0.0
+	var max_adv: float = maxf(want_len * 1.15, 0.13)
+	if horiz_prog > max_adv:
+		moved_v *= (max_adv / horiz_prog)
+	fwd_xf = fwd_xf.translated(moved_v)
+
+	# 3. Probe DOWN onto walkable tread (probe past riser corner so capsule hemisphere lands cleanly)
+	p.from = fwd_xf
+	p.motion = Vector3.DOWN * (up_d + 0.08)
+	var hit_down: bool = PhysicsServer3D.body_test_motion(rid, p, res)
+	if not hit_down or res.get_collision_count() == 0:
+		return 0.0
+	if res.get_collision_normal(0).y < 0.62:
+		return 0.0
+	var landed: Vector3 = fwd_xf.origin + res.get_travel()
+	var dy: float = landed.y - start_xf.origin.y
+	if dy <= 0.015 or dy > max_step_h + 0.02:
+		return 0.0
+	global_position = landed
+	velocity.y = 0.0
+	apply_floor_snap()
+	return dy
+
 func cycle_spectator(step: int = 1) -> void:
 	if not _spectating:
 		return
+	var ally_grp: String = "team_alpha" if team == 0 else "team_bravo"
+	var enemy_grp: String = "team_bravo" if team == 0 else "team_alpha"
 	var alive_list: Array[Node3D] = []
-	for grp in ["team_alpha", "team_bravo"]:
+	for grp in [ally_grp, enemy_grp]:
 		for c in get_tree().get_nodes_in_group(grp):
 			if c != self and c is Node3D and c.has_method("is_alive") and c.is_alive():
 				alive_list.append(c as Node3D)
+		if not alive_list.is_empty() and grp == ally_grp:
+			break
 	if alive_list.is_empty():
 		return
 	var idx: int = alive_list.find(_spec_target)
@@ -876,7 +972,9 @@ func get_spectator_name() -> String:
 	return "TAKIM ARKADAŞI"
 
 func _pick_spectator_target() -> Node3D:
-	for grp in ["team_alpha", "team_bravo"]:
+	var ally_grp: String = "team_alpha" if team == 0 else "team_bravo"
+	var enemy_grp: String = "team_bravo" if team == 0 else "team_alpha"
+	for grp in [ally_grp, enemy_grp]:
 		for c in get_tree().get_nodes_in_group(grp):
 			if c != self and c is Node3D and c.has_method("is_alive") and c.is_alive():
 				return c as Node3D

@@ -5,7 +5,7 @@ class_name MapBuilder
 ## roofs/windows/balconies, awnings, lanterns), Poly Haven + Blender prop loader,
 ## polygon radar geometry registry, and NavigationRegion3D baker.
 
-var map_id: String = "dust2"
+var map_id: String = "sandstone"
 var map_bounds := Rect2(-44.0, -44.0, 88.0, 88.0)
 var alpha_spawns: Array[Vector3] = [] # CT / Defend side
 var bravo_spawns: Array[Vector3] = [] # T / Attack side
@@ -13,6 +13,8 @@ var alpha_yaw: float = PI
 var bravo_yaw: float = 0.0
 var site_a := Vector3(-20.0, 0.0, -18.0)
 var site_b := Vector3(20.0, 0.0, -18.0)
+var single_site: bool = false
+var has_bombsites: bool = true
 var radar_walls: Array[Rect2] = []
 var radar_polys: Array = [] # Array of PackedVector2Array for angled walls & buildings
 var radar_floors: Array = [] # Array of {poly: PackedVector2Array, color: Color} for walkways/ramps
@@ -663,14 +665,96 @@ func add_atmosphere(mote_color: Color, amount: int = 24, extents: Vector3 = Vect
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	decor_root.add_child(p)
 
+func load_glb_scene(glb_path: String, default_surface: String = "stone") -> void:
+	if not ResourceLoader.exists(glb_path):
+		push_warning("MapBuilder: missing " + glb_path)
+		return
+	var packed: PackedScene = ResourceLoader.load(glb_path) as PackedScene
+	if packed == null:
+		return
+	var inst: Node3D = packed.instantiate() as Node3D
+	if inst == null:
+		return
+	add_child(inst)
+
+	var root_inv: Transform3D = inst.global_transform.affine_inverse()
+	var found_meshes: Array = inst.find_children("*", "MeshInstance3D", true, false)
+	for raw in found_meshes:
+		var mi: MeshInstance3D = raw as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		var nm: String = mi.name
+		var low: String = nm.to_lower()
+		var local_xf: Transform3D = root_inv * mi.global_transform
+
+		var dup := MeshInstance3D.new()
+		dup.name = nm
+		dup.mesh = mi.mesh
+		dup.transform = local_xf
+		for si in range(mi.mesh.get_surface_count()):
+			var ov: Material = mi.get_surface_override_material(si)
+			if ov != null:
+				dup.set_surface_override_material(si, ov)
+
+		if low.contains("cutout") or low.contains("decal") or low.contains("glass") or low.contains("water"):
+			dup.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if low.contains("cutout") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			decor_root.add_child(dup)
+		else:
+			dup.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			var body := StaticBody3D.new()
+			body.name = nm + "_Body"
+			body.collision_layer = 1
+			body.collision_mask = 1
+			body.transform = local_xf
+			dup.transform = Transform3D.IDENTITY
+			body.add_child(dup)
+
+			var shape: ConcavePolygonShape3D = mi.mesh.create_trimesh_shape()
+			if shape != null:
+				shape.backface_collision = true
+				var col := CollisionShape3D.new()
+				col.shape = shape
+				body.add_child(col)
+			var surf: String = default_surface
+			if low.contains("wood"):
+				surf = "wood"
+			elif low.contains("metal") or low.contains("silo") or low.contains("container") or low.contains("corrugated"):
+				surf = "metal"
+			elif low.contains("sand") or low.contains("solid_0"):
+				surf = "sand" if map_id == "sandstone" else default_surface
+			body.set_meta("surface", surf)
+			geometry_root.add_child(body)
+
+	inst.free()
+
+func load_radar_json(radar_path: String) -> void:
+	radar_walls.clear()
+	if not FileAccess.file_exists(radar_path):
+		return
+	var txt: String = FileAccess.get_file_as_string(radar_path)
+	var parsed: Variant = JSON.parse_string(txt)
+	if not (parsed is Dictionary):
+		return
+	var d: Dictionary = parsed as Dictionary
+	var arr: Variant = d.get("walls", [])
+	if arr is Array:
+		for item in (arr as Array):
+			if item is Array and (item as Array).size() >= 4:
+				var r: Array = item as Array
+				radar_walls.append(Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3])))
+
 func bake_navigation() -> void:
 	var nm := NavigationMesh.new()
-	nm.agent_radius = 0.40
+	nm.agent_radius = 0.50
 	nm.agent_height = 1.75
 	nm.agent_max_climb = 0.50
-	nm.agent_max_slope = 45.0
-	nm.cell_size = 0.40
+	nm.agent_max_slope = 47.0
+	nm.cell_size = 0.25
 	nm.cell_height = 0.25
+	nm.filter_baking_aabb = AABB(
+		Vector3(map_bounds.position.x - 2.0, -9.0, map_bounds.position.y - 2.0),
+		Vector3(map_bounds.size.x + 4.0, 26.0, map_bounds.size.y + 4.0)
+	)
 	nm.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
 	nm.geometry_source_geometry_mode = NavigationMesh.SOURCE_GEOMETRY_ROOT_NODE_CHILDREN
 	nav_region.navigation_mesh = nm
@@ -685,6 +769,10 @@ func get_spawns(team: int, count: int) -> Array[Vector3]:
 	return out
 
 func get_bombsite_positions() -> Dictionary:
+	if not has_bombsites:
+		return {}
+	if single_site:
+		return {"A": site_a}
 	return {"A": site_a, "B": site_b}
 
 func get_callout_name(_pos: Vector3) -> String:

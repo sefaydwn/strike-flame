@@ -1,5 +1,7 @@
 extends SceneTree
-## Quiet-pass headless smoke test for Strike Flame assets, CS2 rigs, all 4 maps, gameplay, and HUD.
+## Quiet-pass headless smoke test for Strike Flame v0.11.0:
+## weapons, CS2 rigs, 7 imported GLB maps, C4 detail, Team Select & balance,
+## 2v2 single-site, training mode, and automatic stair climbing (zero jump).
 
 const REQUIRED_BONES: Array[String] = [
 	"Hips", "Spine02", "Spine01", "Spine", "neck", "Head",
@@ -12,7 +14,17 @@ const REQUIRED_BONES: Array[String] = [
 const EXPECTED_PROPS: Array[String] = [
 	"barrel_03", "concrete_road_barrier", "ammo_box",
 	"military_crate", "sandbag_stack", "oil_barrel",
-	"dust2_minaret", "inferno_fountain", "vertigo_crane",
+]
+
+const DELETED_MAP_SCRIPTS: Array[String] = [
+	"res://scripts/maps/dust2_map.gd",
+	"res://scripts/maps/inferno_map.gd",
+	"res://scripts/maps/vertigo_map.gd",
+]
+
+const ALL_MAPS: Array[String] = [
+	"sandstone", "sakura", "office", "nuke",
+	"dust2_short", "stornig", "polygon",
 ]
 
 var _checks: int = 0
@@ -62,21 +74,135 @@ func _check_rig(path: String, label: String) -> void:
 	_check(textured_surfs > 0, label + " has textured PBR surfaces")
 	inst.free()
 
-func _check_map_node(script_path: String, label: String, min_walls: int) -> void:
-	var scr: Script = load(script_path) as Script
-	_check(scr != null, label + " script loads")
-	if scr == null:
-		return
-	var m: Node = scr.new() as Node
+func _check_c4_assets() -> void:
+	var c4_path: String = "res://assets/weapons/c4.glb"
+	var exists: bool = ResourceLoader.exists(c4_path)
+	_check(exists, "c4.glb exists")
+	if exists:
+		var ps: PackedScene = ResourceLoader.load(c4_path) as PackedScene
+		_check(ps != null, "c4.glb loads")
+		if ps != null:
+			var inst: Node = ps.instantiate()
+			var meshes: Array = inst.find_children("*", "MeshInstance3D", true, false)
+			_check(meshes.size() >= 10, "c4.glb detailed mesh count >= 10 (got %d)" % meshes.size())
+			var lp: Node = inst.find_child("LEDPoint", true, false)
+			_check(lp != null, "c4.glb exposes LEDPoint node")
+			inst.free()
+	var be := BombEntity.new()
+	root.add_child(be)
+	await process_frame
+	var radius: float = 999.0
+	if is_instance_valid(be.led_mesh) and be.led_mesh.mesh is SphereMesh:
+		radius = (be.led_mesh.mesh as SphereMesh).radius
+	_check(radius <= 0.02, "BombEntity LED sphere radius <= 0.02 (got %.4f)" % radius)
+	be.queue_free()
+	await process_frame
+
+func _check_imported_map(map_id: String, min_walls: int) -> void:
+	var m := ImportedMap.new(map_id)
 	root.add_child(m)
 	await process_frame
-	var walls_var: Variant = m.get("radar_walls")
-	var wall_count: int = (walls_var as Array).size() if walls_var is Array else 0
-	_check(wall_count >= min_walls, label + " radar walls >= %d (got %d)" % [min_walls, wall_count])
-	var callout: String = str(m.call("get_callout_name", Vector3.ZERO))
-	_check(not callout.is_empty(), label + " callout non-empty")
+	await process_frame
+	var walls: Array = m.get("radar_walls") as Array
+	_check(walls.size() >= min_walls, map_id + " radar walls >= %d (got %d)" % [min_walls, walls.size()])
+	var callout: String = m.get_callout_name(Vector3.ZERO)
+	_check(not callout.is_empty(), map_id + " callout non-empty")
+	var poly_count: int = 0
+	if is_instance_valid(m.nav_region) and m.nav_region.navigation_mesh != null:
+		poly_count = m.nav_region.navigation_mesh.get_polygon_count()
+	_check(poly_count > 0, map_id + " NavMesh polygons > 0 (got %d)" % poly_count)
 	m.queue_free()
 	await process_frame
+
+func _make_box_body(parent: Node3D, pos: Vector3, size: Vector3) -> StaticBody3D:
+	var sb := StaticBody3D.new()
+	sb.collision_layer = 1
+	sb.collision_mask = 1
+	sb.position = pos
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	cs.shape = box
+	sb.add_child(cs)
+	parent.add_child(sb)
+	return sb
+
+func _check_stair_climbing() -> void:
+	var rig := Node3D.new()
+	rig.name = "StairTestRig"
+	rig.position = Vector3(0.0, 200.0, 0.0) # isolated from stray nodes
+	root.add_child(rig)
+	_make_box_body(rig, Vector3(0.0, -0.2, 0.0), Vector3(12.0, 0.4, 6.0))
+	# 4-step staircase (0.22m rise, 0.45m tread depth reaching Y=0.88m)
+	for i in range(4):
+		var h: float = 0.22 * float(i + 1)
+		var zc: float = -1.0 - 0.45 * float(i)
+		_make_box_body(rig, Vector3(0.0, h * 0.5, zc), Vector3(4.0, h, 0.45))
+	# Top landing platform covering Z=-2.55..-9.65 so 90-frame walk (7.5m) stays on the 0.88m deck
+	_make_box_body(rig, Vector3(0.0, 0.44, -6.10), Vector3(4.0, 0.88, 7.1))
+	# Also verify a single 0.38m high step on a parallel lane (x=3.5)
+	_make_box_body(rig, Vector3(3.5, 0.19, -1.2), Vector3(2.0, 0.38, 1.8))
+
+	await physics_frame
+	await physics_frame
+
+	var p := PlayerController.new()
+	p.set_physics_process(false)
+	p.set_process(false)
+	rig.add_child(p)
+	p.global_position = rig.global_position + Vector3(0.0, 0.05, 0.2)
+	await physics_frame
+	for _s in range(90):
+		var dt_p: float = maxf(p.get_physics_process_delta_time(), 1.0 / 60.0)
+		if not p.is_on_floor():
+			p.velocity.y -= 18.0 * dt_p
+		else:
+			p.velocity.y = maxf(p.velocity.y, 0.0)
+		p.velocity.x = 0.0
+		p.velocity.z = -5.0
+		p.call("_move_and_step", dt_p, 0.48)
+		await physics_frame
+		if (p.global_position.z - rig.global_position.z) < -4.2:
+			break
+	var p_rise: float = p.global_position.y - rig.global_position.y
+	_check(p_rise > 0.75 and p_rise < 1.15, "Player climbs stairs without jump onto deck (y=%.2f)" % p_rise)
+	p.queue_free()
+
+	var bot := CombatBot.new()
+	bot.set_physics_process(false)
+	bot.set_process(false)
+	rig.add_child(bot)
+	bot.global_position = rig.global_position + Vector3(0.0, 0.05, 0.2)
+	await physics_frame
+	for _s in range(90):
+		var dt_b: float = maxf(bot.get_physics_process_delta_time(), 1.0 / 60.0)
+		if not bot.is_on_floor():
+			bot.velocity.y -= 18.0 * dt_b
+		else:
+			bot.velocity.y = maxf(bot.velocity.y, 0.0)
+		bot.velocity.x = 0.0
+		bot.velocity.z = -5.0
+		bot.call("_move_and_step", dt_b, 0.48)
+		await physics_frame
+		if (bot.global_position.z - rig.global_position.z) < -4.2:
+			break
+	var b_rise: float = bot.global_position.y - rig.global_position.y
+	_check(b_rise > 0.75 and b_rise < 1.15, "CombatBot climbs stairs without jump onto deck (y=%.2f)" % b_rise)
+	bot.queue_free()
+
+	rig.queue_free()
+	await process_frame
+
+func _count_team_members(mm: Node, team_i: int) -> int:
+	var n: int = 0
+	var p: Node = mm.get("player") as Node
+	if is_instance_valid(p) and int(p.get("team")) == team_i:
+		n += 1
+	var bots: Array = mm.get("bots") as Array
+	for b in bots:
+		if is_instance_valid(b) and int((b as Node).get("team")) == team_i:
+			n += 1
+	return n
 
 func _run() -> void:
 	var wdb: Node = root.get_node_or_null("WeaponDB")
@@ -101,12 +227,25 @@ func _run() -> void:
 	_check_rig("res://assets/characters/alpha_swat.glb", "Alpha SAS")
 	_check_rig("res://assets/characters/bravo_soldier.glb", "Bravo Phoenix")
 
-	# Current props & Sandstone assets
+	# Deleted procedural maps must stay removed
+	for old_scr in DELETED_MAP_SCRIPTS:
+		_check(not FileAccess.file_exists(old_scr), "Deleted procedural map absent: " + old_scr)
+
+	# Current shared props & all 7 imported maps
 	for p in EXPECTED_PROPS:
 		_check(ResourceLoader.exists("res://assets/props/%s.glb" % p), "Prop GLB exists: " + p)
-	_check(ResourceLoader.exists("res://assets/maps/sandstone.glb"), "Sandstone GLB exists")
-	_check(FileAccess.file_exists("res://assets/maps/sandstone_radar.json"), "Sandstone radar JSON exists")
-	_check(ResourceLoader.exists("res://assets/ui/map_sandstone.jpg"), "Sandstone preview JPG exists")
+	for mid in ALL_MAPS:
+		_check(ResourceLoader.exists("res://assets/maps/%s.glb" % mid), "Map GLB exists: " + mid)
+		_check(FileAccess.file_exists("res://assets/maps/%s_radar.json" % mid), "Map radar JSON exists: " + mid)
+		_check(ResourceLoader.exists("res://assets/ui/map_%s.jpg" % mid), "Map preview JPG exists: " + mid)
+
+	# Mode-map categorization
+	_check((pd.call("get_maps_for_mode", "5v5") as Array).size() == 4, "5v5 has 4 maps")
+	_check((pd.call("get_maps_for_mode", "2v2") as Array).size() == 2, "2v2 has 2 maps")
+	_check((pd.call("get_maps_for_mode", "tdm") as Array).size() == 5, "tdm has 5 maps")
+	_check((pd.call("get_maps_for_mode", "training") as Array).size() == 1, "training has 1 map")
+
+	await _check_c4_assets()
 
 	# Main Menu boot
 	var menu_ps: PackedScene = ResourceLoader.load("res://scenes/main_menu.tscn") as PackedScene
@@ -119,7 +258,7 @@ func _run() -> void:
 		m.queue_free()
 		await process_frame
 
-	# 5v5 Match on default Sandstone map + HUD non-inflation check
+	# 5v5 Match on Sandstone: TEAM_SELECT -> T (1) -> plant -> CT (0) -> buy/helmet/HUD
 	pd.set("selected_mode", "5v5")
 	pd.set("selected_map", "sandstone")
 	var match_ps: PackedScene = ResourceLoader.load("res://scenes/match.tscn") as PackedScene
@@ -132,39 +271,65 @@ func _run() -> void:
 		var mm: Node = get_first_node_in_group("match_manager")
 		_check(mm != null, "MatchManager active on sandstone")
 		if mm != null:
+			_check(str(mm.get("state")) == "TEAM_SELECT", "5v5 starts in TEAM_SELECT")
 			var player: Node = mm.get("player") as Node
-			var bots: Array = mm.get("bots") as Array
 			var map_node: Node = mm.get("map_node") as Node
 			_check(is_instance_valid(player), "Local player spawned")
-			_check(bots.size() == 9, "5v5 spawned 9 bots (got %d)" % bots.size())
 			_check(map_node != null and (map_node.get("radar_walls") as Array).size() > 50, "Sandstone radar walls > 50")
-			if not bots.is_empty():
-				var b0: Node = bots[0] as Node
+
+			# Choose T • PHOENIX (1)
+			mm.call("select_player_team", 1)
+			await process_frame
+			var bots_t: Array = mm.get("bots") as Array
+			_check(str(mm.get("state")) == "BUY", "After T pick state is BUY")
+			_check(int(player.get("team")) == 1, "Player switched to T (team 1)")
+			_check(bots_t.size() == 9, "5v5 spawned 9 bots for T pick (got %d)" % bots_t.size())
+			_check(_count_team_members(mm, 0) == 5 and _count_team_members(mm, 1) == 5, "Strict 5v5 balance after T pick")
+			_check(str(player.call("active_weapon_id")) == "glock_18", "T pistol round equips glock_18")
+			_check(mm.get("bomb_carrier") == player, "Player carries C4 as T")
+			var ppos: Vector3 = (player as Node3D).global_position
+			_check(ppos.x > 25.0 and ppos.z > 12.0, "T spawns in Sandstone SE courtyard (got %s)" % str(ppos))
+
+			# Bomb plant snaps to floor
+			mm.set("state", "LIVE")
+			var site_a: Vector3 = map_node.get("site_a") as Vector3
+			_check(bool(mm.call("plant_bomb", 1, site_a)), "Bomb planted on site A")
+			_check(bool(mm.get("bomb_planted")), "Bomb planted flag true")
+			var bpos: Vector3 = mm.get("bomb_pos") as Vector3
+			_check(absf(bpos.y - site_a.y) < 0.35, "Planted C4 snapped to floor (dy=%.2f)" % absf(bpos.y - site_a.y))
+			_check(bool(mm.call("begin_defuse", 0, true)), "Defuse started with kit")
+			mm.call("cancel_defuse", 0)
+
+			# Switch to CT • SAS (0)
+			mm.call("select_player_team", 0)
+			await process_frame
+			var bots_ct: Array = mm.get("bots") as Array
+			_check(int(player.get("team")) == 0, "Player switched to CT (team 0)")
+			_check(bots_ct.size() == 9, "5v5 spawned 9 bots for CT pick (got %d)" % bots_ct.size())
+			_check(_count_team_members(mm, 0) == 5 and _count_team_members(mm, 1) == 5, "Strict 5v5 balance after CT pick")
+			var carrier: Node = mm.get("bomb_carrier") as Node
+			_check(carrier is CombatBot and int(carrier.get("team")) == 1, "T bot carries C4 when player is CT")
+			if not bots_ct.is_empty():
+				var b0: Node = bots_ct[0] as Node
 				_check(b0.has_method("get_headshot_height"), "Bot exposes get_headshot_height()")
-				if b0.has_method("get_headshot_height"):
-					var hs_h: float = float(b0.call("get_headshot_height"))
-					_check(hs_h >= 0.9 and hs_h <= 1.45, "Bot headshot height in bounds: %.2f" % hs_h)
-			# Buy & gear checks
+				var hs_h: float = float(b0.call("get_headshot_height"))
+				_check(hs_h >= 0.9 and hs_h <= 1.45, "Bot headshot height in bounds: %.2f" % hs_h)
+
+			# Buy, armor absorption, spray
 			mm.set("money", 5000)
 			_check(bool(mm.call("buy_weapon", "ak47")), "Bought AK-47 during buy phase")
 			_check(str(player.call("active_weapon_id")) == "ak47", "Player equipped AK-47")
 			_check(bool(mm.call("buy_gear", "vesthelm")), "Bought armor + helmet")
 			_check(bool(player.get("has_helmet")) and int(player.get("armor")) == 100, "Player armor + helmet applied")
 			_check(bool(mm.call("buy_gear", "he_grenade")), "Bought HE grenade")
-			# Helmet headshot damage absorption & spray check
 			var hp_before: int = int(player.get("health"))
 			player.call("apply_damage", 40, 1, null, true, "ak47")
 			var hp_after: int = int(player.get("health"))
 			_check(hp_after < hp_before and hp_after > 75, "Helmet absorbed headshot damage (hp=%d)" % hp_after)
 			var sp: Vector2 = wdb.call("get_spray_offset", "ak47", 5) as Vector2
 			_check(sp.y > 1.0, "AK-47 spray rises vertically")
-			# Bomb plant & defuse
-			mm.set("state", "LIVE")
-			_check(bool(mm.call("plant_bomb", 1, map_node.get("site_a"))), "Bomb planted on site A")
-			_check(bool(mm.get("bomb_planted")), "Bomb planted flag true")
-			_check(bool(mm.call("begin_defuse", 0, true)), "Defuse started with kit")
-			mm.call("cancel_defuse", 0)
-			# Verify HUD slot buttons do not inflate past 64px
+
+			# HUD slot strip non-inflation check
 			var max_slot_h: float = 0.0
 			for ch in ms.find_children("*", "Control", true, false):
 				var btns_var: Variant = ch.get("_slot_btns")
@@ -178,27 +343,59 @@ func _run() -> void:
 		ms.queue_free()
 		await process_frame
 
-		# 2v2 Match on Dust 2
+		# 2v2 Match on Dust2 Short (auto-balance + single site)
 		pd.set("selected_mode", "2v2")
-		pd.set("selected_map", "dust2")
+		pd.set("selected_map", "dust2_short")
 		var ms2: Node = match_ps.instantiate()
 		root.add_child(ms2)
 		for _i in range(5):
 			await process_frame
 		var mm2: Node = get_first_node_in_group("match_manager")
-		var map2: Node = mm2.get("map_node") as Node if mm2 != null else null
-		_check(mm2 != null and (mm2.get("bots") as Array).size() == 3, "2v2 Dust 2 spawned 3 bots")
-		_check(map2 != null and (map2.get("radar_walls") as Array).size() > 20, "Dust 2 radar walls > 20")
+		_check(mm2 != null and str(mm2.get("state")) == "TEAM_SELECT", "2v2 starts in TEAM_SELECT")
+		if mm2 != null:
+			mm2.call("select_player_team", -1)
+			await process_frame
+			var map2: Node = mm2.get("map_node") as Node
+			_check((mm2.get("bots") as Array).size() == 3, "2v2 spawned 3 bots")
+			_check(_count_team_members(mm2, 0) == 2 and _count_team_members(mm2, 1) == 2, "Strict 2v2 auto-balance")
+			_check(map2 != null and bool(map2.get("single_site")), "dust2_short single_site true")
+			_check(map2 != null and (map2.call("get_bombsite_positions") as Dictionary).size() == 1, "dust2_short has 1 bombsite")
 		ms2.queue_free()
 		await process_frame
 
-	# Verify Inferno & Vertigo maps
-	await _check_map_node("res://scripts/maps/inferno_map.gd", "Inferno", 20)
-	await _check_map_node("res://scripts/maps/vertigo_map.gd", "Vertigo", 15)
+		# Training mode on Polygon
+		pd.set("selected_mode", "training")
+		pd.set("selected_map", "polygon")
+		var ms3: Node = match_ps.instantiate()
+		root.add_child(ms3)
+		for _i in range(5):
+			await process_frame
+		var mm3: Node = get_first_node_in_group("match_manager")
+		_check(mm3 != null, "MatchManager active on polygon training")
+		if mm3 != null:
+			_check(str(mm3.get("state")) == "LIVE", "Training skips TEAM_SELECT straight to LIVE")
+			_check(int(mm3.get("money")) == 16000, "Training starts with $16000")
+			_check(bool(mm3.call("buy_weapon", "awp")), "Training allows buying AWP")
+			_check(int(mm3.get("money")) == 16000, "Training keeps $16000 locked")
+			var t_bots: Array = mm3.get("bots") as Array
+			_check(t_bots.size() == 5, "Training spawns 5 targets")
+			if not t_bots.is_empty():
+				_check(bool((t_bots[0] as Node).get("passive_target")), "Training bots are passive targets")
+		ms3.queue_free()
+		await process_frame
+
+	# Verify remaining 4 imported maps instantiate with radar walls + NavMesh polygons
+	await _check_imported_map("sakura", 20)
+	await _check_imported_map("office", 20)
+	await _check_imported_map("nuke", 20)
+	await _check_imported_map("stornig", 20)
+
+	# Automated stair-climbing verification (zero jump)
+	await _check_stair_climbing()
 
 	if _fails > 0:
 		push_error("Smoke tests finished with %d failure(s) out of %d checks." % [_fails, _checks])
 		quit(1)
 	else:
-		print("SMOKE_OK: checks=%d weapons=%d rigs=2 maps=4 (0 failures)" % [_checks, weapons.size()])
+		print("SMOKE_OK: checks=%d weapons=%d rigs=2 maps=%d (0 failures)" % [_checks, weapons.size(), ALL_MAPS.size()])
 		quit(0)
