@@ -38,7 +38,7 @@ func _ready() -> void:
 	var stone_trim: StandardMaterial3D = make_pbr("concrete_wall", Color("#76726a"), 0.28, 0.88)
 	var wood_crate: StandardMaterial3D = make_pbr("wood_crate", Color("#926b44"), 0.42, 0.86)
 	var wood_dark: StandardMaterial3D = make_pbr("wood_planks", Color("#5c3d25"), 0.40, 0.84)
-	var iron_rail: StandardMaterial3D = make_solid(Color("#252a30"), 0.55, 0.65)
+	var iron_rail: StandardMaterial3D = make_textured_solid(Color("#252a30"), "painted_metal", 0.9, 0.48, 0.72)
 
 	# ---------------------------------------------------------
 	# 1. BASE FLOORS, T RAMP, SECOND FLOOR APARTMENTS & SITE PADS
@@ -83,7 +83,7 @@ func _ready() -> void:
 	# Iconic Tuscan Church Belltower rising behind B Site
 	add_box("Church_BellTower", Vector3(-31.0, 13.0, -42.0), Vector3(8.5, 26.0, 8.5), villa_terracotta, false, false, false)
 	add_box("Church_BellCap", Vector3(-31.0, 27.0, -42.0), Vector3(9.8, 2.2, 9.8), roof_tile, false, false, false)
-	add_box("Church_BellBelfry", Vector3(-31.0, 22.0, -42.0), Vector3(3.6, 4.2, 8.8), make_solid(Color("#201c18"), 0.85), false, false, false)
+	add_box("Church_BellBelfry", Vector3(-31.0, 22.0, -42.0), Vector3(3.6, 4.2, 8.8), make_pbr("sand_bricks", Color("#26201c"), 0.4, 0.9), false, false, false)
 
 	# ---------------------------------------------------------
 	# 3. BANANA (ICONIC CURVED DIAGONAL CORRIDOR -> B SITE!)
@@ -102,6 +102,9 @@ func _ready() -> void:
 	place_prop("covered_car", Vector3(-23.2, 0.0, -11.8), 16.0, 1.44)
 	add_lamp("Banana_Lantern_1", Vector3(-16.5, 4.2, -1.5), Color("#ffc478"), 2.0, 10.5, true)
 	add_lamp("Banana_Lantern_2", Vector3(-25.2, 4.2, -13.5), Color("#ffc478"), 1.9, 10.0, true)
+	# Iconic CS2 Banana timber pergola rafters casting sun bars across Banana
+	for bi in range(5):
+		add_box("Banana_Rafter_%d" % bi, Vector3(-20.0 - float(bi) * 0.35, 4.85, -2.0 - float(bi) * 2.4), Vector3(11.0, 0.22, 0.28), wood_dark, false, false, true, Vector3(0.0, 12.0, 0.0))
 
 	# ---------------------------------------------------------
 	# 4. B SITE (FOUNTAIN, COFFINS, NEW BOX, DARK, RUINS/CT)
@@ -114,6 +117,8 @@ func _ready() -> void:
 	add_crate_cover("B_NewBox", Vector3(-11.5, 0.14, -30.5), Vector3(2.2, 1.65, 2.0), wood_crate)
 	add_crate_cover("B_Coffins", Vector3(-23.5, 0.14, -31.5), Vector3(3.4, 1.50, 2.2), wood_dark)
 	add_crate_cover("B_Dark_Cover", Vector3(-24.2, 0.14, -23.0), Vector3(1.8, 1.40, 1.8), stone_trim)
+	# Decorative Church Ruined Arch framing B Site North behind Coffins
+	add_archway("Church_Ruined_Arch", Vector3(-23.5, 0.0, -34.8), 6.2, 1.1, 4.4, villa_terracotta, stone_trim, false)
 	# Ruins / Construction archway linking B Site East to CT Spawn
 	add_archway("Ruins_Arch_B", Vector3(-4.0, 0.0, -27.5), 6.2, 1.4, 4.2, villa_terracotta, stone_trim, true)
 	add_wall("Ruins_N", -4.0, -35.0, -4.0, -31.0, 5.4, villa_terracotta, stone_trim)
@@ -149,6 +154,10 @@ func _ready() -> void:
 	add_crate_cover("A_Default_Crate", Vector3(22.0, 0.14, 5.0), Vector3(2.0, 1.45, 2.0), wood_crate)
 	add_crate_cover("A_Short_Box", Vector3(15.5, 0.14, 3.8), Vector3(1.8, 1.35, 1.8), wood_crate)
 	add_crate_cover("A_Pit_Wall", Vector3(32.5, 0.0, 3.0), Vector3(1.0, 1.2, 4.4), villa_terracotta)
+	# Graveyard stone low pillars & decorative iron railing along East edge of A Site
+	for gp_z in [-4.0, 0.25, 4.5]:
+		add_box("Grave_Pillar_%d" % int(gp_z * 10.0), Vector3(33.8, 0.72, gp_z), Vector3(0.45, 1.44, 0.45), stone_trim, false, false, true)
+	add_railing("Graveyard_Rail", Vector3(33.8, 0.0, -4.0), Vector3(33.8, 0.0, 4.5), 1.08, iron_rail)
 
 	# Iconic Italian Mediterranean cypress trees framing skyline & courtyards!
 	place_prop("inferno_cypress", Vector3(-37.0, 1.2, 14.0), 0.0, 8.6, false)
@@ -198,10 +207,18 @@ func get_callout_name(pos: Vector3) -> String:
 		return "T BAŞLANGIÇ"
 	if pos.x > 8.0 and pos.z < -14.0:
 		return "CT BAŞLANGIÇ"
+	if pos.distance_to(Vector3(-15.5, 0.0, -25.5)) < 5.5:
+		return "ÇEŞME (B)"
 	if pos.x < -6.0 and pos.z < -14.0:
 		return "B BÖLGESİ"
 	if pos.x < -8.0 and pos.z >= -14.0 and pos.z <= 12.0:
 		return "MUZ (BANANA)"
+	if pos.y > 2.0 and pos.x > 25.0 and pos.z >= 6.0 and pos.z <= 16.0:
+		return "BALKON"
+	if pos.x > 29.0 and pos.z >= -4.0 and pos.z <= 13.0:
+		return "ÇUKUR / MEZARLIK"
+	if pos.x > 12.0 and pos.z < -6.0 and pos.z >= -20.0:
+		return "KÜTÜPHANE / KEMER"
 	if pos.x > 14.0 and pos.z >= -10.0 and pos.z <= 12.0:
 		return "A BÖLGESİ"
 	if pos.x > 10.0 and pos.z > 12.0:

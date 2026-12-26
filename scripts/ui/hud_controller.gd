@@ -1,11 +1,28 @@
 extends Control
 class_name HUDController
-## Modern CS2 Panorama / Standoff 2 mobile combat HUD (1280x720, zero double-blur):
+## Standoff 2-style slate-indigo frosted-glass combat HUD (1280x720, zero double-blur):
 ## - Explicit anchor/offset layout for every phone aspect ratio
-## - Live radar minimap, top scorebar w/ pulsing C4 border, killfeed pills (touch pass-through)
+## - Live radar minimap, top scorebar w/ round badge & pulsing C4 border, killfeed pills
 ## - Dynamic crosshair, hitmarker X, headshot/kill flare, reload progress bar, damage arc, AWP scope
-## - Bottom-center weapon slot strip + clickable grenade cycler pill
-## - Single-pass blurred Buy Market (with HIZLI SET + SAHİP ✓ badges), Scoreboard (with KAPAT ✕), End screen
+## - Bottom-center 3D-card weapon slot strip (zero min-size inflation) + clickable grenade pill
+## - Single-pass blurred 3D-card Buy Market, structured 2-team Scoreboard, SO2 Match End screen
+
+const ALPHA_COL := Color("#59c8df")
+
+static var _card_tex_cache: Dictionary = {}
+
+static func _load_weapon_card_or_icon(w_id: String, fallback_icon: String = "") -> Texture2D:
+	var cache_key: String = w_id + "|" + fallback_icon
+	if _card_tex_cache.has(cache_key):
+		return _card_tex_cache[cache_key] as Texture2D
+	var card_path: String = "res://assets/ui/cards/w_%s.png" % w_id
+	var tex: Texture2D = null
+	if ResourceLoader.exists(card_path):
+		tex = ResourceLoader.load(card_path) as Texture2D
+	elif not fallback_icon.is_empty() and ResourceLoader.exists(fallback_icon):
+		tex = ResourceLoader.load(fallback_icon) as Texture2D
+	_card_tex_cache[cache_key] = tex
+	return tex
 
 var mm: MatchManager
 var player: PlayerController
@@ -16,6 +33,7 @@ var _top_bar: PanelContainer
 var _score_a_lbl: Label
 var _score_b_lbl: Label
 var _timer_lbl: Label
+var _round_lbl: Label
 var _hp_lbl: Label
 var _armor_lbl: Label
 var _hp_bar: ProgressBar
@@ -25,6 +43,7 @@ var _ammo_mag_lbl: Label
 var _ammo_res_lbl: Label
 var _wpn_name_lbl: Label
 var _slot_btns: Dictionary = {}
+var _slot_texs: Dictionary = {}
 var _nade_btn: Button
 var _killfeed_box: VBoxContainer
 var _banner_panel: PanelContainer
@@ -52,7 +71,9 @@ var _buy_tab_btns: Dictionary = {}
 var _buy_cat: String = "TÜFEK"
 var _score_overlay: Control
 var _score_panel: PanelContainer
-var _score_text: RichTextLabel
+var _score_hdr_lbl: Label
+var _score_sub_lbl: Label
+var _score_rows_box: VBoxContainer
 var _defuse_panel: PanelContainer
 var _defuse_bar: ProgressBar
 var _defuse_lbl: Label
@@ -79,11 +100,14 @@ var _last_armor_val: int = 0
 var _last_helm_val: bool = false
 var _last_kit_val: bool = false
 var _last_c4_val: bool = false
+var _last_killer_wpn: String = ""
+var _last_hud_state: Dictionary = {}
 var _callout_lbl: Label
 var _radar_bg_panel: PanelContainer
 var _callout_panel: PanelContainer
 var _killer_card: PanelContainer
 var _killer_lbl: Label
+var _killer_wpn_tex: TextureRect
 var _dmg_popups: Array = [] # {pos: Vector3, text: String, col: Color, life: float}
 var _dmg_vignette_alpha: float = 0.0
 
@@ -112,20 +136,20 @@ func _ready() -> void:
 	_build_flash()
 
 	# Quick top-right action buttons (Market, Score, Pause)
-	var pause_btn: Button = _make_top_icon_btn("pause", -60.0, -14.0, 12.0, 56.0, func(): _toggle_pause())
+	var pause_btn: Button = _make_top_icon_btn("pause", -58.0, -14.0, 12.0, 54.0, func(): _toggle_pause())
 	add_child(pause_btn)
-	var sb_btn: Button = _make_top_icon_btn("scoreboard", -114.0, -68.0, 12.0, 56.0, func(): _toggle_scoreboard())
+	var sb_btn: Button = _make_top_icon_btn("scoreboard", -110.0, -66.0, 12.0, 54.0, func(): _toggle_scoreboard())
 	add_child(sb_btn)
 	_buy_btn = Button.new()
 	_buy_btn.text = "MARKET"
 	_buy_btn.icon = UITheme.load_icon("buy")
 	_buy_btn.expand_icon = true
-	UITheme.style_button(_buy_btn, Color(0.18, 0.14, 0.06, 0.84), UITheme.AMBER, Color(0.28, 0.21, 0.09, 0.96), 11, 13, UITheme.AMBER)
+	UITheme.style_button(_buy_btn, UITheme.SO2_DARK_OPT, UITheme.SO2_GOLD, UITheme.SO2_CARD, 3, 13, UITheme.SO2_GOLD)
 	_buy_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_buy_btn.offset_left = -252.0
-	_buy_btn.offset_right = -122.0
+	_buy_btn.offset_left = -246.0
+	_buy_btn.offset_right = -118.0
 	_buy_btn.offset_top = 12.0
-	_buy_btn.offset_bottom = 56.0
+	_buy_btn.offset_bottom = 54.0
 	_buy_btn.pressed.connect(_toggle_buy)
 	add_child(_buy_btn)
 
@@ -138,10 +162,10 @@ func _build_radar_bg() -> void:
 	rbg.offset_right = 156.0
 	rbg.offset_bottom = 154.0
 	rbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_lite_glass(rbg, Color(0.032, 0.056, 0.088, 0.70), Color(0.24, 0.83, 0.90, 0.50), 12, 1, 0)
+	UITheme.apply_lite_glass(rbg, UITheme.SO2_DARK_OPT, UITheme.SO2_ACCENT, 3, 1, 0)
 	add_child(rbg)
 
-	# CS2 Callout location pill right below radar
+	# Callout location pill right below radar
 	var cp := PanelContainer.new()
 	_callout_panel = cp
 	cp.set_anchors_preset(Control.PRESET_TOP_LEFT)
@@ -150,9 +174,9 @@ func _build_radar_bg() -> void:
 	cp.offset_right = 156.0
 	cp.offset_bottom = 184.0
 	cp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_lite_glass(cp, Color(0.035, 0.062, 0.096, 0.72), Color(0.24, 0.83, 0.90, 0.34), 8, 1, 2)
+	UITheme.apply_lite_glass(cp, UITheme.SO2_PANEL, UITheme.SO2_LINE, 2, 1, 2)
 	add_child(cp)
-	_callout_lbl = UITheme.make_label("ORTA (MID)", 11, UITheme.CYAN, HORIZONTAL_ALIGNMENT_CENTER)
+	_callout_lbl = UITheme.make_label("ORTA (MID)", 11, UITheme.SO2_SILVER, HORIZONTAL_ALIGNMENT_CENTER)
 	cp.add_child(_callout_lbl)
 
 func _make_top_icon_btn(icon_key: String, l: float, r: float, t: float, bt: float, cb: Callable) -> Button:
@@ -160,7 +184,7 @@ func _make_top_icon_btn(icon_key: String, l: float, r: float, t: float, bt: floa
 	b.icon = UITheme.load_icon(icon_key)
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.expand_icon = true
-	UITheme.style_button(b, Color(0.055, 0.085, 0.125, 0.70), UITheme.BORDER_GLASS, Color(0.14, 0.24, 0.34, 0.92), 11, 12)
+	UITheme.style_button(b, UITheme.SO2_PANEL, UITheme.SO2_LINE, UITheme.SO2_CARD, 3, 12, UITheme.SO2_SILVER)
 	b.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	b.offset_left = l
 	b.offset_right = r
@@ -213,43 +237,54 @@ func _sync_modal_block() -> void:
 func _build_top_bar() -> void:
 	_top_bar = PanelContainer.new()
 	_top_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_top_bar.offset_left = -138.0
-	_top_bar.offset_right = 138.0
+	_top_bar.offset_left = -152.0
+	_top_bar.offset_right = 152.0
 	_top_bar.offset_top = 10.0
-	_top_bar.offset_bottom = 64.0
+	_top_bar.offset_bottom = 66.0
 	_top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_lite_glass(_top_bar, Color(0.045, 0.072, 0.11, 0.72), UITheme.BORDER_GLASS, 14, 1, 8)
+	UITheme.apply_lite_glass(_top_bar, UITheme.SO2_PANEL, UITheme.SO2_LINE, 3, 1, 6)
 	add_child(_top_bar)
 
 	var h := HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
-	h.add_theme_constant_override("separation", 14)
+	h.add_theme_constant_override("separation", 12)
 	_top_bar.add_child(h)
 
-	_score_a_lbl = UITheme.make_label("0", 25, UITheme.CYAN, HORIZONTAL_ALIGNMENT_CENTER)
-	_score_a_lbl.custom_minimum_size = Vector2(46, 36)
-	h.add_child(_score_a_lbl)
+	var a_box := PanelContainer.new()
+	a_box.custom_minimum_size = Vector2(56, 38)
+	a_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UITheme.apply_lite_glass(a_box, Color(0.08, 0.14, 0.22, 0.72), Color(ALPHA_COL, 0.45), 2, 1, 2)
+	_score_a_lbl = UITheme.make_label("0", 25, ALPHA_COL, HORIZONTAL_ALIGNMENT_CENTER)
+	a_box.add_child(_score_a_lbl)
+	h.add_child(a_box)
 
 	var mid := VBoxContainer.new()
 	mid.alignment = BoxContainer.ALIGNMENT_CENTER
-	_timer_lbl = UITheme.make_label("1:55", 19, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	_timer_lbl.custom_minimum_size = Vector2(92, 28)
+	mid.add_theme_constant_override("separation", 0)
+	_timer_lbl = UITheme.make_label("1:55", 20, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	_timer_lbl.custom_minimum_size = Vector2(108, 24)
 	mid.add_child(_timer_lbl)
+	_round_lbl = UITheme.make_label("RAUND 1", 10, UITheme.SO2_ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
+	mid.add_child(_round_lbl)
 	h.add_child(mid)
 
-	_score_b_lbl = UITheme.make_label("0", 25, UITheme.AMBER, HORIZONTAL_ALIGNMENT_CENTER)
-	_score_b_lbl.custom_minimum_size = Vector2(46, 36)
-	h.add_child(_score_b_lbl)
+	var b_box := PanelContainer.new()
+	b_box.custom_minimum_size = Vector2(56, 38)
+	b_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UITheme.apply_lite_glass(b_box, Color(0.18, 0.14, 0.08, 0.72), Color(UITheme.SO2_GOLD, 0.45), 2, 1, 2)
+	_score_b_lbl = UITheme.make_label("0", 25, UITheme.SO2_GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	b_box.add_child(_score_b_lbl)
+	h.add_child(b_box)
 
 func _build_bottom_left() -> void:
 	var box := PanelContainer.new()
 	box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	box.offset_left = 18.0
-	box.offset_right = 282.0
-	box.offset_top = -94.0
+	box.offset_right = 278.0
+	box.offset_top = -92.0
 	box.offset_bottom = -14.0
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_lite_glass(box, Color(0.045, 0.072, 0.11, 0.68), UITheme.BORDER_GLASS, 14, 1, 12)
+	UITheme.apply_lite_glass(box, UITheme.SO2_PANEL, UITheme.SO2_LINE, 3, 1, 10)
 	add_child(box)
 
 	var v := VBoxContainer.new()
@@ -259,8 +294,8 @@ func _build_bottom_left() -> void:
 	var row1 := HBoxContainer.new()
 	row1.add_theme_constant_override("separation", 10)
 	v.add_child(row1)
-	_hp_lbl = UITheme.make_label("100", 24, UITheme.GREEN)
-	_hp_lbl.custom_minimum_size = Vector2(46, 26)
+	_hp_lbl = UITheme.make_label("100", 26, UITheme.GREEN)
+	_hp_lbl.custom_minimum_size = Vector2(48, 28)
 	row1.add_child(_hp_lbl)
 	_hp_bar = _make_bar(UITheme.GREEN, 100.0)
 	row1.add_child(_hp_bar)
@@ -268,24 +303,24 @@ func _build_bottom_left() -> void:
 	var row2 := HBoxContainer.new()
 	row2.add_theme_constant_override("separation", 8)
 	v.add_child(row2)
-	_armor_lbl = UITheme.make_label("0", 12, UITheme.CYAN)
-	_armor_lbl.custom_minimum_size = Vector2(102, 16)
+	_armor_lbl = UITheme.make_label("0", 12, ALPHA_COL)
+	_armor_lbl.custom_minimum_size = Vector2(106, 16)
 	row2.add_child(_armor_lbl)
-	_armor_bar = _make_bar(UITheme.CYAN, 100.0)
+	_armor_bar = _make_bar(ALPHA_COL, 100.0)
 	_armor_bar.custom_minimum_size = Vector2(88, 6)
 	row2.add_child(_armor_bar)
 
-	# Glass money pill beside radar
+	# Round tactical buy cash pill beside radar
 	var mp := PanelContainer.new()
 	mp.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	mp.offset_left = 168.0
-	mp.offset_right = 278.0
+	mp.offset_left = 166.0
+	mp.offset_right = 274.0
 	mp.offset_top = 12.0
-	mp.offset_bottom = 50.0
+	mp.offset_bottom = 48.0
 	mp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_lite_glass(mp, Color(0.08, 0.10, 0.12, 0.72), Color(1.0, 0.67, 0.22, 0.48), 11, 1, 6)
+	UITheme.apply_lite_glass(mp, UITheme.SO2_DARK_OPT, UITheme.SO2_GOLD, 3, 1, 4)
 	add_child(mp)
-	_money_lbl = UITheme.make_label("$800", 16, UITheme.AMBER, HORIZONTAL_ALIGNMENT_CENTER)
+	_money_lbl = UITheme.make_label("$800", 17, UITheme.SO2_GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	mp.add_child(_money_lbl)
 
 func _make_bar(col: Color, max_v: float) -> ProgressBar:
@@ -295,13 +330,13 @@ func _make_bar(col: Color, max_v: float) -> ProgressBar:
 	pb.show_percentage = false
 	pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	pb.custom_minimum_size = Vector2(110, 8)
+	pb.custom_minimum_size = Vector2(110, 7)
 	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.0, 0.0, 0.0, 0.45)
-	bg.set_corner_radius_all(4)
+	bg.bg_color = Color(0.0, 0.0, 0.0, 0.48)
+	bg.set_corner_radius_all(2)
 	var fg := StyleBoxFlat.new()
 	fg.bg_color = col
-	fg.set_corner_radius_all(4)
+	fg.set_corner_radius_all(2)
 	pb.add_theme_stylebox_override("background", bg)
 	pb.add_theme_stylebox_override("fill", fg)
 	return pb
@@ -309,59 +344,81 @@ func _make_bar(col: Color, max_v: float) -> ProgressBar:
 func _build_bottom_right() -> void:
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	panel.offset_left = -252.0
+	panel.offset_left = -246.0
 	panel.offset_right = -18.0
-	panel.offset_top = -94.0
+	panel.offset_top = -92.0
 	panel.offset_bottom = -14.0
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_lite_glass(panel, Color(0.045, 0.072, 0.11, 0.68), UITheme.BORDER_GLASS, 14, 1, 12)
+	UITheme.apply_lite_glass(panel, UITheme.SO2_PANEL, UITheme.SO2_LINE, 3, 1, 10)
 	add_child(panel)
 
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 2)
 	panel.add_child(v)
-	_wpn_name_lbl = UITheme.make_label("USP-S", 12, UITheme.CYAN, HORIZONTAL_ALIGNMENT_RIGHT)
+	_wpn_name_lbl = UITheme.make_label("USP-S", 12, UITheme.SO2_ACCENT, HORIZONTAL_ALIGNMENT_RIGHT)
 	v.add_child(_wpn_name_lbl)
 	var ammo_row := HBoxContainer.new()
 	ammo_row.alignment = BoxContainer.ALIGNMENT_END
 	ammo_row.add_theme_constant_override("separation", 6)
 	v.add_child(ammo_row)
-	_ammo_mag_lbl = UITheme.make_label("12", 28, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT)
+	_ammo_mag_lbl = UITheme.make_label("12", 30, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT)
 	_ammo_res_lbl = UITheme.make_label("/ 36", 15, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_RIGHT)
 	ammo_row.add_child(_ammo_mag_lbl)
 	ammo_row.add_child(_ammo_res_lbl)
 
-	# Bottom-center glass weapon slot pills + grenade cycler pill (explicit anchor offsets!)
+	# Bottom-center weapon slot cards using child TextureRect (avoids 420x240 Button.icon inflation!)
 	_slot_strip = HBoxContainer.new()
 	_slot_strip.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_slot_strip.offset_left = -228.0
-	_slot_strip.offset_right = 228.0
+	_slot_strip.offset_left = -238.0
+	_slot_strip.offset_right = 238.0
 	_slot_strip.offset_top = -64.0
 	_slot_strip.offset_bottom = -14.0
 	_slot_strip.alignment = BoxContainer.ALIGNMENT_CENTER
 	_slot_strip.add_theme_constant_override("separation", 8)
 	add_child(_slot_strip)
 
+	var slot_num: Dictionary = {"primary": "1", "secondary": "2", "knife": "3"}
 	for slot in ["primary", "secondary", "knife"]:
 		var s_key: String = str(slot)
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(106, 48)
-		b.expand_icon = true
-		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		UITheme.style_button(b, Color(0.055, 0.085, 0.125, 0.56), UITheme.BORDER_GLASS, Color(0.14, 0.28, 0.36, 0.88), 11, 12)
+		b.custom_minimum_size = Vector2(112, 50)
+		b.icon = null
+		UITheme.style_button(b, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, UITheme.SO2_CARD, 3, 11)
 		b.pressed.connect(func():
 			if is_instance_valid(player):
 				player.switch_to_slot(s_key)
 		)
+
+		var tr := TextureRect.new()
+		tr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		tr.offset_left = 6.0
+		tr.offset_right = -6.0
+		tr.offset_top = 4.0
+		tr.offset_bottom = -4.0
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(tr)
+
+		var num_lbl: Label = UITheme.make_label(str(slot_num[s_key]), 10, UITheme.SO2_ACCENT)
+		num_lbl.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		num_lbl.offset_left = 5.0
+		num_lbl.offset_top = 2.0
+		num_lbl.offset_right = 18.0
+		num_lbl.offset_bottom = 16.0
+		num_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(num_lbl)
+
 		_slot_strip.add_child(b)
 		_slot_btns[s_key] = b
+		_slot_texs[s_key] = tr
 
 	_nade_btn = Button.new()
-	_nade_btn.custom_minimum_size = Vector2(78, 48)
+	_nade_btn.custom_minimum_size = Vector2(78, 50)
 	_nade_btn.expand_icon = true
 	_nade_btn.text = "1"
 	_nade_btn.visible = false
-	UITheme.style_button(_nade_btn, Color(0.06, 0.16, 0.14, 0.72), UITheme.GREEN, Color(0.10, 0.26, 0.22, 0.92), 11, 13, UITheme.GREEN)
+	UITheme.style_button(_nade_btn, Color(0.08, 0.17, 0.14, 0.80), UITheme.GREEN, Color(0.12, 0.28, 0.20, 0.94), 3, 13, UITheme.GREEN)
 	_nade_btn.pressed.connect(func():
 		if is_instance_valid(player):
 			player.cycle_grenade()
@@ -389,11 +446,11 @@ func _refresh_nade_pill() -> void:
 func _build_killfeed() -> void:
 	_killfeed_box = VBoxContainer.new()
 	_killfeed_box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_killfeed_box.offset_left = -336.0
+	_killfeed_box.offset_left = -356.0
 	_killfeed_box.offset_right = -14.0
-	_killfeed_box.offset_top = 66.0
+	_killfeed_box.offset_top = 64.0
 	_killfeed_box.offset_bottom = 248.0
-	_killfeed_box.add_theme_constant_override("separation", 6)
+	_killfeed_box.add_theme_constant_override("separation", 5)
 	_killfeed_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_killfeed_box)
 
@@ -402,12 +459,12 @@ func _build_radio_ui() -> void:
 	_radio_btn.text = "TELSİZ"
 	_radio_btn.icon = UITheme.load_icon("radio")
 	_radio_btn.expand_icon = true
-	UITheme.style_button(_radio_btn, Color(0.055, 0.095, 0.145, 0.72), Color(0.24, 0.83, 0.90, 0.45), Color(0.10, 0.24, 0.34, 0.92), 10, 12, UITheme.CYAN)
+	UITheme.style_button(_radio_btn, UITheme.SO2_DARK_OPT, UITheme.SO2_ACCENT, UITheme.SO2_CARD, 3, 12, UITheme.SO2_SILVER)
 	_radio_btn.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_radio_btn.offset_left = 168.0
-	_radio_btn.offset_right = 278.0
-	_radio_btn.offset_top = 58.0
-	_radio_btn.offset_bottom = 94.0
+	_radio_btn.offset_left = 166.0
+	_radio_btn.offset_right = 274.0
+	_radio_btn.offset_top = 56.0
+	_radio_btn.offset_bottom = 92.0
 	_radio_btn.pressed.connect(func():
 		if is_instance_valid(_radio_panel):
 			_radio_panel.visible = not _radio_panel.visible
@@ -418,26 +475,26 @@ func _build_radio_ui() -> void:
 
 	_radio_panel = PanelContainer.new()
 	_radio_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_radio_panel.offset_left = 168.0
-	_radio_panel.offset_right = 314.0
-	_radio_panel.offset_top = 100.0
-	_radio_panel.offset_bottom = 228.0
+	_radio_panel.offset_left = 166.0
+	_radio_panel.offset_right = 312.0
+	_radio_panel.offset_top = 98.0
+	_radio_panel.offset_bottom = 226.0
 	_radio_panel.visible = false
 	_radio_panel.z_index = 25
-	UITheme.apply_lite_glass(_radio_panel, Color(0.04, 0.072, 0.112, 0.86), UITheme.CYAN, 12, 1, 8)
+	UITheme.apply_lite_glass(_radio_panel, UITheme.SO2_PANEL, UITheme.SO2_ACCENT, 3, 1, 8)
 	add_child(_radio_panel)
 
 	var rv := VBoxContainer.new()
 	rv.add_theme_constant_override("separation", 6)
 	_radio_panel.add_child(rv)
-	for entry in [["A'YA GİT", "A", UITheme.AMBER], ["B'YE GİT", "B", UITheme.CYAN], ["DESTEK!", "HELP", UITheme.GREEN]]:
+	for entry in [["A'YA GİT", "A", UITheme.SO2_GOLD], ["B'YE GİT", "B", ALPHA_COL], ["DESTEK!", "HELP", UITheme.GREEN]]:
 		var lbl: String = str(entry[0])
 		var cmd: String = str(entry[1])
 		var col: Color = entry[2]
 		var rb := Button.new()
 		rb.text = lbl
 		rb.custom_minimum_size = Vector2(126, 32)
-		UITheme.style_button(rb, Color(0.08, 0.13, 0.19, 0.82), Color(col, 0.55), Color(0.14, 0.25, 0.34, 0.94), 8, 12, col)
+		UITheme.style_button(rb, UITheme.SO2_DARK_OPT, Color(col, 0.55), UITheme.SO2_CARD, 2, 12, col)
 		rb.pressed.connect(func():
 			if is_instance_valid(mm):
 				mm.command_allies(cmd)
@@ -450,12 +507,12 @@ func _build_radio_ui() -> void:
 func _build_spectator_bar() -> void:
 	_spec_bar = PanelContainer.new()
 	_spec_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_spec_bar.offset_left = -168.0
-	_spec_bar.offset_right = 168.0
+	_spec_bar.offset_left = -176.0
+	_spec_bar.offset_right = 176.0
 	_spec_bar.offset_top = -114.0
 	_spec_bar.offset_bottom = -64.0
 	_spec_bar.visible = false
-	UITheme.apply_lite_glass(_spec_bar, Color(0.04, 0.068, 0.105, 0.82), UITheme.CYAN, 14, 1, 8)
+	UITheme.apply_lite_glass(_spec_bar, UITheme.SO2_PANEL, UITheme.SO2_ACCENT, 3, 1, 6)
 	add_child(_spec_bar)
 
 	var h := HBoxContainer.new()
@@ -466,7 +523,7 @@ func _build_spectator_bar() -> void:
 	var prev_b := Button.new()
 	prev_b.text = "◀"
 	prev_b.custom_minimum_size = Vector2(44, 34)
-	UITheme.style_button(prev_b, Color(0.09, 0.15, 0.22, 0.86), UITheme.BORDER_GLASS, Color(0.15, 0.28, 0.38, 0.96), 9, 14, UITheme.CYAN)
+	UITheme.style_button(prev_b, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, UITheme.SO2_CARD, 2, 14, ALPHA_COL)
 	prev_b.pressed.connect(func():
 		if is_instance_valid(player):
 			player.cycle_spectator(-1)
@@ -481,7 +538,7 @@ func _build_spectator_bar() -> void:
 	var next_b := Button.new()
 	next_b.text = "▶"
 	next_b.custom_minimum_size = Vector2(44, 34)
-	UITheme.style_button(next_b, Color(0.09, 0.15, 0.22, 0.86), UITheme.BORDER_GLASS, Color(0.15, 0.28, 0.38, 0.96), 9, 14, UITheme.CYAN)
+	UITheme.style_button(next_b, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, UITheme.SO2_CARD, 2, 14, ALPHA_COL)
 	next_b.pressed.connect(func():
 		if is_instance_valid(player):
 			player.cycle_spectator(1)
@@ -491,32 +548,49 @@ func _build_spectator_bar() -> void:
 
 	_killer_card = PanelContainer.new()
 	_killer_card.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_killer_card.offset_left = -238.0
-	_killer_card.offset_right = 238.0
-	_killer_card.offset_top = -158.0
+	_killer_card.offset_left = -280.0
+	_killer_card.offset_right = 280.0
+	_killer_card.offset_top = -178.0
 	_killer_card.offset_bottom = -120.0
 	_killer_card.visible = false
 	_killer_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_lite_glass(_killer_card, Color(0.18, 0.04, 0.05, 0.82), Color(1.0, 0.34, 0.28, 0.72), 11, 1, 6)
+	UITheme.apply_lite_glass(_killer_card, UITheme.SO2_PANEL, Color(1.0, 0.34, 0.28, 0.78), 3, 1, 8)
+	UITheme.add_panel_grain(_killer_card, 0.05)
 	add_child(_killer_card)
-	_killer_lbl = UITheme.make_label("", 13, Color("#ffdcd8"), HORIZONTAL_ALIGNMENT_CENTER)
-	_killer_card.add_child(_killer_lbl)
+
+	var kh := HBoxContainer.new()
+	kh.add_theme_constant_override("separation", 12)
+	kh.alignment = BoxContainer.ALIGNMENT_CENTER
+	kh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_killer_card.add_child(kh)
+
+	_killer_wpn_tex = TextureRect.new()
+	_killer_wpn_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_killer_wpn_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_killer_wpn_tex.custom_minimum_size = Vector2(88, 38)
+	_killer_wpn_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	kh.add_child(_killer_wpn_tex)
+
+	_killer_lbl = UITheme.make_label("", 13, Color("#ffdcd8"), HORIZONTAL_ALIGNMENT_LEFT)
+	_killer_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	kh.add_child(_killer_lbl)
 
 func _build_banner() -> void:
 	_banner_panel = PanelContainer.new()
 	_banner_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_banner_panel.offset_left = -220.0
-	_banner_panel.offset_right = 220.0
+	_banner_panel.offset_left = -240.0
+	_banner_panel.offset_right = 240.0
 	_banner_panel.offset_top = 74.0
 	_banner_panel.offset_bottom = 148.0
 	_banner_panel.visible = false
 	_banner_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_lite_glass(_banner_panel, Color(0.035, 0.06, 0.095, 0.80), UITheme.CYAN, 14, 2, 12)
+	UITheme.apply_lite_glass(_banner_panel, UITheme.SO2_PANEL, UITheme.SO2_ACCENT, 3, 2, 12)
+	UITheme.add_panel_grain(_banner_panel, 0.05)
 	add_child(_banner_panel)
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	_banner_title = UITheme.make_label("", 22, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	_banner_sub = UITheme.make_label("", 13, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_CENTER)
+	_banner_sub = UITheme.make_label("", 13, UITheme.SO2_SILVER, HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(_banner_title)
 	v.add_child(_banner_sub)
 	_banner_panel.add_child(v)
@@ -524,22 +598,22 @@ func _build_banner() -> void:
 func _build_defuse_ui() -> void:
 	_defuse_panel = PanelContainer.new()
 	_defuse_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_defuse_panel.offset_left = -145.0
-	_defuse_panel.offset_right = 145.0
+	_defuse_panel.offset_left = -150.0
+	_defuse_panel.offset_right = 150.0
 	_defuse_panel.offset_top = 56.0
 	_defuse_panel.offset_bottom = 114.0
 	_defuse_panel.visible = false
 	_defuse_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_lite_glass(_defuse_panel, Color(0.04, 0.075, 0.115, 0.78), UITheme.CYAN, 12, 1, 10)
+	UITheme.apply_lite_glass(_defuse_panel, UITheme.SO2_PANEL, ALPHA_COL, 3, 1, 10)
 	add_child(_defuse_panel)
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 5)
 	_defuse_panel.add_child(v)
-	_defuse_lbl = UITheme.make_label("BOMBA İMHA EDİLİYOR...", 13, UITheme.CYAN, HORIZONTAL_ALIGNMENT_CENTER)
+	_defuse_lbl = UITheme.make_label("BOMBA İMHA EDİLİYOR...", 13, ALPHA_COL, HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(_defuse_lbl)
-	_defuse_bar = _make_bar(UITheme.CYAN, 1.0)
-	_defuse_bar.custom_minimum_size = Vector2(240, 10)
+	_defuse_bar = _make_bar(ALPHA_COL, 1.0)
+	_defuse_bar.custom_minimum_size = Vector2(248, 9)
 	v.add_child(_defuse_bar)
 
 func _build_buy_panel() -> void:
@@ -549,47 +623,53 @@ func _build_buy_panel() -> void:
 	_buy_overlay.z_index = 40
 	add_child(_buy_overlay)
 
-	var blur_bg: ColorRect = UITheme.make_fullscreen_blur(Color(0.02, 0.036, 0.06, 0.60), 1.7)
+	var blur_bg: ColorRect = UITheme.make_fullscreen_blur(Color(0.05, 0.06, 0.12, 0.72), 1.7)
 	_buy_overlay.add_child(blur_bg)
 
 	_buy_panel = PanelContainer.new()
 	_buy_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_buy_panel.offset_left = -420.0
-	_buy_panel.offset_right = 420.0
-	_buy_panel.offset_top = -256.0
-	_buy_panel.offset_bottom = 256.0
-	UITheme.apply_lite_glass(_buy_panel, Color(0.048, 0.078, 0.118, 0.86), Color(0.24, 0.83, 0.90, 0.45), 18, 2, 18)
+	_buy_panel.offset_left = -460.0
+	_buy_panel.offset_right = 460.0
+	_buy_panel.offset_top = -276.0
+	_buy_panel.offset_bottom = 276.0
+	UITheme.apply_lite_glass(_buy_panel, UITheme.SO2_PANEL, UITheme.SO2_LINE, 3, 1, 16)
+	UITheme.add_panel_grain(_buy_panel, 0.06)
 	_buy_overlay.add_child(_buy_panel)
 
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
+	v.add_theme_constant_override("separation", 10)
 	_buy_panel.add_child(v)
 
 	var hdr := HBoxContainer.new()
 	hdr.add_theme_constant_override("separation", 10)
 	v.add_child(hdr)
-	var title: Label = UITheme.make_label("SİLAH & EKİPMAN PAZARI", 21, UITheme.CYAN)
+	var title: Label = UITheme.make_label("SİLAH & EKİPMAN MARKETİ", 22, Color.WHITE)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr.add_child(title)
-	_buy_money_lbl = UITheme.make_label("$800", 20, UITheme.AMBER)
-	hdr.add_child(_buy_money_lbl)
+
+	var cash_pill := PanelContainer.new()
+	UITheme.apply_lite_glass(cash_pill, UITheme.SO2_DARK_OPT, UITheme.SO2_GOLD, 2, 1, 6)
+	_buy_money_lbl = UITheme.make_label("$800", 19, UITheme.SO2_GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	_buy_money_lbl.custom_minimum_size = Vector2(96, 0)
+	cash_pill.add_child(_buy_money_lbl)
+	hdr.add_child(cash_pill)
 
 	var quick := Button.new()
 	quick.text = "HIZLI SET"
-	quick.custom_minimum_size = Vector2(118, 38)
-	UITheme.style_button(quick, Color(0.14, 0.34, 0.16, 0.86), UITheme.GREEN, Color(0.18, 0.46, 0.22, 0.96), 10, 13, Color.WHITE)
+	quick.custom_minimum_size = Vector2(124, 38)
+	UITheme.style_button(quick, UITheme.SO2_GREEN_CTA, Color(0.5, 0.95, 0.6, 0.65), UITheme.SO2_GREEN_CTA.lightened(0.12), 2, 13, Color.WHITE)
 	quick.pressed.connect(_buy_quick_loadout)
 	hdr.add_child(quick)
 
 	var close := Button.new()
 	close.text = "KAPAT ✕"
 	close.custom_minimum_size = Vector2(106, 38)
-	UITheme.style_button(close, Color(0.24, 0.08, 0.09, 0.78), Color(1.0, 0.35, 0.28, 0.50), Color(0.38, 0.12, 0.12, 0.94), 10, 13, Color("#ffd4cf"))
+	UITheme.style_button(close, Color(0.24, 0.09, 0.12, 0.80), Color(0.95, 0.34, 0.30, 0.50), Color(0.36, 0.13, 0.16, 0.94), 2, 13, Color("#ffd9d4"))
 	close.pressed.connect(_toggle_buy)
 	hdr.add_child(close)
 
 	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 8)
+	tabs.add_theme_constant_override("separation", 4)
 	v.add_child(tabs)
 	for cat in WeaponDB.CATEGORIES:
 		var c_str: String = str(cat)
@@ -606,6 +686,11 @@ func _build_buy_panel() -> void:
 		tabs.add_child(tb)
 		_buy_tab_btns[c_str] = tb
 	_refresh_buy_tabs()
+
+	var div := ColorRect.new()
+	div.custom_minimum_size = Vector2(0, 1)
+	div.color = UITheme.SO2_LINE
+	v.add_child(div)
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -636,13 +721,7 @@ func _buy_quick_loadout() -> void:
 func _refresh_buy_tabs() -> void:
 	for k in _buy_tab_btns:
 		var sel: bool = (str(k) == _buy_cat)
-		UITheme.style_button(
-			_buy_tab_btns[k],
-			Color(0.10, 0.32, 0.42, 0.88) if sel else Color(0.08, 0.12, 0.17, 0.54),
-			UITheme.CYAN if sel else UITheme.BORDER_GLASS,
-			Color(0.15, 0.40, 0.50, 0.94),
-			10, 13, Color.WHITE if sel else UITheme.TEXT_MID
-		)
+		UITheme.style_so2_tab(_buy_tab_btns[k], sel, 14)
 
 func _is_item_owned(id: String, is_gear: bool) -> bool:
 	if not is_instance_valid(player):
@@ -667,12 +746,30 @@ func _rebuild_buy_grid() -> void:
 	if _buy_cat == "EKİPMAN":
 		for gid in WeaponDB.GEAR:
 			var g: Dictionary = WeaponDB.get_gear(str(gid))
-			items.append({"id": str(gid), "gear": true, "name": str(g["name"]), "price": int(g["price"]), "icon": str(g["icon"]), "dmg": 0})
+			items.append({
+				"id": str(gid),
+				"gear": true,
+				"name": str(g["name"]),
+				"price": int(g["price"]),
+				"icon": str(g["icon"]),
+				"dmg": 0,
+				"stat": "EKİPMAN",
+			})
 	else:
 		for wid in WeaponDB.BUY_ORDER:
 			var w: Dictionary = WeaponDB.get_weapon(str(wid))
 			if str(w.get("category", "")) == _buy_cat:
-				items.append({"id": str(wid), "gear": false, "name": str(w["name"]), "price": int(w["price"]), "icon": str(w["icon"]), "dmg": int(w["damage"])})
+				var dmg_i: int = int(w["damage"])
+				var ap_pct: int = int(round(float(w.get("armor_pen", 0.5)) * 100.0))
+				items.append({
+					"id": str(wid),
+					"gear": false,
+					"name": str(w["name"]),
+					"price": int(w["price"]),
+					"icon": str(w["icon"]),
+					"dmg": dmg_i,
+					"stat": "HSR %d  •  ZIRH %d%%" % [dmg_i, ap_pct],
+				})
 	for it in items:
 		var captured: Dictionary = it
 		var item_id: String = str(captured["id"])
@@ -681,10 +778,12 @@ func _rebuild_buy_grid() -> void:
 		var owned: bool = _is_item_owned(item_id, is_gear)
 		var afford: bool = _cur_money >= price
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(252, 126)
-		var bg_c: Color = Color(0.06, 0.20, 0.14, 0.72) if owned else (Color(0.09, 0.14, 0.20, 0.68) if afford else Color(0.06, 0.08, 0.11, 0.44))
-		var bd_c: Color = UITheme.GREEN if owned else (Color(0.84, 0.93, 1.0, 0.26) if afford else Color(1.0, 0.32, 0.28, 0.30))
-		UITheme.style_button(btn, bg_c, bd_c, Color(0.14, 0.29, 0.38, 0.90), 12, 14)
+		btn.custom_minimum_size = Vector2(272, 136)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var bg_c: Color = Color(0.10, 0.24, 0.16, 0.82) if owned else (UITheme.SO2_CARD if afford else UITheme.SO2_DARK_OPT)
+		var bd_c: Color = UITheme.SO2_GREEN_CTA if owned else (UITheme.SO2_LINE if afford else Color(1.0, 0.34, 0.28, 0.28))
+		UITheme.style_button(btn, bg_c, bd_c, UITheme.SO2_CARD.lightened(0.08), 3, 14)
+
 		var lay := VBoxContainer.new()
 		lay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		lay.offset_left = 10.0
@@ -694,30 +793,50 @@ func _rebuild_buy_grid() -> void:
 		lay.add_theme_constant_override("separation", 4)
 		lay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		btn.add_child(lay)
+
+		var top_row := HBoxContainer.new()
+		top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lay.add_child(top_row)
+		var nm: Label = UITheme.make_label(str(captured["name"]), 15, Color.WHITE if (owned or afford) else UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT)
+		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		top_row.add_child(nm)
+		var st_lbl: Label = UITheme.make_label(str(captured["stat"]), 10, UITheme.SO2_ACCENT if (owned or afford) else UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT, false)
+		st_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		top_row.add_child(st_lbl)
+
 		var ico := TextureRect.new()
-		var ico_path: String = str(captured["icon"])
-		ico.texture = ResourceLoader.load(ico_path) if ResourceLoader.exists(ico_path) else null
+		ico.texture = _load_weapon_card_or_icon(item_id, str(captured["icon"]))
 		ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ico.custom_minimum_size = Vector2(124, 48)
+		ico.custom_minimum_size = Vector2(160, 64)
+		ico.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		ico.modulate = Color.WHITE if (owned or afford) else Color(0.65, 0.65, 0.65, 0.65)
+		ico.modulate = Color.WHITE if (owned or afford) else Color(0.62, 0.64, 0.70, 0.62)
 		lay.add_child(ico)
-		var nm: Label = UITheme.make_label(str(captured["name"]), 15, Color.WHITE if (owned or afford) else UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
-		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		lay.add_child(nm)
-		var price_txt: String = "SAHİP ✓" if owned else ("$%d" % price)
-		var price_col: Color = UITheme.GREEN if owned else (UITheme.AMBER if afford else UITheme.RED)
-		var pr: Label = UITheme.make_label(price_txt, 14, price_col, HORIZONTAL_ALIGNMENT_CENTER)
-		pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		lay.add_child(pr)
+
+		var foot := HBoxContainer.new()
+		foot.add_theme_constant_override("separation", 8)
+		foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lay.add_child(foot)
 		var dmg: int = int(captured["dmg"])
 		if dmg > 0:
-			var dbar: ProgressBar = _make_bar(UITheme.CYAN if (owned or afford) else UITheme.TEXT_DIM, 115.0)
+			var dbar: ProgressBar = _make_bar(UITheme.SO2_ACCENT if (owned or afford) else UITheme.TEXT_DIM, 115.0)
 			dbar.value = minf(float(dmg), 115.0)
-			dbar.custom_minimum_size = Vector2(0, 4)
+			dbar.custom_minimum_size = Vector2(60, 4)
 			dbar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			lay.add_child(dbar)
+			foot.add_child(dbar)
+		else:
+			var sp := Control.new()
+			sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			foot.add_child(sp)
+		var price_txt: String = "SAHİP ✓" if owned else ("$%d" % price)
+		var price_col: Color = UITheme.SO2_GREEN_CTA if owned else (UITheme.SO2_GOLD if afford else UITheme.RED)
+		var pr: Label = UITheme.make_label(price_txt, 14, price_col, HORIZONTAL_ALIGNMENT_RIGHT)
+		pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		foot.add_child(pr)
+
 		btn.pressed.connect(func():
 			if not is_instance_valid(mm):
 				return
@@ -737,16 +856,17 @@ func _build_scoreboard() -> void:
 	_score_overlay.z_index = 45
 	add_child(_score_overlay)
 
-	var blur_bg: ColorRect = UITheme.make_fullscreen_blur(Color(0.02, 0.036, 0.06, 0.56), 1.7)
+	var blur_bg: ColorRect = UITheme.make_fullscreen_blur(Color(0.05, 0.06, 0.12, 0.72), 1.7)
 	_score_overlay.add_child(blur_bg)
 
 	_score_panel = PanelContainer.new()
 	_score_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_score_panel.offset_left = -300.0
-	_score_panel.offset_right = 300.0
-	_score_panel.offset_top = -220.0
-	_score_panel.offset_bottom = 220.0
-	UITheme.apply_lite_glass(_score_panel, Color(0.048, 0.078, 0.118, 0.86), Color(0.84, 0.93, 1.0, 0.34), 18, 2, 20)
+	_score_panel.offset_left = -390.0
+	_score_panel.offset_right = 390.0
+	_score_panel.offset_top = -244.0
+	_score_panel.offset_bottom = 244.0
+	UITheme.apply_lite_glass(_score_panel, UITheme.SO2_PANEL, UITheme.SO2_LINE, 3, 1, 18)
+	UITheme.add_panel_grain(_score_panel, 0.06)
 	_score_overlay.add_child(_score_panel)
 
 	var v := VBoxContainer.new()
@@ -754,21 +874,138 @@ func _build_scoreboard() -> void:
 	_score_panel.add_child(v)
 
 	var hdr := HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 10)
 	v.add_child(hdr)
-	var title: Label = UITheme.make_label("SKOR TABLOSU", 20, UITheme.CYAN)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hdr.add_child(title)
+
+	var title_box := VBoxContainer.new()
+	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_box.add_theme_constant_override("separation", 1)
+	_score_hdr_lbl = UITheme.make_label("SKOR TABLOSU", 21, Color.WHITE)
+	_score_sub_lbl = UITheme.make_label("ALPHA  0 : 0  BRAVO", 12, UITheme.SO2_ACCENT)
+	title_box.add_child(_score_hdr_lbl)
+	title_box.add_child(_score_sub_lbl)
+	hdr.add_child(title_box)
+
 	var close := Button.new()
 	close.text = "KAPAT ✕"
 	close.custom_minimum_size = Vector2(106, 36)
-	UITheme.style_button(close, Color(0.24, 0.08, 0.09, 0.78), Color(1.0, 0.35, 0.28, 0.50), Color(0.38, 0.12, 0.12, 0.94), 10, 13, Color("#ffd4cf"))
+	UITheme.style_button(close, Color(0.24, 0.09, 0.12, 0.80), Color(0.95, 0.34, 0.30, 0.50), Color(0.36, 0.13, 0.16, 0.94), 2, 13, Color("#ffd9d4"))
 	close.pressed.connect(_toggle_scoreboard)
 	hdr.add_child(close)
 
-	_score_text = RichTextLabel.new()
-	_score_text.bbcode_enabled = true
-	_score_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(_score_text)
+	var div := ColorRect.new()
+	div.custom_minimum_size = Vector2(0, 1)
+	div.color = UITheme.SO2_LINE
+	v.add_child(div)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(scroll)
+
+	_score_rows_box = VBoxContainer.new()
+	_score_rows_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_score_rows_box.add_theme_constant_override("separation", 6)
+	scroll.add_child(_score_rows_box)
+
+func _is_actor_alive_by_name(actor_name: String) -> bool:
+	if actor_name == "SEN":
+		return is_instance_valid(player) and player.is_alive()
+	if is_instance_valid(mm):
+		for b in mm.bots:
+			if is_instance_valid(b) and b.bot_name == actor_name:
+				return b.is_alive()
+	return false
+
+func _refresh_scoreboard(st: Dictionary) -> void:
+	if not is_instance_valid(_score_rows_box) or st.is_empty():
+		return
+	for c in _score_rows_box.get_children():
+		c.queue_free()
+	var map_name: String = (mm.map_id.to_upper() if is_instance_valid(mm) else "")
+	var sa: int = int(st.get("score_a", 0))
+	var sb: int = int(st.get("score_b", 0))
+	_score_hdr_lbl.text = "SKOR TABLOSU  •  %s" % map_name if not map_name.is_empty() else "SKOR TABLOSU"
+	_score_sub_lbl.text = "ALPHA  %d  :  %d  BRAVO   •   %s" % [sa, sb, str(st.get("mode", "5v5")).to_upper()]
+
+	var stats_dict: Dictionary = st.get("stats", {}) as Dictionary
+	var team_a: Array = []
+	var team_b: Array = []
+	for nm_raw in stats_dict:
+		var nm: String = str(nm_raw)
+		var r: Dictionary = stats_dict[nm_raw] as Dictionary
+		var kills: int = int(r.get("kills", 0))
+		var deaths: int = int(r.get("deaths", 0))
+		var hs: int = int(r.get("hs", 0))
+		var entry := {
+			"name": nm,
+			"kills": kills,
+			"deaths": deaths,
+			"hs": hs,
+			"pts": kills * 100 + hs * 25,
+			"alive": _is_actor_alive_by_name(nm),
+		}
+		if int(r.get("team", 0)) == 0:
+			team_a.append(entry)
+		else:
+			team_b.append(entry)
+
+	var sort_fn := func(a: Dictionary, b: Dictionary) -> bool:
+		var ka: int = int(a["kills"])
+		var kb: int = int(b["kills"])
+		if ka != kb:
+			return ka > kb
+		return int(a["pts"]) > int(b["pts"])
+	team_a.sort_custom(sort_fn)
+	team_b.sort_custom(sort_fn)
+
+	_append_score_team("ALPHA EKİBİ  (%d)" % sa, ALPHA_COL, team_a)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 6)
+	_score_rows_box.add_child(gap)
+	_append_score_team("BRAVO EKİBİ  (%d)" % sb, UITheme.SO2_GOLD, team_b)
+
+func _append_score_team(header_text: String, col: Color, rows: Array) -> void:
+	var hdr_p := PanelContainer.new()
+	UITheme.apply_lite_glass(hdr_p, Color(col.r * 0.22, col.g * 0.22, col.b * 0.22, 0.78), Color(col, 0.55), 2, 1, 6)
+	var hh := HBoxContainer.new()
+	hh.add_theme_constant_override("separation", 8)
+	hdr_p.add_child(hh)
+	var t_lbl: Label = UITheme.make_label(header_text, 13, col)
+	t_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hh.add_child(t_lbl)
+	for ch_spec in [["DURUM", 74.0], ["K", 48.0], ["D", 48.0], ["HS", 48.0], ["PUAN", 68.0]]:
+		var cl: Label = UITheme.make_label(str(ch_spec[0]), 11, UITheme.SO2_SILVER, HORIZONTAL_ALIGNMENT_CENTER)
+		cl.custom_minimum_size = Vector2(float(ch_spec[1]), 0)
+		hh.add_child(cl)
+	_score_rows_box.add_child(hdr_p)
+
+	for i in range(rows.size()):
+		var r: Dictionary = rows[i] as Dictionary
+		var nm: String = str(r["name"])
+		var is_me: bool = (nm == "SEN")
+		var alive: bool = bool(r["alive"])
+		var bg: Color = UITheme.SO2_CARD if (i % 2 == 0) else UITheme.SO2_DARK_OPT
+		var border: Color = UITheme.SO2_GREEN_CTA if is_me else UITheme.SO2_LINE
+		var row_p := PanelContainer.new()
+		UITheme.apply_lite_glass(row_p, bg, border, 2, 1, 6)
+		var rh := HBoxContainer.new()
+		rh.add_theme_constant_override("separation", 8)
+		row_p.add_child(rh)
+
+		var name_col: Color = UITheme.GREEN if is_me else (Color.WHITE if alive else UITheme.TEXT_DIM)
+		var nl: Label = UITheme.make_label(nm, 13, name_col)
+		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rh.add_child(nl)
+
+		var st_lbl: Label = UITheme.make_label("CANLI" if alive else "ELENDİ", 11, UITheme.GREEN if alive else UITheme.RED, HORIZONTAL_ALIGNMENT_CENTER)
+		st_lbl.custom_minimum_size = Vector2(74.0, 0)
+		rh.add_child(st_lbl)
+
+		for val_spec in [[str(r["kills"]), 48.0, Color.WHITE], [str(r["deaths"]), 48.0, UITheme.TEXT_MID], [str(r["hs"]), 48.0, UITheme.SO2_GOLD], [str(r["pts"]), 68.0, UITheme.SO2_ACCENT]]:
+			var vl: Label = UITheme.make_label(str(val_spec[0]), 13, val_spec[2], HORIZONTAL_ALIGNMENT_CENTER)
+			vl.custom_minimum_size = Vector2(float(val_spec[1]), 0)
+			rh.add_child(vl)
+		_score_rows_box.add_child(row_p)
 
 func _build_end_panel() -> void:
 	_end_overlay = Control.new()
@@ -777,45 +1014,55 @@ func _build_end_panel() -> void:
 	_end_overlay.z_index = 60
 	add_child(_end_overlay)
 
-	var blur_bg: ColorRect = UITheme.make_fullscreen_blur(Color(0.02, 0.032, 0.055, 0.66), 1.8)
+	var blur_bg: ColorRect = UITheme.make_fullscreen_blur(Color(0.05, 0.06, 0.12, 0.76), 1.8)
 	_end_overlay.add_child(blur_bg)
 
 	_end_panel = PanelContainer.new()
 	_end_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_end_panel.offset_left = -268.0
-	_end_panel.offset_right = 268.0
-	_end_panel.offset_top = -182.0
-	_end_panel.offset_bottom = 182.0
-	UITheme.apply_lite_glass(_end_panel, Color(0.048, 0.078, 0.118, 0.88), UITheme.AMBER, 20, 2, 24)
+	_end_panel.offset_left = -300.0
+	_end_panel.offset_right = 300.0
+	_end_panel.offset_top = -185.0
+	_end_panel.offset_bottom = 185.0
+	UITheme.apply_lite_glass(_end_panel, UITheme.SO2_PANEL, UITheme.SO2_GOLD, 3, 2, 24)
+	UITheme.add_panel_grain(_end_panel, 0.06)
 	_end_overlay.add_child(_end_panel)
+
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 14)
 	_end_panel.add_child(v)
-	_end_title = UITheme.make_label("ZAFER!", 40, UITheme.CYAN, HORIZONTAL_ALIGNMENT_CENTER)
-	_end_score = UITheme.make_label("7 : 3", 30, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	_end_summary_lbl = UITheme.make_label("", 14, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_CENTER)
+
+	_end_title = UITheme.make_label("ZAFER!", 42, ALPHA_COL, HORIZONTAL_ALIGNMENT_CENTER)
+	_end_score = UITheme.make_label("7 : 3", 32, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(_end_title)
 	v.add_child(_end_score)
-	v.add_child(_end_summary_lbl)
+
+	var stat_card := PanelContainer.new()
+	UITheme.apply_lite_glass(stat_card, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, 2, 1, 10)
+	_end_summary_lbl = UITheme.make_label("", 14, UITheme.SO2_SILVER, HORIZONTAL_ALIGNMENT_CENTER)
+	stat_card.add_child(_end_summary_lbl)
+	v.add_child(stat_card)
+
 	var btn_row := HBoxContainer.new()
 	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	btn_row.add_theme_constant_override("separation", 12)
 	v.add_child(btn_row)
+
 	var again := Button.new()
 	again.text = "TEKRAR OYNA"
-	again.custom_minimum_size = Vector2(186, 50)
-	UITheme.style_button(again, Color(0.10, 0.42, 0.52, 0.90), UITheme.CYAN, Color(0.14, 0.54, 0.66, 0.98), 12, 16, Color.WHITE)
+	again.custom_minimum_size = Vector2(194, 50)
+	UITheme.style_button(again, UITheme.SO2_GREEN_CTA, Color(0.5, 0.95, 0.6, 0.65), UITheme.SO2_GREEN_CTA.lightened(0.12), 2, 16, Color.WHITE)
 	again.pressed.connect(func():
 		AudioManager.stop_all_3d()
 		AudioManager.play_ui("ui_confirm")
 		get_tree().reload_current_scene()
 	)
 	btn_row.add_child(again)
+
 	var menu := Button.new()
 	menu.text = "ANA MENÜ"
-	menu.custom_minimum_size = Vector2(166, 50)
-	UITheme.style_button(menu, Color(0.10, 0.14, 0.20, 0.72), UITheme.BORDER_GLASS, Color(0.16, 0.24, 0.34, 0.90), 12, 16)
+	menu.custom_minimum_size = Vector2(174, 50)
+	UITheme.style_button(menu, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, UITheme.SO2_CARD, 2, 16)
 	menu.pressed.connect(func():
 		AudioManager.stop_all_3d()
 		AudioManager.play_ui("ui_back")
@@ -846,6 +1093,8 @@ func _toggle_buy() -> void:
 
 func _toggle_scoreboard() -> void:
 	_score_overlay.visible = not _score_overlay.visible
+	if _score_overlay.visible:
+		_refresh_scoreboard(_last_hud_state)
 	_sync_modal_block()
 	AudioManager.play_ui("ui_click")
 
@@ -859,13 +1108,18 @@ func _toggle_pause() -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if show_p else Input.MOUSE_MODE_CAPTURED
 
 func _on_hud_updated(st: Dictionary) -> void:
+	_last_hud_state = st
 	_score_a_lbl.text = str(st["score_a"])
 	_score_b_lbl.text = str(st["score_b"])
 	_bomb_planted = bool(st["bomb_planted"])
 	var t: int = int(ceil(maxf(float(st["timer"]), 0.0)))
 	_timer_lbl.text = "%d:%02d" % [t / 60, t % 60]
 	var state_str: String = str(st["state"])
-	_timer_lbl.add_theme_color_override("font_color", UITheme.RED if _bomb_planted else (UITheme.AMBER if state_str == "BUY" else Color.WHITE))
+	_timer_lbl.add_theme_color_override("font_color", UITheme.RED if _bomb_planted else (UITheme.SO2_GOLD if state_str == "BUY" else Color.WHITE))
+	if is_instance_valid(_round_lbl):
+		var md: String = str(st.get("mode", "5v5"))
+		_round_lbl.text = "TDM" if md == "tdm" else ("C4 KURULU" if _bomb_planted else "RAUND %d" % int(st.get("round", 1)))
+		_round_lbl.add_theme_color_override("font_color", UITheme.RED if _bomb_planted else UITheme.SO2_ACCENT)
 	_cur_money = int(st["money"])
 	_money_lbl.text = "$%d" % _cur_money
 	if is_instance_valid(_buy_money_lbl):
@@ -877,27 +1131,9 @@ func _on_hud_updated(st: Dictionary) -> void:
 	_defuse_panel.visible = defusing
 	_defuse_bar.value = float(st["defuse_progress"])
 
-	# Refresh weapon slot strip icons + grenade pill (cached to skip redundant StyleBox allocations)
 	_refresh_slot_strip()
-
 	if _score_overlay.visible:
-		var lines: String = "[b][color=#3cd3e6]ALPHA (%d)[/color]    vs    [color=#ffab38]BRAVO (%d)[/color][/b]\n\n" % [int(st["score_a"]), int(st["score_b"])]
-		var stats_dict: Dictionary = st["stats"]
-		lines += "[b][color=#3cd3e6]— ALPHA TAKIMI —[/color][/b]\n"
-		lines += "[color=#9fb3c4]OYUNCU             K   D   HS[/color]\n"
-		for nm in stats_dict:
-			var r: Dictionary = stats_dict[nm]
-			if int(r["team"]) == 0:
-				var is_me: bool = (str(nm) == "SEN")
-				var c: String = "#3de89a" if is_me else "#d8eef8"
-				lines += "[color=%s]%s%-16s%s[/color]  %2d  %2d  %2d\n" % [c, ("[b]" if is_me else ""), str(nm), ("[/b]" if is_me else ""), int(r["kills"]), int(r["deaths"]), int(r["hs"])]
-		lines += "\n[b][color=#ffab38]— BRAVO TAKIMI —[/color][/b]\n"
-		lines += "[color=#9fb3c4]OYUNCU             K   D   HS[/color]\n"
-		for nm in stats_dict:
-			var r: Dictionary = stats_dict[nm]
-			if int(r["team"]) == 1:
-				lines += "[color=#ffe0b0]%-16s[/color]  %2d  %2d  %2d\n" % [str(nm), int(r["kills"]), int(r["deaths"]), int(r["hs"])]
-		_score_text.text = lines
+		_refresh_scoreboard(st)
 
 func _refresh_slot_strip() -> void:
 	if not is_instance_valid(player):
@@ -911,19 +1147,21 @@ func _refresh_slot_strip() -> void:
 		for slot in ["primary", "secondary", "knife"]:
 			var s_key: String = str(slot)
 			var b: Button = _slot_btns[s_key]
+			var tr: TextureRect = _slot_texs[s_key]
 			var wid: String = str(player.owned_slots.get(s_key, ""))
 			b.visible = not wid.is_empty()
 			if not wid.is_empty():
 				var w: Dictionary = WeaponDB.get_weapon(wid)
-				var ico_path: String = str(w["icon"])
-				b.icon = ResourceLoader.load(ico_path) if ResourceLoader.exists(ico_path) else null
+				var ico_path: String = str(w.get("icon", ""))
+				tr.texture = _load_weapon_card_or_icon(wid, ico_path)
 				var active: bool = (player.active_slot == s_key)
+				tr.modulate = Color.WHITE if active else Color(0.76, 0.80, 0.88, 0.72)
 				UITheme.style_button(
 					b,
-					Color(0.10, 0.28, 0.38, 0.84) if active else Color(0.055, 0.085, 0.125, 0.52),
-					UITheme.CYAN if active else UITheme.BORDER_GLASS,
-					Color(0.16, 0.34, 0.44, 0.92),
-					11, 11
+					UITheme.SO2_CARD if active else UITheme.SO2_DARK_OPT,
+					ALPHA_COL if active else UITheme.SO2_LINE,
+					UITheme.SO2_CARD.lightened(0.10),
+					3, 11
 				)
 	_refresh_nade_pill()
 
@@ -944,7 +1182,7 @@ func _refresh_armor_label() -> void:
 func _on_health(hp: int, arm: int, helm: bool) -> void:
 	_hp_lbl.text = str(hp)
 	_hp_bar.value = hp
-	var hc: Color = UITheme.GREEN if hp > 55 else (UITheme.AMBER if hp > 28 else UITheme.RED)
+	var hc: Color = UITheme.GREEN if hp > 55 else (UITheme.SO2_GOLD if hp > 28 else UITheme.RED)
 	_hp_lbl.add_theme_color_override("font_color", hc)
 	_last_armor_val = arm
 	_last_helm_val = helm
@@ -991,14 +1229,15 @@ func _on_damaged(attacker_pos: Vector3, amt: int) -> void:
 func _on_killfeed(k_name: String, k_team: int, v_name: String, v_team: int, w_id: String, is_hs: bool) -> void:
 	var pill := PanelContainer.new()
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var border: Color = UITheme.AMBER if is_hs else UITheme.BORDER_GLASS
-	UITheme.apply_lite_glass(pill, Color(0.035, 0.06, 0.095, 0.72), border, 9, 1, 6)
+	var highlight: bool = is_hs or k_name == "SEN"
+	var border: Color = UITheme.SO2_GOLD if highlight else UITheme.SO2_LINE
+	UITheme.apply_lite_glass(pill, UITheme.SO2_DARK_OPT, border, 2, 1, 5)
 	var h := HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_END
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_theme_constant_override("separation", 6)
 	pill.add_child(h)
-	h.add_child(UITheme.make_label(k_name, 12, UITheme.CYAN if k_team == 0 else UITheme.AMBER))
+	h.add_child(UITheme.make_label(k_name, 12, ALPHA_COL if k_team == 0 else UITheme.SO2_GOLD))
 	var w: Dictionary = WeaponDB.get_weapon(w_id)
 	var ico_path: String = str(w.get("icon", ""))
 	if ico_path.is_empty():
@@ -1010,7 +1249,7 @@ func _on_killfeed(k_name: String, k_team: int, v_name: String, v_team: int, w_id
 			ico_path = "res://assets/icons/w_he.svg"
 	if ResourceLoader.exists(ico_path):
 		var tr := TextureRect.new()
-		tr.texture = ResourceLoader.load(ico_path)
+		tr.texture = ResourceLoader.load(ico_path) as Texture2D
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		tr.custom_minimum_size = Vector2(36, 16)
@@ -1023,7 +1262,7 @@ func _on_killfeed(k_name: String, k_team: int, v_name: String, v_team: int, w_id
 		hs_tr.custom_minimum_size = Vector2(16, 16)
 		hs_tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		h.add_child(hs_tr)
-	h.add_child(UITheme.make_label(v_name, 12, UITheme.CYAN if v_team == 0 else UITheme.AMBER))
+	h.add_child(UITheme.make_label(v_name, 12, ALPHA_COL if v_team == 0 else UITheme.SO2_GOLD))
 	_killfeed_box.add_child(pill)
 	while _killfeed_box.get_child_count() > 4:
 		_killfeed_box.get_child(0).queue_free()
@@ -1053,7 +1292,7 @@ func _on_banner(title: String, sub: String, col: Color) -> void:
 
 func _on_match_over(won: bool, sa: int, sb: int) -> void:
 	_end_title.text = "ZAFER!" if won else "MAĞLUBİYET"
-	var col: Color = UITheme.CYAN if won else UITheme.RED
+	var col: Color = ALPHA_COL if won else UITheme.RED
 	_end_title.add_theme_color_override("font_color", col)
 	var style: StyleBoxFlat = _end_panel.get_theme_stylebox("panel") as StyleBoxFlat
 	if style != null:
@@ -1061,7 +1300,7 @@ func _on_match_over(won: bool, sa: int, sb: int) -> void:
 	_end_score.text = "%d  :  %d" % [sa, sb]
 	if is_instance_valid(_end_summary_lbl) and is_instance_valid(mm):
 		var sum: Dictionary = mm.get_match_summary()
-		_end_summary_lbl.text = "MVP: %s  •  Skorun: %d/%d (%d HS)  •  +%d CR" % [
+		_end_summary_lbl.text = "MVP: %s   •   Skorun: %d / %d (%d HS)   •   +%d XP" % [
 			str(sum.get("mvp_name", "SEN")),
 			int(sum.get("kills", 0)),
 			int(sum.get("deaths", 0)),
@@ -1108,11 +1347,18 @@ func _process(delta: float) -> void:
 			_killer_card.visible = show_k
 			if show_k and is_instance_valid(_killer_lbl):
 				var kw_id: String = str(ki.get("weapon", ""))
-				var kw_name: String = str(WeaponDB.get_weapon(kw_id).get("name", ""))
+				var kw_data: Dictionary = WeaponDB.get_weapon(kw_id)
+				var kw_name: String = str(kw_data.get("name", ""))
 				if kw_name.is_empty():
 					kw_name = "C4 PATLAMASI" if kw_id == "c4" else ("Molotov" if kw_id == "molotov" else ("El Bombası" if kw_id == "he_grenade" else kw_id.to_upper()))
 				var hs_tag: String = " [HS]" if bool(ki.get("is_hs", false)) else ""
-				_killer_lbl.text = "SENİ VURAN: %s  •  %s%s  •  Kalan Can: %d HP" % [str(ki.get("name", "RAKİP")), kw_name, hs_tag, int(ki.get("hp_left", 0))]
+				_killer_lbl.text = "SENİ VURAN: %s  •  %s%s\nKalan Can: %d HP" % [str(ki.get("name", "RAKİP")), kw_name, hs_tag, int(ki.get("hp_left", 0))]
+				if is_instance_valid(_killer_wpn_tex) and kw_id != _last_killer_wpn:
+					_last_killer_wpn = kw_id
+					var fb_ico: String = str(kw_data.get("icon", ""))
+					if fb_ico.is_empty():
+						fb_ico = "res://assets/icons/w_c4.svg" if kw_id == "c4" else ("res://assets/icons/w_molotov.svg" if kw_id == "molotov" else "res://assets/icons/w_he.svg")
+					_killer_wpn_tex.texture = _load_weapon_card_or_icon(kw_id, fb_ico)
 		if is_instance_valid(_slot_strip):
 			_slot_strip.visible = not spectating
 		if is_instance_valid(_radio_btn):
@@ -1134,12 +1380,12 @@ func _process(delta: float) -> void:
 		if tb_sb != null:
 			if _bomb_planted:
 				var pulse: float = 0.55 + 0.45 * sin(Time.get_ticks_msec() * 0.012)
-				tb_sb.bg_color = Color(0.18, 0.04, 0.04, 0.74)
-				tb_sb.border_color = Color(1.0, 0.25, 0.22, pulse)
+				tb_sb.bg_color = Color(0.20, 0.05, 0.06, 0.80)
+				tb_sb.border_color = Color(1.0, 0.26, 0.22, pulse)
 				tb_sb.set_border_width_all(2)
 			else:
-				tb_sb.bg_color = Color(0.045, 0.072, 0.11, 0.72)
-				tb_sb.border_color = UITheme.BORDER_GLASS
+				tb_sb.bg_color = UITheme.SO2_PANEL
+				tb_sb.border_color = UITheme.SO2_LINE
 				tb_sb.set_border_width_all(1)
 	if is_instance_valid(_flash_rect) and is_instance_valid(player):
 		_flash_rect.color = Color(1, 1, 1, clampf(player._flash_alpha, 0.0, 1.0))
@@ -1157,7 +1403,7 @@ func _draw() -> void:
 		draw_rect(Rect2(0, 0, center.x - r, vs.y), Color.BLACK)
 		draw_rect(Rect2(center.x + r, 0, vs.x - (center.x + r), vs.y), Color.BLACK)
 		draw_arc(center, r, 0, TAU, 72, Color.BLACK, 24.0)
-		draw_arc(center, r, 0, TAU, 72, Color(0.2, 0.9, 1.0, 0.35), 2.0)
+		draw_arc(center, r, 0, TAU, 72, Color(ALPHA_COL, 0.35), 2.0)
 		draw_line(Vector2(center.x - r, center.y), Vector2(center.x + r, center.y), Color(0, 0, 0, 0.9), 2.0)
 		draw_line(Vector2(center.x, center.y - r), Vector2(center.x, center.y + r), Color(0, 0, 0, 0.9), 2.0)
 		for i in range(-4, 5):
@@ -1207,7 +1453,7 @@ func _draw() -> void:
 			var bx: float = center.x - 42.0
 			var by: float = center.y + 30.0
 			draw_rect(Rect2(bx - 1.0, by - 1.0, 86.0, 7.0), Color(0.0, 0.0, 0.0, 0.62), true)
-			draw_rect(Rect2(bx, by, 84.0 * rp, 5.0), UITheme.CYAN, true)
+			draw_rect(Rect2(bx, by, 84.0 * rp, 5.0), ALPHA_COL, true)
 
 	# 4. Directional Damage Arc
 	if _dmg_arc_timer > 0.0:
@@ -1216,29 +1462,28 @@ func _draw() -> void:
 		draw_arc(center, 78.0, ang - 0.42, ang + 0.42, 18, Color(1.0, 0.24, 0.18, da * 0.85), 5.0)
 
 	var hud_vis: int = GameSettings.hud_visibility if is_instance_valid(GameSettings) else 2
-	# 4b. Low-HP / Damage red vignette + 3D Objective/Teammate markers + floating damage popups
 	_draw_vignette(vs)
 	if hud_vis >= 2:
 		_draw_world_markers(vs)
 		_draw_dmg_popups()
 
-	# 5. Live Top-Left Tactical Radar Minimap (drawn inside lite-glass frame)
 	if hud_vis >= 1:
 		_draw_radar(Rect2(16, 14, 138, 138))
 
-	# 6. Alive team pips flanking top scorebar
+	# Alive team pips flanking widened 304px top scorebar
 	if hud_vis >= 1:
 		for i in range(_alive_a.size()):
-			var px: float = center.x - 160.0 - float(i) * 15.0
-			draw_rect(Rect2(px, 29, 10, 14), UITheme.CYAN if bool(_alive_a[i]) else Color(0.25, 0.32, 0.38, 0.40))
+			var px: float = center.x - 174.0 - float(i) * 15.0
+			draw_rect(Rect2(px, 31, 10, 14), ALPHA_COL if bool(_alive_a[i]) else Color(0.24, 0.28, 0.36, 0.42))
 		for i in range(_alive_b.size()):
-			var px: float = center.x + 150.0 + float(i) * 15.0
-			draw_rect(Rect2(px, 29, 10, 14), UITheme.AMBER if bool(_alive_b[i]) else Color(0.32, 0.28, 0.25, 0.40))
+			var px: float = center.x + 164.0 + float(i) * 15.0
+			draw_rect(Rect2(px, 31, 10, 14), UITheme.SO2_GOLD if bool(_alive_b[i]) else Color(0.30, 0.27, 0.24, 0.42))
 
 func _draw_radar(rect: Rect2) -> void:
 	if _radar_data.is_empty():
 		return
 	var b: Rect2 = _radar_data["bounds"]
+	var font: Font = UITheme.get_font_bold() if UITheme.get_font_bold() != null else ThemeDB.fallback_font
 	var map_to_ui := func(wp: Vector3) -> Vector2:
 		var nx: float = (wp.x - b.position.x) / b.size.x
 		var nz: float = (wp.z - b.position.y) / b.size.y
@@ -1268,9 +1513,9 @@ func _draw_radar(rect: Rect2) -> void:
 		var sz: Vector2 = Vector2(r.size.x / b.size.x, r.size.y / b.size.y) * rect.size
 		var clipped: Rect2 = Rect2(p1, sz).intersection(rect)
 		if clipped.size.x > 0.2 and clipped.size.y > 0.2:
-			draw_rect(clipped, Color(0.68, 0.80, 0.90, 0.58), true)
+			draw_rect(clipped, Color(0.68, 0.76, 0.90, 0.62), true)
 
-	# Angled walls & buildings (Banana, Long corner, diagonal cover)
+	# Angled walls & buildings
 	var polys: Array = _radar_data.get("polys", [])
 	for pl in polys:
 		var poly: PackedVector2Array = pl
@@ -1278,15 +1523,15 @@ func _draw_radar(rect: Rect2) -> void:
 			var ui_poly := PackedVector2Array()
 			for pt in poly:
 				ui_poly.append(map_xz.call(pt))
-			draw_colored_polygon(ui_poly, Color(0.68, 0.80, 0.90, 0.60))
+			draw_colored_polygon(ui_poly, Color(0.68, 0.76, 0.90, 0.62))
 
 	# A / B site badges
 	var sites: Dictionary = _radar_data["sites"]
 	for sk in sites:
 		var sp: Vector2 = map_to_ui.call(sites[sk])
-		var sc: Color = UITheme.AMBER if str(sk) == "A" else UITheme.CYAN
+		var sc: Color = UITheme.SO2_GOLD if str(sk) == "A" else ALPHA_COL
 		draw_circle(sp, 6.5, Color(sc, 0.35))
-		draw_string(ThemeDB.fallback_font, sp + Vector2(-4, 4), str(sk), HORIZONTAL_ALIGNMENT_CENTER, -1, 11, sc)
+		draw_string(font, sp + Vector2(-4, 4), str(sk), HORIZONTAL_ALIGNMENT_CENTER, -1, 11, sc)
 
 	# Teammates & spotted enemies
 	if is_instance_valid(mm):
@@ -1294,7 +1539,7 @@ func _draw_radar(rect: Rect2) -> void:
 			if not is_instance_valid(bot) or not bot.is_alive():
 				continue
 			if bot.team == 0:
-				draw_circle(map_to_ui.call(bot.global_position), 3.6, UITheme.CYAN)
+				draw_circle(map_to_ui.call(bot.global_position), 3.6, ALPHA_COL)
 			elif bot.is_spotted():
 				draw_circle(map_to_ui.call(bot.global_position), 3.8, UITheme.RED)
 		if mm.bomb_planted:
@@ -1305,7 +1550,7 @@ func _draw_radar(rect: Rect2) -> void:
 		elif mm.bomb_dropped:
 			var dp: Vector2 = map_to_ui.call(mm.dropped_bomb_pos)
 			var dp_t: float = 0.55 + 0.45 * sin(Time.get_ticks_msec() * 0.01)
-			draw_rect(Rect2(dp - Vector2(4.2, 4.2), Vector2(8.4, 8.4)), Color(1.0, 0.67, 0.22, dp_t), true)
+			draw_rect(Rect2(dp - Vector2(4.2, 4.2), Vector2(8.4, 8.4)), Color(UITheme.SO2_GOLD, dp_t), true)
 			draw_rect(Rect2(dp - Vector2(4.5, 4.5), Vector2(9.0, 9.0)), Color.WHITE, false, 1.0)
 
 	# Active Molotov fire pools on tactical radar
@@ -1354,10 +1599,9 @@ func _draw_world_markers(vs: Vector2) -> void:
 	if _scope_level > 0 or not is_instance_valid(player) or not is_instance_valid(player.camera) or not is_instance_valid(mm):
 		return
 	var cam: Camera3D = player.camera
-	var font: Font = ThemeDB.fallback_font
+	var font: Font = UITheme.get_font_bold() if UITheme.get_font_bold() != null else ThemeDB.fallback_font
 	var cam_p: Vector3 = cam.global_position
 
-	# Bombsite A / B 3D markers (in 5v5 / 2v2 when bomb not planted)
 	if (mm.mode == "5v5" or mm.mode == "2v2") and not mm.bomb_planted and is_instance_valid(mm.map_node):
 		var sites: Dictionary = mm.map_node.get_bombsite_positions()
 		for sk in sites:
@@ -1367,20 +1611,19 @@ func _draw_world_markers(vs: Vector2) -> void:
 				continue
 			var pr: Dictionary = _project_marker(cam, sp_world, vs)
 			var pt: Vector2 = pr["pos"]
-			var col: Color = UITheme.AMBER if str(sk) == "A" else UITheme.CYAN
+			var col: Color = UITheme.SO2_GOLD if str(sk) == "A" else ALPHA_COL
 			var diam := PackedVector2Array([pt + Vector2(0, -13), pt + Vector2(13, 0), pt + Vector2(0, 13), pt + Vector2(-13, 0)])
-			draw_colored_polygon(diam, Color(0.03, 0.06, 0.10, 0.72))
-			draw_polyline(PackedVector2Array([diam[0], diam[1], diam[2], diam[3], diam[0]]), Color(col, 0.85), 1.6)
+			draw_colored_polygon(diam, Color(UITheme.SO2_DARK_OPT, 0.80))
+			draw_polyline(PackedVector2Array([diam[0], diam[1], diam[2], diam[3], diam[0]]), Color(col, 0.88), 1.6)
 			draw_string(font, pt + Vector2(-4, 4), str(sk), HORIZONTAL_ALIGNMENT_CENTER, -1, 12, col)
 
-	# Planted C4 / Dropped C4 3D beacon
 	if mm.bomb_planted:
 		var bp_w: Vector3 = mm.bomb_pos + Vector3.UP * 1.15
 		var pr_b: Dictionary = _project_marker(cam, bp_w, vs)
 		var pt_b: Vector2 = pr_b["pos"]
 		var pulse: float = 0.60 + 0.40 * sin(Time.get_ticks_msec() * 0.012)
 		var bcol := Color(1.0, 0.25, 0.22, pulse)
-		draw_circle(pt_b, 15.0, Color(0.24, 0.04, 0.04, 0.80))
+		draw_circle(pt_b, 15.0, Color(0.24, 0.04, 0.04, 0.82))
 		draw_arc(pt_b, 15.0, 0.0, TAU, 18, bcol, 2.2)
 		draw_string(font, pt_b + Vector2(-9, 4), "C4", HORIZONTAL_ALIGNMENT_CENTER, -1, 11, Color("#ffd4cf"))
 	elif mm.bomb_dropped:
@@ -1388,10 +1631,9 @@ func _draw_world_markers(vs: Vector2) -> void:
 		var pr_d: Dictionary = _project_marker(cam, dp_w, vs)
 		var pt_d: Vector2 = pr_d["pos"]
 		draw_circle(pt_d, 13.0, Color(0.18, 0.12, 0.02, 0.82))
-		draw_arc(pt_d, 13.0, 0.0, TAU, 16, UITheme.AMBER, 2.0)
-		draw_string(font, pt_d + Vector2(-8, 4), "C4", HORIZONTAL_ALIGNMENT_CENTER, -1, 11, UITheme.AMBER)
+		draw_arc(pt_d, 13.0, 0.0, TAU, 16, UITheme.SO2_GOLD, 2.0)
+		draw_string(font, pt_d + Vector2(-8, 4), "C4", HORIZONTAL_ALIGNMENT_CENTER, -1, 11, UITheme.SO2_GOLD)
 
-	# Allied teammates floating chevron + name + mini HP bar
 	for b in mm.bots:
 		if not is_instance_valid(b) or not b.is_alive() or b.team != player.team:
 			continue
@@ -1405,7 +1647,7 @@ func _draw_world_markers(vs: Vector2) -> void:
 		if spt.x < 24.0 or spt.x > vs.x - 24.0 or spt.y < 24.0 or spt.y > vs.y - 24.0:
 			continue
 		var al: float = clampf(1.0 - (dist_t - 18.0) / 30.0, 0.35, 0.92)
-		draw_string(font, spt + Vector2(-20, -6), b.bot_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.24, 0.83, 0.90, al))
+		draw_string(font, spt + Vector2(-20, -6), b.bot_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(ALPHA_COL, al))
 		var hpr: float = clampf(float(b.health) / 100.0, 0.0, 1.0)
 		draw_rect(Rect2(spt.x - 18, spt.y - 3, 36, 4), Color(0, 0, 0, 0.55 * al), true)
 		draw_rect(Rect2(spt.x - 17, spt.y - 2, 34.0 * hpr, 2), Color(0.24, 0.91, 0.60, al), true)
@@ -1414,7 +1656,7 @@ func _draw_dmg_popups() -> void:
 	if _dmg_popups.is_empty() or not is_instance_valid(player) or not is_instance_valid(player.camera):
 		return
 	var cam: Camera3D = player.camera
-	var font: Font = ThemeDB.fallback_font
+	var font: Font = UITheme.get_font_bold() if UITheme.get_font_bold() != null else ThemeDB.fallback_font
 	for p in _dmg_popups:
 		var pop: Dictionary = p
 		var wp: Vector3 = pop["pos"]
@@ -1426,4 +1668,3 @@ func _draw_dmg_popups() -> void:
 		col.a = a
 		draw_string(font, sp + Vector2(-12, 1), str(pop["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0, 0, 0, a * 0.72))
 		draw_string(font, sp + Vector2(-13, 0), str(pop["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
-

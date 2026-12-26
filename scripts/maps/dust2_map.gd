@@ -199,8 +199,16 @@ func _ready() -> void:
 	add_box("B_Door_L", Vector3(-13.5, 1.9, -23.4), Vector3(0.36, 3.8, 2.2), wood_door, true, true, true, Vector3(0.0, 8.0, 0.0))
 	add_box("B_Door_R", Vector3(-13.5, 1.9, -19.6), Vector3(0.36, 3.8, 2.2), wood_door, true, true, true, Vector3(0.0, -8.0, 0.0))
 	add_box("B_Door_Top", Vector3(-13.5, 4.3, -21.5), Vector3(0.6, 1.2, 7.6), wall_stucco, true, false, true)
-	# Iconic B Window opening on NE B wall above B Doors
+	# Iconic B Window opening on NE B wall above B Doors (lintel + jambs frame true breached window)
 	add_wall("B_Window_Ledge", -18.0, -28.0, -13.5, -28.0, 1.35, wall_brick, trim, 1.2)
+	add_wall("B_Window_Lintel", -18.0, -28.0, -13.5, -28.0, 1.30, wall_brick, trim, 3.9)
+	add_box("B_Window_JambW", Vector3(-17.85, 3.25, -28.0), Vector3(0.55, 1.4, 0.55), wall_brick, true, false, true)
+	add_box("B_Window_JambE", Vector3(-13.65, 3.25, -28.0), Vector3(0.55, 1.4, 0.55), wall_brick, true, false, true)
+	# CT Spawn visual overpass bridge & Short A timber pergola rafters casting sun stripes
+	add_box("CT_Overpass_Bridge", Vector3(11.5, 4.85, -21.0), Vector3(5.6, 0.72, 5.2), wall_stucco, false, false, true)
+	add_box("CT_Overpass_Trim", Vector3(11.5, 5.24, -21.0), Vector3(5.8, 0.14, 5.4), trim, false, false, false)
+	for ry in range(5):
+		add_box("Short_Rafter_%d" % ry, Vector3(13.0, 5.25, -18.0 + float(ry) * 2.3), Vector3(6.2, 0.20, 0.24), wood_door, false, false, true)
 	add_crate_cover("B_DoubleStack", Vector3(-25.5, 1.2, -26.0), Vector3(2.4, 1.55, 2.4), wood_crate)
 	add_crate_cover("B_BigBox", Vector3(-20.2, 0.0, -18.2), Vector3(2.2, 1.55, 2.0), wood_crate)
 	add_crate_cover("B_BackBox", Vector3(-31.2, 1.2, -29.0), Vector3(2.2, 1.45, 2.0), wood_crate)
@@ -259,14 +267,22 @@ func get_callout_name(pos: Vector3) -> String:
 		return "CT BAŞLANGIÇ"
 	if pos.x > 16.0 and pos.z < -14.0:
 		return "A BÖLGESİ"
+	if pos.x > 30.0 and pos.z > 0.0 and pos.z < 14.0:
+		return "ÇUKUR (PIT)"
+	if pos.x > 18.0 and pos.z >= 12.0 and pos.z <= 24.0:
+		return "UZUN KAPILAR"
 	if pos.x > 18.0 and pos.z >= -14.0 and pos.z < 12.0:
 		return "UZUN A (LONG)"
 	if pos.x > 10.0 and pos.x <= 18.0 and pos.z < -6.0:
 		return "KISA A (SHORT)"
 	if pos.x <= -14.0 and pos.z < -12.0:
 		return "B BÖLGESİ"
+	if pos.x > -20.0 and pos.x <= -9.0 and pos.z >= -8.0 and pos.z <= 2.0:
+		return "ALT TÜNEL"
 	if pos.x <= -14.0 and pos.z >= -12.0 and pos.z <= 24.0:
 		return "B TÜNEL"
 	if pos.x > -6.0 and pos.x <= 8.0 and pos.z >= -26.0 and pos.z <= -8.0:
 		return "ORTA KAPILAR"
+	if pos.x >= -2.0 and pos.x <= 10.0 and pos.z >= -7.0 and pos.z <= 5.0:
+		return "XBOX / ORTA"
 	return "ORTA (MID)"

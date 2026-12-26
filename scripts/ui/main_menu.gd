@@ -43,6 +43,7 @@ const MODE_META := {
 	"tdm": {"title": "ÖLÜM MAÇI", "sub": "Hızlı Doğuş • 5 Dakika"},
 }
 const MAP_META := {
+	"sandstone": {"title": "SANDSTONE", "sub": "3D Orijinal • Çeşme / Balkon"},
 	"dust2": {"title": "DUST II", "sub": "Çöl • Uzun / Orta / Tünel"},
 	"inferno": {"title": "INFERNO", "sub": "Taş Avlu • Muz / Daire"},
 	"vertigo": {"title": "VERTIGO", "sub": "Gökdelen • Rampa / İskele"},
@@ -313,11 +314,11 @@ func _spawn_operator() -> void:
 	if packed == null:
 		return
 	var inst := packed.instantiate() as Node3D
-	inst.scale = Vector3.ONE * (0.98 if _showcase_team == 0 else 1.035)
+	inst.scale = Vector3.ONE * 0.90
 	_op_pivot.add_child(inst)
 	_op_model = inst
 
-	# Preserve authentic Grab3D PBR textures completely! Only pose arms for lobby rifle hold.
+	# Preserve authentic CS2 SAS / Phoenix PBR textures completely! Only pose arms for lobby rifle hold.
 	var skel: Skeleton3D = null
 	for ch in inst.find_children("*", "Skeleton3D", true, false):
 		skel = ch as Skeleton3D
@@ -908,7 +909,7 @@ func _refresh_home_summary() -> void:
 			_mission_badge.text = str(uncl)
 			(_mission_badge.get_parent() as Control).visible = uncl > 0
 		var mm_d: Dictionary = MODE_META.get(ProfileData.selected_mode, MODE_META["5v5"])
-		var mp_d: Dictionary = MAP_META.get(ProfileData.selected_map, MAP_META["dust2"])
+		var mp_d: Dictionary = MAP_META.get(ProfileData.selected_map, MAP_META["sandstone"])
 		if is_instance_valid(_map_banner_title):
 			_map_banner_title.text = str(mp_d["title"])
 		if is_instance_valid(_map_banner_sub):
@@ -917,7 +918,7 @@ func _refresh_home_summary() -> void:
 		if is_instance_valid(_map_banner_tex) and ResourceLoader.exists(mp_path):
 			_map_banner_tex.texture = ResourceLoader.load(mp_path) as Texture2D
 	if is_instance_valid(_op_toggle_lbl):
-		_op_toggle_lbl.text = "OPERATÖR: " + ("ALPHA" if _showcase_team == 0 else "BRAVO")
+		_op_toggle_lbl.text = "OPERATÖR: " + ("CT • SAS" if _showcase_team == 0 else "T • PHOENIX")
 
 # ------------------------------------------------------------------------------
 # SCREEN 2: INVENTORY ("inv")
@@ -2110,7 +2111,7 @@ func _build_mode_overlay() -> void:
 	maprow.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	maprow.add_theme_constant_override("separation", 12)
 	v.add_child(maprow)
-	for mpid in ["dust2", "inferno", "vertigo"]:
+	for mpid in ["sandstone", "dust2", "inferno", "vertigo"]:
 		var mp: Dictionary = MAP_META[mpid]
 		var mc: Panel = _make_free_card(UITheme.SO2_CARD, UITheme.SO2_LINE, 3, 1)
 		mc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2128,7 +2129,7 @@ func _build_mode_overlay() -> void:
 		ov.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		ov.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		mc.add_child(ov)
-		var t1 := UITheme.make_label(mp["title"], 22, Color.WHITE)
+		var t1 := UITheme.make_label(mp["title"], 19, Color.WHITE)
 		t1.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 		t1.offset_left = 14.0
 		t1.offset_top = -54.0

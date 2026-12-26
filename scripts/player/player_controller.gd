@@ -60,6 +60,7 @@ var _can_plant_here := false
 var _can_defuse_here := false
 var _near_weapon_name: String = ""
 var _trigger_held_last := false
+var _smooth_look_buf := Vector2.ZERO
 
 var head: Node3D
 var camera: Camera3D
@@ -123,6 +124,7 @@ func reset_for_round(spawn_pos: Vector3, yaw: float, keep_gear: bool, starter_pi
 	_ads_active = false
 	_spray_index = 0
 	_view_punch = Vector2.ZERO
+	_smooth_look_buf = Vector2.ZERO
 	_shake_amount = 0.0
 	_bloom = 0.0
 	_flash_alpha = 0.0
@@ -354,8 +356,23 @@ func apply_look_delta(delta_px: Vector2, is_touch: bool = true) -> void:
 		camera.rotation.x = clampf(camera.rotation.x - dy * mult, deg_to_rad(-70), deg_to_rad(70))
 		return
 
-	rotate_y(-delta_px.x * mult)
-	head.rotation.x = clampf(head.rotation.x - dy * mult, deg_to_rad(-84), deg_to_rad(84))
+	var yaw_step: float = -delta_px.x * mult
+	var pitch_step: float = -dy * mult
+	var sm: float = clampf(GameSettings.aim_smoothing, 0.0, 1.0) if (is_touch and is_instance_valid(GameSettings)) else 0.0
+	if sm <= 0.03:
+		rotate_y(yaw_step)
+		head.rotation.x = clampf(head.rotation.x + pitch_step, deg_to_rad(-84), deg_to_rad(84))
+	else:
+		var imm: float = lerpf(0.82, 0.28, sm)
+		rotate_y(yaw_step * imm)
+		var max_p: float = deg_to_rad(84)
+		var raw_p: float = head.rotation.x + pitch_step * imm
+		head.rotation.x = clampf(raw_p, -max_p, max_p)
+		_smooth_look_buf.x += yaw_step * (1.0 - imm)
+		if raw_p > -max_p and raw_p < max_p:
+			_smooth_look_buf.y += pitch_step * (1.0 - imm)
+		else:
+			_smooth_look_buf.y = 0.0
 	weapon_rig.add_sway(Vector2(delta_px.x * sens * 0.5, dy * sens * 0.5))
 
 func _find_aim_assist_factor() -> Vector2:
@@ -447,6 +464,19 @@ func _process(delta: float) -> void:
 	if _spray_reset_timer <= 0.0:
 		_spray_index = maxi(_spray_index - 1, 0)
 		_spray_reset_timer = 0.075
+
+	# Drain buffered touch aim-smoothing remainder (zero lost swipe distance!)
+	if _smooth_look_buf.length_squared() > 0.00000001:
+		var sm_p: float = clampf(GameSettings.aim_smoothing, 0.0, 1.0) if is_instance_valid(GameSettings) else 0.0
+		var drain: float = 1.0 if sm_p <= 0.03 else clampf(1.0 - exp(-lerpf(38.0, 14.0, sm_p) * delta), 0.0, 1.0)
+		var step_v: Vector2 = _smooth_look_buf * drain
+		_smooth_look_buf -= step_v
+		rotate_y(step_v.x)
+		var max_p_d: float = deg_to_rad(84)
+		var raw_p_d: float = head.rotation.x + step_v.y
+		head.rotation.x = clampf(raw_p_d, -max_p_d, max_p_d)
+		if raw_p_d <= -max_p_d or raw_p_d >= max_p_d:
+			_smooth_look_buf.y = 0.0
 
 	# Smooth spring-damped viewpunch recovery + damped explosion camera shake
 	_view_punch = _view_punch.lerp(Vector2.ZERO, 1.0 - exp(-11.0 * delta))
@@ -688,7 +718,8 @@ func _fire_ray(w_id: String, w: Dictionary, spray_deg: Vector2, spread: float, m
 		if actor == self or (actor.get("team") != null and int(actor.team) == team):
 			return
 		var local_y := (actor as Node3D).to_local(hit_pos).y
-		var is_hs := local_y >= 1.38
+		var hs_h: float = float(actor.get_headshot_height()) if actor.has_method("get_headshot_height") else 1.38
+		var is_hs := local_y >= hs_h
 		var dist := origin.distance_to(hit_pos)
 		var dmg := _calc_damage(w, dist, is_hs)
 		var was_alive: bool = actor.has_method("is_alive") and actor.is_alive()
@@ -742,7 +773,8 @@ func _fire_ray(w_id: String, w: Dictionary, spray_deg: Vector2, spread: float, m
 						var wb_actor := _find_damageable(wb_col)
 						if wb_actor != null and wb_actor != self and (wb_actor.get("team") == null or int(wb_actor.team) != team):
 							var wb_ly: float = (wb_actor as Node3D).to_local(wb_pos).y
-							var wb_hs: bool = wb_ly >= 1.38
+							var wb_hs_h: float = float(wb_actor.get_headshot_height()) if wb_actor.has_method("get_headshot_height") else 1.38
+							var wb_hs: bool = wb_ly >= wb_hs_h
 							var wb_mult: float = 0.62 if (w_id == "awp" or w_id == "ssg08") else (0.50 if surf == "wood" else 0.36)
 							var wb_dmg: int = maxi(int(round(float(_calc_damage(w, origin.distance_to(wb_pos), wb_hs)) * wb_mult)), 1)
 							var was_al: bool = wb_actor.has_method("is_alive") and wb_actor.is_alive()

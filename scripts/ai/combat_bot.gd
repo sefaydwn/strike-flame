@@ -49,6 +49,11 @@ var _spotted_timer: float = 0.0 # for radar blip visibility
 var _death_tween: Tween
 var _flinch_tween: Tween
 var _has_nade: bool = true
+var _crouch_blend: float = 0.0
+var _combat_crouch: bool = false
+var _crouch_timer: float = 0.0
+var _col_shape: CollisionShape3D
+var _cap_shape: CapsuleShape3D
 
 static var _shared_char_cache: Dictionary = {}
 static var _shared_wpn_cache: Dictionary = {}
@@ -60,13 +65,13 @@ func _ready() -> void:
 	collision_layer = 2
 	collision_mask = 1
 
-	var col := CollisionShape3D.new()
-	var cap := CapsuleShape3D.new()
-	cap.radius = 0.36
-	cap.height = 1.76
-	col.shape = cap
-	col.position = Vector3(0, 0.88, 0)
-	add_child(col)
+	_col_shape = CollisionShape3D.new()
+	_cap_shape = CapsuleShape3D.new()
+	_cap_shape.radius = 0.36
+	_cap_shape.height = 1.76
+	_col_shape.shape = _cap_shape
+	_col_shape.position = Vector3(0, 0.88, 0)
+	add_child(_col_shape)
 
 	_nav = NavigationAgent3D.new()
 	_nav.path_desired_distance = 0.65
@@ -83,6 +88,9 @@ func is_alive() -> bool:
 
 func is_spotted() -> bool:
 	return _spotted_timer > 0.0
+
+func get_headshot_height() -> float:
+	return 1.38 - 0.34 * _crouch_blend
 
 func apply_flash(seconds: float) -> void:
 	_blind_timer = maxf(_blind_timer, seconds)
@@ -102,6 +110,12 @@ func reset_bot(spawn_pos: Vector3, yaw: float, new_weapon: String) -> void:
 	_shot_timer = randf_range(0.55, 1.1)
 	_burst_left = 0
 	_has_nade = true
+	_crouch_blend = 0.0
+	_combat_crouch = false
+	_crouch_timer = 0.0
+	if is_instance_valid(_cap_shape) and is_instance_valid(_col_shape):
+		_cap_shape.height = 1.76
+		_col_shape.position.y = 0.88
 	global_position = spawn_pos
 	rotation = Vector3(0, yaw, 0)
 	velocity = Vector3.ZERO
@@ -118,6 +132,8 @@ func reset_bot(spawn_pos: Vector3, yaw: float, new_weapon: String) -> void:
 	if is_instance_valid(_visual_root):
 		_visual_root.rotation = Vector3.ZERO
 		_visual_root.position.y = 0.0
+	if is_instance_valid(_skeleton):
+		_skeleton.reset_bone_poses()
 	_equip_weapon_visual(weapon_id)
 
 func _build_character_visual() -> void:
@@ -136,9 +152,8 @@ func _build_character_visual() -> void:
 	var inst := packed.instantiate() as Node3D
 	_visual_root.add_child(inst)
 
-	# Grab3D realistic CC0 rigged soldiers:
-	# Alpha (~1.80m) -> scale 0.98 = 1.76m; Bravo (~1.70m) -> scale 1.035 = 1.76m
-	inst.scale = Vector3.ONE * (0.98 if team == 0 else 1.035)
+	# CS2 SAS & Phoenix rigs (~2.00m in bind space) -> scale 0.90 = 1.80m tactical height
+	inst.scale = Vector3.ONE * 0.90
 	# Both models face +Z in glTF Y-up space -> rotate 180 deg to face -Z forward in Godot
 	inst.rotation_degrees = Vector3(0, 180, 0)
 
@@ -173,10 +188,10 @@ func _build_character_visual() -> void:
 		mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mm.albedo_color = Color("#46e0f5")
 		marker.material_override = mm
-		marker.position = Vector3(0, 1.96, 0)
+		marker.position = Vector3(0, 1.98, 0)
 		_visual_root.add_child(marker)
 
-	# Find Grab3D AnimationPlayer & register walk/run animations for deterministic stepping
+	# Find AnimationPlayer if present & register walk/run animations for deterministic stepping
 	for child in inst.find_children("*", "AnimationPlayer", true, false):
 		_anim_player = child as AnimationPlayer
 		break
@@ -197,7 +212,7 @@ func _build_character_visual() -> void:
 		_skeleton = child as Skeleton3D
 		break
 	if is_instance_valid(_skeleton):
-		for bname in ["RightArm", "RightForeArm", "RightHand", "LeftArm", "LeftForeArm", "LeftHand", "Spine02", "Head"]:
+		for bname in ["Hips", "Spine02", "Spine01", "Spine", "neck", "Head", "RightArm", "RightForeArm", "RightHand", "LeftArm", "LeftForeArm", "LeftHand", "LeftUpLeg", "LeftLeg", "LeftFoot", "RightUpLeg", "RightLeg", "RightFoot"]:
 			var idx: int = _skeleton.find_bone(bname)
 			if idx >= 0:
 				_bone_ids[bname] = idx
@@ -207,6 +222,10 @@ func _build_character_visual() -> void:
 		_cache_arm_dir("RightForeArm", "RightHand")
 		_cache_arm_dir("LeftArm", "LeftForeArm")
 		_cache_arm_dir("LeftForeArm", "LeftHand")
+		_cache_arm_dir("LeftUpLeg", "LeftLeg")
+		_cache_arm_dir("LeftLeg", "LeftFoot")
+		_cache_arm_dir("RightUpLeg", "RightLeg")
+		_cache_arm_dir("RightLeg", "RightFoot")
 		_animate_skeleton(0.0)
 
 func _cache_arm_dir(bone_a: String, bone_b: String) -> void:
@@ -295,9 +314,14 @@ func _animate_skeleton(delta: float) -> void:
 	if not is_instance_valid(_skeleton):
 		return
 	var hspd: float = Vector2(velocity.x, velocity.z).length()
+	var want_crouch: bool = _is_defusing or (_combat_crouch and hspd < 1.2)
+	_crouch_blend = lerpf(_crouch_blend, 1.0 if want_crouch else 0.0, 1.0 - exp(-10.0 * delta))
+
+	var used_embedded_anim: bool = false
 	if is_instance_valid(_anim_player):
 		var want: String = _run_anim if (hspd > 2.8 and not _run_anim.is_empty()) else (_walk_anim if (hspd > 0.35 and not _walk_anim.is_empty()) else "")
 		if not want.is_empty():
+			used_embedded_anim = true
 			if _cur_anim != want:
 				_anim_player.play(want)
 				_cur_anim = want
@@ -307,10 +331,43 @@ func _animate_skeleton(delta: float) -> void:
 			_cur_anim = ""
 			_skeleton.reset_bone_poses()
 
-	# Layer exact forward tactical rifle-holding pose cleanly onto Grab3D arms
+	if not used_embedded_anim:
+		if hspd > 0.25:
+			_gait += delta * clampf(hspd * 2.35, 2.6, 11.2)
+			var stride_amp: float = clampf(hspd / 4.8, 0.18, 0.62) * (1.0 - _crouch_blend * 0.5)
+			for leg_spec in [["LeftUpLeg", "LeftLeg", _gait, 1.0], ["RightUpLeg", "RightLeg", _gait + PI, -1.0]]:
+				var phase: float = float(leg_spec[2])
+				var sx: float = float(leg_spec[3])
+				var swing: float = sin(phase)
+				var lift: float = maxf(cos(phase), 0.0)
+				var thigh := Vector3(0.04 * sx, -1.0, swing * 0.58 * stride_amp + lift * 0.20 * stride_amp)
+				var shin := Vector3(0.03 * sx, -1.0, swing * 0.40 * stride_amp - (lift * 0.72 + maxf(-swing, 0.0) * 0.22) * stride_amp)
+				_aim_arm_chain(str(leg_spec[0]), str(leg_spec[1]), thigh, shin)
+		else:
+			for leg_spec in [["LeftUpLeg", "LeftLeg", 1.0], ["RightUpLeg", "RightLeg", -1.0]]:
+				var sx: float = float(leg_spec[2])
+				var thigh: Vector3 = Vector3(0.03 * sx, -1.0, 0.0).lerp(Vector3(0.10 * sx, -0.52, 0.85), _crouch_blend)
+				var shin: Vector3 = Vector3(0.03 * sx, -1.0, 0.0).lerp(Vector3(0.04 * sx, -0.86, -0.50), _crouch_blend)
+				_aim_arm_chain(str(leg_spec[0]), str(leg_spec[1]), thigh, shin)
+
+	if is_instance_valid(_visual_root) and _alive:
+		var bob: float = (absf(sin(_gait)) * 0.032 * clampf(hspd / 4.8, 0.0, 0.6)) if (not used_embedded_anim and hspd > 0.25) else 0.0
+		_visual_root.position.y = -0.34 * _crouch_blend + bob
+	if _alive and is_instance_valid(_cap_shape) and is_instance_valid(_col_shape):
+		var target_h: float = 1.76 - 0.34 * _crouch_blend
+		if absf(_cap_shape.height - target_h) > 0.005:
+			_cap_shape.height = target_h
+			_col_shape.position.y = target_h * 0.5
+
+	# Layer exact forward tactical rifle-holding pose cleanly onto CS2 SAS / Phoenix arms
 	# Skeleton space: +X=Left, -X=Right, +Y=Up, +Z=Forward
-	_aim_arm_chain("RightArm", "RightForeArm", Vector3(-0.14, -0.92, 0.36), Vector3(0.55, 0.04, 0.83))
-	_aim_arm_chain("LeftArm", "LeftForeArm", Vector3(-0.26, -0.52, 0.81), Vector3(-0.62, -0.14, 0.77))
+	var def_drop: float = -0.24 if _is_defusing else 0.0
+	_aim_arm_chain("RightArm", "RightForeArm", Vector3(-0.14, -0.92 + def_drop * 0.4, 0.36), Vector3(0.55, 0.04 + def_drop, 0.83))
+	_aim_arm_chain("LeftArm", "LeftForeArm", Vector3(-0.26, -0.52 + def_drop * 0.4, 0.81), Vector3(-0.62, -0.14 + def_drop, 0.77))
+	if _is_defusing:
+		_pose_bone("Head", Quaternion(Vector3.RIGHT, deg_to_rad(28.0)))
+	elif _bone_ids.has("Head"):
+		_pose_bone("Head", Quaternion.IDENTITY)
 
 	# Audible 3D spatial surface-aware bot footsteps (lets player read pushes like real CS2!)
 	if is_on_floor() and hspd > 1.8:
@@ -362,8 +419,18 @@ func _physics_process(delta: float) -> void:
 			_is_defusing = false
 		if not _is_defusing:
 			look_at(Vector3(tpos.x, global_position.y, tpos.z), Vector3.UP)
-			# Strafe smoothly in combat range, advance if far
-			if dist < 24.0:
+			if diff >= 1 and dist >= 7.0 and dist <= 22.0:
+				_crouch_timer -= delta
+				if _crouch_timer <= 0.0:
+					_combat_crouch = (randf() < 0.30)
+					_crouch_timer = randf_range(1.3, 2.4)
+			else:
+				_combat_crouch = false
+			# Strafe smoothly in combat range (hold steady while crouching!), advance if far
+			if _combat_crouch:
+				velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
+				velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
+			elif dist < 24.0:
 				_strafe_timer -= delta
 				if _strafe_timer <= 0.0:
 					_strafe_dir *= -1.0
@@ -377,15 +444,18 @@ func _physics_process(delta: float) -> void:
 			if _shot_timer <= 0.0 and dist < 44.0:
 				_fire_at_target(_target, dist, diff)
 		else:
+			_combat_crouch = false
 			velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
 			velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
 	elif _is_defusing:
+		_combat_crouch = false
 		# Stand still on the bomb while defusing!
 		velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
 		if is_instance_valid(mm) and not mm.bomb_planted:
 			_is_defusing = false
 	else:
+		_combat_crouch = false
 		# Objective / Patrol movement
 		var goal: Vector3 = _get_objective_pos(mm)
 		_move_toward_point(goal, move_spd, delta)
@@ -400,6 +470,7 @@ func _physics_process(delta: float) -> void:
 			var diff_f := global_position - fp
 			diff_f.y = 0.0
 			if diff_f.length() < 4.1 and absf(global_position.y - fp.y) < 1.35:
+				_combat_crouch = false
 				var away := diff_f.normalized() if diff_f.length_squared() > 0.01 else Vector3(1, 0, 0)
 				velocity.x = move_toward(velocity.x, away.x * move_spd * 1.15, 22.0 * delta)
 				velocity.z = move_toward(velocity.z, away.z * move_spd * 1.15, 22.0 * delta)
@@ -515,7 +586,7 @@ func _fire_at_target(target: Node3D, dist: float, diff: int) -> void:
 		_shot_timer = 0.85
 		return
 
-	var muzzle := global_position + Vector3.UP * 1.28 - global_basis.z * 0.72
+	var muzzle := global_position + Vector3.UP * (1.24 - 0.32 * _crouch_blend) - global_basis.z * 0.72
 	var aim_pt := target.global_position + Vector3.UP * randf_range(1.0, 1.5)
 	var spread := (0.14 if diff == 0 else (0.085 if diff == 1 else 0.048)) * (1.0 + dist * 0.01)
 	var dir := (aim_pt - muzzle).normalized() + Vector3(randf_range(-spread, spread), randf_range(-spread * 0.7, spread * 0.7), randf_range(-spread, spread))
@@ -558,12 +629,16 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, i
 	if amount <= 0 or not _alive or attacker_team == team:
 		return
 	_spotted_timer = 2.5
-	if is_instance_valid(attacker) and attacker is Node3D and not _is_defusing:
-		_target = attacker as Node3D
-		_retarget_timer = 0.25
+	var fall_back: bool = true
+	if is_instance_valid(attacker) and attacker is Node3D:
 		var to_att: Vector3 = (attacker as Node3D).global_position - global_position
 		if to_att.length_squared() > 0.1:
-			rotation.y = atan2(-to_att.x, -to_att.z)
+			fall_back = (-global_basis.z).dot(to_att.normalized()) >= -0.15
+		if not _is_defusing:
+			_target = attacker as Node3D
+			_retarget_timer = 0.25
+			if to_att.length_squared() > 0.1:
+				rotation.y = atan2(-to_att.x, -to_att.z)
 	var incoming := amount
 	if armor > 0:
 		var ratio := 0.60 if (is_headshot and has_helmet) else 0.45
@@ -583,6 +658,8 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, i
 		velocity = Vector3.ZERO
 		if is_instance_valid(_muzzle_flash):
 			_muzzle_flash.visible = false
+		if is_instance_valid(_weapon_node):
+			_weapon_node.visible = false
 		var mm := get_tree().get_first_node_in_group("match_manager") as MatchManager
 		if _is_defusing:
 			_is_defusing = false
@@ -590,12 +667,24 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, i
 				mm.cancel_defuse(team)
 		if is_instance_valid(_flinch_tween):
 			_flinch_tween.kill()
+		if is_instance_valid(_anim_player):
+			_anim_player.stop()
+			_cur_anim = ""
+		if is_instance_valid(_skeleton):
+			_skeleton.reset_bone_poses()
+			_aim_arm_chain("RightArm", "RightForeArm", Vector3(-0.72, -0.52, 0.45), Vector3(-0.45, -0.25, 0.85))
+			_aim_arm_chain("LeftArm", "LeftForeArm", Vector3(0.68, -0.55, 0.48), Vector3(0.38, -0.28, 0.88))
+			_aim_arm_chain("LeftUpLeg", "LeftLeg", Vector3(0.18, -0.94, 0.28), Vector3(0.12, -0.92, -0.36))
+			_aim_arm_chain("RightUpLeg", "RightLeg", Vector3(-0.14, -0.98, 0.12), Vector3(-0.10, -0.96, -0.24))
+			if _bone_ids.has("Head"):
+				_pose_bone("Head", Quaternion(Vector3.UP, deg_to_rad(randf_range(-26.0, 26.0))))
 		if is_instance_valid(_visual_root):
 			if is_instance_valid(_death_tween):
 				_death_tween.kill()
+			var tgt_rot := Vector3(deg_to_rad(84.0 if fall_back else -86.0), 0.0, deg_to_rad(randf_range(-14.0, 14.0)))
 			_death_tween = create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
-			_death_tween.tween_property(_visual_root, "rotation:x", deg_to_rad(-88.0), 0.32)
-			_death_tween.parallel().tween_property(_visual_root, "position:y", 0.14, 0.32)
+			_death_tween.tween_property(_visual_root, "rotation", tgt_rot, 0.28)
+			_death_tween.parallel().tween_property(_visual_root, "position:y", 0.15, 0.28)
 		if is_instance_valid(mm):
 			if (mm.mode == "5v5" or mm.mode == "2v2") and str(WeaponDB.get_weapon(weapon_id).get("slot", "")) == "primary":
 				var dw := DroppedWeapon.new()

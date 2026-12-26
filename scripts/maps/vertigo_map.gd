@@ -32,10 +32,10 @@ func _ready() -> void:
 	var lower_slab: StandardMaterial3D = make_pbr("concrete_floor", Color("#64696e"), 0.26, 0.94)
 	var conc_wall: StandardMaterial3D = make_pbr("concrete_wall", Color("#787f86"), 0.26, 0.88, 0.0, 0.85)
 	var steel: StandardMaterial3D = make_pbr("steel_panel", Color("#405261"), 0.38, 0.45, 0.72)
-	var steel_dark: StandardMaterial3D = make_solid(Color("#25303a"), 0.48, 0.78)
-	var caution_y: StandardMaterial3D = make_solid(Color("#e5a922"), 0.58, 0.12)
-	var safety_o: StandardMaterial3D = make_solid(Color("#df5b22"), 0.68, 0.0)
-	var tarp_b: StandardMaterial3D = make_solid(Color("#2b618c"), 0.78, 0.0)
+	var steel_dark: StandardMaterial3D = make_pbr("steel_panel", Color("#283440"), 0.42, 0.46, 0.78)
+	var caution_y: StandardMaterial3D = make_textured_solid(Color("#e5a922"), "painted_metal", 0.85, 0.52, 0.18)
+	var safety_o: StandardMaterial3D = make_textured_solid(Color("#df5b22"), "painted_metal", 0.85, 0.58, 0.15)
+	var tarp_b: StandardMaterial3D = make_textured_solid(Color("#2b618c"), "fabric", 0.62, 0.84, 0.0)
 	var plywood: StandardMaterial3D = make_pbr("wood_crate", Color("#9a7952"), 0.42, 0.86)
 	var site_pad: StandardMaterial3D = make_pbr("tile_floor", Color("#7a8086"), 0.36, 0.88)
 
@@ -124,6 +124,11 @@ func _ready() -> void:
 	add_box("Elev_Shaft_Door1", Vector3(-4.0, 5.5, -19.0), Vector3(2.4, 3.0, 0.25), steel, true, true, false)
 	add_box("Elev_Shaft_Door2", Vector3(1.0, 5.5, -19.0), Vector3(2.4, 3.0, 0.25), steel, true, true, false)
 	add_lamp("Elev_WorkLight", Vector3(-1.5, 8.4, -13.5), Color("#d8ecff"), 2.1, 12.0, true)
+	# Galvanized HVAC rooftop units on Elevator Core + stacked drywall pallet cover in Upper Mid
+	add_box("Elev_HVAC_1", Vector3(-4.0, 10.1, -13.5), Vector3(2.8, 1.0, 3.6), steel, false, false, true)
+	add_box("Elev_HVAC_2", Vector3(1.6, 10.0, -14.2), Vector3(2.2, 0.85, 2.8), steel_dark, false, false, true)
+	add_box("Elev_HVAC_Duct", Vector3(-1.2, 9.9, -11.0), Vector3(4.8, 0.55, 0.72), steel, false, false, false)
+	add_crate_cover("Mid_Drywall_Pallet", Vector3(-7.2, 4.0, -2.2), Vector3(1.8, 1.25, 1.4), plywood)
 
 	# A Site iconic cover: Sandbags, Crane crates, Yellow/Steel Double Box, Blue Tarp walls
 	place_prop("sandbag_stack", Vector3(15.5, 4.0, 7.5), 14.0, 1.15)
@@ -146,7 +151,7 @@ func _ready() -> void:
 	# 5. TOWERING REAL LATTICE CRANE & PANORAMIC CITY SKYLINE
 	# ---------------------------------------------------------
 	place_prop("vertigo_crane", Vector3(44.0, -8.0, 14.0), 148.0, 38.0, false)
-	# Distant skyscraper towers below the construction deck for dramatic altitude!
+	# Distant skyscraper towers below the construction deck with horizontal steel floor bands
 	for tinfo in [
 		[Vector3(-56.0, -18.0, -22.0), Vector3(18.0, 62.0, 18.0), steel_dark],
 		[Vector3(-48.0, -22.0, 28.0), Vector3(20.0, 52.0, 16.0), conc_wall],
@@ -155,7 +160,12 @@ func _ready() -> void:
 		[Vector3(0.0, -20.0, -64.0), Vector3(28.0, 66.0, 16.0), steel_dark],
 		[Vector3(-28.0, -24.0, -58.0), Vector3(16.0, 54.0, 16.0), conc_wall],
 	]:
-		add_box("SkyTower_%d_%d" % [int(tinfo[0].x), int(tinfo[0].z)], tinfo[0], tinfo[1], tinfo[2], false, false, false)
+		var tp: Vector3 = tinfo[0]
+		var tsz: Vector3 = tinfo[1]
+		add_box("SkyTower_%d_%d" % [int(tp.x), int(tp.z)], tp, tsz, tinfo[2], false, false, false)
+		for band_i in range(3):
+			var by: float = tp.y + tsz.y * 0.5 - 5.0 - float(band_i) * 9.0
+			add_box("SkyBand_%d_%d_%d" % [int(tp.x), int(tp.z), band_i], Vector3(tp.x, by, tp.z), Vector3(tsz.x + 0.5, 0.45, tsz.z + 0.5), steel_dark if tinfo[2] != steel_dark else caution_y, false, false, false)
 
 	# CC0 Poly Haven construction props
 	place_prop("concrete_road_barrier", Vector3(19.0, 4.0, -13.5), 14.0, 0.94)
@@ -191,13 +201,19 @@ func _ready() -> void:
 
 func get_callout_name(pos: Vector3) -> String:
 	if pos.y < 1.8:
-		if pos.z > 18.0 and pos.x < 10.0:
+		if pos.z > 18.0 and pos.x < 8.0:
 			return "T BAŞLANGIÇ"
-		if pos.x >= 10.0:
-			return "ALT A RAMP"
+		if pos.x >= 8.0 and pos.x <= 13.5:
+			return "İSKELE (SCAFFOLD)"
+		if pos.x > 13.5:
+			return "A RAMP"
 		if pos.x <= -14.0:
 			return "B MERDİVEN ALT"
 		return "ALT KAT"
+	if pos.x >= -13.0 and pos.x <= -8.5 and pos.z >= -6.0 and pos.z <= 8.5:
+		return "MERDİVEN ODASI"
+	if pos.distance_to(Vector3(-20.0, 4.0, -16.5)) < 5.0:
+		return "JENERATÖR (B)"
 	if pos.x > 8.0 and pos.z > -12.0:
 		return "A BÖLGESİ"
 	if pos.x < -10.0 and pos.z < -6.0:

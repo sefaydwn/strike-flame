@@ -221,14 +221,20 @@ static func detect_surface(node: Node) -> String:
 		return "tile"
 	return "concrete"
 
+static func _fx_level() -> int:
+	return GameSettings.effect_detail if is_instance_valid(GameSettings) else 2
+
 func spawn_impact_sparks(pos: Vector3, normal: Vector3, is_flesh: bool = false, is_headshot: bool = false, surface: String = "stone") -> void:
+	var lv: int = _fx_level()
 	var n: Vector3 = normal.normalized()
 	var is_metal: bool = (not is_flesh and surface == "metal")
 	var is_wood: bool = (not is_flesh and surface == "wood")
 	var p := CPUParticles3D.new()
 	p.one_shot = true
 	p.explosiveness = 1.0
-	p.amount = 14 if is_headshot else (12 if is_metal else (8 if is_flesh else 7))
+	var base_amt: int = 14 if is_headshot else (12 if is_metal else (8 if is_flesh else 7))
+	var mult: float = 0.45 if lv == 0 else (0.75 if lv == 1 else 1.0)
+	p.amount = maxi(int(round(float(base_amt) * mult)), 3)
 	p.lifetime = 0.30 if (is_headshot or is_metal) else 0.22
 	p.direction = n
 	p.spread = 58.0 if (is_headshot or is_metal) else 44.0
@@ -253,8 +259,8 @@ func spawn_impact_sparks(pos: Vector3, normal: Vector3, is_flesh: bool = false, 
 	p.emitting = true
 	get_tree().create_timer(0.45).timeout.connect(p.queue_free)
 
-	# Soft wall dust puff (CS2 feel!)
-	if not is_flesh:
+	# Soft wall dust puff (CS2 feel, skipped on Low effect_detail)
+	if not is_flesh and lv >= 1:
 		var puff := MeshInstance3D.new()
 		var qm := QuadMesh.new()
 		qm.size = Vector2(0.32, 0.32)
@@ -277,6 +283,8 @@ func spawn_impact_sparks(pos: Vector3, normal: Vector3, is_flesh: bool = false, 
 		tw.chain().tween_callback(puff.queue_free)
 
 func spawn_shell_casing(world_pos: Vector3, right_dir: Vector3, up_dir: Vector3, floor_y: float = -999.0) -> void:
+	if _fx_level() == 0:
+		return
 	for c in _casings:
 		if float(c["life"]) <= 0.0:
 			var n: MeshInstance3D = c["node"]
@@ -290,6 +298,7 @@ func spawn_shell_casing(world_pos: Vector3, right_dir: Vector3, up_dir: Vector3,
 			return
 
 func spawn_explosion(pos: Vector3, radius: float = 4.5, is_flash: bool = false) -> void:
+	var lv: int = _fx_level()
 	var puff_tex: ImageTexture = get_soft_puff_texture()
 
 	# 1. Core bright flash billboard
@@ -338,8 +347,9 @@ func spawn_explosion(pos: Vector3, radius: float = 4.5, is_flash: bool = false) 
 	rtw.tween_property(rm, "albedo_color:a", 0.0, 0.36)
 	rtw.chain().tween_callback(ring.queue_free)
 
-	# 3. Layered fiery + dark debris smoke puffs
-	for i in range(6):
+	# 3. Layered fiery + dark debris smoke puffs (scaled by effect_detail)
+	var puff_n: int = 3 if lv == 0 else (4 if lv == 1 else 6)
+	for i in range(puff_n):
 		var s := MeshInstance3D.new()
 		var sq := QuadMesh.new()
 		var base_sz: float = randf_range(1.5, 2.4)
@@ -348,7 +358,7 @@ func spawn_explosion(pos: Vector3, radius: float = 4.5, is_flash: bool = false) 
 		var sm := StandardMaterial3D.new()
 		sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		sm.albedo_texture = puff_tex
-		var is_fire: bool = (i < 3)
+		var is_fire: bool = (i < maxi(puff_n / 2, 1))
 		sm.albedo_color = Color(1.0, 0.42, 0.10, 0.88) if is_fire else Color(0.18, 0.17, 0.16, 0.78)
 		sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		sm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
@@ -368,7 +378,7 @@ func spawn_explosion(pos: Vector3, radius: float = 4.5, is_flash: bool = false) 
 	var p := CPUParticles3D.new()
 	p.one_shot = true
 	p.explosiveness = 1.0
-	p.amount = 22
+	p.amount = 10 if lv == 0 else (16 if lv == 1 else 22)
 	p.lifetime = 0.62
 	p.spread = 180.0
 	p.initial_velocity_min = 4.5

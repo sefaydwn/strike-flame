@@ -36,6 +36,8 @@ func setup_roots() -> void:
 	add_child(nav_region)
 	nav_region.add_child(geometry_root)
 	add_child(decor_root)
+	if is_instance_valid(GameSettings) and not GameSettings.settings_changed.is_connected(apply_visual_settings):
+		GameSettings.settings_changed.connect(apply_visual_settings)
 
 func make_pbr(tex_name: String, tint: Color = Color.WHITE, tile_scale: float = 0.28, roughness_mult: float = 1.0, metallic: float = 0.0, normal_scale: float = 0.85) -> StandardMaterial3D:
 	var key: String = "%s_%s_%.2f_%.2f_%.2f" % [tex_name, tint.to_html(), tile_scale, roughness_mult, metallic]
@@ -57,8 +59,24 @@ func make_pbr(tex_name: String, tint: Color = Color.WHITE, tile_scale: float = 0
 		mat.normal_enabled = true
 		mat.normal_texture = ResourceLoader.load(nrm_path)
 		mat.normal_scale = normal_scale
+		mat.set_meta("has_nrm", true)
 	if ResourceLoader.exists(rgh_path):
 		mat.roughness_texture = ResourceLoader.load(rgh_path)
+	_mat_cache[key] = mat
+	return mat
+
+func make_textured_solid(color: Color, kind: String = "fabric", tile_scale: float = 0.65, roughness: float = 0.84, metallic: float = 0.0) -> StandardMaterial3D:
+	var key: String = "TS_%s_%s_%.2f_%.2f_%.2f" % [color.to_html(), kind, tile_scale, roughness, metallic]
+	if _mat_cache.has(key):
+		return _mat_cache[key]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.albedo_texture = SkinVisuals.get_surface_texture(kind)
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_scale = Vector3(tile_scale, tile_scale, tile_scale)
+	mat.roughness = roughness
+	mat.metallic = metallic
 	_mat_cache[key] = mat
 	return mat
 
@@ -76,6 +94,57 @@ func make_solid(color: Color, roughness: float = 0.72, metallic: float = 0.0, em
 		mat.emission_energy_multiplier = emission_energy
 	_mat_cache[key] = mat
 	return mat
+
+func apply_visual_settings() -> void:
+	var q: int = GameSettings.graphics_quality if is_instance_valid(GameSettings) else 2
+	var td: int = GameSettings.texture_detail if is_instance_valid(GameSettings) else 2
+	var ed: int = GameSettings.effect_detail if is_instance_valid(GameSettings) else 2
+
+	var sun := get_node_or_null("SunLight") as DirectionalLight3D
+	if is_instance_valid(sun):
+		sun.shadow_enabled = (q >= 1)
+		sun.directional_shadow_max_distance = 50.0 if q >= 2 else 32.0
+
+	var we := get_node_or_null("WorldEnv") as WorldEnvironment
+	if is_instance_valid(we) and we.environment != null:
+		we.environment.fog_enabled = (q >= 1)
+
+	if is_instance_valid(decor_root):
+		for child in decor_root.get_children():
+			if child is CPUParticles3D:
+				var cp := child as CPUParticles3D
+				cp.emitting = (ed >= 1)
+				cp.visible = (ed >= 1)
+			elif child is OmniLight3D:
+				(child as OmniLight3D).visible = (q >= 1)
+
+	var tf: BaseMaterial3D.TextureFilter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC if td >= 2 else BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	for v in _mat_cache.values():
+		if v is StandardMaterial3D:
+			var sm := v as StandardMaterial3D
+			sm.texture_filter = tf
+			if sm.has_meta("has_nrm"):
+				sm.normal_enabled = (td >= 1)
+
+	# Also apply texture filter to embedded GLB map materials (e.g. SandstoneMap)
+	for root_n in [geometry_root, decor_root]:
+		if not is_instance_valid(root_n):
+			continue
+		for mi_raw in root_n.find_children("*", "MeshInstance3D", true, false):
+			var mi := mi_raw as MeshInstance3D
+			if mi == null or mi.mesh == null:
+				continue
+			for si in range(mi.mesh.get_surface_count()):
+				var mat: Material = mi.get_surface_override_material(si)
+				if mat == null:
+					mat = mi.mesh.surface_get_material(si)
+				if mat is StandardMaterial3D:
+					var sm2 := mat as StandardMaterial3D
+					sm2.texture_filter = tf
+					if sm2.normal_texture != null and not sm2.has_meta("has_nrm"):
+						sm2.set_meta("has_nrm", true)
+					if sm2.has_meta("has_nrm"):
+						sm2.normal_enabled = (td >= 1)
 
 func add_radar_floor_rect(center_xz: Vector2, size_xz: Vector2, col: Color) -> void:
 	var hw: float = size_xz.x * 0.5
@@ -321,8 +390,8 @@ func add_building(node_name: String, center_xz: Vector2, size: Vector3, wall_mat
 			add_box(node_name + "_Roof", Vector3(cx, y_base + size.y + 0.36, cz), Vector3(size.x - 0.1, 0.26, size.z - 0.1), roof_mat, false, false, false)
 
 	if add_windows and size.y >= 4.4:
-		var glass_mat: StandardMaterial3D = make_solid(Color("#192734"), 0.22, 0.45)
-		var shut_mat: StandardMaterial3D = make_solid(shutter_col, 0.80, 0.0)
+		var glass_mat: StandardMaterial3D = make_textured_solid(Color("#192734"), "painted_metal", 0.9, 0.22, 0.55)
+		var shut_mat: StandardMaterial3D = make_pbr("wood_planks", shutter_col, 0.85, 0.82)
 		var wy: float = y_base + (size.y * 0.66 if size.y < 7.0 else size.y * 0.72)
 		# Place pairs of clean architectural windows on longer faces
 		var nx: int = clampi(int(size.x / 5.0), 1, 3)
@@ -332,6 +401,7 @@ func add_building(node_name: String, center_xz: Vector2, size: Vector3, wall_mat
 				var wz: float = cz + sz_sign * (size.z * 0.5 + 0.05)
 				add_box("%s_WinZ_%d_%d" % [node_name, i, int(sz_sign)], Vector3(wx, wy, wz), Vector3(1.15, 1.55, 0.08), glass_mat, false, false, false)
 				add_box("%s_ShZ_%d_%d" % [node_name, i, int(sz_sign)], Vector3(wx, wy, wz - sz_sign * 0.01), Vector3(1.65, 1.62, 0.05), shut_mat, false, false, false)
+				add_box("%s_SillZ_%d_%d" % [node_name, i, int(sz_sign)], Vector3(wx, wy - 0.86, wz + sz_sign * 0.08), Vector3(1.78, 0.14, 0.22), trim_mat, false, false, false)
 		var nz: int = clampi(int(size.z / 5.0), 1, 3)
 		for i in range(nz):
 			var wz2: float = cz + (float(i) - float(nz - 1) * 0.5) * 4.0
@@ -339,6 +409,7 @@ func add_building(node_name: String, center_xz: Vector2, size: Vector3, wall_mat
 				var wx2: float = cx + sx_sign * (size.x * 0.5 + 0.05)
 				add_box("%s_WinX_%d_%d" % [node_name, i, int(sx_sign)], Vector3(wx2, wy, wz2), Vector3(0.08, 1.55, 1.15), glass_mat, false, false, false)
 				add_box("%s_ShX_%d_%d" % [node_name, i, int(sx_sign)], Vector3(wx2 - sx_sign * 0.01, wy, wz2), Vector3(0.05, 1.62, 1.65), shut_mat, false, false, false)
+				add_box("%s_SillX_%d_%d" % [node_name, i, int(sx_sign)], Vector3(wx2 + sx_sign * 0.08, wy - 0.86, wz2), Vector3(0.22, 0.14, 1.78), trim_mat, false, false, false)
 
 func add_railing(node_name: String, p1: Vector3, p2: Vector3, height: float, mat: Material) -> void:
 	var vec: Vector3 = p2 - p1
@@ -347,7 +418,8 @@ func add_railing(node_name: String, p1: Vector3, p2: Vector3, height: float, mat
 		return
 	var mid: Vector3 = (p1 + p2) * 0.5
 	var yaw_deg: float = -rad_to_deg(atan2(vec.z, vec.x))
-	add_box(node_name + "_Top", mid + Vector3(0.0, height, 0.0), Vector3(len_xz, 0.08, 0.08), mat, true, false, false, Vector3(0.0, yaw_deg, 0.0))
+	var top_body: Node3D = add_box(node_name + "_Top", mid + Vector3(0.0, height, 0.0), Vector3(len_xz, 0.08, 0.08), mat, true, false, false, Vector3(0.0, yaw_deg, 0.0))
+	top_body.set_meta("surface", "metal")
 	add_box(node_name + "_Mid", mid + Vector3(0.0, height * 0.52, 0.0), Vector3(len_xz, 0.06, 0.06), mat, false, false, false, Vector3(0.0, yaw_deg, 0.0))
 	var posts: int = maxi(int(len_xz / 2.2) + 1, 2)
 	for i in range(posts):
@@ -356,17 +428,40 @@ func add_railing(node_name: String, p1: Vector3, p2: Vector3, height: float, mat
 		add_box("%s_P%d" % [node_name, i], pp + Vector3(0.0, height * 0.5, 0.0), Vector3(0.09, height, 0.09), mat, false, false, false)
 
 func add_awning(node_name: String, center: Vector3, size: Vector3, color: Color, tilt_x: float = 0.22, rot_y_deg: float = 0.0) -> void:
-	var mat: StandardMaterial3D = make_solid(color, 0.88, 0.0)
-	var mesh := MeshInstance3D.new()
-	mesh.name = node_name
+	var mat: StandardMaterial3D = make_textured_solid(color, "fabric", 0.75, 0.88, 0.0)
+	var steel_br: StandardMaterial3D = make_textured_solid(Color("#2d343d"), "painted_metal", 1.1, 0.48, 0.70)
+	var holder := Node3D.new()
+	holder.name = node_name
+	holder.position = center
+	holder.rotation_degrees = Vector3(rad_to_deg(tilt_x), rot_y_deg, 0.0)
+	decor_root.add_child(holder)
+
+	var cloth := MeshInstance3D.new()
 	var b := BoxMesh.new()
 	b.size = size
-	mesh.mesh = b
-	mesh.material_override = mat
-	mesh.position = center
-	mesh.rotation_degrees = Vector3(rad_to_deg(tilt_x), rot_y_deg, 0.0)
-	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	decor_root.add_child(mesh)
+	cloth.mesh = b
+	cloth.material_override = mat
+	cloth.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	holder.add_child(cloth)
+
+	var valance := MeshInstance3D.new()
+	var vb := BoxMesh.new()
+	vb.size = Vector3(size.x, 0.22, 0.06)
+	valance.mesh = vb
+	valance.material_override = mat
+	valance.position = Vector3(0.0, -0.09, size.z * 0.5)
+	valance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(valance)
+
+	for sx in [-1.0, 1.0]:
+		var br := MeshInstance3D.new()
+		var brb := BoxMesh.new()
+		brb.size = Vector3(0.08, 0.10, size.z * 0.85)
+		br.mesh = brb
+		br.material_override = steel_br
+		br.position = Vector3(sx * maxf(size.x * 0.40, 0.4), -0.09, 0.0)
+		br.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		holder.add_child(br)
 
 func add_site_decal(letter: String, center: Vector3, color: Color) -> void:
 	var border_mat: StandardMaterial3D = make_solid(color, 0.7, 0.0, color, 0.28)
@@ -437,7 +532,7 @@ func add_lamp(node_name: String, pos: Vector3, color: Color, energy: float = 2.6
 
 func add_crate_cover(node_name: String, pos: Vector3, size: Vector3, mat: Material, add_to_radar: bool = true, rot_y_deg: float = 0.0) -> void:
 	var body: Node3D = add_box(node_name, pos + Vector3(0, size.y * 0.5, 0), size, mat, true, add_to_radar, true, Vector3(0.0, rot_y_deg, 0.0))
-	var band: StandardMaterial3D = make_solid(Color("#382a1e"), 0.82)
+	var band: StandardMaterial3D = make_pbr("corrugated_metal", Color("#48382a"), 0.75, 0.56, 0.42)
 	add_box(node_name + "_BandTop", pos + Vector3(0, size.y - 0.07, 0), Vector3(size.x + 0.05, 0.10, size.z + 0.05), band, false, false, false, Vector3(0.0, rot_y_deg, 0.0))
 	add_box(node_name + "_BandBot", pos + Vector3(0, 0.07, 0), Vector3(size.x + 0.05, 0.10, size.z + 0.05), band, false, false, false, Vector3(0.0, rot_y_deg, 0.0))
 	body.set_meta("cover_type", "wood")
@@ -580,6 +675,7 @@ func bake_navigation() -> void:
 	nm.geometry_source_geometry_mode = NavigationMesh.SOURCE_GEOMETRY_ROOT_NODE_CHILDREN
 	nav_region.navigation_mesh = nm
 	nav_region.bake_navigation_mesh(false)
+	apply_visual_settings()
 
 func get_spawns(team: int, count: int) -> Array[Vector3]:
 	var src: Array[Vector3] = alpha_spawns if team == 0 else bravo_spawns

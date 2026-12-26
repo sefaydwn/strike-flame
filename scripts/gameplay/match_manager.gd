@@ -12,7 +12,7 @@ signal round_banner(title: String, subtitle: String, color: Color)
 signal match_over(won: bool, score_a: int, score_b: int)
 
 var mode := "5v5"
-var map_id: String = "dust2"
+var map_id: String = "sandstone"
 var state := "BUY" # "BUY", "LIVE", "ROUND_END", "MATCH_END"
 var round_num := 1
 var score_alpha := 0
@@ -50,7 +50,7 @@ func _ready() -> void:
 
 func start_match(selected_mode: String, selected_map: String) -> void:
 	mode = selected_mode if selected_mode in ["5v5", "2v2", "tdm"] else "5v5"
-	map_id = selected_map if selected_map in ["dust2", "inferno", "vertigo"] else "dust2"
+	map_id = selected_map if selected_map in ["sandstone", "dust2", "inferno", "vertigo"] else "sandstone"
 	state = "BUY"
 	round_num = 1
 	score_alpha = 0
@@ -63,6 +63,8 @@ func start_match(selected_mode: String, selected_map: String) -> void:
 
 	# Build selected map
 	match map_id:
+		"sandstone":
+			map_node = SandstoneMap.new()
 		"dust2":
 			map_node = Dust2Map.new()
 		"inferno":
@@ -70,7 +72,7 @@ func start_match(selected_mode: String, selected_map: String) -> void:
 		"vertigo":
 			map_node = VertigoMap.new()
 		_:
-			map_node = Dust2Map.new()
+			map_node = SandstoneMap.new()
 	get_parent().add_child(map_node)
 
 	# Spawn local player

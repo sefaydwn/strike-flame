@@ -18,7 +18,7 @@ var cases_opened: int = 0
 var claimed_missions: Array[String] = []
 
 var selected_mode: String = "5v5" # "5v5", "2v2", "tdm"
-var selected_map: String = "dust2" # "dust2", "inferno", "vertigo"
+var selected_map: String = "sandstone" # "sandstone", "dust2", "inferno", "vertigo"
 var showcase_weapon: String = "ak47"
 
 # Unlocked skin IDs (starts with default + desert_camo + carbon + cyber_ice unlocked)
@@ -79,8 +79,8 @@ func load_profile() -> void:
 	selected_map = str(cfg.get_value("selection", "map", selected_map))
 	if not (selected_mode in ["5v5", "2v2", "tdm"]):
 		selected_mode = "5v5"
-	if not (selected_map in ["dust2", "inferno", "vertigo"]):
-		selected_map = "dust2"
+	if not (selected_map in ["sandstone", "dust2", "inferno", "vertigo"]):
+		selected_map = "sandstone"
 	showcase_weapon = str(cfg.get_value("selection", "showcase_weapon", showcase_weapon))
 	var saved_claimed: Variant = cfg.get_value("missions", "claimed", claimed_missions)
 	if saved_claimed is Array:

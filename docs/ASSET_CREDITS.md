@@ -2,13 +2,11 @@
 
 All bundled third-party assets in **STRIKE FLAME** are verified **CC0 1.0 Public Domain** assets. Original models, scripts, shaders, SVG icons, and synthesized sound effects were authored directly for this repository.
 
-## 3D Characters (CC0)
-- **Grab3D — Rigged Tactical Soldier (`assets/characters/alpha_swat.glb`)** and **Rigged Female Soldier (`assets/characters/bravo_soldier.glb`)**
-  - Source URLs:
-    - `https://grab3d.com/dl/soldier-rigged/soldier-rigged.glb`
-    - `https://grab3d.com/dl/female-soldier-rigged/female-soldier-rigged.glb`
-  - Mobile optimization via `tools/optimize_characters.py`: decimated above Armature modifier in REST pose (`~12,500 tris`, 24 bones, `walk`/`run` animations preserved, vertex groups & UVs intact), Base Color resized to `1024px` JPEG, Normal & ORM resized to `512px` JPEG.
-  - License: CC0 1.0 Universal
+## User-Provided 3D Assets (Workspace Uploads — v0.10.0)
+- **Counter-Terrorist SAS (`assets/characters/alpha_swat.glb`)** — Converted from user-supplied `CTM_SAS__CS2_Agent_Model-8i46c2.usdz` via `tools/import_usdz_assets.py` (82 bones, 6 meshes, 18,451 tris, 1024px BaseColor, 512px Normal & packed ORM, canonical humanoid joint names).
+- **Terrorist Phoenix (`assets/characters/bravo_soldier.glb`)** — Converted from user-supplied `PHOENIX__CS2_Agent_Model-wix5zi.usdz` via `tools/import_usdz_assets.py` (72 bones, 5 meshes, 17,715 tris, 1024px BaseColor, 512px Normal & packed ORM, canonical humanoid joint names).
+- **Sandstone 3D Map (`assets/maps/sandstone.glb`, `assets/maps/sandstone_radar.json`, `assets/ui/map_sandstone.jpg`)** — Converted from user-supplied `Sendstone_new-00vexd.usdz` via `tools/import_usdz_assets.py` (8 textured meshes, 65,389 tris, preserved alpha cutouts/decals, 233 merged radar wall rects, Cycles CPU preview render).
+- *Note: These three assets were supplied directly by the repository owner in this workspace. Prior v0.9.0 Grab3D CC0 character sidecars were replaced. Verify redistribution licensing before any public store release.*
 
 ## Fonts
 - **DejaVu Sans Condensed** (`assets/fonts/condensed_bold.ttf`, `assets/fonts/condensed_regular.ttf`)

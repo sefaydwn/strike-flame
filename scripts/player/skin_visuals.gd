@@ -139,6 +139,18 @@ static func get_surface_texture(kind: String) -> ImageTexture:
 					var wy: float = sin(float(y) * 1.5708)
 					var cell: float = 0.08 if ((x + y) % 2 == 0) else -0.05
 					lum = clampf(0.91 + (wx * wy) * 0.06 + cell * 0.5 + (h - 0.5) * 0.06, 0.76, 1.10)
+				"fabric":
+					# Heavy outdoor canvas / ripstop tarp weave with periodic seam ribs
+					var warp: float = sin(float(x) * 1.0472) * 0.06
+					var weft: float = sin(float(y) * 1.0472) * 0.06
+					var seam: float = -0.10 if (x % 32 == 0 or y % 32 == 0) else (0.04 if (x % 32 == 1 or y % 32 == 1) else 0.0)
+					lum = clampf(0.92 + warp + weft + seam + (h - 0.5) * 0.10, 0.76, 1.10)
+				"painted_metal":
+					# Powder-coated industrial steel with subtle rolled streaks & speckle wear
+					var roll: float = sin(float(y) * 0.85 + sin(u * TAU * 2.0) * 0.35) * 0.045
+					var spec: float = (h - 0.5) * 0.11
+					var edge_wear: float = 0.05 if ((x % 64 < 2) or (y % 64 < 2)) else 0.0
+					lum = clampf(0.93 + roll + spec + edge_wear, 0.80, 1.08)
 				_:
 					lum = 1.0
 			img.set_pixel(x, y, Color(lum, lum, lum, 1.0))
@@ -165,4 +177,7 @@ static func apply_surface_detail(mat: StandardMaterial3D, kind: String, uv_scale
 			mat.roughness = maxf(mat.roughness, 0.58)
 		"glove":
 			mat.roughness = maxf(mat.roughness, 0.74)
-
+		"fabric":
+			mat.roughness = maxf(mat.roughness, 0.86)
+		"painted_metal":
+			mat.roughness = maxf(mat.roughness, 0.46)

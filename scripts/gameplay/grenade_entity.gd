@@ -210,13 +210,15 @@ func _spawn_smoke_cloud(pos: Vector3) -> void:
 	lower_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	lower_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 
-	# 16 overlapping soft volumetric billboard puffs arranged in a natural billowing dome
-	var puff_count: int = 16
+	# Overlapping soft volumetric billboard puffs arranged in a natural billowing dome
+	var lv: int = GameSettings.effect_detail if is_instance_valid(GameSettings) else 2
+	var puff_count: int = 10 if lv == 0 else (13 if lv == 1 else 16)
+	var sz_mult: float = 1.18 if lv == 0 else (1.08 if lv == 1 else 1.0)
 	for i in range(puff_count):
 		var angle: float = float(i) * (TAU / float(puff_count)) + randf_range(-0.22, 0.22)
-		var ring_r: float = randf_range(0.0, 2.35) if i < 11 else randf_range(0.4, 1.35)
-		var y_off: float = randf_range(-0.35, 1.15) if i < 11 else randf_range(1.15, 2.15)
-		var sz: float = randf_range(3.6, 5.1)
+		var ring_r: float = randf_range(0.0, 2.35) if i < int(puff_count * 0.7) else randf_range(0.4, 1.35)
+		var y_off: float = randf_range(-0.35, 1.15) if i < int(puff_count * 0.7) else randf_range(1.15, 2.15)
+		var sz: float = randf_range(3.6, 5.1) * sz_mult
 		var qm := QuadMesh.new()
 		qm.size = Vector2(sz, sz)
 		var m := MeshInstance3D.new()
