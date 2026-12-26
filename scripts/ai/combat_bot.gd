@@ -70,6 +70,9 @@ func _ready() -> void:
 	_cap_shape.radius = 0.36
 	_cap_shape.height = 1.76
 	_col_shape.shape = _cap_shape
+	floor_snap_length = 0.45
+	floor_max_angle = deg_to_rad(55.0)
+	max_slides = 8
 	_col_shape.position = Vector3(0, 0.88, 0)
 	add_child(_col_shape)
 
@@ -589,8 +592,17 @@ func _fire_at_target(target: Node3D, dist: float, diff: int) -> void:
 	var muzzle := global_position + Vector3.UP * (1.24 - 0.32 * _crouch_blend) - global_basis.z * 0.72
 	var aim_pt := target.global_position + Vector3.UP * randf_range(1.0, 1.5)
 	var spread := (0.14 if diff == 0 else (0.085 if diff == 1 else 0.048)) * (1.0 + dist * 0.01)
-	var dir := (aim_pt - muzzle).normalized() + Vector3(randf_range(-spread, spread), randf_range(-spread * 0.7, spread * 0.7), randf_range(-spread, spread))
-	var dest := muzzle + dir.normalized() * 55.0
+	var aim_dir: Vector3 = (aim_pt - muzzle).normalized()
+	# Apply recoil in the target-relative plane, not world X/Y/Z. This keeps
+	# the shot cone consistent regardless of which direction the bot is facing.
+	var right: Vector3 = aim_dir.cross(Vector3.UP)
+	if right.length_squared() < 0.001:
+		right = Vector3.RIGHT
+	else:
+		right = right.normalized()
+	var up: Vector3 = right.cross(aim_dir).normalized()
+	var shot_dir: Vector3 = (aim_dir + right * randf_range(-spread, spread) + up * randf_range(-spread * 0.7, spread * 0.7)).normalized()
+	var dest := muzzle + shot_dir * 55.0
 
 	if is_instance_valid(_muzzle_flash):
 		_muzzle_flash.visible = true

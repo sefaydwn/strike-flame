@@ -73,6 +73,11 @@ func _ready() -> void:
 	add_to_group("team_alpha")
 	collision_layer = 2
 	collision_mask = 1
+	# A slightly longer snap and a realistic walkable slope help the capsule
+	# stay attached to the smooth stair ramps built by MapBuilder.
+	floor_snap_length = 0.45
+	floor_max_angle = deg_to_rad(55.0)
+	max_slides = 8
 
 	col_shape = CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()

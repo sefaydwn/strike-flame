@@ -40,7 +40,7 @@ func setup_roots() -> void:
 		GameSettings.settings_changed.connect(apply_visual_settings)
 
 func make_pbr(tex_name: String, tint: Color = Color.WHITE, tile_scale: float = 0.28, roughness_mult: float = 1.0, metallic: float = 0.0, normal_scale: float = 0.85) -> StandardMaterial3D:
-	var key: String = "%s_%s_%.2f_%.2f_%.2f" % [tex_name, tint.to_html(), tile_scale, roughness_mult, metallic]
+	var key: String = "%s_%s_%.3f_%.3f_%.3f_%.3f" % [tex_name, tint.to_html(), tile_scale, roughness_mult, metallic, normal_scale]
 	if _mat_cache.has(key):
 		return _mat_cache[key]
 	var mat := StandardMaterial3D.new()
@@ -81,7 +81,7 @@ func make_textured_solid(color: Color, kind: String = "fabric", tile_scale: floa
 	return mat
 
 func make_solid(color: Color, roughness: float = 0.72, metallic: float = 0.0, emission: Color = Color.BLACK, emission_energy: float = 0.0) -> StandardMaterial3D:
-	var key: String = "S_%s_%.2f_%.2f_%.2f" % [color.to_html(), roughness, metallic, emission_energy]
+	var key: String = "S_%s_%.3f_%.3f_%s_%.3f" % [color.to_html(), roughness, metallic, emission.to_html(), emission_energy]
 	if _mat_cache.has(key):
 		return _mat_cache[key]
 	var mat := StandardMaterial3D.new()

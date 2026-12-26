@@ -57,6 +57,10 @@ func _notification(what: int) -> void:
 		_release_all()
 
 func _release_all() -> void:
+	# Releasing the use control must also cancel an in-progress C4 defuse.
+	# This runs on focus loss, modal blocking, and other forced input releases.
+	if is_instance_valid(player) and player.has_method("try_bomb_action"):
+		player.try_bomb_action(false)
 	_joy_touch = -1
 	_look_touch = -1
 	_fire_drag_touch = -1
