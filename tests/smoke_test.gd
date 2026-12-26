@@ -318,6 +318,8 @@ func _run() -> void:
 		root.add_child(ms)
 		for _i in range(6):
 			await process_frame
+		await physics_frame
+		await physics_frame
 		var mm: Node = get_first_node_in_group("match_manager")
 		_check(mm != null, "MatchManager active on sandstone")
 		if mm != null:
@@ -410,6 +412,8 @@ func _run() -> void:
 		root.add_child(ms2)
 		for _i in range(5):
 			await process_frame
+		await physics_frame
+		await physics_frame
 		var mm2: Node = get_first_node_in_group("match_manager")
 		_check(mm2 != null and str(mm2.get("state")) == "TEAM_SELECT", "2v2 starts in TEAM_SELECT")
 		if mm2 != null:

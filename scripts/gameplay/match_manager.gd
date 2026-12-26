@@ -81,6 +81,10 @@ func start_match(selected_mode: String, selected_map: String) -> void:
 	stats["SEN"] = {"team": 0, "kills": 0, "deaths": 0, "hs": 0}
 
 	await get_tree().process_frame
+	# Navigation baking is synchronized by the physics server; wait before the
+	# first player/bot spawn so no mode uses unchecked authored coordinates.
+	await get_tree().physics_frame
+	await get_tree().physics_frame
 
 	if mode == "training":
 		_initial_team_picked = true

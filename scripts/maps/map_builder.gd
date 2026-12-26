@@ -767,7 +767,8 @@ func _get_spawn_anchor(nav_map: RID) -> Vector3:
 	var y_hint: float = 0.0
 	if not alpha_spawns.is_empty() and not bravo_spawns.is_empty():
 		y_hint = (alpha_spawns[0].y + bravo_spawns[0].y) * 0.5
-	for y in [y_hint, 0.0]:
+	var y_probes: Array[float] = [y_hint, 0.0]
+	for y in y_probes:
 		var probe := Vector3(center.x, y, center.y)
 		var point: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, probe)
 		if NavigationServer3D.map_get_closest_point_owner(nav_map, point).is_valid():
