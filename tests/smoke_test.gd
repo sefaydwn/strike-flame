@@ -106,6 +106,15 @@ func _check_map_spawn_points(m: MapBuilder, label: String) -> void:
 		y_hint = (m.alpha_spawns[0].y + m.bravo_spawns[0].y) * 0.5
 	var anchor: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, Vector3(center.x, y_hint, center.y))
 	_check(NavigationServer3D.map_get_closest_point_owner(nav_map, anchor).is_valid(), label + " has navigation anchor")
+	var sites: Dictionary = m.get_bombsite_positions()
+	var site_keys: Array = sites.keys()
+	for site_key in site_keys:
+		var site_pos: Vector3 = sites[site_key] as Vector3
+		var site_floor: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, site_pos + Vector3.UP * 0.4)
+		_check(NavigationServer3D.map_get_closest_point_owner(nav_map, site_floor).is_valid(), label + " site " + str(site_key) + " is on playable NavMesh")
+		_check(Vector2(site_floor.x - site_pos.x, site_floor.z - site_pos.z).length() <= 4.0 and absf(site_floor.y - site_pos.y) <= 2.0, label + " site " + str(site_key) + " is near walkable floor")
+	if sites.size() == 2:
+		_check((sites["A"] as Vector3).distance_to(sites["B"] as Vector3) >= 8.0, label + " A/B sites are distinct")
 	for team_i in [0, 1]:
 		var spawns: Array[Vector3] = m.get_spawns(team_i, 5)
 		_check(spawns.size() == 5, label + " team %d returns five spawn points" % team_i)
@@ -439,6 +448,8 @@ func _run() -> void:
 		var mm3: Node = get_first_node_in_group("match_manager")
 		_check(mm3 != null, "MatchManager active on polygon training")
 		if mm3 != null:
+			if is_instance_valid(mm3.get("map_node")):
+				_check_map_spawn_points(mm3.get("map_node") as MapBuilder, "polygon")
 			_check(str(mm3.get("state")) == "LIVE", "Training skips TEAM_SELECT straight to LIVE")
 			_check(int(mm3.get("money")) == 16000, "Training starts with $16000")
 			_check(bool(mm3.call("buy_weapon", "awp")), "Training allows buying AWP")
