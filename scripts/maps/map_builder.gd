@@ -761,11 +761,83 @@ func bake_navigation() -> void:
 	nav_region.bake_navigation_mesh(false)
 	apply_visual_settings()
 
+func _get_spawn_anchor(nav_map: RID) -> Vector3:
+	# A spawn must belong to the connected playable navigation area, not an isolated roof or sealed container.
+	var center: Vector2 = map_bounds.get_center()
+	var y_hint: float = 0.0
+	if not alpha_spawns.is_empty() and not bravo_spawns.is_empty():
+		y_hint = (alpha_spawns[0].y + bravo_spawns[0].y) * 0.5
+	for y in [y_hint, 0.0]:
+		var probe := Vector3(center.x, y, center.y)
+		var point: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, probe)
+		if NavigationServer3D.map_get_closest_point_owner(nav_map, point).is_valid():
+			return point
+	return Vector3.INF
+
+func _spawn_has_route(nav_map: RID, point: Vector3, anchor: Vector3) -> bool:
+	if not NavigationServer3D.map_get_closest_point_owner(nav_map, point).is_valid():
+		return false
+	var path: PackedVector3Array = NavigationServer3D.map_get_path(nav_map, point, anchor, true)
+	return not path.is_empty() and path[path.size() - 1].distance_to(anchor) <= 1.5
+
+func _resolve_spawn_point(seed: Vector3, nav_map: RID, anchor: Vector3, occupied: Array[Vector3]) -> Vector3:
+	# Project to the baked floor and search locally if the authored coordinate is blocked or disconnected.
+	var inner_bounds: Rect2 = map_bounds.grow(-0.75)
+	var radii: Array[float] = [0.0, 1.25, 2.5, 3.75, 5.0, 6.25]
+	for radius in radii:
+		var directions: int = 1 if is_zero_approx(radius) else 8
+		for d in range(directions):
+			var offset := Vector2.ZERO
+			if radius > 0.0:
+				var angle: float = TAU * float(d) / 8.0
+				offset = Vector2(cos(angle), sin(angle)) * radius
+			var xz: Vector2 = Vector2(seed.x, seed.z) + offset
+			if not inner_bounds.has_point(xz):
+				continue
+			var nav_point: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, Vector3(xz.x, seed.y + 0.45, xz.y))
+			if not NavigationServer3D.map_get_closest_point_owner(nav_map, nav_point).is_valid():
+				continue
+			if Vector2(nav_point.x - xz.x, nav_point.z - xz.y).length() > 1.35:
+				continue
+			if absf(nav_point.y - seed.y) > 3.0 or not _spawn_has_route(nav_map, nav_point, anchor):
+				continue
+			var overlaps_spawn: bool = false
+			for prior in occupied:
+				if Vector2(prior.x - nav_point.x, prior.z - nav_point.z).length() < 0.9:
+					overlaps_spawn = true
+					break
+			if not overlaps_spawn:
+				return nav_point + Vector3.UP * 0.08
+	return Vector3.INF
+
 func get_spawns(team: int, count: int) -> Array[Vector3]:
 	var src: Array[Vector3] = alpha_spawns if team == 0 else bravo_spawns
 	var out: Array[Vector3] = []
+	if src.is_empty() or count <= 0:
+		return out
+	# Keep scene-construction fallback until the baked NavigationServer map is synchronized.
+	if not is_inside_tree() or get_world_3d() == null:
+		for i in range(count):
+			out.append(src[i % src.size()])
+		return out
+	var nav_map: RID = get_world_3d().navigation_map
+	if not nav_map.is_valid() or NavigationServer3D.map_get_iteration_id(nav_map) <= 0:
+		for i in range(count):
+			out.append(src[i % src.size()])
+		return out
+	var anchor: Vector3 = _get_spawn_anchor(nav_map)
+	if anchor == Vector3.INF:
+		push_warning("MapBuilder: no navigation anchor for %s; using authored spawn points." % map_id)
+		for i in range(count):
+			out.append(src[i % src.size()])
+		return out
 	for i in range(count):
-		out.append(src[i % src.size()])
+		var seed: Vector3 = src[i % src.size()]
+		var resolved: Vector3 = _resolve_spawn_point(seed, nav_map, anchor, out)
+		if resolved == Vector3.INF:
+			push_warning("MapBuilder: spawn %d on %s team %d failed navigation validation; using authored point." % [i, map_id, team])
+			resolved = seed
+		out.append(resolved)
 	return out
 
 func get_bombsite_positions() -> Dictionary:

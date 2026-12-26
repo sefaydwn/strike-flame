@@ -98,11 +98,34 @@ func _check_c4_assets() -> void:
 	be.queue_free()
 	await process_frame
 
+func _check_map_spawn_points(m: MapBuilder, label: String) -> void:
+	var nav_map: RID = m.get_world_3d().navigation_map
+	var center: Vector2 = m.map_bounds.get_center()
+	var y_hint: float = 0.0
+	if not m.alpha_spawns.is_empty() and not m.bravo_spawns.is_empty():
+		y_hint = (m.alpha_spawns[0].y + m.bravo_spawns[0].y) * 0.5
+	var anchor: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, Vector3(center.x, y_hint, center.y))
+	_check(NavigationServer3D.map_get_closest_point_owner(nav_map, anchor).is_valid(), label + " has navigation anchor")
+	for team_i in [0, 1]:
+		var spawns: Array[Vector3] = m.get_spawns(team_i, 5)
+		_check(spawns.size() == 5, label + " team %d returns five spawn points" % team_i)
+		for i in range(spawns.size()):
+			var p: Vector3 = spawns[i]
+			_check(m.map_bounds.grow(-0.75).has_point(Vector2(p.x, p.z)), label + " team %d spawn %d inside playable bounds" % [team_i, i])
+			var nearest: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, p - Vector3.UP * 0.08)
+			_check(NavigationServer3D.map_get_closest_point_owner(nav_map, nearest).is_valid(), label + " team %d spawn %d on NavMesh" % [team_i, i])
+			_check(Vector2(nearest.x - p.x, nearest.z - p.z).length() <= 0.25, label + " team %d spawn %d grounded" % [team_i, i])
+			var path: PackedVector3Array = NavigationServer3D.map_get_path(nav_map, nearest, anchor, true)
+			_check(not path.is_empty() and path[path.size() - 1].distance_to(anchor) <= 1.5, label + " team %d spawn %d connected to map" % [team_i, i])
+			if i > 0:
+				_check(Vector2(spawns[i - 1].x - p.x, spawns[i - 1].z - p.z).length() >= 0.85, label + " team %d spawns do not overlap" % team_i)
+
 func _check_imported_map(map_id: String, min_walls: int) -> void:
 	var m := ImportedMap.new(map_id)
 	root.add_child(m)
 	await process_frame
-	await process_frame
+	await physics_frame
+	await physics_frame
 	var walls: Array = m.get("radar_walls") as Array
 	_check(walls.size() >= min_walls, map_id + " radar walls >= %d (got %d)" % [min_walls, walls.size()])
 	var callout: String = m.get_callout_name(Vector3.ZERO)
@@ -111,6 +134,7 @@ func _check_imported_map(map_id: String, min_walls: int) -> void:
 	if is_instance_valid(m.nav_region) and m.nav_region.navigation_mesh != null:
 		poly_count = m.nav_region.navigation_mesh.get_polygon_count()
 	_check(poly_count > 0, map_id + " NavMesh polygons > 0 (got %d)" % poly_count)
+	_check_map_spawn_points(m, map_id)
 	m.queue_free()
 	await process_frame
 
@@ -298,6 +322,8 @@ func _run() -> void:
 		_check(mm != null, "MatchManager active on sandstone")
 		if mm != null:
 			_check(str(mm.get("state")) == "TEAM_SELECT", "5v5 starts in TEAM_SELECT")
+			if is_instance_valid(mm.get("map_node")):
+				_check_map_spawn_points(mm.get("map_node") as MapBuilder, "sandstone")
 			var player: Node = mm.get("player") as Node
 			var map_node: Node = mm.get("map_node") as Node
 			_check(is_instance_valid(player), "Local player spawned")
@@ -392,6 +418,8 @@ func _run() -> void:
 			var map2: Node = mm2.get("map_node") as Node
 			_check((mm2.get("bots") as Array).size() == 3, "2v2 spawned 3 bots")
 			_check(_count_team_members(mm2, 0) == 2 and _count_team_members(mm2, 1) == 2, "Strict 2v2 auto-balance")
+			if map2 != null:
+				_check_map_spawn_points(map2 as MapBuilder, "dust2_short")
 			_check(map2 != null and bool(map2.get("single_site")), "dust2_short single_site true")
 			_check(map2 != null and (map2.call("get_bombsite_positions") as Dictionary).size() == 1, "dust2_short has 1 bombsite")
 		ms2.queue_free()
