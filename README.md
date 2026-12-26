@@ -48,6 +48,11 @@ tools/
   render_ui_cards.py
 docs/
   ASSET_CREDITS.md
+.agents/
+  skills/       # Modüler ajan becerileri (godot-fps-gameplay, so2-mobile-ui, usdz-blender-pipeline)
+AGENTS.md       # Mimari harita, büyük dosya satır indeksi ve kurallar
+GEMINI.md       # Token tasarrufu protokolü ve skill yönlendiricisi
+SKILL.md        # 3 katmanlı Progressive Disclosure beceri kataloğu
 ```
 
 ## Derleme & APK
