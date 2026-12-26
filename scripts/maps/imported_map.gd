@@ -184,11 +184,11 @@ func _configure_map(id: String) -> void:
 			alpha_yaw = PI
 			bravo_yaw = 0.0
 			alpha_spawns = [
-				Vector3(-2.5, 2.40, -32.5),
-				Vector3(-0.43, 2.40, -32.25),
 				Vector3(3.5, 2.28, -31.5),
 				Vector3(-1.5, 2.28, -29.0),
 				Vector3(1.5, 2.28, -29.0),
+				Vector3(4.5, 2.28, -29.0),
+				Vector3(4.5, 2.28, -31.5),
 			]
 			bravo_spawns = [
 				Vector3(-2.5, 2.28, 27.0),

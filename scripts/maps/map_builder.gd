@@ -24,6 +24,8 @@ var decor_root: Node3D
 
 var _mat_cache: Dictionary = {}
 var _prop_cache: Dictionary = {}
+var _spawn_cache: Dictionary = {}
+var _spawn_cache_navigation_iteration: int = -1
 
 func _init() -> void:
 	nav_region = NavigationRegion3D.new()
@@ -758,11 +760,13 @@ func bake_navigation() -> void:
 	nm.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
 	nm.geometry_source_geometry_mode = NavigationMesh.SOURCE_GEOMETRY_ROOT_NODE_CHILDREN
 	nav_region.navigation_mesh = nm
+	_spawn_cache.clear()
+	_spawn_cache_navigation_iteration = -1
 	nav_region.bake_navigation_mesh(false)
 	apply_visual_settings()
 
 func _get_spawn_anchor(nav_map: RID) -> Vector3:
-	# A spawn must belong to the connected playable navigation area, not an isolated roof or sealed container.
+	# Select a central, walkable anchor. Spawn candidates must have a route to it.
 	var center: Vector2 = map_bounds.get_center()
 	var y_hint: float = 0.0
 	if not alpha_spawns.is_empty() and not bravo_spawns.is_empty():
@@ -771,9 +775,42 @@ func _get_spawn_anchor(nav_map: RID) -> Vector3:
 	for y in y_probes:
 		var probe := Vector3(center.x, y, center.y)
 		var point: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, probe)
-		if NavigationServer3D.map_get_closest_point_owner(nav_map, point).is_valid():
+		if NavigationServer3D.map_get_closest_point_owner(nav_map, point).is_valid() and _spawn_has_clearance(point):
 			return point
+	# Some custom maps have a blocked geometric center. Find a nearby reachable floor.
+	for radius in [2.0, 4.0, 6.0, 8.0, 10.0, 12.0]:
+		for i in range(16):
+			var angle: float = TAU * float(i) / 16.0
+			var probe := Vector3(center.x + cos(angle) * radius, y_hint + 0.45, center.y + sin(angle) * radius)
+			var point: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, probe)
+			if NavigationServer3D.map_get_closest_point_owner(nav_map, point).is_valid() and _spawn_has_clearance(point):
+				return point
 	return Vector3.INF
+
+func _spawn_has_clearance(point: Vector3) -> bool:
+	# PlayerController uses a 1.72m standing capsule. Check the centre and four
+	# shoulder points so a spawn cannot be inside a container wall or under a low ceiling.
+	var world: World3D = get_world_3d()
+	if world == null:
+		return false
+	var space: PhysicsDirectSpaceState3D = world.direct_space_state
+	if space == null:
+		return false
+	var offsets: Array[Vector2] = [
+		Vector2.ZERO,
+		Vector2(0.23, 0.0),
+		Vector2(-0.23, 0.0),
+		Vector2(0.0, 0.23),
+		Vector2(0.0, -0.23),
+	]
+	for offset in offsets:
+		var from := Vector3(point.x + offset.x, point.y + 0.34, point.z + offset.y)
+		var to := Vector3(point.x + offset.x, point.y + 1.86, point.z + offset.y)
+		var query := PhysicsRayQueryParameters3D.create(from, to, 1)
+		query.collide_with_areas = false
+		if not space.intersect_ray(query).is_empty():
+			return false
+	return true
 
 func _spawn_has_route(nav_map: RID, point: Vector3, anchor: Vector3) -> bool:
 	if not NavigationServer3D.map_get_closest_point_owner(nav_map, point).is_valid():
@@ -782,15 +819,17 @@ func _spawn_has_route(nav_map: RID, point: Vector3, anchor: Vector3) -> bool:
 	return not path.is_empty() and path[path.size() - 1].distance_to(anchor) <= 1.5
 
 func _resolve_spawn_point(seed: Vector3, nav_map: RID, anchor: Vector3, occupied: Array[Vector3]) -> Vector3:
-	# Project to the baked floor and search locally if the authored coordinate is blocked or disconnected.
+	# Search the authored location first, then progressively wider rings on the
+	# same team side. Each candidate is grounded, clear for a standing player,
+	# inside the playable bounds, and connected to the central map.
 	var inner_bounds: Rect2 = map_bounds.grow(-0.75)
-	var radii: Array[float] = [0.0, 1.25, 2.5, 3.75, 5.0, 6.25]
+	var radii: Array[float] = [0.0, 1.25, 2.5, 3.75, 5.0, 6.25, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0]
 	for radius in radii:
-		var directions: int = 1 if is_zero_approx(radius) else 8
+		var directions: int = 1 if is_zero_approx(radius) else 16
 		for d in range(directions):
 			var offset := Vector2.ZERO
 			if radius > 0.0:
-				var angle: float = TAU * float(d) / 8.0
+				var angle: float = TAU * float(d) / float(directions)
 				offset = Vector2(cos(angle), sin(angle)) * radius
 			var xz: Vector2 = Vector2(seed.x, seed.z) + offset
 			if not inner_bounds.has_point(xz):
@@ -800,7 +839,47 @@ func _resolve_spawn_point(seed: Vector3, nav_map: RID, anchor: Vector3, occupied
 				continue
 			if Vector2(nav_point.x - xz.x, nav_point.z - xz.y).length() > 1.35:
 				continue
-			if absf(nav_point.y - seed.y) > 3.0 or not _spawn_has_route(nav_map, nav_point, anchor):
+			if absf(nav_point.y - seed.y) > 3.5:
+				continue
+			if not _spawn_has_route(nav_map, nav_point, anchor) or not _spawn_has_clearance(nav_point):
+				continue
+			var overlaps_spawn: bool = false
+			for prior in occupied:
+				if Vector2(prior.x - nav_point.x, prior.z - nav_point.z).length() < 0.9:
+					overlaps_spawn = true
+					break
+			if not overlaps_spawn:
+				return nav_point + Vector3.UP * 0.08
+	return Vector3.INF
+
+func _resolve_team_fallback(team: int, nav_map: RID, anchor: Vector3, occupied: Array[Vector3]) -> Vector3:
+	# If a particular authored cluster is unusable, preserve that team's side
+	# of the map while searching for a valid point connected to the map anchor.
+	var src: Array[Vector3] = alpha_spawns if team == 0 else bravo_spawns
+	var team_center := Vector2.ZERO
+	for p in src:
+		team_center += Vector2(p.x, p.z)
+	team_center /= float(maxi(src.size(), 1))
+	var map_center: Vector2 = map_bounds.get_center()
+	var direction: Vector2 = (team_center - map_center).normalized()
+	if direction.length_squared() < 0.01:
+		direction = Vector2.LEFT if team == 0 else Vector2.RIGHT
+	var origin := map_center + direction * (minf(map_bounds.size.x, map_bounds.size.y) * 0.28)
+	var y_hint: float = src[0].y if not src.is_empty() else anchor.y
+	var radii: Array[float] = [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0]
+	for radius in radii:
+		for i in range(24 if radius > 0.0 else 1):
+			var angle: float = TAU * float(i) / 24.0
+			var offset := Vector2.ZERO if is_zero_approx(radius) else Vector2(cos(angle), sin(angle)) * radius
+			var xz: Vector2 = origin + offset
+			if not map_bounds.grow(-0.75).has_point(xz):
+				continue
+			var nav_point: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, Vector3(xz.x, y_hint + 0.45, xz.y))
+			if not NavigationServer3D.map_get_closest_point_owner(nav_map, nav_point).is_valid():
+				continue
+			if Vector2(nav_point.x - xz.x, nav_point.z - xz.y).length() > 1.5:
+				continue
+			if not _spawn_has_route(nav_map, nav_point, anchor) or not _spawn_has_clearance(nav_point):
 				continue
 			var overlaps_spawn: bool = false
 			for prior in occupied:
@@ -826,19 +905,28 @@ func get_spawns(team: int, count: int) -> Array[Vector3]:
 		for i in range(count):
 			out.append(src[i % src.size()])
 		return out
+	var iteration: int = NavigationServer3D.map_get_iteration_id(nav_map)
+	if iteration != _spawn_cache_navigation_iteration:
+		_spawn_cache.clear()
+		_spawn_cache_navigation_iteration = iteration
+	var cache_key: String = "%d:%d" % [team, count]
+	if _spawn_cache.has(cache_key):
+		return (_spawn_cache[cache_key] as Array[Vector3]).duplicate()
 	var anchor: Vector3 = _get_spawn_anchor(nav_map)
 	if anchor == Vector3.INF:
-		push_warning("MapBuilder: no navigation anchor for %s; using authored spawn points." % map_id)
-		for i in range(count):
-			out.append(src[i % src.size()])
+		push_error("MapBuilder: no clear navigation anchor for %s; refusing unsafe authored spawn fallback." % map_id)
 		return out
 	for i in range(count):
 		var seed: Vector3 = src[i % src.size()]
 		var resolved: Vector3 = _resolve_spawn_point(seed, nav_map, anchor, out)
 		if resolved == Vector3.INF:
-			push_warning("MapBuilder: spawn %d on %s team %d failed navigation validation; using authored point." % [i, map_id, team])
-			resolved = seed
+			resolved = _resolve_team_fallback(team, nav_map, anchor, out)
+		if resolved == Vector3.INF:
+			push_error("MapBuilder: no safe reachable spawn for %s team %d slot %d." % [map_id, team, i])
+			# Last-resort safe anchor avoids spawning the player inside invalid geometry.
+			resolved = anchor + Vector3.UP * 0.08
 		out.append(resolved)
+	_spawn_cache[cache_key] = out.duplicate()
 	return out
 
 func get_bombsite_positions() -> Dictionary:

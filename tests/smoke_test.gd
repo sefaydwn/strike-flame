@@ -124,6 +124,7 @@ func _check_map_spawn_points(m: MapBuilder, label: String) -> void:
 			var nearest: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, p - Vector3.UP * 0.08)
 			_check(NavigationServer3D.map_get_closest_point_owner(nav_map, nearest).is_valid(), label + " team %d spawn %d on NavMesh" % [team_i, i])
 			_check(Vector2(nearest.x - p.x, nearest.z - p.z).length() <= 0.25, label + " team %d spawn %d grounded" % [team_i, i])
+			_check(bool(m.call("_spawn_has_clearance", p - Vector3.UP * 0.08)), label + " team %d spawn %d has standing clearance" % [team_i, i])
 			var path: PackedVector3Array = NavigationServer3D.map_get_path(nav_map, nearest, anchor, true)
 			_check(not path.is_empty() and path[path.size() - 1].distance_to(anchor) <= 1.5, label + " team %d spawn %d connected to map" % [team_i, i])
 			if i > 0:
