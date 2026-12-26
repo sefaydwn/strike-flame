@@ -115,9 +115,14 @@ func _check_map_spawn_points(m: MapBuilder, label: String) -> void:
 		_check(Vector2(site_floor.x - site_pos.x, site_floor.z - site_pos.z).length() <= 4.0 and absf(site_floor.y - site_pos.y) <= 2.0, label + " site " + str(site_key) + " is near walkable floor")
 	if sites.size() == 2:
 		_check((sites["A"] as Vector3).distance_to(sites["B"] as Vector3) >= 8.0, label + " A/B sites are distinct")
+	var team_centers: Array[Vector2] = []
 	for team_i in [0, 1]:
 		var spawns: Array[Vector3] = m.get_spawns(team_i, 5)
 		_check(spawns.size() == 5, label + " team %d returns five spawn points" % team_i)
+		var team_center := Vector2.ZERO
+		for spawn_pos in spawns:
+			team_center += Vector2(spawn_pos.x, spawn_pos.z)
+		team_centers.append(team_center / float(maxi(spawns.size(), 1)))
 		for i in range(spawns.size()):
 			var p: Vector3 = spawns[i]
 			_check(m.map_bounds.grow(-0.75).has_point(Vector2(p.x, p.z)), label + " team %d spawn %d inside playable bounds" % [team_i, i])
@@ -129,6 +134,7 @@ func _check_map_spawn_points(m: MapBuilder, label: String) -> void:
 			_check(not path.is_empty() and path[path.size() - 1].distance_to(anchor) <= 1.5, label + " team %d spawn %d connected to map" % [team_i, i])
 			if i > 0:
 				_check(Vector2(spawns[i - 1].x - p.x, spawns[i - 1].z - p.z).length() >= 0.85, label + " team %d spawns do not overlap" % team_i)
+	_check(team_centers[0].distance_to(team_centers[1]) >= 6.0, label + " CT/T spawn regions remain separated")
 
 func _check_imported_map(map_id: String, min_walls: int) -> void:
 	var m := ImportedMap.new(map_id)
@@ -437,6 +443,33 @@ func _run() -> void:
 			_check(map2 != null and bool(map2.get("single_site")), "dust2_short single_site true")
 			_check(map2 != null and (map2.call("get_bombsite_positions") as Dictionary).size() == 1, "dust2_short has 1 bombsite")
 		ms2.queue_free()
+		await process_frame
+
+		# Stornig 2v2 — regression for the old CT container spawn.
+		pd.set("selected_mode", "2v2")
+		pd.set("selected_map", "stornig")
+		var ms_stornig: Node = match_ps.instantiate()
+		root.add_child(ms_stornig)
+		for _i in range(5):
+			await process_frame
+		await physics_frame
+		await physics_frame
+		var mm_stornig: Node = get_first_node_in_group("match_manager")
+		_check(mm_stornig != null and str(mm_stornig.get("state")) == "TEAM_SELECT", "Stornig 2v2 starts in TEAM_SELECT")
+		if mm_stornig != null:
+			mm_stornig.call("select_player_team", 0)
+			await process_frame
+			await physics_frame
+			var stornig_map: Node = mm_stornig.get("map_node") as Node
+			var stornig_player: Node3D = mm_stornig.get("player") as Node3D
+			_check(stornig_map != null, "Stornig map loaded in 2v2")
+			_check(_count_team_members(mm_stornig, 0) == 2 and _count_team_members(mm_stornig, 1) == 2, "Stornig 2v2 team balance")
+			if stornig_map != null:
+				_check_map_spawn_points(stornig_map as MapBuilder, "stornig 2v2")
+			if stornig_map != null and is_instance_valid(stornig_player):
+				_check(bool(stornig_map.call("_spawn_has_clearance", stornig_player.global_position - Vector3.UP * 0.08)), "Stornig player spawn has standing clearance")
+				_check(Vector2(stornig_player.global_position.x - 3.5, stornig_player.global_position.z + 31.5).length() <= 3.0, "Stornig CT player no longer spawns inside the container")
+		ms_stornig.queue_free()
 		await process_frame
 
 		# Training mode on Polygon
