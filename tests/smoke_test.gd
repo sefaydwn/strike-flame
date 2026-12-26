@@ -144,6 +144,16 @@ func _run() -> void:
 				if b0.has_method("get_headshot_height"):
 					var hs_h: float = float(b0.call("get_headshot_height"))
 					_check(hs_h >= 0.9 and hs_h <= 1.45, "Bot headshot height in bounds: %.2f" % hs_h)
+				var enemy_bot: CombatBot = null
+				for candidate in bots:
+					if (candidate as CombatBot).team != b0.team:
+						enemy_bot = candidate as CombatBot
+						break
+				if enemy_bot != null:
+					b0.apply_damage(1, enemy_bot.team, enemy_bot, false, "ak47")
+					_check(float(b0.call("get_target_memory_remaining")) > 5.0, "Bot remembers the attacker after taking damage")
+					var remembered: Vector3 = b0.call("get_last_known_target_position")
+					_check(remembered.distance_to(enemy_bot.global_position) < 0.1, "Bot stores last confirmed enemy position")
 			# Buy & gear checks
 			mm.set("money", 5000)
 			_check(bool(mm.call("buy_weapon", "ak47")), "Bought AK-47 during buy phase")
