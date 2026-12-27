@@ -40,6 +40,9 @@ var _gait := 0.0
 var _step_timer := 0.25
 var _retarget_timer := 0.0
 var _target: Node3D
+var _last_known_target_pos: Vector3 = Vector3.ZERO
+var _target_memory_timer: float = 0.0
+var _search_turn: float = 0.0
 var _shot_timer := 0.5
 var _burst_left := 0
 var _strafe_dir := 1.0
@@ -105,6 +108,12 @@ func is_alive() -> bool:
 func is_spotted() -> bool:
 	return _spotted_timer > 0.0
 
+func get_target_memory_remaining() -> float:
+	return _target_memory_timer
+
+func get_last_known_target_position() -> Vector3:
+	return _last_known_target_pos
+
 func get_headshot_height() -> float:
 	return 1.38 - 0.34 * _crouch_blend
 
@@ -120,6 +129,9 @@ func reset_bot(spawn_pos: Vector3, yaw: float, new_weapon: String) -> void:
 	has_defuse_kit = (team == 0 and not is_pistol and randf() < 0.55)
 	weapon_id = new_weapon
 	_target = null
+	_last_known_target_pos = Vector3.ZERO
+	_target_memory_timer = 0.0
+	_search_turn = 0.0
 	_blind_timer = 0.0
 	_is_defusing = false
 	_spotted_timer = 0.0
@@ -448,7 +460,11 @@ func _physics_process(delta: float) -> void:
 	var diff := GameSettings.bot_difficulty if is_instance_valid(GameSettings) else 1
 	var move_spd := 3.85 if diff == 0 else (4.45 if diff == 1 else 4.95)
 	var on_plant_site: bool = _is_carrier_on_site(mm)
-	var has_enemy_los: bool = is_instance_valid(_target) and _blind_timer <= 0.0 and _has_los(_target)
+	var has_enemy_los: bool = is_instance_valid(_target) and _target.is_alive() and _blind_timer <= 0.0 and _has_los(_target)
+	if has_enemy_los:
+		_last_known_target_pos = _target.global_position
+		_target_memory_timer = 4.5
+		_search_turn = 0.0
 	var enemy_dist: float = global_position.distance_to(_target.global_position) if has_enemy_los else 999.0
 
 	# Reliable C4 planting on site even if a far enemy peeks (>13m)!
@@ -501,6 +517,21 @@ func _physics_process(delta: float) -> void:
 			_combat_crouch = false
 			velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
 			velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
+	elif is_instance_valid(_target) and _target.is_alive() and _target_memory_timer > 0.0 and _blind_timer <= 0.0:
+		# Continue toward the last confirmed position after LOS breaks, then scan briefly.
+		_target_memory_timer = maxf(_target_memory_timer - delta, 0.0)
+		_combat_crouch = false
+		var memory_delta: Vector3 = _last_known_target_pos - global_position
+		memory_delta.y = 0.0
+		if memory_delta.length() > 1.35:
+			_move_toward_point(_last_known_target_pos, move_spd * 0.88, delta)
+		else:
+			velocity.x = move_toward(velocity.x, 0.0, 18.0 * delta)
+			velocity.z = move_toward(velocity.z, 0.0, 18.0 * delta)
+			_search_turn += delta
+			rotation.y += delta * 0.72
+		if _target_memory_timer <= 0.0:
+			_target = null
 	elif _is_defusing:
 		_plant_timer = 0.0
 		_combat_crouch = false
@@ -714,11 +745,31 @@ func _get_objective_pos(mm: MatchManager) -> Vector3:
 	var offset := Vector3(cos(squad_slot * 1.4) * 2.0, 0.0, sin(squad_slot * 1.4) * 2.0)
 	return site_pt + offset
 
+func _has_enough_defuse_time(remaining_fuse: float, safety_margin: float = 0.65) -> bool:
+	# Never commit to a defuse that cannot finish before the C4 detonates.
+	var required_time: float = 5.0 if has_defuse_kit else 10.0
+	return remaining_fuse > required_time + maxf(safety_margin, 0.0)
+
+func _is_nearest_defender_to_bomb(defenders: Array, bomb_position: Vector3) -> bool:
+	var own_distance: float = global_position.distance_to(bomb_position)
+	for candidate in defenders:
+		if candidate == self or not is_instance_valid(candidate) or not (candidate is Node3D):
+			continue
+		var ally: Node = candidate as Node
+		if ally.get("team") == null or int(ally.get("team")) != team or not ally.has_method("is_alive") or not ally.is_alive():
+			continue
+		if (candidate as Node3D).global_position.distance_to(bomb_position) + 0.05 < own_distance:
+			return false
+	return true
+
 func _handle_bomb_objective(mm: MatchManager) -> void:
 	if not is_instance_valid(mm) or (mm.mode != "5v5" and mm.mode != "2v2"):
 		return
 	if team != mm.attacking_team and mm.bomb_planted and not _is_defusing:
-		if global_position.distance_to(mm.bomb_pos) < 3.4:
+		var defenders: Array = mm.bots.duplicate()
+		if is_instance_valid(mm.player):
+			defenders.append(mm.player)
+		if global_position.distance_to(mm.bomb_pos) < 3.4 and _has_enough_defuse_time(mm.bomb_timer) and _is_nearest_defender_to_bomb(defenders, mm.bomb_pos):
 			_is_defusing = mm.begin_defuse(team, has_defuse_kit)
 
 func _find_target() -> Node3D:
@@ -845,6 +896,9 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, i
 			fall_back = (-global_basis.z).dot(to_att.normalized()) >= -0.15
 		if not _is_defusing:
 			_target = attacker as Node3D
+			_last_known_target_pos = (attacker as Node3D).global_position
+			_target_memory_timer = 5.5
+			_search_turn = 0.0
 			_retarget_timer = 0.25
 			if to_att.length_squared() > 0.1:
 				rotation.y = atan2(-to_att.x, -to_att.z)
