@@ -297,6 +297,20 @@ func _run() -> void:
 	rules_probe.player.free()
 	rules_probe.free()
 
+	# Player movement input and camera pitch/yaw limits.
+	var controls_probe := PlayerController.new()
+	root.add_child(controls_probe)
+	controls_probe.set_physics_process(false)
+	controls_probe.set_process(false)
+	controls_probe.apply_look_delta(Vector2(100.0, 50000.0), false)
+	_check(absf(rad_to_deg(controls_probe.head.rotation.x)) <= 84.001, "Camera pitch remains clamped to the safe 84-degree range")
+	var yaw_after_first_look: float = controls_probe.rotation.y
+	controls_probe.apply_look_delta(Vector2(100.0, 0.0), false)
+	_check(not is_equal_approx(controls_probe.rotation.y, yaw_after_first_look), "Camera look input updates player yaw")
+	controls_probe.request_jump()
+	_check(bool(controls_probe._jump_queued), "Jump input enters the movement buffer")
+	controls_probe.free()
+
 	# Bot combat memory, tactical C4 timing, and nearest-defender assignment.
 	var memory_bot := CombatBot.new()
 	var enemy_bot := CombatBot.new()
@@ -494,6 +508,14 @@ func _run() -> void:
 						if btn != null:
 							max_slot_h = maxf(max_slot_h, btn.get_combined_minimum_size().y)
 			_check(max_slot_h > 0.0 and max_slot_h <= 64.0, "HUD slot strip min height <= 64px (got %.1f)" % max_slot_h)
+		var buy_panel_centered: bool = false
+		for ch in ms.find_children("*", "Control", true, false):
+			var panel_var: Variant = ch.get("_buy_panel")
+			if panel_var is PanelContainer:
+				var bp: PanelContainer = panel_var as PanelContainer
+				buy_panel_centered = is_equal_approx(bp.anchor_left, 0.5) and is_equal_approx(bp.anchor_right, 0.5) and is_equal_approx(bp.anchor_top, 0.5) and is_equal_approx(bp.anchor_bottom, 0.5)
+				break
+		_check(buy_panel_centered, "In-match buy market remains anchored to screen center")
 		ms.queue_free()
 		await process_frame
 
