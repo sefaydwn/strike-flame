@@ -454,7 +454,10 @@ func _physics_process(delta: float) -> void:
 
 	_retarget_timer -= delta
 	if _retarget_timer <= 0.0 or not is_instance_valid(_target) or not _target.is_alive():
-		_target = _find_target()
+		var acquired_target: Node3D = _find_target()
+		# Preserve a live target through temporary LOS breaks so its memory window can run.
+		if is_instance_valid(acquired_target) or not is_instance_valid(_target) or not _target.is_alive():
+			_target = acquired_target
 		_retarget_timer = 0.32
 
 	var diff := GameSettings.bot_difficulty if is_instance_valid(GameSettings) else 1
@@ -517,7 +520,7 @@ func _physics_process(delta: float) -> void:
 			_combat_crouch = false
 			velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
 			velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
-	elif is_instance_valid(_target) and _target.is_alive() and _target_memory_timer > 0.0 and _blind_timer <= 0.0:
+	elif not _is_defusing and is_instance_valid(_target) and _target.is_alive() and _target_memory_timer > 0.0 and _blind_timer <= 0.0:
 		# Continue toward the last confirmed position after LOS breaks, then scan briefly.
 		_target_memory_timer = maxf(_target_memory_timer - delta, 0.0)
 		_combat_crouch = false
