@@ -413,8 +413,18 @@ func _process(delta: float) -> void:
 			bomb_timer -= delta
 			if is_instance_valid(bomb_entity):
 				bomb_entity.update_timer(bomb_timer, delta)
+			# An expired fuse resolves before defuse progress; the bomb cannot be
+			# defused on a frame where its timer has already reached zero.
+			if bomb_timer <= 0.0:
+				defusing = false
+				defuse_progress = 0.0
+				if is_instance_valid(bomb_entity):
+					bomb_entity.set_defusing(false)
+					bomb_entity.trigger_explosion()
+				_end_round(attacking_team, "BOMBA PATLADI")
+				return
 			if defusing:
-				defuse_progress += delta / defuse_duration
+				defuse_progress += delta / maxf(defuse_duration, 0.001)
 				if defuse_progress >= 1.0:
 					defusing = false
 					if is_instance_valid(bomb_entity):
@@ -426,11 +436,6 @@ func _process(delta: float) -> void:
 					AudioManager.play_2d("c4_defused", -1.5, 0.0)
 					_end_round(1 - attacking_team, "BOMBA İMHA EDİLDİ")
 					return
-			if bomb_timer <= 0.0:
-				if is_instance_valid(bomb_entity):
-					bomb_entity.trigger_explosion()
-				_end_round(attacking_team, "BOMBA PATLADI")
-				return
 		elif mode == "5v5" or mode == "2v2":
 			if bomb_dropped:
 				_check_dropped_bomb_pickup()
