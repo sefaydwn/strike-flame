@@ -278,7 +278,83 @@ func _run() -> void:
 	rules_probe.state = "LIVE"
 	_check(not rules_probe.is_combat_locked(), "Combat enabled during LIVE")
 	_check(not rules_probe.is_buy_frozen(), "Legacy input-freeze API permits LIVE")
+
+	# C4 fuse expiry wins over a defuse that would finish in the same frame.
+	rules_probe.mode = "5v5"
+	rules_probe.player = PlayerController.new()
+	rules_probe.attacking_team = 1
+	rules_probe.state = "LIVE"
+	rules_probe.bomb_planted = true
+	rules_probe.bomb_timer = 0.01
+	rules_probe.defusing = true
+	rules_probe.defuse_team = 0
+	rules_probe.defuse_duration = 0.01
+	rules_probe.defuse_progress = 0.99
+	rules_probe.call("_process", 0.02)
+	_check(str(rules_probe.state) == "ROUND_END", "Expired C4 resolves before same-frame defuse completion")
+	_check(int(rules_probe.score_bravo) == 1, "C4 detonation awards the round to the attacking team")
+	_check(not bool(rules_probe.defusing), "C4 detonation clears the defuse channel")
+	rules_probe.player.free()
 	rules_probe.free()
+
+	# Bot combat memory, tactical C4 timing, and nearest-defender assignment.
+	var memory_bot := CombatBot.new()
+	var enemy_bot := CombatBot.new()
+	var cover_bot := CombatBot.new()
+	memory_bot.team = 0
+	enemy_bot.team = 1
+	cover_bot.team = 0
+	root.add_child(memory_bot)
+	root.add_child(enemy_bot)
+	root.add_child(cover_bot)
+	enemy_bot.global_position = Vector3(2.0, 0.0, 0.0)
+	memory_bot.apply_damage(1, enemy_bot.team, enemy_bot, false, "ak47")
+	_check(memory_bot.get_target_memory_remaining() > 5.0, "Bot remembers attacker after taking damage")
+	_check(memory_bot.get_last_known_target_position().distance_to(enemy_bot.global_position) < 0.1, "Bot stores last confirmed enemy position")
+	memory_bot.has_defuse_kit = true
+	_check(memory_bot._has_enough_defuse_time(5.7), "Defuse-kit bot accepts a safe 5s fuse window")
+	_check(not memory_bot._has_enough_defuse_time(5.6), "Defuse-kit bot rejects an unsafe fuse window")
+	memory_bot.has_defuse_kit = false
+	_check(memory_bot._has_enough_defuse_time(10.7), "No-kit bot accepts a safe 10s fuse window")
+	_check(not memory_bot._has_enough_defuse_time(10.6), "No-kit bot rejects an unsafe fuse window")
+	memory_bot.global_position = Vector3.ZERO
+	cover_bot.global_position = Vector3(1.0, 0.0, 0.0)
+	_check(not memory_bot._is_nearest_defender_to_bomb([memory_bot, cover_bot], Vector3(2.0, 0.0, 0.0)), "Farther defender leaves defuse to nearer teammate")
+	cover_bot.global_position = Vector3(5.0, 0.0, 0.0)
+	_check(memory_bot._is_nearest_defender_to_bomb([memory_bot, cover_bot], Vector3(2.0, 0.0, 0.0)), "Nearest defender takes the defuse role")
+	memory_bot.free()
+	enemy_bot.free()
+	cover_bot.free()
+
+	# Simultaneous use touches must not cancel a defuse until both are released.
+	var touch_manager := MatchManager.new()
+	var touch_player := PlayerController.new()
+	touch_player.team = 0
+	touch_player._defusing = true
+	touch_manager.player = touch_player
+	touch_manager.state = "LIVE"
+	touch_manager.bomb_planted = true
+	touch_manager.attacking_team = 1
+	touch_manager.defusing = true
+	touch_manager.defuse_team = 0
+	root.add_child(touch_manager)
+	touch_manager.add_to_group("match_manager")
+	root.add_child(touch_player)
+	var touch_probe := TouchControls.new()
+	touch_probe.player = touch_player
+	root.add_child(touch_probe)
+	touch_probe._btn_touches[1] = "use"
+	touch_probe._btn_touches[2] = "use"
+	touch_probe._btn_touches.erase(1)
+	touch_probe._handle_btn("use", false)
+	_check(bool(touch_manager.defusing), "First released use touch does not cancel a second held use touch")
+	touch_probe._btn_touches.erase(2)
+	touch_probe._handle_btn("use", false)
+	_check(not bool(touch_manager.defusing), "Final use touch release cancels defuse")
+	touch_probe.queue_free()
+	touch_player.queue_free()
+	touch_manager.queue_free()
+	await process_frame
 
 	# Weapons, icons, and SFX
 	var weapons: Dictionary = wdb.get("WEAPONS") as Dictionary
