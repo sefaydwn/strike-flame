@@ -280,6 +280,28 @@ func _run() -> void:
 	_check(not rules_probe.is_buy_frozen(), "Legacy input-freeze API permits LIVE")
 	rules_probe.free()
 
+	# Bot C4 decision: respect the kit/no-kit fuse window and avoid duplicate
+	# defusers by assigning the channel to the nearest living defender.
+	var defuse_bot := CombatBot.new()
+	var cover_bot := CombatBot.new()
+	root.add_child(defuse_bot)
+	root.add_child(cover_bot)
+	defuse_bot.team = 0
+	cover_bot.team = 0
+	defuse_bot.has_defuse_kit = true
+	_check(defuse_bot._has_enough_defuse_time(5.7), "Defuse kit bot starts only when its 5s channel plus margin fits")
+	_check(not defuse_bot._has_enough_defuse_time(5.6), "Defuse kit bot rejects an unsafe fuse window")
+	defuse_bot.has_defuse_kit = false
+	_check(not defuse_bot._has_enough_defuse_time(10.6), "No-kit bot rejects a fuse window shorter than 10s plus margin")
+	_check(defuse_bot._has_enough_defuse_time(10.7), "No-kit bot accepts a safe 10s defuse window")
+	defuse_bot.global_position = Vector3(0.0, 0.0, 0.0)
+	cover_bot.global_position = Vector3(1.0, 0.0, 0.0)
+	_check(not defuse_bot._is_nearest_defender_to_bomb([defuse_bot, cover_bot], Vector3(2.0, 0.0, 0.0)), "Farther defender leaves defuse to nearer teammate")
+	cover_bot.global_position = Vector3(5.0, 0.0, 0.0)
+	_check(defuse_bot._is_nearest_defender_to_bomb([defuse_bot, cover_bot], Vector3(2.0, 0.0, 0.0)), "Nearest defender takes the defuse role")
+	defuse_bot.free()
+	cover_bot.free()
+
 	# Weapons, icons, and SFX
 	var weapons: Dictionary = wdb.get("WEAPONS") as Dictionary
 	var sound_paths: Dictionary = audio.get("SOUND_PATHS") as Dictionary

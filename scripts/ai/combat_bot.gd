@@ -714,11 +714,30 @@ func _get_objective_pos(mm: MatchManager) -> Vector3:
 	var offset := Vector3(cos(squad_slot * 1.4) * 2.0, 0.0, sin(squad_slot * 1.4) * 2.0)
 	return site_pt + offset
 
+func _has_enough_defuse_time(remaining_fuse: float, safety_margin: float = 0.65) -> bool:
+	# Never commit to a defuse that cannot finish before the C4 detonates.
+	var required_time: float = 5.0 if has_defuse_kit else 10.0
+	return remaining_fuse > required_time + maxf(safety_margin, 0.0)
+
+func _is_nearest_defender_to_bomb(defenders: Array, bomb_position: Vector3) -> bool:
+	# Only the closest living defender starts the channel; teammates stay free to
+	# cover entrances instead of all converging on the same defuse interaction.
+	var own_distance: float = global_position.distance_to(bomb_position)
+	for candidate in defenders:
+		if candidate == self or not is_instance_valid(candidate) or not (candidate is CombatBot):
+			continue
+		var ally := candidate as CombatBot
+		if ally.team != team or not ally.is_alive():
+			continue
+		if ally.global_position.distance_to(bomb_position) + 0.05 < own_distance:
+			return false
+	return true
+
 func _handle_bomb_objective(mm: MatchManager) -> void:
 	if not is_instance_valid(mm) or (mm.mode != "5v5" and mm.mode != "2v2"):
 		return
 	if team != mm.attacking_team and mm.bomb_planted and not _is_defusing:
-		if global_position.distance_to(mm.bomb_pos) < 3.4:
+		if global_position.distance_to(mm.bomb_pos) < 3.4 and _has_enough_defuse_time(mm.bomb_timer) and _is_nearest_defender_to_bomb(mm.bots, mm.bomb_pos):
 			_is_defusing = mm.begin_defuse(team, has_defuse_kit)
 
 func _find_target() -> Node3D:
