@@ -177,8 +177,7 @@ func _check_stair_climbing() -> void:
 	for i in range(4):
 		var h: float = 0.22 * float(i + 1)
 		var zc: float = -1.0 - 0.45 * float(i)
-		_make_box_body(rig, Vector3(0.0, h * 0.5, zc), Vector3(4.0, h, 0.45))
-	# Top landing platform covering Z=-2.55..-9.65 so 90-frame walk (7.5m) stays on the 0.88m deck
+		_make_box_body(rig, Vector3(0.0, h * 0.5, zc), Vector3(4.0, h, 0.45))	# Top landing platform covering Z=-2.55..-9.65 so 90-frame walk (7.5m) stays on the 0.88m deck
 	_make_box_body(rig, Vector3(0.0, 0.44, -6.10), Vector3(4.0, 0.88, 7.1))
 	# Also verify a single 0.38m high step on a parallel lane (x=3.5)
 	_make_box_body(rig, Vector3(3.5, 0.19, -1.2), Vector3(2.0, 0.38, 1.8))
@@ -278,6 +277,24 @@ func _run() -> void:
 	rules_probe.state = "LIVE"
 	_check(not rules_probe.is_combat_locked(), "Combat enabled during LIVE")
 	_check(not rules_probe.is_buy_frozen(), "Legacy input-freeze API permits LIVE")
+
+	# C4 fuse has priority when detonation and defuse would complete in the same frame.
+	rules_probe.mode = "5v5"
+	rules_probe.player = PlayerController.new()
+	root.add_child(rules_probe.player)
+	rules_probe.attacking_team = 1
+	rules_probe.state = "LIVE"
+	rules_probe.bomb_planted = true
+	rules_probe.bomb_timer = 0.01
+	rules_probe.defusing = true
+	rules_probe.defuse_team = 0
+	rules_probe.defuse_duration = 0.01
+	rules_probe.defuse_progress = 0.99
+	rules_probe.call("_process", 0.02)
+	_check(str(rules_probe.state) == "ROUND_END", "Expired C4 resolves the round before same-frame defuse completion")
+	_check(int(rules_probe.score_bravo) == 1, "C4 detonation awards the round to the attacking team")
+	_check(not bool(rules_probe.defusing), "C4 detonation clears the defuse channel")
+	rules_probe.player.queue_free()
 	rules_probe.free()
 
 	# Weapons, icons, and SFX
@@ -357,8 +374,7 @@ func _run() -> void:
 			_check(_count_team_members(mm, 0) == 5 and _count_team_members(mm, 1) == 5, "Strict 5v5 balance after T pick")
 			_check(str(player.call("active_weapon_id")) == "glock_18", "T pistol round equips glock_18")
 			_check(mm.get("bomb_carrier") == player, "Player carries C4 as T")
-			var ppos: Vector3 = (player as Node3D).global_position
-			_check(ppos.x > 25.0 and ppos.z > 12.0, "T spawns in Sandstone SE courtyard (got %s)" % str(ppos))
+			var ppos: Vector3 = (player as Node3D).global_position			_check(ppos.x > 25.0 and ppos.z > 12.0, "T spawns in Sandstone SE courtyard (got %s)" % str(ppos))
 
 			# Bomb plant snaps to floor
 			mm.set("state", "LIVE")
