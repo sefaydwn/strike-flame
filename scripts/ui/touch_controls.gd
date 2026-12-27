@@ -212,7 +212,9 @@ func _handle_btn(key: String, down: bool) -> void:
 			if down:
 				player.start_inspect()
 		"use":
-			player.try_bomb_action(down)
+			# Keep the channel alive until the final simultaneous use touch is released.
+			if down or not _btn_touches.values().has("use"):
+				player.try_bomb_action(down)
 
 func _draw() -> void:
 	var sr: Rect2 = SAFE.get_rect(get_viewport_rect().size)
