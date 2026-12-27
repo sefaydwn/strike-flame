@@ -177,7 +177,8 @@ func is_combat_locked() -> bool:
 	return state != "LIVE"
 
 func is_buy_frozen() -> bool:
-	# Keep the existing API for player/bot callers while applying the full combat lock.	return is_combat_locked()
+	# Keep the existing API for player/bot callers while applying the full combat lock.
+	return is_combat_locked()
 
 func can_buy_now() -> bool:
 	if state == "TEAM_SELECT":
@@ -356,7 +357,8 @@ func command_allies(cmd: String) -> void:
 					b.assigned_site = "A"
 			round_banner.emit("TELSİZ: A BÖLGESİ", "Takım arkadaşları A'ya yönlendirildi", Color("#ffab38"))
 		"B":
-			for b in bots:				if is_instance_valid(b) and b.team == player.team and b.is_alive():
+			for b in bots:
+				if is_instance_valid(b) and b.team == player.team and b.is_alive():
 					b.assigned_site = "B"
 			round_banner.emit("TELSİZ: B BÖLGESİ", "Takım arkadaşları B'ye yönlendirildi", Color("#3cd3e6"))
 		"HELP":
@@ -541,7 +543,8 @@ func plant_bomb(p_team: int, pos: Vector3) -> bool:
 	bomb_entity.position = bomb_pos
 	get_parent().add_child(bomb_entity)
 	if p_team == player.team:
-		money = mini(money + 300, 16000)		_match_cr_earned += 35
+		money = mini(money + 300, 16000)
+		_match_cr_earned += 35
 		ProfileData.record_plant()
 	round_banner.emit("BOMBA KURULDU!", "40 saniye kaldı!", Color("#ff5040"))
 	_emit_hud()
@@ -760,7 +763,8 @@ func _emit_hud() -> void:
 		"timer": bomb_timer if bomb_planted else timer,
 		"bomb_planted": bomb_planted,
 		"defusing": defusing,
-		"defuse_progress": defuse_progress,		"can_buy": can_buy_now(),
+		"defuse_progress": defuse_progress,
+		"can_buy": can_buy_now(),
 		"a_alive": a_states,
 		"b_alive": b_states,
 		"stats": stats,
