@@ -177,8 +177,7 @@ func is_combat_locked() -> bool:
 	return state != "LIVE"
 
 func is_buy_frozen() -> bool:
-	# Keep the existing API for player/bot callers while applying the full combat lock.
-	return is_combat_locked()
+	# Keep the existing API for player/bot callers while applying the full combat lock.	return is_combat_locked()
 
 func can_buy_now() -> bool:
 	if state == "TEAM_SELECT":
@@ -357,8 +356,7 @@ func command_allies(cmd: String) -> void:
 					b.assigned_site = "A"
 			round_banner.emit("TELSİZ: A BÖLGESİ", "Takım arkadaşları A'ya yönlendirildi", Color("#ffab38"))
 		"B":
-			for b in bots:
-				if is_instance_valid(b) and b.team == player.team and b.is_alive():
+			for b in bots:				if is_instance_valid(b) and b.team == player.team and b.is_alive():
 					b.assigned_site = "B"
 			round_banner.emit("TELSİZ: B BÖLGESİ", "Takım arkadaşları B'ye yönlendirildi", Color("#3cd3e6"))
 		"HELP":
@@ -413,8 +411,19 @@ func _process(delta: float) -> void:
 			bomb_timer -= delta
 			if is_instance_valid(bomb_entity):
 				bomb_entity.update_timer(bomb_timer, delta)
+			# Resolve the fuse before advancing the defuse channel. If both timers
+			# cross their threshold in the same physics frame, detonation wins;
+			# a defuse must complete while the bomb still has time remaining.
+			if bomb_timer <= 0.0:
+				defusing = false
+				defuse_progress = 0.0
+				if is_instance_valid(bomb_entity):
+					bomb_entity.set_defusing(false)
+					bomb_entity.trigger_explosion()
+				_end_round(attacking_team, "BOMBA PATLADI")
+				return
 			if defusing:
-				defuse_progress += delta / defuse_duration
+				defuse_progress += delta / maxf(defuse_duration, 0.001)
 				if defuse_progress >= 1.0:
 					defusing = false
 					if is_instance_valid(bomb_entity):
@@ -426,11 +435,6 @@ func _process(delta: float) -> void:
 					AudioManager.play_2d("c4_defused", -1.5, 0.0)
 					_end_round(1 - attacking_team, "BOMBA İMHA EDİLDİ")
 					return
-			if bomb_timer <= 0.0:
-				if is_instance_valid(bomb_entity):
-					bomb_entity.trigger_explosion()
-				_end_round(attacking_team, "BOMBA PATLADI")
-				return
 		elif mode == "5v5" or mode == "2v2":
 			if bomb_dropped:
 				_check_dropped_bomb_pickup()
@@ -537,8 +541,7 @@ func plant_bomb(p_team: int, pos: Vector3) -> bool:
 	bomb_entity.position = bomb_pos
 	get_parent().add_child(bomb_entity)
 	if p_team == player.team:
-		money = mini(money + 300, 16000)
-		_match_cr_earned += 35
+		money = mini(money + 300, 16000)		_match_cr_earned += 35
 		ProfileData.record_plant()
 	round_banner.emit("BOMBA KURULDU!", "40 saniye kaldı!", Color("#ff5040"))
 	_emit_hud()
@@ -757,8 +760,7 @@ func _emit_hud() -> void:
 		"timer": bomb_timer if bomb_planted else timer,
 		"bomb_planted": bomb_planted,
 		"defusing": defusing,
-		"defuse_progress": defuse_progress,
-		"can_buy": can_buy_now(),
+		"defuse_progress": defuse_progress,		"can_buy": can_buy_now(),
 		"a_alive": a_states,
 		"b_alive": b_states,
 		"stats": stats,
