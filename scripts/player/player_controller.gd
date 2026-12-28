@@ -22,6 +22,23 @@ const JUMP_VEL := 6.8
 const COYOTE_TIME := 0.12
 const JUMP_BUFFER := 0.14
 
+# The original weapon table was tuned for a much larger movement scale.
+# Keep weapon-to-weapon speed differences, but bring traversal back to
+# deliberate tactical-FPS pacing on the imported maps.
+const MOVE_SPEED_SCALE := 0.74
+const GROUND_ACCELERATION := 34.0
+const AIR_ACCELERATION := 6.5
+
+static func get_effective_move_speed(weapon_data: Dictionary, walking: bool = false, crouching: bool = false, scoped: bool = false) -> float:
+	var speed := maxf(float(weapon_data.get("move_speed", 6.2)), 0.0) * MOVE_SPEED_SCALE
+	if walking:
+		speed *= 0.56
+	if crouching:
+		speed *= 0.52
+	if scoped:
+		speed *= 0.58
+	return speed
+
 var team := 0 # 0=Alpha (CT), 1=Bravo (T)
 var health := 100
 var armor := 0
@@ -618,15 +635,8 @@ func _physics_process(delta: float) -> void:
 		in_vec = Vector2.ZERO
 	var dir := (global_basis * Vector3(in_vec.x, 0, in_vec.y)).normalized()
 	var w := WeaponDB.get_weapon(active_weapon_id())
-	var max_spd := float(w.get("move_speed", 6.2))
-	if Input.is_action_pressed("walk"):
-		max_spd *= 0.56
-	if _crouching:
-		max_spd *= 0.52
-	if _scope_level > 0:
-		max_spd *= 0.58
-
-	var accel := 42.0 if grounded else 9.0 # crisp CS2 counter-strafe acceleration!
+	var max_spd := get_effective_move_speed(w, Input.is_action_pressed("walk"), _crouching, _scope_level > 0)
+	var accel := GROUND_ACCELERATION if grounded else AIR_ACCELERATION
 	velocity.x = move_toward(velocity.x, dir.x * max_spd, accel * delta)
 	velocity.z = move_toward(velocity.z, dir.z * max_spd, accel * delta)
 	var step_dy: float = _move_and_step(delta, 0.48)
