@@ -289,6 +289,17 @@ func _run() -> void:
 		_check(ResourceLoader.exists(str(w["icon"])), "Weapon SVG exists: " + str(wid))
 		_check(sound_paths.has(str(w["sfx"])), "Weapon SFX registered: " + str(wid))
 
+	# Tactical movement tuning: preserve weapon speed tiers while reducing
+	# the previous oversized traversal speed and excessive air steering.
+	var rifle_speed: float = PlayerController.get_effective_move_speed(weapons["ak47"])
+	var knife_speed: float = PlayerController.get_effective_move_speed(weapons["knife"])
+	var walk_speed: float = PlayerController.get_effective_move_speed(weapons["ak47"], true)
+	var crouch_speed: float = PlayerController.get_effective_move_speed(weapons["ak47"], false, true)
+	_check(rifle_speed < 4.7 and rifle_speed > 4.3, "AK movement speed tuned to tactical pace (%.2f m/s)" % rifle_speed)
+	_check(knife_speed > rifle_speed and knife_speed < 5.8, "Knife retains a controlled movement advantage (%.2f m/s)" % knife_speed)
+	_check(walk_speed < rifle_speed and crouch_speed < rifle_speed, "Walk and crouch remain slower than rifle movement")
+	_check(PlayerController.AIR_ACCELERATION < PlayerController.GROUND_ACCELERATION, "Air steering is weaker than grounded counter-strafe acceleration")
+
 	# CS2 PBR operator rigs (18 bones + textures)
 	_check_rig("res://assets/characters/alpha_swat.glb", "Alpha SAS")
 	_check_rig("res://assets/characters/bravo_soldier.glb", "Bravo Phoenix")
