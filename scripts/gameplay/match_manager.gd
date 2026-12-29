@@ -81,10 +81,13 @@ func start_match(selected_mode: String, selected_map: String) -> void:
 	stats["SEN"] = {"team": 0, "kills": 0, "deaths": 0, "hs": 0}
 
 	await get_tree().process_frame
-	# Navigation baking is synchronized by the physics server; wait before the
-	# first player/bot spawn so no mode uses unchecked authored coordinates.
-	await get_tree().physics_frame
-	await get_tree().physics_frame
+	# Navigation baking is synchronized by the physics server; wait until the
+	# baked region is visible on the map before spawning players or bots.
+	var nav_map: RID = map_node.get_world_3d().navigation_map if (is_instance_valid(map_node) and map_node.get_world_3d() != null) else RID()
+	for _sync_i in range(8):
+		await get_tree().physics_frame
+		if nav_map.is_valid() and NavigationServer3D.map_get_iteration_id(nav_map) > 0 and NavigationServer3D.map_get_closest_point_owner(nav_map, Vector3.ZERO).is_valid():
+			break
 
 	if mode == "training":
 		_initial_team_picked = true
@@ -378,7 +381,11 @@ func _pick_bot_weapon(b_team: int, pistol_round: bool) -> String:
 		return "usp_s"
 	if pistol_round:
 		return "glock_18" if b_team == attacking_team else "usp_s"
-	var pool: Array[String] = ["m4a4", "m4a1_s", "famas", "p90", "mp9", "ssg08", "desert_eagle"] if b_team == 0 else ["ak47", "p90", "mp9", "ssg08", "awp", "nova"]
+	var pool: Array[String] = []
+	if b_team == 0:
+		pool = ["m4a4", "m4a1_s", "famas", "p90", "mp9", "ssg08", "desert_eagle"]
+	else:
+		pool = ["ak47", "p90", "mp9", "ssg08", "awp", "nova"]
 	return pool[randi() % pool.size()]
 
 func _half_round() -> int:

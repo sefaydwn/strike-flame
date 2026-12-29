@@ -746,13 +746,19 @@ func load_radar_json(radar_path: String) -> void:
 				radar_walls.append(Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3])))
 
 func bake_navigation() -> void:
+	if is_inside_tree() and get_world_3d() != null:
+		var nav_map: RID = get_world_3d().navigation_map
+		if not is_equal_approx(NavigationServer3D.map_get_cell_size(nav_map), 0.125):
+			NavigationServer3D.map_set_cell_size(nav_map, 0.125)
+		if not is_equal_approx(NavigationServer3D.map_get_cell_height(nav_map), 0.125):
+			NavigationServer3D.map_set_cell_height(nav_map, 0.125)
 	var nm := NavigationMesh.new()
-	nm.agent_radius = 0.50
-	nm.agent_height = 1.75
+	nm.cell_size = 0.125
+	nm.cell_height = 0.125
+	nm.agent_radius = 0.375
+	nm.agent_height = 1.625
 	nm.agent_max_climb = 0.50
-	nm.agent_max_slope = 47.0
-	nm.cell_size = 0.25
-	nm.cell_height = 0.25
+	nm.agent_max_slope = 55.0
 	nm.filter_baking_aabb = AABB(
 		Vector3(map_bounds.position.x - 2.0, -9.0, map_bounds.position.y - 2.0),
 		Vector3(map_bounds.size.x + 4.0, 26.0, map_bounds.size.y + 4.0)
@@ -766,7 +772,12 @@ func bake_navigation() -> void:
 	apply_visual_settings()
 
 func _get_spawn_anchor(nav_map: RID) -> Vector3:
-	# Select a central, walkable anchor. Spawn candidates must have a route to it.
+	# Select a walkable anchor on the main playable floor. Prefer Bombsite A on
+	# objective maps so elevated spawn terraces cannot snap the center probe onto a container roof.
+	if has_bombsites:
+		var site_pt: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, site_a + Vector3.UP * 0.35)
+		if NavigationServer3D.map_get_closest_point_owner(nav_map, site_pt).is_valid() and _spawn_has_clearance(site_pt):
+			return site_pt
 	var center: Vector2 = map_bounds.get_center()
 	var y_hint: float = 0.0
 	if not alpha_spawns.is_empty() and not bravo_spawns.is_empty():
@@ -901,7 +912,7 @@ func get_spawns(team: int, count: int) -> Array[Vector3]:
 			out.append(src[i % src.size()])
 		return out
 	var nav_map: RID = get_world_3d().navigation_map
-	if not nav_map.is_valid() or NavigationServer3D.map_get_iteration_id(nav_map) <= 0:
+	if not nav_map.is_valid() or NavigationServer3D.map_get_iteration_id(nav_map) <= 0 or not NavigationServer3D.map_get_closest_point_owner(nav_map, Vector3.ZERO).is_valid():
 		for i in range(count):
 			out.append(src[i % src.size()])
 		return out

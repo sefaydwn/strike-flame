@@ -24,16 +24,16 @@ var _last_ui_sig: String = ""
 
 # Normalized inside SafeArea rect (x, y, radius fraction of short edge, icon key)
 const BTN_DEFS := {
-	"fire": {"pos": Vector2(0.87, 0.69), "r": 0.112, "icon": "fire", "accent": Color("#ff9b2f")},
-	"fire_l": {"pos": Vector2(0.11, 0.36), "r": 0.078, "icon": "fire", "accent": Color("#ff9b2f")},
-	"aim": {"pos": Vector2(0.90, 0.44), "r": 0.074, "icon": "aim", "accent": Color("#3cd3e6")},
-	"walk": {"pos": Vector2(0.95, 0.18), "r": 0.052, "icon": "walk", "accent": Color("#79c9d2")},
-	"jump": {"pos": Vector2(0.75, 0.53), "r": 0.068, "icon": "jump", "accent": Color("#e8f2fa")},
-	"crouch": {"pos": Vector2(0.69, 0.78), "r": 0.068, "icon": "crouch", "accent": Color("#e8f2fa")},
-	"reload": {"pos": Vector2(0.77, 0.33), "r": 0.065, "icon": "reload", "accent": Color("#e8f2fa")},
-	"grenade": {"pos": Vector2(0.64, 0.39), "r": 0.060, "icon": "grenade", "accent": Color("#3de89a")},
-	"inspect": {"pos": Vector2(0.58, 0.80), "r": 0.052, "icon": "inspect", "accent": Color("#a9c0d0")},
-	"use": {"pos": Vector2(0.58, 0.60), "r": 0.068, "icon": "use", "accent": Color("#ffab38")},
+	"fire": {"pos": Vector2(0.86, 0.68), "r": 0.088, "icon": "fire", "accent": Color("#ff9b2f")},
+	"fire_l": {"pos": Vector2(0.19, 0.24), "r": 0.058, "icon": "fire", "accent": Color("#ff9b2f")},
+	"aim": {"pos": Vector2(0.91, 0.43), "r": 0.064, "icon": "aim", "accent": Color("#3cd3e6")},
+	"walk": {"pos": Vector2(0.95, 0.18), "r": 0.048, "icon": "walk", "accent": Color("#79c9d2")},
+	"jump": {"pos": Vector2(0.74, 0.52), "r": 0.060, "icon": "jump", "accent": Color("#e8f2fa")},
+	"crouch": {"pos": Vector2(0.70, 0.80), "r": 0.060, "icon": "crouch", "accent": Color("#e8f2fa")},
+	"reload": {"pos": Vector2(0.78, 0.32), "r": 0.058, "icon": "reload", "accent": Color("#e8f2fa")},
+	"grenade": {"pos": Vector2(0.65, 0.39), "r": 0.055, "icon": "grenade", "accent": Color("#3de89a")},
+	"inspect": {"pos": Vector2(0.58, 0.82), "r": 0.048, "icon": "inspect", "accent": Color("#a9c0d0")},
+	"use": {"pos": Vector2(0.58, 0.61), "r": 0.064, "icon": "use", "accent": Color("#ffab38")},
 }
 
 func _ready() -> void:
@@ -54,14 +54,16 @@ func _ready() -> void:
 	queue_redraw()
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
 		_release_all()
 
 func _release_all() -> void:
 	# Releasing the use control must also cancel an in-progress C4 defuse.
 	# This runs on focus loss, modal blocking, and other forced input releases.
-	if is_instance_valid(player) and player.has_method("try_bomb_action"):
-		player.try_bomb_action(false)
+	if is_instance_valid(player):
+		player.set_touch_firing(false)
+		if player.has_method("try_bomb_action"):
+			player.try_bomb_action(false)
 	_joy_touch = -1
 	_look_touch = -1
 	_fire_drag_touch = -1
@@ -119,7 +121,20 @@ func _btn_rad(key: String, sr: Rect2) -> float:
 	var sc: float = GameSettings.btn_scale if is_instance_valid(GameSettings) else 1.0
 	return float(def["r"]) * minf(sr.size.x, sr.size.y) * sc
 
+func _is_over_hud_button(pos: Vector2) -> bool:
+	var p_node: Node = get_parent()
+	if p_node == null:
+		return false
+	for ch in p_node.find_children("*", "BaseButton", true, false):
+		var btn := ch as BaseButton
+		if btn != null and btn.is_visible_in_tree() and not btn.disabled:
+			if btn.get_global_rect().grow(4.0).has_point(pos):
+				return true
+	return false
+
 func _on_touch_down(idx: int, pos: Vector2) -> void:
+	if _is_over_hud_button(pos):
+		return
 	var vp: Vector2 = get_viewport_rect().size
 	# Ignore touches inside top-right HUD button strip or bottom-center weapon/grenade strip
 	if pos.y < 64.0 and pos.x > vp.x - 270.0:
@@ -128,24 +143,28 @@ func _on_touch_down(idx: int, pos: Vector2) -> void:
 		return
 
 	var sr: Rect2 = SAFE.get_rect(vp)
+	var best_key: String = ""
+	var best_dist: float = INF
 	for raw_key in BTN_DEFS:
 		var key: String = str(raw_key)
 		if key == "use" and not (player._can_plant_here or player._can_defuse_here or not player._near_weapon_name.is_empty()):
 			continue
 		if key == "grenade" and player.total_grenades() <= 0:
 			continue
-		var sc_cur: float = GameSettings.btn_scale if is_instance_valid(GameSettings) else 1.0
-		var hit_mult: float = 1.08 if sc_cur > 1.15 else 1.18
-		if pos.distance_to(_btn_center(key, sr)) <= _btn_rad(key, sr) * hit_mult:
-			_btn_touches[idx] = key
-			if key == "fire":
-				_fire_drag_touch = idx
-			_handle_btn(key, true)
-			queue_redraw()
-			return
+		var d: float = pos.distance_to(_btn_center(key, sr))
+		if d <= _btn_rad(key, sr) and d < best_dist:
+			best_dist = d
+			best_key = key
+	if not best_key.is_empty():
+		_btn_touches[idx] = best_key
+		if best_key == "fire":
+			_fire_drag_touch = idx
+		_handle_btn(best_key, true)
+		queue_redraw()
+		return
 	var norm: Vector2 = (pos - sr.position) / sr.size
-	var left_zone: bool = (norm.x < 0.44) if not GameSettings.left_handed else (norm.x > 0.56)
-	if left_zone and norm.y > 0.40 and _joy_touch == -1:
+	var left_zone: bool = (norm.x < 0.42) if not GameSettings.left_handed else (norm.x > 0.58)
+	if left_zone and norm.y >= 0.45 and _joy_touch == -1:
 		_joy_touch = idx
 		_joy_origin = pos if GameSettings.dynamic_joystick else sr.position + Vector2(sr.size.x * (0.82 if GameSettings.left_handed else 0.16), sr.size.y * 0.72)
 		_update_joy(pos)
@@ -190,10 +209,10 @@ func _handle_btn(key: String, down: bool) -> void:
 	match key:
 		"fire", "fire_l":
 			if down:
-				Input.action_press("fire")
+				player.set_touch_firing(true)
 			else:
 				if not _btn_touches.values().has("fire") and not _btn_touches.values().has("fire_l"):
-					Input.action_release("fire")
+					player.set_touch_firing(false)
 		"aim":
 			if down:
 				player.toggle_scope()

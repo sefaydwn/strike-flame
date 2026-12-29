@@ -3,7 +3,7 @@
 Universal project context, architecture map, and hard guardrails for any coding agent working in `sefaydwn/strike-flame`.
 
 ## Project Snapshot
-- **Game:** STRIKE FLAME (`v0.11.0`) — offline tactical 3D mobile FPS (CS2 / Standoff 2 feel).
+- **Game:** STRIKE FLAME (`v0.12.0`) — offline tactical 3D mobile FPS (CS2 / Standoff 2 feel).
 - **Engine:** Godot `4.5.1` (`/home/antigravity/.local/godot/godot`), `gl_compatibility`, GDScript 2.0.
 - **Target:** Android `1280×720` (`canvas_items`, `expand`, `msaa_3d=0`).
 - **Modes:** `5v5` (Competitive), `2v2` (Wingman single-site), `tdm` (Deathmatch), `training` (Poligon — locked `\$16000`, infinite ammo, passive targets).

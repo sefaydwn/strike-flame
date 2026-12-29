@@ -2,7 +2,7 @@
 
 Godot 4.5.1 (GL Compatibility) ile Android için geliştirilmiş, çevrimdışı çalışan **CS2 / Standoff 2** tarzı taktiksel 3D FPS oyunu.
 
-## Öne Çıkan Özellikler (`v0.11.0`)
+## Öne Çıkan Özellikler (`v0.12.0`)
 - **7 Kullanıcı Sağlanan 3D Harita (Mod Kategorili):**
   - **5v5 Rekabetçi:** `Sandstone` *(varsayılan — düzeltilmiş CT/T doğuşları)*, `Sakura`, `CS Office`, `Nuke` (box-UV dokulu).
   - **2v2 Yoldaş (Tek Bölge):** `Dust II Short`, `Stornig`.

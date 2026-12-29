@@ -77,9 +77,13 @@ var _can_plant_here := false
 var _can_defuse_here := false
 var _near_weapon_name: String = ""
 var _trigger_held_last := false
+var _touch_firing: bool = false
 var _smooth_look_buf := Vector2.ZERO
 var _stair_eye_offset: float = 0.0
 var _eye_target_y: float = STAND_EYE
+
+func set_touch_firing(active: bool) -> void:
+	_touch_firing = active
 
 var head: Node3D
 var camera: Camera3D
@@ -167,6 +171,7 @@ func reset_for_round(spawn_pos: Vector3, yaw: float, keep_gear: bool, starter_pi
 	_defusing = false
 	_crouching = false
 	_trigger_held_last = false
+	_touch_firing = false
 	_jump_queued = false
 	_coyote = 0.0
 	_jump_buf = 0.0
@@ -541,7 +546,8 @@ func _process(delta: float) -> void:
 	# Firing logic (supports tap semi-auto AND hold full-auto!)
 	var mm := get_tree().get_first_node_in_group("match_manager") as MatchManager
 	var buy_open := is_instance_valid(mm) and mm.is_buy_frozen()
-	var fire_down := Input.is_action_pressed("fire") and not buy_open
+	var desktop_fire: bool = (not OS.has_feature("mobile")) and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED) and Input.is_action_pressed("fire")
+	var fire_down: bool = (_touch_firing or desktop_fire) and not buy_open
 	if fire_down:
 		var w := WeaponDB.get_weapon(active_weapon_id())
 		if bool(w.get("auto", false)) or not _trigger_held_last:
@@ -598,7 +604,7 @@ func _physics_process(delta: float) -> void:
 		switch_to_slot("knife")
 	if Input.is_action_just_pressed("grenade_throw"):
 		throw_grenade()
-	if Input.is_action_just_pressed("aim"):
+	if (not OS.has_feature("mobile")) and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED) and Input.is_action_just_pressed("aim"):
 		toggle_scope()
 	if Input.is_action_just_pressed("use"):
 		try_bomb_action(true)
@@ -864,6 +870,7 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, i
 	health_changed.emit(health, armor, has_helmet)
 	if health == 0:
 		_cancel_reload()
+		_touch_firing = false
 		_scope_level = 0
 		_ads_active = false
 		weapon_rig.set_ads(false)
@@ -879,6 +886,7 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, i
 
 func _enter_spectator() -> void:
 	_spectating = true
+	_touch_firing = false
 	weapon_rig.visible = false
 	camera.top_level = true
 	camera.current = true
