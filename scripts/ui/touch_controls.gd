@@ -27,6 +27,7 @@ const BTN_DEFS := {
 	"fire": {"pos": Vector2(0.87, 0.69), "r": 0.112, "icon": "fire", "accent": Color("#ff9b2f")},
 	"fire_l": {"pos": Vector2(0.11, 0.36), "r": 0.078, "icon": "fire", "accent": Color("#ff9b2f")},
 	"aim": {"pos": Vector2(0.90, 0.44), "r": 0.074, "icon": "aim", "accent": Color("#3cd3e6")},
+	"walk": {"pos": Vector2(0.95, 0.18), "r": 0.052, "icon": "walk", "accent": Color("#79c9d2")},
 	"jump": {"pos": Vector2(0.75, 0.53), "r": 0.068, "icon": "jump", "accent": Color("#e8f2fa")},
 	"crouch": {"pos": Vector2(0.69, 0.78), "r": 0.068, "icon": "crouch", "accent": Color("#e8f2fa")},
 	"reload": {"pos": Vector2(0.77, 0.33), "r": 0.065, "icon": "reload", "accent": Color("#e8f2fa")},
@@ -66,7 +67,7 @@ func _release_all() -> void:
 	_fire_drag_touch = -1
 	_joy_vec = Vector2.ZERO
 	_btn_touches.clear()
-	for a in ["move_left", "move_right", "move_forward", "move_back", "fire", "use"]:
+	for a in ["move_left", "move_right", "move_forward", "move_back", "fire", "use", "walk"]:
 		Input.action_release(a)
 	queue_redraw()
 
@@ -196,6 +197,11 @@ func _handle_btn(key: String, down: bool) -> void:
 		"aim":
 			if down:
 				player.toggle_scope()
+		"walk":
+			if down:
+				Input.action_press("walk")
+			else:
+				Input.action_release("walk")
 		"jump":
 			if down:
 				player.request_jump()
@@ -278,6 +284,8 @@ func _draw() -> void:
 			var isz: float = r * (0.94 if key == "use" else 1.16)
 			var iy_off: float = -r * 0.16 if key == "use" else 0.0
 			draw_texture_rect(tex, Rect2(c + Vector2(-isz * 0.5, -isz * 0.5 + iy_off), Vector2(isz, isz)), false, Color(accent if (active or key == "use") else Color.WHITE, (0.98 if active else 0.94) * op))
+		if key == "walk":
+			draw_string(hud_font, c + Vector2(-18.0, 4.0), "WALK", HORIZONTAL_ALIGNMENT_CENTER, 36.0, 10, Color(accent, op))
 		if key == "use":
 			var lbl: String = "İMHA" if show_defuse else ("KUR" if show_plant else "AL")
 			draw_string(hud_font, c + Vector2(-20.0, r * 0.62), lbl, HORIZONTAL_ALIGNMENT_CENTER, 40.0, 12, Color(accent, op))
