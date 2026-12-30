@@ -247,12 +247,12 @@ func _check_map_spawn_points(m: Node3D, label: String) -> void:
 	if mid == "sandstone" and sites.size() == 2:
 		var sa: Vector3 = sites["A"] as Vector3
 		var sb: Vector3 = sites["B"] as Vector3
-		_check(sa.x < 0.0 and sa.z > 0.0, "sandstone site A in SW quadrant")
-		_check(sb.x > 0.0 and sb.z < 0.0, "sandstone site B in NE quadrant")
+		_check(sa.x > 18.0 and sa.z < -25.0, "sandstone site A in north-east courtyard")
+		_check(sb.x > 6.0 and sb.z > 24.0, "sandstone site B in south-east courtyard")
 		_check(str(m.call("get_callout_name", sa)) == "A BÖLGESİ", "sandstone site A callout")
 		_check(str(m.call("get_callout_name", sb)) == "B BÖLGESİ", "sandstone site B callout")
-		_check(str(m.call("get_callout_name", alpha_raw[0] as Vector3)) == "CT BAŞLANGIÇ", "sandstone CT callout")
-		_check(str(m.call("get_callout_name", bravo_raw[0] as Vector3)) == "T BAŞLANGIÇ", "sandstone T callout")
+		_check(str(m.call("get_callout_name", alpha_raw[0] as Vector3)) == "CT ÜSSÜ", "sandstone CT callout")
+		_check(str(m.call("get_callout_name", bravo_raw[0] as Vector3)) == "T BAŞLANGIÇ / ÇARŞI", "sandstone T callout")
 	elif mid == "sakura" and sites.size() == 2:
 		var sa_sk: Vector3 = sites["A"] as Vector3
 		var sb_sk: Vector3 = sites["B"] as Vector3
@@ -513,7 +513,7 @@ func _run() -> void:
 			_check(str(player.call("active_weapon_id")) == "glock_18", "T pistol round equips glock_18")
 			_check(mm.get("bomb_carrier") == player, "Player carries C4 as T")
 			var ppos: Vector3 = (player as Node3D).global_position
-			_check(ppos.x > 25.0 and ppos.z > 12.0, "T spawns in Sandstone SE courtyard (got %s)" % str(ppos))
+			_check(ppos.x < -32.0 and absf(ppos.z) < 12.0, "T spawns at Sandstone west-side T/Market spawn (got %s)" % str(ppos))
 
 			# Bomb plant snaps to floor
 			mm.set("state", "LIVE")

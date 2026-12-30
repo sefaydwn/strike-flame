@@ -1,8 +1,8 @@
 extends MapBuilder
 class_name SandstoneMap
 ## SANDSTONE — User-provided full 3D desert map (`assets/maps/sandstone.glb`).
-## Uses canonical Standoff 2 spawns/sites: CT (NW wooden gate courtyard), T (SE black car courtyard),
-## Site A (SW courtyard beside Fountain & Apartments/Balcony), Site B (NE courtyard beside Blue Container & Long).
+## Coordinates are aligned to the in-game Sandstone layout: T Spawn west, CT Spawn east,
+## Site A north-east, Site B south-east. The shared MapBuilder handles nav-safe projection.
 
 const GLB_PATH := "res://assets/maps/sandstone.glb"
 const RADAR_PATH := "res://assets/maps/sandstone_radar.json"
@@ -12,23 +12,23 @@ func _ready() -> void:
 	map_bounds = Rect2(-44.0, -42.0, 88.0, 84.0)
 	single_site = false
 	has_bombsites = true
-	site_a = Vector3(-22.5, 0.03, 24.5)
-	site_b = Vector3(28.0, -0.84, -16.0)
-	alpha_yaw = -2.53 # CT (NW) facing SE toward Mid / B / A
-	bravo_yaw = 1.36 # T (SE black car courtyard) facing W/NW toward Fountain / Mid / Long
+	site_a = Vector3(26.0, 0.03, -34.0)
+	site_b = Vector3(13.0, -0.84, 31.0)
+	alpha_yaw = 1.48 # CT Spawn (east), facing west toward Mid and the sites
+	bravo_yaw = -1.48 # T Spawn (west), facing east toward Mid and the sites
 	alpha_spawns = [
-		Vector3(-10.0, 0.03, -22.0),
-		Vector3(-8.0, 0.03, -22.0),
-		Vector3(-7.0, 0.03, -24.2),
-		Vector3(-8.5, 0.03, -23.6),
-		Vector3(-11.4, 0.03, -24.2),
+		Vector3(31.0, 0.03, 0.5),
+		Vector3(32.8, 0.03, 0.5),
+		Vector3(31.0, 0.03, 2.3),
+		Vector3(32.8, 0.03, 2.3),
+		Vector3(33.8, 0.03, 1.4),
 	]
 	bravo_spawns = [
-		Vector3(30.2, -0.84, 24.0),
-		Vector3(30.2, -0.84, 27.0),
-		Vector3(31.6, -0.84, 25.6),
-		Vector3(32.8, -0.84, 24.2),
-		Vector3(30.2, -0.84, 22.0),
+		Vector3(-39.0, -0.84, 0.5),
+		Vector3(-37.5, -0.84, 0.5),
+		Vector3(-39.0, -0.84, 2.2),
+		Vector3(-37.5, -0.84, 2.2),
+		Vector3(-40.2, -0.84, 1.3),
 	]
 	setup_roots()
 	build_sky_and_sun(
@@ -47,20 +47,20 @@ func _ready() -> void:
 	bake_navigation()
 
 func get_callout_name(pos: Vector3) -> String:
-	if pos.x < -4.0 and pos.z < -18.0:
-		return "CT BAŞLANGIÇ"
-	if pos.x > 26.0 and pos.z > 14.0:
-		return "T BAŞLANGIÇ"
-	if pos.x < -14.0 and pos.z > 16.0:
+	# Team starts are at opposite ends of the playable map.
+	if pos.x < -32.0 and absf(pos.z) < 12.0:
+		return "T BAŞLANGIÇ / ÇARŞI"
+	if pos.x > 28.0 and absf(pos.z) < 12.0:
+		return "CT ÜSSÜ"
+	# The two objective sites sit on the eastern side, A to the north and B to the south.
+	if pos.x > 18.0 and pos.z < -25.0:
 		return "A BÖLGESİ"
-	if pos.x < -15.0 and pos.z >= -16.0 and pos.z <= 16.0:
-		return "A MERDİVEN / BALKON"
-	if pos.x >= -14.0 and pos.x <= 12.0 and pos.z > 18.0:
-		return "ÇEŞME / DAİRELER"
-	if pos.x > 16.0 and pos.z < -10.0:
+	if pos.x > 6.0 and pos.z > 24.0:
 		return "B BÖLGESİ"
-	if pos.x > 24.0 and pos.z >= -10.0 and pos.z <= 14.0:
-		return "B UZUN (LONG)"
-	if pos.x >= 10.0 and pos.x <= 24.0 and pos.z >= -10.0 and pos.z <= 14.0:
-		return "B TÜNEL / KARANLIK"
+	if pos.x < -20.0 and pos.z > 8.0:
+		return "ÇARŞI / MARKET"
+	if pos.x > 20.0 and pos.z >= -24.0 and pos.z <= -8.0:
+		return "A MERDİVEN / KISA"
+	if pos.x >= 6.0 and pos.x <= 26.0 and pos.z >= -10.0 and pos.z <= 18.0:
+		return "UZUN / B GEÇİDİ"
 	return "ORTA (MID)"
