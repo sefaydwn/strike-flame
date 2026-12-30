@@ -21,6 +21,7 @@ WeaponDB="*res://scripts/autoload/weapon_db.gd"
 GameSettings="*res://scripts/autoload/game_settings.gd"
 ProfileData="*res://scripts/autoload/profile_data.gd"
 AudioManager="*res://scripts/autoload/audio_manager.gd"
+ShaderWarmup="*res://scripts/autoload/shader_warmup.gd"
 
 [display]
 
