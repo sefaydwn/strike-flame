@@ -374,7 +374,9 @@ func _handle_btn(key: String, down: bool) -> void:
 	match key:
 		"fire", "fire_l":
 			if down:
-				if player.throw_armed_grenade():
+				if _grenade_wheel_open:
+					player.set_touch_firing(false)
+				elif player.throw_armed_grenade():
 					player.set_touch_firing(false)
 				else:
 					player.set_touch_firing(true)

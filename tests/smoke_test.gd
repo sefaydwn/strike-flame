@@ -930,7 +930,8 @@ func _run() -> void:
 	_check(str(touch_script.call("get_grenade_wheel_choice", Vector2.DOWN, available_nades)) == "smoke_grenade", "Grenade wheel down swipe selects smoke")
 	_check(str(touch_script.call("get_grenade_wheel_choice", Vector2.LEFT, available_nades)) == "molotov", "Grenade wheel left swipe selects molotov")
 	_check(str(touch_script.call("get_grenade_wheel_choice", Vector2.UP, available_nades)) == "he_grenade", "Grenade wheel up swipe selects HE")
-	_check(str(touch_script.call("get_grenade_wheel_choice", Vector2.RIGHT, ["he_grenade", "molotov"])) == "he_grenade", "Grenade wheel never selects an unowned grenade")
+	var sparse_nades: Array[String] = ["he_grenade", "molotov"]
+	_check(str(touch_script.call("get_grenade_wheel_choice", Vector2.RIGHT, sparse_nades)) == "he_grenade", "Grenade wheel never selects an unowned grenade")
 
 	_check(dummy_p.has_method("quick_switch") and dummy_p.has_method("drop_primary_weapon") and dummy_p.has_method("set_grenade_aiming"), "PlayerController exposes Q-switch, drop, and grenade arc API")
 	# v0.15.0: Bot economy, post-plant coordination, scavenging & callout relay
