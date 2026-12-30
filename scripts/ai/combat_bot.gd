@@ -241,6 +241,32 @@ static func compute_bot_shot_spread(difficulty: int, distance: float, move_speed
 static func should_seek_combat_cover(current_health: int, enemy_distance: float, carrying_objective: bool, defusing: bool) -> bool:
 	return current_health <= 42 and enemy_distance >= 4.0 and enemy_distance <= 22.0 and not carrying_objective and not defusing
 
+static func should_flank_enemy(slot: int, enemy_distance: float, difficulty: int, current_health: int, carrying_objective: bool, defusing: bool, seeking_cover: bool) -> bool:
+	return posmod(slot, 2) == 1 and difficulty >= 1 and enemy_distance >= 13.0 and enemy_distance <= 32.0 and current_health > 42 and not carrying_objective and not defusing and not seeking_cover
+
+static func compute_flank_goal(target_pos: Vector3, bot_pos: Vector3, slot: int) -> Vector3:
+	var approach: Vector3 = target_pos - bot_pos
+	approach.y = 0.0
+	if approach.length_squared() < 0.001:
+		approach = Vector3.FORWARD
+	else:
+		approach = approach.normalized()
+	var lateral: Vector3 = Vector3.UP.cross(approach).normalized()
+	var side_sign: float = 1.0 if posmod(slot, 4) == 1 else -1.0
+	return target_pos - approach * 2.4 + lateral * side_sign * 4.5
+
+static func compute_carrier_support_offset(slot: int, route_forward: Vector3) -> Vector3:
+	var forward: Vector3 = Vector3(route_forward.x, 0.0, route_forward.z)
+	if forward.length_squared() < 0.001:
+		forward = Vector3.FORWARD
+	else:
+		forward = forward.normalized()
+	var right: Vector3 = Vector3(-forward.z, 0.0, forward.x)
+	var depth: float = 2.7 + float(slot / 2) * 2.0
+	var lateral: float = 2.4 if slot < 2 else 4.0
+	var side_sign: float = 1.0 if posmod(slot, 2) == 0 else -1.0
+	return -forward * depth + right * lateral * side_sign
+
 static func choose_tactical_grenade(enemy_distance: float) -> String:
 	if enemy_distance <= 9.0:
 		return "molotov"
@@ -858,6 +884,10 @@ func _physics_process(delta: float) -> void:
 				_cover_arrived = false
 				_combat_crouch = false
 				_move_toward_point(tpos, 5.6, delta)
+			elif should_flank_enemy(squad_slot, enemy_dist, diff, health, carries_c4, _is_defusing, _cover_goal_valid):
+				var flank_goal: Vector3 = compute_flank_goal(tpos, global_position, squad_slot)
+				_move_toward_point(flank_goal, move_spd * 1.04, delta)
+				aim_err = _turn_toward(tpos, turn_spd, delta)
 			elif _combat_crouch:
 				velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
 				velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
@@ -1156,6 +1186,20 @@ func _get_objective_pos(mm: MatchManager, delta: float = 0.0) -> Vector3:
 	var site_pt: Vector3 = sites.get(sk, Vector3.ZERO) as Vector3
 	if is_instance_valid(mm) and mm.bomb_carrier == self:
 		return site_pt
+	# When an ally holds C4, take a map-independent support lane around the carrier
+	# instead of sending every teammate independently to the bombsite.
+	if is_instance_valid(mm) and not mm.bomb_planted and not mm.bomb_dropped and is_instance_valid(mm.bomb_carrier) and mm.bomb_carrier != self:
+		var carrier: Node3D = mm.bomb_carrier as Node3D
+		var carrier_team: Variant = carrier.get("team")
+		if carrier_team != null and int(carrier_team) == team:
+			var route_forward: Vector3 = site_pt - carrier.global_position
+			var support_goal: Vector3 = carrier.global_position + compute_carrier_support_offset(squad_slot, route_forward)
+			var nav_map: RID = get_world_3d().navigation_map
+			if nav_map.is_valid() and NavigationServer3D.map_get_iteration_id(nav_map) > 0:
+				var snapped_support: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, support_goal)
+				if support_goal.distance_to(snapped_support) <= 2.5 and absf(snapped_support.y - carrier.global_position.y) <= 1.8:
+					support_goal = snapped_support
+			return support_goal
 	var offset := Vector3(cos(squad_slot * 1.4) * 2.0, 0.0, sin(squad_slot * 1.4) * 2.0)
 	return site_pt + offset
 

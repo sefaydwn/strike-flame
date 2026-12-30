@@ -487,6 +487,16 @@ func _run() -> void:
 	_check(not bool(_cb_scr.call("should_seek_combat_cover", 80, 12.0, false, false)), "Healthy bots do not abandon a fight to seek cover")
 	_check(not bool(_cb_scr.call("should_seek_combat_cover", 35, 12.0, true, false)), "C4 carriers do not abandon the objective to seek cover")
 	_check(not bool(_cb_scr.call("should_seek_combat_cover", 35, 12.0, false, true)), "Defusers are not diverted by cover-seeking behavior")
+	_check(bool(_cb_scr.call("should_flank_enemy", 1, 20.0, 1, 90, false, false, false)), "Odd squad slots flank medium-range threats")
+	_check(not bool(_cb_scr.call("should_flank_enemy", 0, 20.0, 1, 90, false, false, false)), "Entry bots stay on the direct assault lane")
+	_check(not bool(_cb_scr.call("should_flank_enemy", 1, 20.0, 1, 30, false, false, false)), "Wounded bots use cover instead of flanking")
+	_check(not bool(_cb_scr.call("should_flank_enemy", 1, 20.0, 1, 90, true, false, false)), "C4 carriers stay on the objective route")
+	var flank_a: Vector3 = _cb_scr.call("compute_flank_goal", Vector3(10.0, 0.0, 10.0), Vector3.ZERO, 1) as Vector3
+	var flank_b: Vector3 = _cb_scr.call("compute_flank_goal", Vector3(10.0, 0.0, 10.0), Vector3.ZERO, 3) as Vector3
+	_check(Vector2(flank_a.x - flank_b.x, flank_a.z - flank_b.z).length() > 8.5, "Flank roles select opposite lateral approach lanes")
+	var carrier_left: Vector3 = _cb_scr.call("compute_carrier_support_offset", 0, Vector3(0.0, 0.0, -1.0)) as Vector3
+	var carrier_right: Vector3 = _cb_scr.call("compute_carrier_support_offset", 1, Vector3(0.0, 0.0, -1.0)) as Vector3
+	_check(carrier_left.distance_to(carrier_right) > 4.5 and carrier_left.z > 0.0 and carrier_right.z > 0.0, "Carrier support bots form a spaced trailing line")
 	_check(str(_cb_scr.call("choose_tactical_grenade", 7.0)) == "molotov", "Bots choose area denial at close range")
 	_check(str(_cb_scr.call("choose_tactical_grenade", 12.0)) == "he_grenade", "Bots choose explosive pressure at medium-close range")
 	_check(str(_cb_scr.call("choose_tactical_grenade", 18.0)) == "flashbang", "Bots choose flash entry at medium range")
