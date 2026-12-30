@@ -1479,26 +1479,6 @@ func _get_spectator_camera_transform() -> Transform3D:
 			desired = hit_position + (focus - hit_position).normalized() * 0.28
 	return _make_camera_transform(desired, _spec_target.global_position + Vector3.UP * 1.25)
 
-func _update_spectator(delta: float) -> void:
-	var live_target: Node3D = get_spectator_target()
-	if not is_instance_valid(live_target):
-		var next_target: Node3D = _pick_spectator_target()
-		if next_target != _spec_target:
-			_spec_target = next_target
-			if is_instance_valid(_spec_target):
-				_begin_spectator_transition(0.34)
-	if not is_instance_valid(get_spectator_target()):
-		return
-
-	var desired: Transform3D = _get_spectator_camera_transform()
-	if _spec_blend_remaining > 0.0:
-		_spec_blend_remaining = maxf(_spec_blend_remaining - maxf(delta, 0.0), 0.0)
-		var blend_progress: float = 1.0 - _spec_blend_remaining / maxf(_spec_blend_duration, 0.01)
-		camera.global_transform = _spec_blend_from.interpolate_with(desired, get_death_camera_blend(blend_progress))
-	else:
-		var follow_alpha: float = 1.0 - exp(-15.0 * maxf(delta, 0.0))
-		camera.global_transform = camera.global_transform.interpolate_with(desired, follow_alpha)
-
 func _move_and_step(delta: float, max_step_h: float = 0.48) -> float:
 	var was_on_floor: bool = is_on_floor()
 	var start_xf: Transform3D = global_transform
@@ -1677,25 +1657,7 @@ func _update_spectator(delta: float) -> void:
 	if _spec_blend_remaining > 0.0:
 		_spec_blend_remaining = maxf(_spec_blend_remaining - maxf(delta, 0.0), 0.0)
 		var blend_progress: float = 1.0 - _spec_blend_remaining / maxf(_spec_blend_duration, 0.01)
-		camera.global_transform = _spec_blend_from.interpolate_with(desired, smoothstep(0.0, 1.0, blend_progress))
+		camera.global_transform = _spec_blend_from.interpolate_with(desired, get_death_camera_blend(blend_progress))
 	else:
 		var follow_alpha: float = 1.0 - exp(-15.0 * maxf(delta, 0.0))
 		camera.global_transform = camera.global_transform.interpolate_with(desired, follow_alpha)
-
-# Legacy orbit logic replaced by the smoothed transform helpers above.
-func _update_spectator_legacy_unused() -> void:
-	if not is_instance_valid(_spec_target) or not _spec_target.is_alive():
-		_spec_target = _pick_spectator_target()
-	if not is_instance_valid(_spec_target):
-		return
-	if _spec_first_person:
-		var fwd: Vector3 = (-_spec_target.global_basis.z).normalized()
-		var eye_pos: Vector3 = _spec_target.global_position + Vector3.UP * 1.56 + fwd * 0.24
-		camera.global_position = eye_pos
-		camera.look_at(eye_pos + fwd * 12.0, Vector3.UP)
-	else:
-		var back: Vector3 = _spec_target.global_basis.z.normalized()
-		var pivot: Vector3 = _spec_target.global_position + Vector3.UP * 1.55
-		var desired: Vector3 = _spec_target.global_position + back * 3.6 + Vector3.UP * 2.05
-		camera.global_position = _resolve_camera_obstruction(pivot, desired)
-		camera.look_at(_spec_target.global_position + Vector3.UP * 1.25, Vector3.UP)
