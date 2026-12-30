@@ -21,6 +21,8 @@ var _look_touch: int = -1
 var _btn_touches: Dictionary = {} # touch_idx -> action_name
 var _fire_drag_touch: int = -1
 var _last_ui_sig: String = ""
+var _gyro_filtered: Vector3 = Vector3.ZERO
+var _gyro_filter_ready: bool = false
 
 # Normalized inside SafeArea rect (x, y, radius fraction of short edge, icon key)
 const BTN_DEFS := {
@@ -89,9 +91,19 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(player):
 		return
 	if OS.has_feature("mobile") and is_instance_valid(GameSettings) and GameSettings.gyro_enabled:
-		var g: Vector3 = Input.get_gyroscope()
-		if g.length_squared() > 0.0004:
-			player.apply_gyro(g, delta)
+		# get_gyroscope() reports angular velocity in rad/s; filter sensor jitter.
+		var raw_gyro: Vector3 = Input.get_gyroscope()
+		var filter_weight: float = 1.0 - exp(-22.0 * delta)
+		if not _gyro_filter_ready:
+			_gyro_filtered = raw_gyro
+			_gyro_filter_ready = true
+		else:
+			_gyro_filtered = _gyro_filtered.lerp(raw_gyro, filter_weight)
+		if _gyro_filtered.length_squared() > 0.000144:
+			player.apply_gyro(_gyro_filtered, delta)
+	else:
+		_gyro_filter_ready = false
+		_gyro_filtered = Vector3.ZERO
 	var cur_prim: String = str(player.owned_slots.get("primary", ""))
 	var ui_sig: String = "%s|%s|%s|%s|%s" % [player._reloading, player._can_plant_here, player._can_defuse_here, player._near_weapon_name, cur_prim]
 	if ui_sig != _last_ui_sig or player._reloading or player._can_plant_here or player._can_defuse_here or not player._near_weapon_name.is_empty():

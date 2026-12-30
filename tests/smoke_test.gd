@@ -461,6 +461,17 @@ func _run() -> void:
 	_check(knife_speed > rifle_speed and knife_speed < 5.8, "Knife retains a controlled movement advantage (%.2f m/s)" % knife_speed)
 	_check(walk_speed < rifle_speed and crouch_speed < rifle_speed, "Walk and crouch remain slower than rifle movement")
 	_check(float(_pc_scr.get("AIR_ACCELERATION")) < float(_pc_scr.get("GROUND_ACCELERATION")), "Air steering is weaker than grounded counter-strafe acceleration")
+	var gyro_delta: Vector2 = _pc_scr.call("compute_gyro_look_delta", Vector3(0.5, -0.25, 0.0), 2.0, false) as Vector2
+	_check(is_equal_approx(gyro_delta.x, -0.5) and is_equal_approx(gyro_delta.y, 1.0), "Gyroscope maps sensor axes into expected FPS look direction")
+	var scoped_gyro_delta: Vector2 = _pc_scr.call("compute_gyro_look_delta", Vector3(0.5, -0.25, 0.0), 2.0, true) as Vector2
+	_check(is_equal_approx(scoped_gyro_delta.x, -0.275) and is_equal_approx(scoped_gyro_delta.y, 0.55), "Gyroscope sensitivity is reduced while scoped")
+	var assist_near: Vector2 = _pc_scr.call("compute_aim_assist_factor", 0.997, 12.0) as Vector2
+	var assist_edge: Vector2 = _pc_scr.call("compute_aim_assist_factor", 0.980, 18.0) as Vector2
+	var assist_outside: Vector2 = _pc_scr.call("compute_aim_assist_factor", 0.90, 12.0) as Vector2
+	_check(assist_near.x < 1.0 and assist_near.y > 0.0, "Aim assist magnetism only activates inside the tight target cone")
+	_check(assist_edge.x < 1.0 and assist_edge.y == 0.0, "Aim assist slowdown works without pulling at the cone edge")
+	_check(assist_outside == Vector2.ONE, "Aim assist does not affect targets outside its cone")
+	_check(bool(_cb_scr.call("should_investigate_alert", 1.0, 6.0)) and not bool(_cb_scr.call("should_investigate_alert", 1.0, 1.5)), "Bots investigate recent enemy callouts then stop at the last-known position")
 
 	# CS2 PBR operator rigs (18 bones + textures)
 	_check_rig("res://assets/characters/alpha_swat.glb", "Alpha SAS")

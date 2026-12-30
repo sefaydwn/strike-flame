@@ -211,6 +211,9 @@ static func compute_post_plant_patrol_offset(slot: int, is_attacker: bool, phase
 static func should_fallback_to_direct_goal(next_distance_squared: float, navigation_finished: bool, goal_distance_squared: float) -> bool:
 	return navigation_finished and next_distance_squared <= 0.04 and goal_distance_squared > 0.16
 
+static func should_investigate_alert(alert_time: float, distance_to_alert: float) -> bool:
+	return alert_time > 0.15 and distance_to_alert > 2.4
+
 func _build_post_plant_goal(bomb_p: Vector3, is_attacker: bool) -> Vector3:
 	for attempt in range(8):
 		var candidate_phase: int = _post_plant_phase + attempt
@@ -604,6 +607,9 @@ func _animate_skeleton(delta: float) -> void:
 
 	if is_instance_valid(_visual_root) and _alive:
 		var bob: float = (absf(sin(_gait)) * 0.032 * clampf(hspd / 4.8, 0.0, 0.6)) if (not used_embedded_anim and hspd > 0.25) else 0.0
+		var local_velocity: Vector3 = global_basis.inverse() * velocity
+		var strafe_lean: float = clampf(-local_velocity.x * 0.018, -0.085, 0.085)
+		_visual_root.rotation.z = lerpf(_visual_root.rotation.z, strafe_lean, 1.0 - exp(-9.0 * delta))
 		_visual_root.position.y = -0.34 * _crouch_blend + bob
 	if _alive and is_instance_valid(_cap_shape) and is_instance_valid(_col_shape):
 		var target_h: float = 1.76 - 0.34 * _crouch_blend
@@ -619,7 +625,14 @@ func _animate_skeleton(delta: float) -> void:
 	if _is_defusing:
 		_pose_bone("Head", Quaternion(Vector3.RIGHT, deg_to_rad(28.0)))
 	elif _bone_ids.has("Head"):
-		_pose_bone("Head", Quaternion.IDENTITY)
+		var head_yaw: float = 0.0
+		var head_pitch: float = 0.0
+		if is_instance_valid(_target) and _target.is_alive():
+			var to_target: Vector3 = global_basis.inverse() * (_target.global_position + Vector3.UP * 1.35 - global_position).normalized()
+			head_yaw = clampf(atan2(-to_target.x, -to_target.z), -0.42, 0.42)
+			head_pitch = clampf(atan2(to_target.y, Vector2(to_target.x, to_target.z).length()), -0.24, 0.24)
+		var head_pose: Quaternion = Quaternion(Vector3.UP, head_yaw) * Quaternion(Vector3.RIGHT, head_pitch)
+		_pose_bone("Head", head_pose)
 
 	# Audible 3D spatial surface-aware bot footsteps (lets player read pushes like real CS2!)
 	if is_on_floor() and hspd > 1.8:
@@ -778,11 +791,19 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(mm) and not mm.bomb_planted:
 			_is_defusing = false
 	else:
+		# Preserve the last visible enemy position briefly and investigate it.
+		if is_instance_valid(_last_seen_target):
+			_alert_pos = _last_seen_target.global_position
+			_alert_timer = maxf(_alert_timer, 2.2)
 		_last_seen_target = null
 		_plant_timer = 0.0
 		_combat_crouch = false
 		var goal: Vector3 = _get_objective_pos(mm, delta)
-		_move_toward_point(goal, move_spd, delta)
+		var alert_distance: float = Vector2(_alert_pos.x - global_position.x, _alert_pos.z - global_position.z).length()
+		var investigating: bool = should_investigate_alert(_alert_timer, alert_distance)
+		if investigating:
+			goal = _alert_pos
+		_move_toward_point(goal, move_spd * (0.88 if investigating else 1.0), delta)
 		if _scavenge_check_timer <= 0.0:
 			_scavenge_check_timer = 0.45
 			var dw_up: DroppedWeapon = _find_upgrade_weapon()

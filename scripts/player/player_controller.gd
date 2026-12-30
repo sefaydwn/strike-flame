@@ -620,34 +620,66 @@ func apply_look_delta(delta_px: Vector2, is_touch: bool = true) -> void:
 			_smooth_look_buf.y = 0.0
 	weapon_rig.add_sway(Vector2(delta_px.x * sens * 0.5, dy * sens * 0.5))
 
+static func compute_gyro_look_delta(ang_vel: Vector3, sensitivity: float, scoped: bool = false) -> Vector2:
+	# Android sensor rotation is opposite to the expected FPS look direction.
+	var scale: float = maxf(sensitivity, 0.0) * (0.55 if scoped else 1.0)
+	return Vector2(ang_vel.y * scale, ang_vel.x * scale)
+
+static func compute_aim_assist_factor(dot: float, distance: float) -> Vector2:
+	if distance < 1.0 or distance > 42.0 or dot < 0.965:
+		return Vector2.ONE
+	return Vector2(0.76 if dot > 0.975 else 0.88, 0.14 if dot > 0.991 else 0.0)
+
 func _find_aim_assist_factor() -> Vector2:
-	# Returns Vector2(slowdown_mult, pull_strength)
 	var cam_pos := camera.global_position
 	var fwd := -camera.global_basis.z
+	var best_dot: float = 0.0
+	var best_dist: float = 9999.0
 	for b in get_tree().get_nodes_in_group("bots"):
-		if not is_instance_valid(b) or not b.has_method("is_alive") or not b.is_alive():
+		if not is_instance_valid(b) or not b.has_method("is_alive") or not b.is_alive() or b.team == team:
 			continue
-		if b.team == team:
+		var to_t: Vector3 = b.global_position + Vector3.UP * 1.25 - cam_pos
+		var d: float = to_t.length()
+		if d < 0.001:
 			continue
-		var target_pt: Vector3 = b.global_position + Vector3.UP * 1.25
-		var to_t := target_pt - cam_pos
-		var d := to_t.length()
-		if d > 42.0 or d < 1.0:
-			continue
-		var dot := fwd.dot(to_t / d)
-		if dot > 0.985: # ~10 deg cone
-			return Vector2(0.72, 0.0)
-	return Vector2(1.0, 0.0)
+		var dot: float = fwd.dot(to_t / d)
+		if dot > best_dot:
+			best_dot = dot
+			best_dist = d
+	return compute_aim_assist_factor(best_dot, best_dist)
 
-func _apply_gentle_magnet(_s: float) -> void:
-	pass
+func _apply_gentle_magnet(strength: float) -> void:
+	if strength <= 0.0 or _spectating:
+		return
+	var cam_pos: Vector3 = camera.global_position
+	var fwd: Vector3 = -camera.global_basis.z
+	var best: Node3D = null
+	var best_dot: float = 0.991
+	for b in get_tree().get_nodes_in_group("bots"):
+		if not is_instance_valid(b) or not b.has_method("is_alive") or not b.is_alive() or b.team == team:
+			continue
+		var to_t: Vector3 = b.global_position + Vector3.UP * 1.25 - cam_pos
+		var d: float = to_t.length()
+		if d < 1.0 or d > 42.0:
+			continue
+		var dot: float = fwd.dot(to_t / d)
+		if dot > best_dot:
+			best_dot = dot
+			best = b as Node3D
+	if not is_instance_valid(best):
+		return
+	var local_dir: Vector3 = global_basis.inverse() * (best.global_position + Vector3.UP * 1.25 - cam_pos).normalized()
+	var yaw_error: float = atan2(-local_dir.x, -local_dir.z)
+	var pitch_error: float = atan2(local_dir.y, Vector2(local_dir.x, local_dir.z).length()) - head.rotation.x
+	rotate_y(clampf(yaw_error, -0.045, 0.045) * strength)
+	head.rotation.x = clampf(head.rotation.x + clampf(pitch_error, -0.035, 0.035) * strength, deg_to_rad(-84), deg_to_rad(84))
 
 func apply_gyro(ang_vel: Vector3, delta: float) -> void:
 	if _spectating or not is_instance_valid(GameSettings) or not GameSettings.gyro_enabled:
 		return
-	var s := GameSettings.gyro_sensitivity * (0.55 if _scope_level > 0 else 1.0)
-	rotate_y(-ang_vel.y * delta * s)
-	head.rotation.x = clampf(head.rotation.x - ang_vel.x * delta * s, deg_to_rad(-84), deg_to_rad(84))
+	var look_rate: Vector2 = compute_gyro_look_delta(ang_vel, GameSettings.gyro_sensitivity, _scope_level > 0)
+	rotate_y(look_rate.x * delta)
+	head.rotation.x = clampf(head.rotation.x + look_rate.y * delta, deg_to_rad(-84), deg_to_rad(84))
 
 func throw_grenade() -> void:
 	if _spectating:
