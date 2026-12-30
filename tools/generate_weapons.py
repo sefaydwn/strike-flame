@@ -131,14 +131,16 @@ def add_trigger_guard(prefix, y_center, z_top, length_y, depth_z, width_x, mat, 
 
 def add_finger_grip(name, loc, width_x, depth_y, height_z, tilt_deg, mat_body, mat_panel, grooves=3, parent=None):
     """Sculpted pistol grip with contoured side panels and front finger grooves."""
-    rot = (math.radians(tilt_deg), 0.0, 0.0)
+    rad = math.radians(tilt_deg)
+    rot = (-rad, 0.0, 0.0)
     add_box(name, loc, (width_x, depth_y, height_z), mat_body, rot=rot, bevel=0.005, segs=2, parent=parent)
     add_box(f"{name}_Panel", loc, (width_x + 0.0028, depth_y * 0.68, height_z * 0.78), mat_panel, rot=rot, bevel=0.0025, segs=1, parent=parent)
-    rad = math.radians(tilt_deg)
     for i in range(grooves):
         t = (i - (grooves - 1) * 0.5) / max(grooves, 1)
-        dz = t * height_z * 0.62
-        dy = -dz * math.tan(rad) + depth_y * 0.48
+        dz_l = t * height_z * 0.62
+        dy_l = depth_y * 0.48
+        dy = dy_l * math.cos(rad) + dz_l * math.sin(rad)
+        dz = -dy_l * math.sin(rad) + dz_l * math.cos(rad)
         add_box(f"{name}_Groove_{i}", (loc[0], loc[1] + dy, loc[2] + dz), (width_x * 0.78, 0.006, 0.009), mat_panel, rot=rot, bevel=0.0018, segs=1, parent=parent)
 
 
@@ -561,8 +563,8 @@ def build_deagle():
     add_box("FrontSight", (0.0, 0.206, 0.068), (0.009, 0.015, 0.013), m["dark_steel"], bevel=0.0015, parent=slide)
     add_box("FrontDot", (0.0, 0.201, 0.071), (0.004, 0.004, 0.004), m["tritium"], bevel=0.0, parent=slide)
     add_finger_grip("Grip", (0.0, -0.022, -0.072), 0.036, 0.056, 0.125, 18.0, m["polymer"], m["grip_tex"], grooves=3)
-    mag = add_box("Magazine", (0.0, -0.038, -0.106), (0.028, 0.044, 0.076), m["dark_steel"], rot=(math.radians(18), 0, 0), bevel=0.002)
-    add_box("MagPlate", (0.0, -0.050, -0.142), (0.034, 0.050, 0.012), m["polymer"], rot=(math.radians(18), 0, 0), bevel=0.002, parent=mag)
+    mag = add_box("Magazine", (0.0, -0.032, -0.102), (0.028, 0.044, 0.076), m["dark_steel"], rot=(math.radians(-18), 0, 0), bevel=0.002)
+    add_box("MagPlate", (0.0, -0.045, -0.141), (0.034, 0.052, 0.012), m["polymer"], rot=(math.radians(-18), 0, 0), bevel=0.002, parent=mag)
     add_trigger_guard("TrigGuard", 0.048, -0.012, 0.066, 0.034, 0.017, m["steel"])
     add_box("Trigger", (0.0, 0.035, -0.024), (0.007, 0.010, 0.026), m["chrome"], rot=(math.radians(-18), 0, 0), bevel=0.001)
     add_weapon_points(
@@ -603,8 +605,8 @@ def build_pistol(name, suppressed=False):
     add_box("FrontSight", (0.0, 0.156, 0.053), (0.006, 0.012, 0.009), m["dark_steel"], bevel=0.001, parent=slide)
     add_box("FrontDot", (0.0, 0.151, 0.055), (0.0035, 0.003, 0.0035), m["tritium"], bevel=0.0, parent=slide)
     add_finger_grip("Grip", (0.0, -0.018, -0.066), 0.030, 0.048, 0.118, 17.0, frame_mat, m["grip_tex"], grooves=3)
-    mag = add_box("Magazine", (0.0, -0.032, -0.100), (0.024, 0.038, 0.068), m["dark_steel"], rot=(math.radians(17), 0, 0), bevel=0.002)
-    add_box("MagPlate", (0.0, -0.042, -0.132), (0.030, 0.044, 0.010), m["polymer"], rot=(math.radians(17), 0, 0), bevel=0.002, parent=mag)
+    mag = add_box("Magazine", (0.0, -0.027, -0.095), (0.024, 0.038, 0.068), m["dark_steel"], rot=(math.radians(-17), 0, 0), bevel=0.002)
+    add_box("MagPlate", (0.0, -0.038, -0.130), (0.030, 0.046, 0.010), m["polymer"], rot=(math.radians(-17), 0, 0), bevel=0.002, parent=mag)
     add_trigger_guard("TrigGuard", 0.042, -0.012, 0.058, 0.030, 0.015, frame_mat)
     add_box("Trigger", (0.0, 0.032, -0.020), (0.0065, 0.008, 0.022), m["chrome"], rot=(math.radians(-16), 0, 0), bevel=0.001)
     muzzle_y = 0.184
@@ -634,8 +636,8 @@ def build_mp9():
     add_finger_grip("Grip", (0.0, -0.020, -0.068), 0.034, 0.048, 0.116, 10.0, m["polymer"], m["grip_tex"], grooves=3)
     add_trigger_guard("TrigGuard", 0.035, -0.014, 0.060, 0.032, 0.016, m["polymer"])
     add_box("Trigger", (0.0, 0.026, -0.024), (0.007, 0.008, 0.022), m["chrome"], rot=(math.radians(-14), 0, 0), bevel=0.001)
-    mag = add_box("Magazine", (0.0, -0.028, -0.148), (0.026, 0.038, 0.160), m["dark_steel"], rot=(math.radians(8), 0, 0), bevel=0.002)
-    add_box("MagPlate", (0.0, -0.039, -0.228), (0.031, 0.044, 0.010), m["polymer"], rot=(math.radians(8), 0, 0), bevel=0.002, parent=mag)
+    mag = add_box("Magazine", (0.0, -0.035, -0.155), (0.026, 0.038, 0.160), m["dark_steel"], rot=(math.radians(-10), 0, 0), bevel=0.002)
+    add_box("MagPlate", (0.0, -0.050, -0.236), (0.031, 0.044, 0.010), m["polymer"], rot=(math.radians(-10), 0, 0), bevel=0.002, parent=mag)
     add_hollow_barrel_tip("Barrel", (0.0, 0.232, 0.024), 0.0125, 0.0065, 0.105, m["steel"], m["bore"], verts=16)
     add_box("StockStrut", (0.028, -0.045, 0.010), (0.010, 0.20, 0.016), m["dark_steel"], bevel=0.002)
     add_box("StockButt", (0.034, -0.140, -0.005), (0.014, 0.018, 0.072), m["grip_tex"], bevel=0.002)
@@ -723,7 +725,7 @@ def build_knife():
     for si in range(5):
         add_box(f"SpineTooth_{si}", (0.0, 0.058 + si * 0.012, 0.018), (0.006, 0.006, 0.006), m["steel"], rot=(math.radians(28), 0, 0), bevel=0.0005, segs=1)
     add_box("Guard", (0.0, 0.032, -0.004), (0.024, 0.018, 0.068), m["dark_steel"], bevel=0.003)
-    add_finger_grip("Handle", (0.0, -0.042, -0.008), 0.026, 0.138, 0.038, 10.0, m["polymer"], m["grip_tex"], grooves=4)
+    add_finger_grip("Handle", (0.0, -0.042, -0.008), 0.026, 0.138, 0.038, -8.0, m["polymer"], m["grip_tex"], grooves=4)
     add_cyl("PommelRing", (0.0, -0.122, -0.020), 0.018, 0.018, m["dark_steel"], rot=(0, math.radians(90), 0), verts=16)
     add_cyl("PommelHole", (0.0, -0.122, -0.020), 0.009, 0.020, m["bore"], rot=(0, math.radians(90), 0), verts=12)
     add_weapon_points(

@@ -24,9 +24,99 @@ HAND_TOKENS = ("hand", "finger", "wrist", "forearm", "thumb", "glove", "sleeve",
 
 def is_hand_mesh(name: str) -> bool:
     nm = name.lower()
-    if "handguard" in nm:
+    if "handguard" in nm or "handle" in nm:
         return False
     return any(tok in nm for tok in HAND_TOKENS)
+
+
+TEX_DIR = os.path.join(REPO, "assets", "textures", "weapons")
+SKIP_MAT_TOKENS = ("reddot", "tritium", "lens", "bore", "amber", "glass", "emit")
+
+
+def _load_image_cached(path: str, colorspace: str):
+    img = bpy.data.images.load(path, check_existing=True)
+    try:
+        img.colorspace_settings.name = colorspace
+    except Exception:
+        pass
+    return img
+
+
+def _apply_pbr_weapon_textures(objs) -> None:
+    mats_seen = set()
+    for o in objs:
+        if o.type != "MESH" or o.data is None:
+            continue
+        for slot in o.material_slots:
+            mat = slot.material
+            if mat is None or mat.name in mats_seen:
+                continue
+            mats_seen.add(mat.name)
+            mn = mat.name.lower()
+            if any(tok in mn for tok in SKIP_MAT_TOKENS):
+                continue
+            prefix = None
+            scale = 3.0
+            tint = None
+            if "walnut" in mn:
+                prefix, scale = "walnut_wood", 2.6
+                if "dark" in mn:
+                    tint = (0.68, 0.56, 0.48, 1.0)
+            elif "olive" in mn:
+                prefix, scale = "olive_chassis", 2.8
+            elif "chrome" in mn or "blade" in mn:
+                prefix, scale = "chrome_steel", 3.4
+            elif "darksteel" in mn:
+                prefix, scale = "dark_steel", 3.0
+            elif "steel" in mn:
+                prefix, scale = "gunmetal", 3.0
+            elif "grip" in mn or "polymer" in mn:
+                prefix, scale = "polymer", 4.0
+                if "grip" in mn:
+                    tint = (0.76, 0.78, 0.82, 1.0)
+            if not prefix:
+                continue
+            alb_p = os.path.join(TEX_DIR, f"{prefix}_albedo.jpg")
+            rgh_p = os.path.join(TEX_DIR, f"{prefix}_roughness.jpg")
+            nrm_p = os.path.join(TEX_DIR, f"{prefix}_normal.jpg")
+            if not (os.path.exists(alb_p) and os.path.exists(rgh_p) and os.path.exists(nrm_p)):
+                continue
+            mat.use_nodes = True
+            nt = mat.node_tree
+            bsdf = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
+            if bsdf is None:
+                continue
+            tc = nt.nodes.new("ShaderNodeTexCoord")
+            mp = nt.nodes.new("ShaderNodeMapping")
+            mp.inputs["Scale"].default_value = (scale, scale, scale)
+            nt.links.new(tc.outputs["UV"], mp.inputs["Vector"])
+
+            tex_a = nt.nodes.new("ShaderNodeTexImage")
+            tex_a.image = _load_image_cached(alb_p, "sRGB")
+            nt.links.new(mp.outputs["Vector"], tex_a.inputs["Vector"])
+            if tint is not None:
+                mix = nt.nodes.new("ShaderNodeMix")
+                mix.data_type = "RGBA"
+                mix.blend_type = "MULTIPLY"
+                mix.inputs["Factor"].default_value = 1.0
+                mix.inputs["B"].default_value = tint
+                nt.links.new(tex_a.outputs["Color"], mix.inputs["A"])
+                nt.links.new(mix.outputs["Result"], bsdf.inputs["Base Color"])
+            else:
+                nt.links.new(tex_a.outputs["Color"], bsdf.inputs["Base Color"])
+
+            tex_r = nt.nodes.new("ShaderNodeTexImage")
+            tex_r.image = _load_image_cached(rgh_p, "Non-Color")
+            nt.links.new(mp.outputs["Vector"], tex_r.inputs["Vector"])
+            nt.links.new(tex_r.outputs["Color"], bsdf.inputs["Roughness"])
+
+            tex_n = nt.nodes.new("ShaderNodeTexImage")
+            tex_n.image = _load_image_cached(nrm_p, "Non-Color")
+            nt.links.new(mp.outputs["Vector"], tex_n.inputs["Vector"])
+            nm_node = nt.nodes.new("ShaderNodeNormalMap")
+            nm_node.inputs["Strength"].default_value = 0.65
+            nt.links.new(tex_n.outputs["Color"], nm_node.inputs["Color"])
+            nt.links.new(nm_node.outputs["Normal"], bsdf.inputs["Normal"])
 
 
 def reset_scene(res_x: int, res_y: int, samples: int = 20) -> None:
@@ -98,7 +188,7 @@ def render_weapon(wid: str) -> None:
     if not os.path.exists(glb):
         print("MISSING:", glb)
         return
-    reset_scene(256, 128, samples=18)
+    reset_scene(256, 128, samples=28)
     bpy.ops.import_scene.gltf(filepath=glb)
 
     kept = []
@@ -114,6 +204,7 @@ def render_weapon(wid: str) -> None:
         print("NO MESH KEPT:", wid)
         return
 
+    _apply_pbr_weapon_textures(kept)
     bpy.context.view_layer.update()
     mn, mx = world_bbox(kept)
     center = (mn + mx) * 0.5
@@ -146,9 +237,9 @@ def render_weapon(wid: str) -> None:
     cam_data.ortho_scale = max(proj_w * 1.20, proj_h * 2.0 * 1.28)
 
     # Crisp 3-point metallic studio lights
-    add_area_light("Key", center + Vector((1.6, -1.0, 1.4)), (52, 0, 58), 65.0 * (span_len + 0.5), 1.4, (1.0, 0.96, 0.92))
+    add_area_light("Key", center + Vector((1.6, -1.0, 1.4)), (52, 0, 58), 78.0 * (span_len + 0.5), 1.4, (1.0, 0.96, 0.92))
     add_area_light("Rim", center + Vector((-1.4, 1.2, 1.1)), (55, 0, -135), 75.0 * (span_len + 0.5), 1.2, (0.62, 0.80, 1.0))
-    add_area_light("Fill", center + Vector((1.3, 1.4, -0.5)), (110, 0, 130), 26.0 * (span_len + 0.5), 1.6, (0.85, 0.88, 1.0))
+    add_area_light("Fill", center + Vector((1.3, 1.4, -0.5)), (110, 0, 130), 42.0 * (span_len + 0.5), 1.6, (0.85, 0.88, 1.0))
 
     bpy.context.scene.render.filepath = os.path.join(OUT_DIR, f"w_{wid}.png")
     bpy.ops.render.render(write_still=True)
@@ -237,8 +328,11 @@ def render_container(kind: str) -> None:
 
 
 if __name__ == "__main__":
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    weapons_only = "--weapons-only" in argv
     for w in WEAPON_IDS:
         render_weapon(w)
-    render_container("case_dark")
-    render_container("crate_light")
+    if not weapons_only:
+        render_container("case_dark")
+        render_container("crate_light")
     print("ALL CARDS DONE ->", OUT_DIR)

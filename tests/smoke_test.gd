@@ -54,6 +54,15 @@ func _on_watchdog_timeout() -> void:
 		push_error("FAIL: smoke_test.gd watchdog timeout (45s)")
 		quit(1)
 
+func _wait_match_ready(expected_state: String = "TEAM_SELECT") -> Node:
+	var mm_found: Node = null
+	for _i in range(180):
+		await process_frame
+		mm_found = get_first_node_in_group("match_manager")
+		if mm_found != null and bool(mm_found.get("_match_ready")) and is_instance_valid(mm_found.get("map_node")) and is_instance_valid(mm_found.get("player")) and str(mm_found.get("state")) == expected_state:
+			return mm_found
+	return mm_found
+
 func _wait_nav_sync(world_node: Node3D) -> void:
 	if not is_instance_valid(world_node) or world_node.get_world_3d() == null:
 		await physics_frame
@@ -491,8 +500,8 @@ func _run() -> void:
 		if not ResourceLoader.exists(str(warm_path)):
 			warmup_assets_valid = false
 	_check(warmup_assets_valid, "Match warmup includes all required map, character, arm and weapon GLBs")
-	_check(ResourceLoader.exists("res://assets/icons/boot_splash.svg"), "Custom STRIKE FLAME boot splash asset exists")
-	_check(str(ProjectSettings.get_setting("application/boot_splash/image", "")) == "res://assets/icons/boot_splash.svg", "Godot boot splash uses the STRIKE FLAME branding")
+	_check(ResourceLoader.exists("res://assets/icons/boot_splash.png"), "Custom STRIKE FLAME boot splash asset exists")
+	_check(str(ProjectSettings.get_setting("application/boot_splash/image", "")) == "res://assets/icons/boot_splash.png", "Godot boot splash uses the STRIKE FLAME branding")
 
 	# Match rules and combat-state regression checks.
 	var rules_probe: Node = _mm_scr.new() as Node
@@ -692,9 +701,7 @@ func _run() -> void:
 	if match_ps != null:
 		var ms: Node = match_ps.instantiate()
 		root.add_child(ms)
-		for _i in range(6):
-			await process_frame
-		var mm: Node = get_first_node_in_group("match_manager")
+		var mm: Node = await _wait_match_ready("TEAM_SELECT")
 		_check(mm != null, "MatchManager active on sandstone")
 		if mm != null:
 			_check(str(mm.get("state")) == "TEAM_SELECT", "5v5 starts in TEAM_SELECT")
@@ -710,7 +717,7 @@ func _run() -> void:
 			await process_frame
 			var bots_t: Array = mm.get("bots") as Array
 			_check(str(mm.get("state")) == "BUY", "After T pick state is BUY")
-			_check(int(player.get("team")) == 1, "Player switched to T (team 1)")
+			_check(is_instance_valid(player) and int(player.get("team")) == 1, "Player switched to T (team 1)")
 			_check(bots_t.size() == 9, "5v5 spawned 9 bots for T pick (got %d)" % bots_t.size())
 			_check(_count_team_members(mm, 0) == 5 and _count_team_members(mm, 1) == 5, "Strict 5v5 balance after T pick")
 			_check(str(player.call("active_weapon_id")) == "glock_18", "T pistol round equips glock_18")
@@ -818,9 +825,7 @@ func _run() -> void:
 		pd.set("selected_map", "dust2_short")
 		var ms2: Node = match_ps.instantiate()
 		root.add_child(ms2)
-		for _i in range(5):
-			await process_frame
-		var mm2: Node = get_first_node_in_group("match_manager")
+		var mm2: Node = await _wait_match_ready("TEAM_SELECT")
 		_check(mm2 != null and str(mm2.get("state")) == "TEAM_SELECT", "2v2 starts in TEAM_SELECT")
 		if mm2 != null:
 			mm2.call("select_player_team", -1)
@@ -841,9 +846,7 @@ func _run() -> void:
 		pd.set("selected_map", "stornig")
 		var ms_stornig: Node = match_ps.instantiate()
 		root.add_child(ms_stornig)
-		for _i in range(5):
-			await process_frame
-		var mm_stornig: Node = get_first_node_in_group("match_manager")
+		var mm_stornig: Node = await _wait_match_ready("TEAM_SELECT")
 		_check(mm_stornig != null and str(mm_stornig.get("state")) == "TEAM_SELECT", "Stornig 2v2 starts in TEAM_SELECT")
 		if mm_stornig != null:
 			mm_stornig.call("select_player_team", 0)
@@ -866,9 +869,7 @@ func _run() -> void:
 		pd.set("selected_map", "polygon")
 		var ms3: Node = match_ps.instantiate()
 		root.add_child(ms3)
-		for _i in range(5):
-			await process_frame
-		var mm3: Node = get_first_node_in_group("match_manager")
+		var mm3: Node = await _wait_match_ready("LIVE")
 		_check(mm3 != null, "MatchManager active on polygon training")
 		if mm3 != null:
 			var map3: Node3D = mm3.get("map_node") as Node3D

@@ -77,9 +77,14 @@ var training_drill_hs: int = 0
 var training_moving_targets: bool = true
 var _arms_race_lvl: Dictionary = {} # actor_name -> tier index (0..12)
 var _arms_race_sub: Dictionary = {} # actor_name -> kills on current tier
+var _prewarmed_resources: Array[Resource] = []
+var _match_ready: bool = false
 
 func _ready() -> void:
 	add_to_group("match_manager")
+
+func _exit_tree() -> void:
+	_prewarmed_resources.clear()
 
 func start_training_drill(drill_id: String) -> void:
 	if mode != "training":
@@ -340,43 +345,32 @@ static func get_match_warmup_paths(selected_map: String) -> Array[String]:
 	return paths
 
 func _warm_match_resources() -> void:
+	_prewarmed_resources.clear()
 	var warm_paths: Array[String] = get_match_warmup_paths(map_id)
-	var pending_paths: Array[String] = []
+	var total_count: int = warm_paths.size()
+	var completed_count: int = 0
+	loading_progress_changed.emit(4.0, "HARİTA VE MODEL KAYNAKLARI HAZIRLANIYOR...")
+	var slice_start_ms: int = Time.get_ticks_msec()
 	for path in warm_paths:
 		if not ResourceLoader.exists(path):
 			push_warning("MatchManager: warmup asset missing; regular loading will continue: " + path)
+			completed_count += 1
 			continue
-		var request_error: Error = ResourceLoader.load_threaded_request(path, "PackedScene", true)
-		if request_error == OK or request_error == ERR_BUSY:
-			pending_paths.append(path)
+		var warmed_resource: Resource = ResourceLoader.load(path, "PackedScene")
+		if warmed_resource != null:
+			_prewarmed_resources.append(warmed_resource)
 		else:
-			push_warning("MatchManager: warmup request failed (%d): %s" % [request_error, path])
-
-	var total_count: int = pending_paths.size()
-	var completed_count: int = 0
-	loading_progress_changed.emit(4.0, "HARİTA VE MODEL KAYNAKLARI HAZIRLANIYOR...")
-	while not pending_paths.is_empty():
-		var remaining_paths: Array[String] = []
-		for path in pending_paths:
-			var load_status: int = ResourceLoader.load_threaded_get_status(path)
-			if load_status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-				remaining_paths.append(path)
-			elif load_status == ResourceLoader.THREAD_LOAD_LOADED:
-				var warmed_resource: Resource = ResourceLoader.load_threaded_get(path)
-				if warmed_resource == null:
-					push_warning("MatchManager: warmup returned an empty resource: " + path)
-				completed_count += 1
-			else:
-				push_warning("MatchManager: warmup failed; regular loading will continue: " + path)
-				completed_count += 1
-		pending_paths = remaining_paths
+			push_warning("MatchManager: warmup returned an empty resource: " + path)
+		completed_count += 1
 		var warm_progress: float = 4.0 + 32.0 * float(completed_count) / float(maxi(total_count, 1))
 		loading_progress_changed.emit(warm_progress, "MODELLER HAZIRLANIYOR: %d/%d" % [completed_count, total_count])
-		if not pending_paths.is_empty():
+		if is_inside_tree() and (completed_count % 2 == 0 or (Time.get_ticks_msec() - slice_start_ms) >= 12):
 			await get_tree().process_frame
+			slice_start_ms = Time.get_ticks_msec()
 	loading_progress_changed.emit(38.0, "HARİTA OLUŞTURULUYOR...")
 
 func start_match(selected_mode: String, selected_map: String) -> void:
+	_match_ready = false
 	_round_generation += 1
 	overtime_level = 0
 	_team_loss_streak = [0, 0]
@@ -448,6 +442,7 @@ func start_match(selected_mode: String, selected_map: String) -> void:
 		var preview_pos: Vector3 = preview_spawns[0] if not preview_spawns.is_empty() else Vector3.ZERO
 		player.reset_for_round(preview_pos, map_node.alpha_yaw, false, "usp_s", "")
 		_emit_hud()
+	_match_ready = true
 	loading_progress_changed.emit(100.0, "MAÇ HAZIR")
 
 func select_player_team(chosen_team: int) -> void:

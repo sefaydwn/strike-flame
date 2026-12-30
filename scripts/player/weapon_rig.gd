@@ -490,7 +490,8 @@ func _update_arms_ik(delta: float) -> void:
 	if weapon_id == "knife":
 		l_target_rig = Vector3(-0.34, -0.26, 0.06)
 	elif _left_hand_mode == "mag" and is_instance_valid(mag_node):
-		l_target_rig = _weapon_node_to_rig_local(mag_node) + Vector3(-0.02, -0.06, 0.0)
+		var mag_hand_off: Vector3 = Vector3(-0.02, 0.03, 0.02) if weapon_id == "p90" else Vector3(-0.02, -0.06, 0.0)
+		l_target_rig = _weapon_node_to_rig_local(mag_node) + mag_hand_off
 	elif _left_hand_mode == "bolt" and is_instance_valid(bolt_grab_node):
 		l_target_rig = _weapon_node_to_rig_local(bolt_grab_node) + Vector3(-0.01, -0.01, 0.0)
 	elif _left_hand_mode == "shell":
@@ -637,8 +638,9 @@ func play_reload(duration: float, w_id: String, missing_rounds: int = -1, was_em
 		_anim_tween.tween_callback(func(): AudioManager.play_2d(out_sfx, -2.5, 0.035))
 		_anim_tween.tween_property(self, "_anim_offset_pos", Vector3(-0.05, -0.09, 0.04), duration * 0.22)
 		_anim_tween.parallel().tween_property(self, "_anim_offset_rot", Vector3(-0.18, 0.16, 0.34), duration * 0.22)
+		var mag_pull_off: Vector3 = Vector3(0.0, 0.16, 0.03) if w_id == "p90" else (Vector3(0.0, -0.22, 0.07) if w_id in ["usp_s", "glock_18", "desert_eagle"] else Vector3(0.0, -0.26, 0.04))
 		if is_instance_valid(mag_node):
-			_anim_tween.parallel().tween_property(mag_node, "position", _mag_base + Vector3(0.0, -0.26, 0.04), duration * 0.22)
+			_anim_tween.parallel().tween_property(mag_node, "position", _mag_base + mag_pull_off, duration * 0.22)
 		_anim_tween.tween_interval(duration * 0.16)
 		_anim_tween.tween_callback(func(): AudioManager.play_2d(in_sfx, -2.0, 0.035))
 		if is_instance_valid(mag_node):
