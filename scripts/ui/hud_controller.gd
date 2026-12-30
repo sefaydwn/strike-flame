@@ -29,6 +29,8 @@ var player: PlayerController
 var touch_controls: TouchControls
 
 var _radar_data: Dictionary = {}
+var _radar_static_texture: ImageTexture
+const RADAR_STATIC_SIZE: int = 138
 var _top_bar: PanelContainer
 var _score_a_lbl: Label
 var _score_b_lbl: Label
@@ -255,6 +257,7 @@ func bind_match(match_mgr: MatchManager, p: PlayerController, pause_ctrl: Contro
 	p.crosshair_bloom_changed.connect(func(bl: float): _bloom = bl)
 	if is_instance_valid(mm.map_node):
 		_radar_data = mm.map_node.get_radar_data()
+		_build_radar_static_cache()
 	_rebuild_buy_grid()
 	if is_instance_valid(_radio_btn):
 		_radio_btn.visible = (mm.mode == "5v5" or mm.mode == "2v2")
@@ -1984,6 +1987,33 @@ func _draw() -> void:
 			var px: float = center.x + 164.0 + float(i) * 15.0
 			draw_rect(Rect2(px, 31, 10, 14), UITheme.SO2_GOLD if bool(_alive_b[i]) else Color(0.30, 0.27, 0.24, 0.42))
 
+func _build_radar_static_cache() -> void:
+	_radar_static_texture = null
+	if _radar_data.is_empty() or not _radar_data.has("bounds"):
+		return
+	var bounds: Rect2 = _radar_data["bounds"]
+	if bounds.size.x <= 0.001 or bounds.size.y <= 0.001:
+		return
+	var image: Image = Image.create(RADAR_STATIC_SIZE, RADAR_STATIC_SIZE, false, Image.FORMAT_RGBA8)
+	image.fill(Color(0.0, 0.0, 0.0, 0.0))
+	var walls: Array = _radar_data.get("walls", [])
+	var wall_color: Color = Color(0.68, 0.76, 0.90, 0.62)
+	for wall_value in walls:
+		if not (wall_value is Rect2):
+			continue
+		var wall: Rect2 = wall_value as Rect2
+		var px: float = (wall.position.x - bounds.position.x) / bounds.size.x * float(RADAR_STATIC_SIZE)
+		var py: float = (wall.position.y - bounds.position.y) / bounds.size.y * float(RADAR_STATIC_SIZE)
+		var pw: float = wall.size.x / bounds.size.x * float(RADAR_STATIC_SIZE)
+		var ph: float = wall.size.y / bounds.size.y * float(RADAR_STATIC_SIZE)
+		var left: int = clampi(int(floorf(px)), 0, RADAR_STATIC_SIZE)
+		var top: int = clampi(int(floorf(py)), 0, RADAR_STATIC_SIZE)
+		var right: int = clampi(int(ceilf(px + pw)), 0, RADAR_STATIC_SIZE)
+		var bottom: int = clampi(int(ceilf(py + ph)), 0, RADAR_STATIC_SIZE)
+		if right > left and bottom > top:
+			image.fill_rect(Rect2i(left, top, right - left, bottom - top), wall_color)
+	_radar_static_texture = ImageTexture.create_from_image(image)
+
 func _draw_radar(rect: Rect2) -> void:
 	if _radar_data.is_empty():
 		return
@@ -2010,15 +2040,10 @@ func _draw_radar(rect: Rect2) -> void:
 				ui_pts.append(map_xz.call(pt))
 			draw_colored_polygon(ui_pts, fdict["color"])
 
-	# Axis-aligned walls
-	var walls: Array = _radar_data["walls"]
-	for wr in walls:
-		var r: Rect2 = wr
-		var p1: Vector2 = rect.position + Vector2((r.position.x - b.position.x) / b.size.x, (r.position.y - b.position.y) / b.size.y) * rect.size
-		var sz: Vector2 = Vector2(r.size.x / b.size.x, r.size.y / b.size.y) * rect.size
-		var clipped: Rect2 = Rect2(p1, sz).intersection(rect)
-		if clipped.size.x > 0.2 and clipped.size.y > 0.2:
-			draw_rect(clipped, Color(0.68, 0.76, 0.90, 0.62), true)
+	# Static wall geometry is baked once per map into a tiny texture.
+	# Dynamic player/bomb/fire markers remain in the live HUD draw pass.
+	if _radar_static_texture != null:
+		draw_texture_rect(_radar_static_texture, rect, false)
 
 	# Angled walls & buildings
 	var polys: Array = _radar_data.get("polys", [])
