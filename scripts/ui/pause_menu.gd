@@ -290,6 +290,10 @@ func _build_av_tab() -> void:
 		GameSettings.fps_target = vals[clampi(i, 0, vals.size() - 1)]
 		GameSettings.save_settings()
 	))
+	_content_box.add_child(_toggle_row("FPS / ms göstergesi", GameSettings.show_perf_overlay, func(on: bool):
+		GameSettings.show_perf_overlay = on
+		GameSettings.save_settings()
+	))
 	_content_box.add_child(_segment_row("HUD Görünümü", ["MİNİMAL", "DENGELİ", "TAM"], GameSettings.hud_visibility, func(i: int):
 		GameSettings.hud_visibility = i
 		GameSettings.save_settings()

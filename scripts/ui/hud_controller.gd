@@ -138,6 +138,9 @@ var _killer_lbl: Label
 var _killer_wpn_tex: TextureRect
 var _dmg_popups: Array = [] # {pos: Vector3, text: String, col: Color, life: float}
 var _dmg_vignette_alpha: float = 0.0
+var _perf_lbl: Label
+var _perf_update_timer: float = 0.0
+var _app_pause_muted_before: bool = false
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -151,6 +154,7 @@ func _ready() -> void:
 
 	_build_radar_bg()
 	_build_top_bar()
+	_build_perf_indicator()
 	_build_training_bar()
 	_build_bottom_left()
 	_build_bottom_right()
@@ -192,6 +196,34 @@ func _ready() -> void:
 	_buy_btn.offset_bottom = 54.0
 	_buy_btn.pressed.connect(_toggle_buy)
 	add_child(_buy_btn)
+
+func _build_perf_indicator() -> void:
+	_perf_lbl = UITheme.make_label("FPS -- • -- ms", 10, Color("#a9c0d0"), HORIZONTAL_ALIGNMENT_RIGHT)
+	_perf_lbl.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_perf_lbl.offset_left = -142.0
+	_perf_lbl.offset_right = -14.0
+	_perf_lbl.offset_top = -30.0
+	_perf_lbl.offset_bottom = -12.0
+	_perf_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_perf_lbl.visible = false
+	add_child(_perf_lbl)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		if is_instance_valid(touch_controls):
+			touch_controls.call("_release_all")
+		var master_bus: int = AudioServer.get_bus_index("Master")
+		if master_bus >= 0:
+			_app_pause_muted_before = AudioServer.is_bus_mute(master_bus)
+			AudioServer.set_bus_mute(master_bus, true)
+		if is_instance_valid(_pause_menu):
+			_pause_menu.visible = true
+		get_tree().paused = true
+		_sync_modal_block()
+	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		var master_bus: int = AudioServer.get_bus_index("Master")
+		if master_bus >= 0:
+			AudioServer.set_bus_mute(master_bus, _app_pause_muted_before)
 
 func _build_radar_bg() -> void:
 	var rbg := PanelContainer.new()
@@ -1731,6 +1763,15 @@ func _on_match_over(won: bool, sa: int, sb: int) -> void:
 
 func _process(delta: float) -> void:
 	_sync_modal_block()
+	if is_instance_valid(_perf_lbl):
+		_perf_update_timer += delta
+		if _perf_update_timer >= 0.5:
+			_perf_update_timer = 0.0
+			_perf_lbl.visible = is_instance_valid(GameSettings) and GameSettings.show_perf_overlay
+			if _perf_lbl.visible:
+				var fps: int = Engine.get_frames_per_second()
+				var frame_ms: float = 1000.0 / maxf(float(fps), 1.0)
+				_perf_lbl.text = "FPS %d • %.1f ms" % [fps, frame_ms]
 	if _banner_timer > 0.0:
 		_banner_timer -= delta
 		if _banner_timer <= 0.0:

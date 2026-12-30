@@ -1172,12 +1172,14 @@ func _run() -> void:
 
 	# v0.17.0: Buy menu close fix, Poligon aim drills, and Arms Race mode
 	var hud_b: Control = (load("res://scripts/ui/hud_controller.gd") as GDScript).new() as Control
+	_check(not bool(root.get_node("GameSettings").get("show_perf_overlay")), "FPS/ms overlay is opt-in by default")
 	var mm_b: Node = (load("res://scripts/gameplay/match_manager.gd") as GDScript).new() as Node
 	var pl_b: Node3D = (load("res://scripts/player/player_controller.gd") as GDScript).new() as Node3D
 	var pm_b: Control = (load("res://scripts/ui/pause_menu.gd") as GDScript).new() as Control
 	root.add_child(mm_b)
 	root.add_child(pl_b)
 	root.add_child(hud_b)
+	_check(is_instance_valid(hud_b.get("_perf_lbl") as Label), "HUDController creates compact FPS/ms telemetry label")
 	root.add_child(pm_b)
 	pl_b.set("team", 0)
 	pl_b.set("health", 100)

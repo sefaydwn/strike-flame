@@ -64,6 +64,7 @@ var graphics_quality := 2 # 0=Düşük, 1=Orta, 2=Yüksek
 var texture_detail := 2 # 0=Düşük, 1=Orta, 2=Yüksek
 var effect_detail := 2 # 0=Düşük, 1=Orta, 2=Yüksek
 var fps_target := 60 # 30, 60, 90, 120
+var show_perf_overlay: bool = false
 var hud_visibility := 2 # 0=Minimal, 1=Dengeli, 2=Tam
 var aim_smoothing := 0.25 # 0.0 - 1.0
 var bot_difficulty := 1 # 0=Kolay, 1=Normal, 2=Zor
@@ -172,6 +173,7 @@ func load_settings() -> void:
 	texture_detail = clampi(int(cfg.get_value("graphics", "texture_detail", texture_detail)), 0, 2)
 	effect_detail = clampi(int(cfg.get_value("graphics", "effect_detail", effect_detail)), 0, 2)
 	fps_target = int(cfg.get_value("graphics", "fps_target", fps_target))
+	show_perf_overlay = bool(cfg.get_value("graphics", "show_perf_overlay", show_perf_overlay))
 	if not (fps_target in [30, 60, 90, 120]):
 		fps_target = 60
 	hud_visibility = clampi(int(cfg.get_value("gameplay", "hud_visibility", hud_visibility)), 0, 2)
@@ -205,6 +207,7 @@ func save_settings() -> void:
 	cfg.set_value("graphics", "texture_detail", texture_detail)
 	cfg.set_value("graphics", "effect_detail", effect_detail)
 	cfg.set_value("graphics", "fps_target", fps_target)
+	cfg.set_value("graphics", "show_perf_overlay", show_perf_overlay)
 	cfg.set_value("gameplay", "hud_visibility", hud_visibility)
 	cfg.set_value("gameplay", "bot_difficulty", bot_difficulty)
 	cfg.save(SAVE_PATH)
@@ -239,6 +242,7 @@ func reset_defaults() -> void:
 	texture_detail = 2
 	effect_detail = 2
 	fps_target = 60
+	show_perf_overlay = false
 	hud_visibility = 2
 	bot_difficulty = 1
 	save_settings()
