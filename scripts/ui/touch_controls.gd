@@ -250,6 +250,14 @@ func _is_btn_enabled(key: String) -> bool:
 func _is_fire_button(key: String) -> bool:
 	return key == "fire" or key == "fire_l"
 
+func _promote_fire_drag_touch() -> void:
+	if _fire_drag_touch != -1 or not is_instance_valid(GameSettings) or not GameSettings.fire_drag_aim:
+		return
+	for raw_idx in _btn_touches:
+		if _is_fire_button(str(_btn_touches[raw_idx])):
+			_fire_drag_touch = int(raw_idx)
+			return
+
 func _on_touch_up(idx: int) -> void:
 	if idx == _joy_touch:
 		_joy_touch = -1
@@ -267,11 +275,7 @@ func _on_touch_up(idx: int) -> void:
 		_handle_btn(key, false)
 		# If two fire buttons are held, promote the remaining finger so drag-aim
 		# stays active until the last fire touch is released.
-		if _fire_drag_touch == -1 and is_instance_valid(GameSettings) and GameSettings.fire_drag_aim:
-			for raw_idx in _btn_touches:
-				if _is_fire_button(str(_btn_touches[raw_idx])):
-					_fire_drag_touch = int(raw_idx)
-					break
+		_promote_fire_drag_touch()
 		queue_redraw()
 
 func _update_joy(pos: Vector2) -> void:
