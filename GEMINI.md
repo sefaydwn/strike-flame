@@ -19,6 +19,9 @@ Do **not** preload skills eagerly. Call `lookup_skill` **only** when your task e
 | `so2-mobile-ui` | `scripts/ui/`, `assets/shaders/`, `assets/icons/`, `assets/ui/` — SO2 slate-indigo glass lobby/HUD, 3D weapon cards, scoreboard, touch ergonomics, non-inflation rules. |
 | `usdz-blender-pipeline` | `tools/*.py`, `scripts/maps/`, `assets/characters/`, `assets/maps/` — OpenUSD/Blender USDZ→GLB conversion, humanoid bones, trimesh maps, radar JSON, navmesh, Cycles cards. |
 | `strike-flame-qa` | Before reading large scripts (`>250L`), refactoring/linting GDScript, or pushing — `gd_index.py` symbol/line-range lookup, `preflight_check.py` static lint & smoke runner. |
+| `godot-mobile-performance` | Android freezes/stutters, TDM soak tests, CPU/GPU/physics profiling, resource leaks, lifecycle cleanup, frame-time regressions. |
+| `godot-audio-systems` | Weapon/reload SFX, event-to-sample mapping, AudioManager, audio buses, pooling, concurrency, clipping, sound QA. |
+| `godot-map-validation` | Imported GLB map spawns, team orientation, collision/bounds, radar transforms, navmesh, bombsites, map/mode regression checks. |
 
 See [SKILL.md](./SKILL.md) for the full skill catalog and game-dev methodology.
 
@@ -28,4 +31,4 @@ See [SKILL.md](./SKILL.md) for the full skill catalog and game-dev methodology.
 - **Git & CI:** Keep `git` and `gh` in separate commands.
   1. `git fetch origin main` (rebase cleanly if remote advanced) → `git push origin main`.
   2. `godot-validate.yml` runs automatically on push; confirm its status after pushing.
-  3. Trigger `gh workflow run android-apk.yml -R sefaydwn/strike-flame --ref main` **only** when gameplay/UI/asset/export changes affect the APK (skip for docs/rules-only commits).
+  3. Trigger `gh workflow run android-apk.yml -R sefaydwn/strike-flame --ref main` **only** when gameplay/UI/asset/export changes affect the APK (skip for docs/rules/skills/ignore-only commits).
