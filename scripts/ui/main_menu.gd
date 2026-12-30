@@ -918,7 +918,7 @@ func _build_page_home() -> void:
 	UITheme.style_button(play_btn, UITheme.SO2_GREEN_CTA, Color(0.45, 0.95, 0.56, 0.65), UITheme.SO2_GREEN_CTA.lightened(0.12), 3, 26, Color.WHITE)
 	play_btn.pressed.connect(func():
 		AudioManager.play_ui("ui_confirm")
-		get_tree().change_scene_to_file("res://scenes/match.tscn")
+		get_tree().change_scene_to_file("res://scenes/loading.tscn")
 	)
 	rail.add_child(play_btn)
 

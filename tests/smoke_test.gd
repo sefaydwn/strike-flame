@@ -435,12 +435,20 @@ func _run() -> void:
 	_tc_scr = load("res://scripts/ui/touch_controls.gd") as GDScript
 	_mb_scr = load("res://scripts/maps/map_builder.gd") as GDScript
 	_check(_be_scr != null and _im_scr != null and _mm_scr != null and _pc_scr != null and _cb_scr != null and _tc_scr != null and _mb_scr != null, "Core gameplay scripts load cleanly")
+	var loading_script: GDScript = load("res://scripts/ui/loading_screen.gd") as GDScript
+	_check(loading_script != null and ResourceLoader.exists("res://scenes/loading.tscn"), "Custom match loading screen scene and script exist")
+	_check(ResourceLoader.exists("res://assets/icons/boot_splash.svg"), "Custom STRIKE FLAME boot splash asset exists")
+	_check(str(ProjectSettings.get_setting("application/boot_splash/image", "")) == "res://assets/icons/boot_splash.svg", "Godot boot splash uses the STRIKE FLAME branding")
 
 	# Match rules and combat-state regression checks.
 	var rules_probe: Node = _mm_scr.new() as Node
 	rules_probe.set("mode", "5v5")
 	_check(int(rules_probe.call("_half_round")) == 12, "5v5 MR12 switches sides after 12 rounds")
 	_check(int(rules_probe.call("_win_score")) == 13, "5v5 MR12 is first to 13 rounds")
+	_check(bool(_mm_scr.call("should_keep_player_gear", true, false, false, false)), "Surviving players retain purchased weapons between normal rounds")
+	_check(not bool(_mm_scr.call("should_keep_player_gear", false, false, false, false)), "Eliminated players restart the next round with their team pistol")
+	_check(not bool(_mm_scr.call("should_keep_player_gear", true, false, true, false)), "Pistol rounds reset purchased primary weapons")
+	_check(not bool(_mm_scr.call("should_keep_player_gear", true, false, false, true)), "Halftime resets player gear after side swap")
 	rules_probe.set("mode", "2v2")
 	_check(int(rules_probe.call("_half_round")) == 4, "2v2 MR8 switches sides after 4 rounds")
 	_check(int(rules_probe.call("_win_score")) == 5, "2v2 MR8 is first to 5 rounds")

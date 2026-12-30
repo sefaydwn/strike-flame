@@ -535,6 +535,9 @@ func snap_to_floor(pos: Vector3) -> Vector3:
 		return hit["position"] as Vector3
 	return pos
 
+static func should_keep_player_gear(player_alive: bool, first_round: bool, pistol_round: bool, halftime: bool) -> bool:
+	return player_alive and not first_round and not pistol_round and not halftime
+
 func _begin_round(first: bool = false, is_halftime: bool = false) -> void:
 	_round_generation += 1
 	_round_player_kills = 0
@@ -603,7 +606,7 @@ func _begin_round(first: bool = false, is_halftime: bool = false) -> void:
 	player.reset_for_round(
 		p_spawn_pos,
 		p_yaw,
-		not first and not is_pistol_round and not is_halftime,
+		should_keep_player_gear(player.is_alive(), first, is_pistol_round, is_halftime),
 		starter_gun,
 		grant_rifle
 	)

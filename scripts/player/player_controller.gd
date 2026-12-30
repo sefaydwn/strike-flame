@@ -218,6 +218,8 @@ func set_team(new_team: int) -> void:
 
 func reset_for_round(spawn_pos: Vector3, yaw: float, keep_gear: bool, starter_pistol: String = "usp_s", grant_rifle: String = "") -> void:
 	_cancel_reload()
+	# A new round starts with fresh magazines for every retained or starter weapon.
+	ammo_map.clear()
 	_spawn_protection_timer = 0.0
 	_spectating = false
 	_spec_target = null
