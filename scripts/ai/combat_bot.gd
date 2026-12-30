@@ -774,7 +774,6 @@ func _equip_weapon_visual(w_id: String) -> void:
 				var mat: StandardMaterial3D = _shared_weapon_material_cache[material_key] as StandardMaterial3D
 				mi.set_surface_override_material(si, mat)
 				continue
-				mi.set_surface_override_material(si, mat)
 	inst.position = Vector3(0.08, 1.23, -0.28)
 	inst.rotation_degrees = Vector3(0.0, 4.0, 0.0)
 	inst.scale = Vector3.ONE * 0.90
