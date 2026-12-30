@@ -231,6 +231,11 @@ func play_draw() -> void:
 	_anim_tween.parallel().tween_property(self, "_anim_offset_rot", Vector3.ZERO, 0.26)
 	_anim_tween.tween_callback(func(): _drawing = false)
 
+static func get_shell_reload_count(missing_rounds: int, duration: float) -> int:
+	var fallback_count: int = roundi(maxf(duration, 0.0) / 0.42)
+	var requested_count: int = missing_rounds if missing_rounds > 0 else fallback_count
+	return clampi(requested_count, 1, 8)
+
 static func get_reload_sound_profile(w_id: String) -> Dictionary:
 	if w_id == "nova":
 		return {"style": "shell", "shell_in": "shell_insert", "rack": "shotgun_pump"}
@@ -268,7 +273,7 @@ func play_reload(duration: float, w_id: String, missing_rounds: int = -1, was_em
 		# Nova is tube-fed: keep the weapon shouldered and insert shells individually.
 		_anim_tween.tween_property(self, "_anim_offset_pos", Vector3(-0.035, -0.105, 0.035), duration * 0.14)
 		_anim_tween.parallel().tween_property(self, "_anim_offset_rot", Vector3(-0.10, 0.12, 0.24), duration * 0.14)
-		var shell_count: int = clampi(missing_rounds if missing_rounds > 0 else roundi(duration / 0.42), 1, 8)
+		var shell_count: int = get_shell_reload_count(missing_rounds, duration)
 		var shell_step: float = (duration * 0.56) / float(shell_count)
 		var shell_sfx: String = str(prof["shell_in"])
 		for _shell_i in range(shell_count):

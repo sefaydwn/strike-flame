@@ -547,12 +547,27 @@ func _run() -> void:
 	_check(reverse_velocity.x < 6.0 and reverse_velocity.x > 2.9, "Counter-strafe decelerates and reverses through a controlled acceleration limit")
 	var released_velocity: Vector2 = _pc_scr.call("compute_horizontal_velocity", Vector2(3.0, 4.0), Vector2.ZERO, 6.0, 30.0, 0.1) as Vector2
 	_check(is_equal_approx(released_velocity.length(), 2.0), "Movement release applies consistent vector deceleration")
+	var shader_warmup_script: GDScript = load("res://scripts/autoload/shader_warmup.gd") as GDScript
+	_check(shader_warmup_script != null and ResourceLoader.exists("res://assets/shaders/frosted_glass.gdshader"), "Shader warm-up script and frosted-glass shader exist")
+	if shader_warmup_script != null:
+		var shader_warmup_probe: Node = shader_warmup_script.new() as Node
+		root.add_child(shader_warmup_probe)
+		var viewport_probe := SubViewport.new()
+		viewport_probe.size = Vector2i(32, 32)
+		shader_warmup_probe.add_child(viewport_probe)
+		var texture_consumer: TextureRect = shader_warmup_probe.call("_create_texture_consumer", viewport_probe) as TextureRect
+		_check(is_instance_valid(texture_consumer) and texture_consumer.is_inside_tree() and texture_consumer.texture == viewport_probe.get_texture(), "Shader warm-up viewport is connected to a visible texture consumer")
+		shader_warmup_probe.queue_free()
+		await process_frame
+
 	var wr_test: GDScript = load("res://scripts/player/weapon_rig.gd") as GDScript
 	var run_pose: float = float(wr_test.call("compute_sprint_factor", 4.4, false, false, false, false))
 	var ads_pose: float = float(wr_test.call("compute_sprint_factor", 4.4, false, true, false, false))
 	var crouch_pose: float = float(wr_test.call("compute_sprint_factor", 4.4, false, false, true, false))
 	_check(run_pose > 0.0 and ads_pose == 0.0 and crouch_pose == 0.0, "Weapon viewmodel lowers only for unscoped running, not ADS or crouch")
 	_check(str(wr_test.call("get_reload_style", "nova")) == "shell", "Nova uses a shell-by-shell reload animation")
+	_check(int(wr_test.call("get_shell_reload_count", 4, 1.8)) == 4, "Nova schedules one insertion cycle per missing shell")
+	_check(int(wr_test.call("get_shell_reload_count", 12, 4.0)) == 8, "Nova shell insertion count is capped to tube capacity")
 	_check(str(wr_test.call("get_reload_style", "ak47")) == "magazine" and str(wr_test.call("get_reload_style", "awp")) == "magazine", "Rifles and sniper rifles retain magazine reload animations")
 	var awp_kick: float = float(wr_test.call("compute_recoil_kick_scale", 4.6, false))
 	var silenced_kick: float = float(wr_test.call("compute_recoil_kick_scale", 1.15, true))
