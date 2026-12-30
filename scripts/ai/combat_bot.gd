@@ -1510,21 +1510,25 @@ func _tick_combat_cover(enemy_pos: Vector3, has_enemy_los: bool, has_enemy_memor
 			return true
 	return false
 
+static func segment_intersects_smoke(from_p: Vector3, to_p: Vector3, center: Vector3, radius: float) -> bool:
+	var segment: Vector3 = to_p - from_p
+	var length_sq: float = segment.length_squared()
+	if length_sq <= 0.001:
+		return from_p.distance_to(center) < maxf(radius, 0.0)
+	var t: float = clampf((center - from_p).dot(segment) / length_sq, 0.0, 1.0)
+	return center.distance_to(from_p + segment * t) < maxf(radius, 0.0)
+
 func _has_los(target: Node3D) -> bool:
 	var from_p := global_position + Vector3.UP * 1.45
 	var to_p := target.global_position + Vector3.UP * 1.25
-	# Blocked by active Smoke grenades!
+	# Görüş hattı aktif duman bulutlarının içinden geçemez.
 	for sc in get_tree().get_nodes_in_group("smoke_clouds"):
 		if not is_instance_valid(sc) or not (sc is Node3D):
 			continue
-		var center := (sc as Node3D).global_position
-		var r := float(sc.get_meta("radius", 4.0))
-		var seg := to_p - from_p
-		var l2 := seg.length_squared()
-		if l2 > 0.001:
-			var t := clampf((center - from_p).dot(seg) / l2, 0.0, 1.0)
-			if center.distance_to(from_p + seg * t) < r:
-				return false
+		var center: Vector3 = (sc as Node3D).global_position
+		var radius: float = float(sc.get_meta("radius", 4.0))
+		if segment_intersects_smoke(from_p, to_p, center, radius):
+			return false
 	var q := PhysicsRayQueryParameters3D.create(from_p, to_p)
 	q.collision_mask = 1
 	q.exclude = [get_rid()]
