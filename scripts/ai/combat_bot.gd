@@ -35,6 +35,7 @@ var _bone_rest_rots: Dictionary = {}
 var _bone_global_rest_rots: Dictionary = {}
 var _arm_rest_dirs: Dictionary = {}
 var _anim_player: AnimationPlayer
+var _idle_anim: String = ""
 var _walk_anim: String = ""
 var _run_anim: String = ""
 var _cur_anim: String = ""
@@ -262,10 +263,17 @@ static func compute_carrier_support_offset(slot: int, route_forward: Vector3) ->
 	else:
 		forward = forward.normalized()
 	var right: Vector3 = Vector3(-forward.z, 0.0, forward.x)
-	var depth: float = 2.7 + float(slot / 2) * 2.0
+	var depth: float = 2.7 + float(int(slot / 2)) * 2.0
 	var lateral: float = 2.4 if slot < 2 else 4.0
 	var side_sign: float = 1.0 if posmod(slot, 2) == 0 else -1.0
 	return -forward * depth + right * lateral * side_sign
+
+static func choose_locomotion_animation(speed: float, walk_name: String, run_name: String, idle_name: String) -> String:
+	if speed > 2.8 and not run_name.is_empty():
+		return run_name
+	if speed > 0.35 and not walk_name.is_empty():
+		return walk_name
+	return idle_name
 
 static func choose_tactical_grenade(enemy_distance: float) -> String:
 	if enemy_distance <= 9.0:
@@ -517,7 +525,7 @@ func _build_character_visual() -> void:
 		marker.position = Vector3(0, 1.98, 0)
 		_visual_root.add_child(marker)
 
-	# Find AnimationPlayer if present & register walk/run animations for deterministic stepping
+	# Find AnimationPlayer if present & register idle/walk/run clips for deterministic stepping.
 	for child in inst.find_children("*", "AnimationPlayer", true, false):
 		_anim_player = child as AnimationPlayer
 		break
@@ -526,9 +534,11 @@ func _build_character_visual() -> void:
 		for aname in _anim_player.get_animation_list():
 			var low: String = str(aname).to_lower()
 			var anim: Animation = _anim_player.get_animation(aname)
-			if anim != null and (low.contains("walk") or low.contains("run")):
+			if anim != null and (low.contains("idle") or low.contains("walk") or low.contains("run")):
 				anim.loop_mode = Animation.LOOP_LINEAR
-			if low.contains("walk") and _walk_anim.is_empty():
+			if low.contains("idle") and _idle_anim.is_empty():
+				_idle_anim = str(aname)
+			elif low.contains("walk") and _walk_anim.is_empty():
 				_walk_anim = str(aname)
 			elif low.contains("run") and _run_anim.is_empty():
 				_run_anim = str(aname)
@@ -646,13 +656,14 @@ func _animate_skeleton(delta: float) -> void:
 
 	var used_embedded_anim: bool = false
 	if is_instance_valid(_anim_player):
-		var want: String = _run_anim if (hspd > 2.8 and not _run_anim.is_empty()) else (_walk_anim if (hspd > 0.35 and not _walk_anim.is_empty()) else "")
+		var want: String = choose_locomotion_animation(hspd, _walk_anim, _run_anim, _idle_anim)
 		if not want.is_empty():
 			used_embedded_anim = true
 			if _cur_anim != want:
-				_anim_player.play(want)
+				_anim_player.play(want, 0.16)
 				_cur_anim = want
-			_anim_player.advance(delta * clampf(hspd / 4.2, 0.55, 1.38))
+			var anim_speed: float = 1.0 if want == _idle_anim else clampf(hspd / 4.2, 0.55, 1.38)
+			_anim_player.advance(delta * anim_speed)
 		elif not _cur_anim.is_empty():
 			_anim_player.stop()
 			_cur_anim = ""

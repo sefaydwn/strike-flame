@@ -497,6 +497,10 @@ func _run() -> void:
 	var carrier_left: Vector3 = _cb_scr.call("compute_carrier_support_offset", 0, Vector3(0.0, 0.0, -1.0)) as Vector3
 	var carrier_right: Vector3 = _cb_scr.call("compute_carrier_support_offset", 1, Vector3(0.0, 0.0, -1.0)) as Vector3
 	_check(carrier_left.distance_to(carrier_right) > 4.5 and carrier_left.z > 0.0 and carrier_right.z > 0.0, "Carrier support bots form a spaced trailing line")
+	_check(str(_cb_scr.call("choose_locomotion_animation", 0.0, "Walk", "Run", "Idle")) == "Idle", "Bot uses embedded idle animation while stationary")
+	_check(str(_cb_scr.call("choose_locomotion_animation", 1.6, "Walk", "Run", "Idle")) == "Walk", "Bot uses embedded walk animation at patrol speed")
+	_check(str(_cb_scr.call("choose_locomotion_animation", 3.8, "Walk", "Run", "Idle")) == "Run", "Bot uses embedded run animation at high speed")
+	_check(str(_cb_scr.call("choose_locomotion_animation", 0.0, "Walk", "Run", "")) == "", "Bots retain procedural idle fallback when the model has no idle clip")
 	_check(str(_cb_scr.call("choose_tactical_grenade", 7.0)) == "molotov", "Bots choose area denial at close range")
 	_check(str(_cb_scr.call("choose_tactical_grenade", 12.0)) == "he_grenade", "Bots choose explosive pressure at medium-close range")
 	_check(str(_cb_scr.call("choose_tactical_grenade", 18.0)) == "flashbang", "Bots choose flash entry at medium range")
