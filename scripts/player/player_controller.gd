@@ -79,6 +79,7 @@ var _jump_queued := false
 var _was_grounded := true
 var _step_timer := 0.0
 var _spectating := false
+var _spawn_protection_timer: float = 0.0
 var _spec_target: Node3D
 var _spec_first_person: bool = false
 var _flash_alpha := 0.0
@@ -216,6 +217,7 @@ func set_team(new_team: int) -> void:
 
 func reset_for_round(spawn_pos: Vector3, yaw: float, keep_gear: bool, starter_pistol: String = "usp_s", grant_rifle: String = "") -> void:
 	_cancel_reload()
+	_spawn_protection_timer = 0.0
 	_spectating = false
 	_spec_target = null
 	_scope_level = 0
@@ -858,6 +860,7 @@ func _process(delta: float) -> void:
 			_defusing = false
 
 func _physics_process(delta: float) -> void:
+	_spawn_protection_timer = maxf(_spawn_protection_timer - delta, 0.0)
 	if _spectating:
 		return
 	var mm := get_tree().get_first_node_in_group("match_manager") as MatchManager
@@ -1149,8 +1152,11 @@ func _find_damageable(n: Node) -> Node:
 		cur = cur.get_parent()
 	return null
 
+func grant_spawn_protection(seconds: float = 1.2) -> void:
+	_spawn_protection_timer = maxf(_spawn_protection_timer, clampf(seconds, 0.0, 2.5))
+
 func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, is_headshot: bool = false, w_id: String = "ak47") -> void:
-	if amount <= 0 or not is_alive() or attacker_team == team:
+	if amount <= 0 or not is_alive() or attacker_team == team or _spawn_protection_timer > 0.0:
 		return
 	var dmg_res: Vector2i = WeaponDB.calc_armored_damage(amount, armor, has_helmet, is_headshot, w_id)
 	var incoming: int = dmg_res.x

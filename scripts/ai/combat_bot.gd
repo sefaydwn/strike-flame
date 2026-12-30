@@ -60,6 +60,7 @@ var _burst_left := 0
 var _strafe_dir := 1.0
 var _strafe_timer := 1.2
 var _blind_timer: float = 0.0
+var _spawn_protection_timer: float = 0.0
 var _is_defusing: bool = false
 var _spotted_timer: float = 0.0 # for radar blip visibility
 var _death_tween: Tween
@@ -444,6 +445,7 @@ func _find_upgrade_weapon() -> DroppedWeapon:
 
 func reset_bot(spawn_pos: Vector3, yaw: float, new_weapon: String, buy_cfg: Dictionary = {}) -> void:
 	_alive = true
+	_spawn_protection_timer = 0.0
 	health = 100
 	if buy_cfg.is_empty():
 		var is_pistol: bool = new_weapon in ["usp_s", "glock_18", "desert_eagle"]
@@ -813,6 +815,7 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= 20.0 * delta
 
 	_blind_timer = maxf(_blind_timer - delta, 0.0)
+	_spawn_protection_timer = maxf(_spawn_protection_timer - delta, 0.0)
 	_shot_timer = maxf(_shot_timer - delta, 0.0)
 
 	if frozen or stationary_target:
@@ -1621,8 +1624,11 @@ func _fire_at_target(target: Node3D, dist: float, diff: int) -> void:
 			fx.spawn_impact_sparks(hpos, hnrm, false, false, surf)
 		AudioManager.play_surface_impact(hpos, surf)
 
+func grant_spawn_protection(seconds: float = 1.2) -> void:
+	_spawn_protection_timer = maxf(_spawn_protection_timer, clampf(seconds, 0.0, 2.5))
+
 func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, is_headshot: bool = false, w_id: String = "ak47") -> void:
-	if amount <= 0 or not _alive or attacker_team == team:
+	if amount <= 0 or not _alive or attacker_team == team or _spawn_protection_timer > 0.0:
 		return
 	if hs_only_target and not is_headshot:
 		if is_inside_tree():

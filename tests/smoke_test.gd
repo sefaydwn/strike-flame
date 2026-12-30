@@ -673,6 +673,11 @@ func _run() -> void:
 			var hp_after: int = int(player.get("health"))
 			var arm_after: int = int(player.get("armor"))
 			_check(hp_after == 69 and arm_after == 95, "AK-47 helmeted HS uses armor_pen=0.775 (hp=%d armor=%d)" % [hp_after, arm_after])
+			player.call("grant_spawn_protection", 1.2)
+			var protected_hp: int = int(player.get("health"))
+			player.call("apply_damage", 35, 1, null, true, "ak47")
+			_check(int(player.get("health")) == protected_hp, "Player TDM spawn protection blocks damage during its short grace window")
+			player.set("_spawn_protection_timer", 0.0)
 			var sp_off: Vector2 = wdb.call("get_spray_offset", "ak47", 5) as Vector2
 			_check(sp_off.y > 1.0, "AK-47 spray rises vertically")
 
@@ -1341,6 +1346,11 @@ func _run() -> void:
 	bot_leak_test.set("weapon_id", "ak47")
 	root.add_child(bot_leak_test)
 	await process_frame
+	bot_leak_test.call("grant_spawn_protection", 1.2)
+	var bot_protected_hp: int = int(bot_leak_test.get("health"))
+	bot_leak_test.call("apply_damage", 35, 1, null, true, "ak47")
+	_check(int(bot_leak_test.get("health")) == bot_protected_hp, "Bot TDM spawn protection blocks damage during its short grace window")
+	bot_leak_test.set("_spawn_protection_timer", 0.0)
 	var vroot: Node3D = bot_leak_test.get("_visual_root") as Node3D
 	var mf_before: Node = bot_leak_test.get("_muzzle_flash") as Node
 	var count_before: int = vroot.get_child_count() if is_instance_valid(vroot) else 0

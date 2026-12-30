@@ -1187,6 +1187,7 @@ func on_elimination(attacker: Node, victim: Node, is_hs: bool, w_id: String) -> 
 					return
 				var py: float = map_node.alpha_yaw if player.team == 0 else map_node.bravo_yaw
 				player.reset_for_round(_choose_tdm_spawn(player.team, sp), py, false, "usp_s" if player.team == 0 else "glock_18", "m4a1_s" if player.team == 0 else "ak47")
+				player.grant_spawn_protection(1.2)
 			elif victim is CombatBot and is_instance_valid(victim):
 				var bot := victim as CombatBot
 				var sp: Array[Vector3] = map_node.get_spawns(bot.team, 5)
@@ -1195,6 +1196,7 @@ func on_elimination(attacker: Node, victim: Node, is_hs: bool, w_id: String) -> 
 				var w_tdm: String = _pick_bot_weapon(bot.team, false)
 				var cfg_tdm: Dictionary = {"weapon": w_tdm, "armor": 100, "has_helmet": true, "has_defuse_kit": false, "has_nade": randf() < 0.20}
 				bot.reset_bot(_choose_tdm_spawn(bot.team, sp), map_node.alpha_yaw if bot.team == 0 else map_node.bravo_yaw, w_tdm, cfg_tdm)
+				bot.grant_spawn_protection(1.2)
 		)
 		return
 
