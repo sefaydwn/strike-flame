@@ -134,6 +134,7 @@ var _anim_frame_idx: int = 0
 
 static var _shared_char_cache: Dictionary = {}
 static var _shared_wpn_cache: Dictionary = {}
+static var _shared_weapon_material_cache: Dictionary = {}
 static var _shared_muzzle_quad: QuadMesh = null
 static var _shared_muzzle_mat: StandardMaterial3D = null
 
@@ -754,19 +755,25 @@ func _equip_weapon_visual(w_id: String) -> void:
 				var mn: String = (src as StandardMaterial3D).resource_name.to_lower()
 				if mn.contains("reddot") or mn.contains("tritium") or mn.contains("lens") or mn.contains("bore") or mn.contains("amber"):
 					continue
-				var mat: StandardMaterial3D = (src as StandardMaterial3D).duplicate() as StandardMaterial3D
-				if mn.contains("walnut"):
-					SkinVisuals.apply_surface_detail(mat, "wood", 2.6, Color(0.68, 0.56, 0.48) if mn.contains("dark") else Color.WHITE)
-				elif mn.contains("olive"):
-					SkinVisuals.apply_surface_detail(mat, "olive", 2.8, Color.WHITE)
-				elif mn.contains("chrome") or mn.contains("blade"):
-					SkinVisuals.apply_surface_detail(mat, "chrome", 3.4, Color.WHITE)
-				elif mn.contains("darksteel"):
-					SkinVisuals.apply_surface_detail(mat, "dark_steel", 3.0, Color.WHITE)
-				elif mn.contains("steel"):
-					SkinVisuals.apply_surface_detail(mat, "gunmetal", 3.0, Color.WHITE)
-				elif mn.contains("grip") or mn.contains("polymer"):
-					SkinVisuals.apply_surface_detail(mat, "polymer", 4.4, Color(0.76, 0.78, 0.82) if mn.contains("grip") else Color.WHITE)
+				var material_key: String = "%s|%s|%d" % [path, mn, si]
+				if not _shared_weapon_material_cache.has(material_key):
+					var cached_mat: StandardMaterial3D = (src as StandardMaterial3D).duplicate() as StandardMaterial3D
+					if mn.contains("walnut"):
+						SkinVisuals.apply_surface_detail(cached_mat, "wood", 2.6, Color(0.68, 0.56, 0.48) if mn.contains("dark") else Color.WHITE)
+					elif mn.contains("olive"):
+						SkinVisuals.apply_surface_detail(cached_mat, "olive", 2.8, Color.WHITE)
+					elif mn.contains("chrome") or mn.contains("blade"):
+						SkinVisuals.apply_surface_detail(cached_mat, "chrome", 3.4, Color.WHITE)
+					elif mn.contains("darksteel"):
+						SkinVisuals.apply_surface_detail(cached_mat, "dark_steel", 3.0, Color.WHITE)
+					elif mn.contains("steel"):
+						SkinVisuals.apply_surface_detail(cached_mat, "gunmetal", 3.0, Color.WHITE)
+					elif mn.contains("grip") or mn.contains("polymer"):
+						SkinVisuals.apply_surface_detail(cached_mat, "polymer", 4.4, Color(0.76, 0.78, 0.82) if mn.contains("grip") else Color.WHITE)
+					_shared_weapon_material_cache[material_key] = cached_mat
+				var mat: StandardMaterial3D = _shared_weapon_material_cache[material_key] as StandardMaterial3D
+				mi.set_surface_override_material(si, mat)
+				continue
 				mi.set_surface_override_material(si, mat)
 	inst.position = Vector3(0.08, 1.23, -0.28)
 	inst.rotation_degrees = Vector3(0.0, 4.0, 0.0)

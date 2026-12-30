@@ -33,9 +33,9 @@ func _ready() -> void:
 	]
 	setup_roots()
 	build_sky_and_sun(
-		Color("#1f548c"), Color("#d2c0a8"), Color("#9a8062"),
-		Vector3(-46.0, -34.0, 0.0), Color("#fff0d6"), 1.05,
-		Color("#9eb0c4"), 0.44, Color("#bfa98c"), 0.0028
+		Color("#24558c"), Color("#dfc8a8"), Color("#a18a6b"),
+		Vector3(-42.0, -42.0, 0.0), Color("#fff0d5"), 1.14,
+		Color("#b5c2d0"), 0.52, Color("#c3ad8d"), 0.0020
 	)
 
 	load_glb_scene(GLB_PATH, "sand")

@@ -242,8 +242,12 @@ func equip(new_weapon_id: String, new_skin_id: String = "") -> void:
 
 	_apply_viewmodel_materials(model_root, skin_id)
 
-	slide_node = model_root.find_child("Slide", true, false) as Node3D
-	mag_node = model_root.find_child("Magazine", true, false) as Node3D
+	slide_node = model_root.find_child("SlideMesh", true, false) as Node3D
+	if not is_instance_valid(slide_node):
+		slide_node = model_root.find_child("Slide", true, false) as Node3D
+	mag_node = model_root.find_child("MagMesh", true, false) as Node3D
+	if not is_instance_valid(mag_node):
+		mag_node = model_root.find_child("Magazine", true, false) as Node3D
 	muzzle_node = model_root.find_child("MuzzlePoint", true, false) as Node3D
 	eject_node = model_root.find_child("EjectionPoint", true, false) as Node3D
 	r_grip_node = model_root.find_child("RightGripPoint", true, false) as Node3D
@@ -539,7 +543,7 @@ func play_fire(suppressed: bool = false, is_knife: bool = false) -> void:
 	var recoil_scale: float = compute_recoil_kick_scale(pitch_kick, suppressed)
 	_recoil_kick = minf(_recoil_kick + (0.042 if suppressed else 0.062) * recoil_scale, 0.13)
 	_recoil_roll = randf_range(-0.045, 0.045)
-	_slide_kick = 0.055
+	_slide_kick = 0.082 if weapon_id in ["glock_18", "usp_s", "desert_eagle"] else (0.070 if weapon_id in ["ak47", "m4a4", "m4a1_s", "famas"] else 0.055)
 	if not suppressed and is_instance_valid(flash_root):
 		flash_root.rotation.z = randf() * TAU
 		flash_root.scale = Vector3.ONE * randf_range(0.85, 1.38)

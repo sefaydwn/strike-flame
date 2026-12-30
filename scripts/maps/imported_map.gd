@@ -26,39 +26,39 @@ func _ready() -> void:
 	match map_id:
 		"sakura":
 			build_sky_and_sun(
-				Color("#4a6b9e"), Color("#e8d6df"), Color("#9aa3b2"),
-				Vector3(-42.0, -32.0, 0.0), Color("#ffe9ec"), 1.05,
-				Color("#b8c2d8"), 0.50, Color("#d4c8d4"), 0.0022
+				Color("#3d5e91"), Color("#e5c9d4"), Color("#8996a8"),
+				Vector3(-36.0, -38.0, 0.0), Color("#ffe3e8"), 1.12,
+				Color("#c0c9df"), 0.56, Color("#c9b9c9"), 0.0018
 			)
 		"office":
 			build_sky_and_sun(
-				Color("#5a7088"), Color("#c8d6e4"), Color("#8e9eac"),
-				Vector3(-38.0, 28.0, 0.0), Color("#eef5ff"), 0.95,
-				Color("#b0c0d0"), 0.58, Color("#c0ccd8"), 0.0032
+				Color("#536b83"), Color("#d4e0e8"), Color("#8798a8"),
+				Vector3(-34.0, 32.0, 0.0), Color("#f1f6ff"), 0.90,
+				Color("#c1cbd8"), 0.66, Color("#b8c6d3"), 0.0024
 			)
 		"nuke":
 			build_sky_and_sun(
-				Color("#2f5074"), Color("#b6c6d8"), Color("#788694"),
-				Vector3(-44.0, -24.0, 0.0), Color("#f2f6ff"), 1.0,
-				Color("#9eb2c6"), 0.52, Color("#a8b6c4"), 0.0024
+				Color("#29496e"), Color("#aebfd1"), Color("#748493"),
+				Vector3(-40.0, -30.0, 0.0), Color("#eaf3ff"), 1.06,
+				Color("#a9bed2"), 0.58, Color("#9eafbf"), 0.0019
 			)
 		"dust2_short":
 			build_sky_and_sun(
-				Color("#235892"), Color("#d8c6aa"), Color("#9c8364"),
-				Vector3(-48.0, -36.0, 0.0), Color("#fff0d4"), 1.08,
-				Color("#a4b4c8"), 0.46, Color("#c6b092"), 0.0026
+				Color("#24558c"), Color("#dfc8a8"), Color("#a18a6b"),
+				Vector3(-42.0, -42.0, 0.0), Color("#fff0d5"), 1.14,
+				Color("#b5c2d0"), 0.52, Color("#c3ad8d"), 0.0020
 			)
 		"stornig":
 			build_sky_and_sun(
-				Color("#324968"), Color("#b4c0ce"), Color("#707a86"),
-				Vector3(-40.0, -40.0, 0.0), Color("#f8ece0"), 0.98,
-				Color("#98a8bc"), 0.48, Color("#9ca6b2"), 0.0028
+				Color("#354c69"), Color("#c0cbd8"), Color("#77818d"),
+				Vector3(-36.0, -44.0, 0.0), Color("#f8eee4"), 1.02,
+				Color("#a9b9ca"), 0.54, Color("#9aa7b5"), 0.0021
 			)
 		"polygon":
 			build_sky_and_sun(
-				Color("#28303c"), Color("#44505e"), Color("#2c323c"),
-				Vector3(-55.0, 20.0, 0.0), Color("#fff8ee"), 0.72,
-				Color("#c4cdd8"), 0.82, Color("#3a424c"), 0.0012
+				Color("#252e3b"), Color("#4a5869"), Color("#303844"),
+				Vector3(-50.0, 18.0, 0.0), Color("#fff8ed"), 0.78,
+				Color("#d0d8e2"), 0.88, Color("#384452"), 0.0010
 			)
 
 	var default_surf: String = "concrete"
