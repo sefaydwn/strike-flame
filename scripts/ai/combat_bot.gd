@@ -87,6 +87,11 @@ var _last_seen_target: Node3D = null
 var _last_seen_target_pos: Vector3 = Vector3.ZERO
 var _last_seen_target_valid: bool = false
 var _shot_recoil: float = 0.0
+var _cover_goal: Vector3 = Vector3.ZERO
+var _cover_goal_valid: bool = false
+var _cover_arrived: bool = false
+var _cover_retry_timer: float = 0.0
+var _cover_hold_timer: float = 0.0
 
 static var _shared_char_cache: Dictionary = {}
 static var _shared_wpn_cache: Dictionary = {}
@@ -231,6 +236,9 @@ static func compute_bot_shot_spread(difficulty: int, distance: float, move_speed
 	var movement_factor: float = 1.0 + clampf(move_speed / 5.0, 0.0, 1.0) * 0.55
 	var stance_factor: float = lerpf(1.0, 0.72, clampf(crouch_blend, 0.0, 1.0))
 	return base * range_factor * movement_factor * stance_factor
+
+static func should_seek_combat_cover(current_health: int, enemy_distance: float, carrying_objective: bool, defusing: bool) -> bool:
+	return current_health <= 42 and enemy_distance >= 4.0 and enemy_distance <= 22.0 and not carrying_objective and not defusing
 
 func _build_post_plant_goal(bomb_p: Vector3, is_attacker: bool) -> Vector3:
 	for attempt in range(8):
@@ -379,6 +387,11 @@ func reset_bot(spawn_pos: Vector3, yaw: float, new_weapon: String, buy_cfg: Dict
 	_last_seen_target_pos = Vector3.ZERO
 	_last_seen_target_valid = false
 	_shot_recoil = 0.0
+	_cover_goal = Vector3.ZERO
+	_cover_goal_valid = false
+	_cover_arrived = false
+	_cover_retry_timer = 0.0
+	_cover_hold_timer = 0.0
 	_post_plant_bomb_pos = Vector3.ZERO
 	_post_plant_is_attacker = false
 	_post_plant_goal = Vector3.ZERO
@@ -720,6 +733,11 @@ func _physics_process(delta: float) -> void:
 	_alert_timer = maxf(_alert_timer - delta, 0.0)
 	if _alert_timer <= 0.0:
 		_alert_target = null
+	_cover_retry_timer = maxf(_cover_retry_timer - delta, 0.0)
+	_cover_hold_timer = maxf(_cover_hold_timer - delta, 0.0)
+	if _cover_goal_valid and _cover_arrived and _cover_hold_timer <= 0.0:
+		_cover_goal_valid = false
+		_cover_arrived = false
 	_relay_cooldown = maxf(_relay_cooldown - delta, 0.0)
 	_scavenge_check_timer = maxf(_scavenge_check_timer - delta, 0.0)
 
@@ -770,6 +788,13 @@ func _physics_process(delta: float) -> void:
 		var tpos: Vector3 = _target.global_position
 		_last_seen_target_pos = tpos
 		_last_seen_target_valid = true
+		var carries_c4: bool = is_instance_valid(mm) and mm.bomb_carrier == self
+		if should_seek_combat_cover(health, enemy_dist, carries_c4, _is_defusing) and not _cover_goal_valid and _cover_retry_timer <= 0.0:
+			_pick_combat_cover(tpos)
+			_cover_retry_timer = 2.0
+		elif not should_seek_combat_cover(health, enemy_dist, carries_c4, _is_defusing):
+			_cover_goal_valid = false
+			_cover_arrived = false
 		if _relay_cooldown <= 0.0 and is_instance_valid(mm):
 			_relay_cooldown = 1.8
 			for ally in mm.bots:
@@ -793,7 +818,17 @@ func _physics_process(delta: float) -> void:
 					_crouch_timer = randf_range(1.3, 2.4)
 			else:
 				_combat_crouch = false
-			if weapon_id == "knife" and enemy_dist > 1.8:
+			if _cover_goal_valid and weapon_id != "knife":
+				var cover_distance: float = Vector2(_cover_goal.x - global_position.x, _cover_goal.z - global_position.z).length()
+				if cover_distance > 1.45:
+					_combat_crouch = false
+					_move_toward_point(_cover_goal, move_spd * 0.92, delta)
+				else:
+					_cover_arrived = true
+					_combat_crouch = true
+					velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
+					velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
+			elif weapon_id == "knife" and enemy_dist > 1.8:
 				_combat_crouch = false
 				_move_toward_point(tpos, 5.6, delta)
 			elif _combat_crouch:
@@ -841,7 +876,17 @@ func _physics_process(delta: float) -> void:
 		var goal: Vector3 = _get_objective_pos(mm, delta)
 		var alert_distance: float = Vector2(_alert_pos.x - global_position.x, _alert_pos.z - global_position.z).length()
 		var investigating: bool = should_investigate_alert(_alert_timer, alert_distance)
-		if investigating:
+		if _cover_goal_valid:
+			var cover_distance: float = Vector2(_cover_goal.x - global_position.x, _cover_goal.z - global_position.z).length()
+			if cover_distance > 1.45:
+				goal = _cover_goal
+			else:
+				_cover_arrived = true
+				_combat_crouch = true
+				velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
+				velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
+				goal = global_position
+		elif investigating:
 			goal = _alert_pos
 		_move_toward_point(goal, move_spd * (0.88 if investigating else 1.0), delta)
 		if _scavenge_check_timer <= 0.0:
@@ -1126,6 +1171,48 @@ func _find_target() -> Node3D:
 			best_score = score
 			best = candidate
 	return best
+
+func _pick_combat_cover(enemy_pos: Vector3) -> void:
+	_cover_goal_valid = false
+	_cover_arrived = false
+	if not is_inside_tree() or get_world_3d() == null:
+		return
+	var nav_map: RID = get_world_3d().navigation_map
+	if not nav_map.is_valid():
+		return
+	var away: Vector3 = global_position - enemy_pos
+	away.y = 0.0
+	if away.length_squared() < 0.01:
+		return
+	away = away.normalized()
+	var angles: Array[float] = [0.0, -0.55, 0.55, -1.05, 1.05, -1.57, 1.57, PI]
+	var radii: Array[float] = [3.0, 4.5, 6.0]
+	var best_score: float = INF
+	var best_goal: Vector3 = Vector3.ZERO
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	for radius in radii:
+		for angle in angles:
+			var raw: Vector3 = global_position + away.rotated(Vector3.UP, angle) * radius
+			var snapped: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, raw)
+			if raw.distance_to(snapped) > 1.25 or absf(snapped.y - global_position.y) > 1.8:
+				continue
+			var travel_distance: float = global_position.distance_to(snapped)
+			if travel_distance < 2.2 or travel_distance > 7.0:
+				continue
+			# A candidate counts as cover only when world geometry blocks the enemy's eye ray.
+			var q := PhysicsRayQueryParameters3D.create(enemy_pos + Vector3.UP * 1.40, snapped + Vector3.UP * 1.15)
+			q.collision_mask = 1
+			q.exclude = [get_rid()]
+			if space.intersect_ray(q).is_empty():
+				continue
+			var score: float = travel_distance + absf(angle) * 0.32
+			if score < best_score:
+				best_score = score
+				best_goal = snapped
+	if best_score < INF:
+		_cover_goal = best_goal
+		_cover_goal_valid = true
+		_cover_hold_timer = randf_range(2.4, 3.8)
 
 func _has_los(target: Node3D) -> bool:
 	var from_p := global_position + Vector3.UP * 1.45

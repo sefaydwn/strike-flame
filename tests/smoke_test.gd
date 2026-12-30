@@ -481,6 +481,10 @@ func _run() -> void:
 	var moving_spread: float = float(_cb_scr.call("compute_bot_shot_spread", 1, 18.0, 4.4, 0.0))
 	var crouched_spread: float = float(_cb_scr.call("compute_bot_shot_spread", 1, 18.0, 0.0, 1.0))
 	_check(moving_spread > stationary_spread and crouched_spread < stationary_spread, "Bot fire accuracy reflects movement and crouched stance")
+	_check(bool(_cb_scr.call("should_seek_combat_cover", 35, 12.0, false, false)), "Wounded bots seek cover when an enemy is nearby")
+	_check(not bool(_cb_scr.call("should_seek_combat_cover", 80, 12.0, false, false)), "Healthy bots do not abandon a fight to seek cover")
+	_check(not bool(_cb_scr.call("should_seek_combat_cover", 35, 12.0, true, false)), "C4 carriers do not abandon the objective to seek cover")
+	_check(not bool(_cb_scr.call("should_seek_combat_cover", 35, 12.0, false, true)), "Defusers are not diverted by cover-seeking behavior")
 	_check(is_equal_approx(float(_pc_scr.call("compute_crosshair_bloom", 0.8, 0.6)), 1.4), "Dynamic crosshair combines movement and recent firing bloom")
 	var wr_test: GDScript = load("res://scripts/player/weapon_rig.gd") as GDScript
 	var run_pose: float = float(wr_test.call("compute_sprint_factor", 4.4, false, false, false, false))
