@@ -234,13 +234,19 @@ static func should_fallback_to_direct_goal(next_distance_squared: float, navigat
 static func should_investigate_alert(alert_time: float, distance_to_alert: float) -> bool:
 	return alert_time > 0.15 and distance_to_alert > 2.4
 
-static func compute_target_score(distance: float, alignment: float, keep_current: bool, objective_critical: bool) -> float:
+static func compute_target_score(distance: float, alignment: float, keep_current: bool, objective_critical: bool, nearby_allies_focusing: int = 0) -> float:
 	var score: float = maxf(distance, 0.0) + (1.0 - clampf(alignment, -1.0, 1.0)) * 7.0
 	if keep_current:
 		score -= 2.0
 	if objective_critical:
 		score -= 5.5
+	# Nearby teammates already engaging this target create a useful focus-fire priority.
+	score -= float(mini(maxi(nearby_allies_focusing, 0), 2)) * 1.15
 	return score
+
+static func should_throw_tactical_grenade(difficulty: int, distance: float, roll: float, nearest_ally_distance: float, has_line_of_sight: bool) -> bool:
+	var chance: float = 0.055 if difficulty == 1 else 0.085
+	return difficulty >= 1 and distance > 7.0 and distance < 26.0 and roll < chance and nearest_ally_distance > 6.5 and has_line_of_sight
 
 static func compute_bot_shot_spread(difficulty: int, distance: float, move_speed: float, crouch_blend: float) -> float:
 	var base: float = 0.14 if difficulty <= 0 else (0.085 if difficulty == 1 else 0.048)
@@ -1278,7 +1284,12 @@ func _find_target() -> Node3D:
 		var alignment: float = forward.dot(to_target.normalized()) if to_target.length_squared() > 0.001 else 1.0
 		var carries_bomb: bool = is_instance_valid(mm) and mm.bomb_carrier == candidate
 		var is_objective_actor: bool = carries_bomb or bool(candidate.get("_is_defusing")) or bool(candidate.get("_defusing")) or bool(candidate.get("_planting"))
-		var score: float = compute_target_score(d, alignment, candidate == _target, is_objective_actor)
+		var focus_count: int = 0
+		if is_instance_valid(mm):
+			for ally in mm.bots:
+				if is_instance_valid(ally) and ally != self and ally.is_alive() and ally.team == team and ally._target == candidate and ally.global_position.distance_to(candidate.global_position) <= 24.0:
+					focus_count += 1
+		var score: float = compute_target_score(d, alignment, candidate == _target, is_objective_actor, focus_count)
 		if score < best_score:
 			best_score = score
 			best = candidate
@@ -1504,8 +1515,13 @@ func _fire_at_target(target: Node3D, dist: float, diff: int) -> void:
 		_shot_timer += (0.55 if diff == 0 else (0.32 if diff == 1 else 0.18))
 	_burst_left -= 1
 
-	var grenade_chance: float = 0.055 if diff == 1 else 0.085
-	if _has_nade and diff >= 1 and dist > 7.0 and dist < 26.0 and randf() < grenade_chance:
+	var nearest_ally_distance: float = INF
+	var mm_grenade := get_tree().get_first_node_in_group("match_manager") as MatchManager
+	if is_instance_valid(mm_grenade):
+		for ally in mm_grenade.bots:
+			if is_instance_valid(ally) and ally != self and ally.is_alive() and ally.team == team:
+				nearest_ally_distance = minf(nearest_ally_distance, ally.global_position.distance_to(target.global_position))
+	if _has_nade and should_throw_tactical_grenade(diff, dist, randf(), nearest_ally_distance, true):
 		_has_nade = false
 		_throw_tactical_grenade(target.global_position)
 		_shot_timer = 0.85

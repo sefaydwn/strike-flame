@@ -477,6 +477,9 @@ func _run() -> void:
 	var normal_target_score: float = float(_cb_scr.call("compute_target_score", 10.0, 0.98, false, false))
 	var objective_target_score: float = float(_cb_scr.call("compute_target_score", 14.0, 0.96, false, true))
 	var retained_target_score: float = float(_cb_scr.call("compute_target_score", 10.0, 0.98, true, false))
+	var focused_target_score: float = float(_cb_scr.call("compute_target_score", 14.0, 0.96, false, false, 2))
+	var unfocused_target_score: float = float(_cb_scr.call("compute_target_score", 14.0, 0.96, false, false))
+	_check(focused_target_score < unfocused_target_score, "Bots prioritize a teammate's active target to coordinate focus fire")
 	_check(objective_target_score < normal_target_score, "Bots prioritize enemies carrying or interacting with the objective")
 	_check(retained_target_score < normal_target_score, "Bots avoid unnecessary target switching when threat levels are similar")
 	var stationary_spread: float = float(_cb_scr.call("compute_bot_shot_spread", 1, 18.0, 0.0, 0.0))
@@ -491,6 +494,10 @@ func _run() -> void:
 	_check(not bool(_cb_scr.call("should_flank_enemy", 0, 20.0, 1, 90, false, false, false)), "Entry bots stay on the direct assault lane")
 	_check(not bool(_cb_scr.call("should_flank_enemy", 1, 20.0, 1, 30, false, false, false)), "Wounded bots use cover instead of flanking")
 	_check(not bool(_cb_scr.call("should_flank_enemy", 1, 20.0, 1, 90, true, false, false)), "C4 carriers stay on the objective route")
+	_check(bool(_cb_scr.call("should_throw_tactical_grenade", 1, 16.0, 0.02, 10.0, true)), "Bots use tactical grenades against visible mid-range threats")
+	_check(not bool(_cb_scr.call("should_throw_tactical_grenade", 1, 16.0, 0.02, 4.0, true)), "Bots hold grenades when a teammate is near the blast target")
+	_check(not bool(_cb_scr.call("should_throw_tactical_grenade", 1, 16.0, 0.02, 10.0, false)), "Bots do not throw tactical grenades without target line of sight")
+	_check(not bool(_cb_scr.call("should_throw_tactical_grenade", 0, 16.0, 0.01, 10.0, true)), "Easy bots conserve tactical grenades")
 	var flank_a: Vector3 = _cb_scr.call("compute_flank_goal", Vector3(10.0, 0.0, 10.0), Vector3.ZERO, 1) as Vector3
 	var flank_b: Vector3 = _cb_scr.call("compute_flank_goal", Vector3(10.0, 0.0, 10.0), Vector3.ZERO, 3) as Vector3
 	_check(Vector2(flank_a.x - flank_b.x, flank_a.z - flank_b.z).length() > 8.5, "Flank roles select opposite lateral approach lanes")
