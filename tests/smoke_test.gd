@@ -1211,9 +1211,11 @@ func _run() -> void:
 	var sp_pl: Node = (load("res://scripts/player/player_controller.gd") as GDScript).new()
 	sp_pl.set("_spectating", true)
 	sp_pl.set("_spec_target", spec_bot)
-	_check(not bool(sp_pl.call("is_spectator_first_person")), "Spectator POV starts in 3rd person")
+	_check(not bool(sp_pl.call("is_spectator_first_person")), "Manual spectator POV defaults to 3rd person")
 	_check(bool(sp_pl.call("toggle_spectator_pov")) and bool(sp_pl.call("is_spectator_first_person")), "toggle_spectator_pov switches to 1st person")
 	_check(not bool(sp_pl.call("toggle_spectator_pov")), "toggle_spectator_pov switches back to 3rd person")
+	var death_blend_mid: float = float((load("res://scripts/player/player_controller.gd") as GDScript).call("get_death_camera_blend", 0.5))
+	_check(death_blend_mid > 0.45 and death_blend_mid < 0.55, "Death camera blend uses a smooth midpoint")
 	var s_inf: Dictionary = sp_pl.call("get_spectator_info") as Dictionary
 	_check(str(s_inf.get("name", "")) == "ŞAHİN" and int(s_inf.get("health", 0)) == 74 and int(s_inf.get("armor", 0)) == 85 and bool(s_inf.get("has_helmet", false)) and bool(s_inf.get("has_defuse_kit", false)) and str(s_inf.get("weapon_id", "")) == "m4a1_s" and int(s_inf.get("money", 0)) == 4200, "PlayerController.get_spectator_info reports full bot telemetry")
 	sp_pl.free()

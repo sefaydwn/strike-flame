@@ -21,6 +21,9 @@ const GRAVITY := 20.0
 const JUMP_VEL := 6.8
 const COYOTE_TIME := 0.12
 const JUMP_BUFFER := 0.14
+const DEATH_CAMERA_REVEAL_DURATION: float = 0.62
+const DEATH_CAMERA_HOLD_DURATION: float = 0.48
+const SPECTATOR_CAMERA_BLEND_DURATION: float = 0.62
 
 # The original weapon table was tuned for a much larger movement scale.
 # Keep weapon-to-weapon speed differences, but bring traversal back to
@@ -38,6 +41,9 @@ static func get_effective_move_speed(weapon_data: Dictionary, walking: bool = fa
 	if scoped:
 		speed *= 0.58
 	return speed
+
+static func get_death_camera_blend(progress: float) -> float:
+	return smoothstep(0.0, 1.0, clampf(progress, 0.0, 1.0))
 
 static func compute_crosshair_bloom(movement_bloom: float, shot_bloom: float) -> float:
 	return clampf(maxf(movement_bloom, 0.0) + maxf(shot_bloom, 0.0), 0.0, 3.25)
@@ -82,6 +88,19 @@ var _spectating := false
 var _spawn_protection_timer: float = 0.0
 var _spec_target: Node3D
 var _spec_first_person: bool = false
+var _death_camera_active: bool = false
+var _death_camera_elapsed: float = 0.0
+var _death_camera_start: Transform3D = Transform3D.IDENTITY
+var _death_camera_reveal: Transform3D = Transform3D.IDENTITY
+var _spec_blend_from: Transform3D = Transform3D.IDENTITY
+var _spec_blend_remaining: float = 0.0
+var _spec_blend_duration: float = 0.0
+var _death_visual_root: Node3D = null
+var _death_visual_skeleton: Skeleton3D = null
+var _death_body_tween: Tween = null
+var _death_bone_rest_rots: Dictionary = {}
+var _death_bone_global_rest_rots: Dictionary = {}
+static var _death_character_cache: Dictionary = {}
 var _flash_alpha := 0.0
 var _defusing := false
 var _planting: bool = false
@@ -152,6 +171,9 @@ func _ready() -> void:
 	_equip_slot("secondary")
 	health_changed.emit(health, armor, has_helmet)
 
+func _exit_tree() -> void:
+	_cleanup_death_visual()
+
 func _init_ammo(w_id: String) -> void:
 	var w := WeaponDB.get_weapon(w_id)
 	if not w.is_empty():
@@ -220,6 +242,16 @@ func set_team(new_team: int) -> void:
 		weapon_rig.set_team(team)
 
 func reset_for_round(spawn_pos: Vector3, yaw: float, keep_gear: bool, starter_pistol: String = "usp_s", grant_rifle: String = "") -> void:
+	_cleanup_death_visual()
+	_death_camera_active = false
+	_death_camera_elapsed = 0.0
+	_death_camera_start = Transform3D.IDENTITY
+	_death_camera_reveal = Transform3D.IDENTITY
+	_spec_blend_from = Transform3D.IDENTITY
+	_spec_blend_remaining = 0.0
+	_spec_blend_duration = 0.0
+	_spec_target = null
+	_spec_first_person = false
 	_cancel_reload()
 	# A new round starts with fresh magazines for every retained or starter weapon.
 	ammo_map.clear()
@@ -801,9 +833,13 @@ func add_camera_shake(intensity: float) -> void:
 	_shake_amount = minf(_shake_amount + intensity, 6.0)
 
 func _process(delta: float) -> void:
+	if _death_camera_active:
+		_shake_amount = 0.0
+		_update_death_camera(delta)
+		return
 	if _spectating:
 		_shake_amount = 0.0
-		_update_spectator()
+		_update_spectator(delta)
 		return
 	_cooldown = maxf(_cooldown - delta, 0.0)
 	if _reloading:
@@ -1230,16 +1266,238 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, i
 				dw.position = mm.snap_to_floor(global_position) + Vector3(0.0, 0.03, 0.0)
 				get_tree().current_scene.add_child(dw)
 			mm.on_elimination(attacker, self, is_headshot, w_id)
-		_enter_spectator()
+		_enter_spectator(attacker)
 		player_died.emit()
 
-func _enter_spectator() -> void:
+func _enter_spectator(attacker: Node = null) -> void:
 	_spectating = true
 	_touch_firing = false
 	weapon_rig.visible = false
+	var camera_start: Transform3D = camera.global_transform
+	_create_death_visual(attacker)
 	camera.top_level = true
+	camera.global_transform = camera_start
 	camera.current = true
+	_spec_first_person = true
 	_spec_target = _pick_spectator_target()
+	_death_camera_start = camera.global_transform
+	_death_camera_elapsed = 0.0
+	_death_camera_active = true
+	var body_focus: Vector3 = global_position + Vector3.UP * 0.84
+	var orbit_position: Vector3 = global_position + global_basis.z.normalized() * 3.7 + Vector3.UP * 2.0 + global_basis.x * 0.42
+	orbit_position = _resolve_camera_obstruction(body_focus, orbit_position)
+	_death_camera_reveal = _make_camera_transform(orbit_position, body_focus)
+
+func _create_death_visual(attacker: Node = null) -> void:
+	_cleanup_death_visual()
+	var parent_node: Node = get_parent()
+	if not is_instance_valid(parent_node):
+		return
+	var character_path: String = "res://assets/characters/alpha_swat.glb" if team == 0 else "res://assets/characters/bravo_soldier.glb"
+	if not _death_character_cache.has(character_path):
+		_death_character_cache[character_path] = ResourceLoader.load(character_path) as PackedScene
+	var packed: PackedScene = _death_character_cache.get(character_path) as PackedScene
+	if packed == null:
+		return
+
+	_death_visual_root = Node3D.new()
+	_death_visual_root.name = "LocalPlayerDeathBody"
+	parent_node.add_child(_death_visual_root)
+	_death_visual_root.global_position = global_position
+	_death_visual_root.global_rotation = Vector3(0.0, rotation.y, 0.0)
+
+	var character_model: Node3D = packed.instantiate() as Node3D
+	if character_model == null:
+		_death_visual_root.queue_free()
+		_death_visual_root = null
+		return
+	character_model.name = "DeathCharacterModel"
+	character_model.scale = Vector3.ONE * 0.90
+	character_model.rotation_degrees = Vector3(0.0, 180.0, 0.0)
+	_death_visual_root.add_child(character_model)
+
+	for mesh_node in character_model.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance: MeshInstance3D = mesh_node as MeshInstance3D
+		if is_instance_valid(mesh_instance):
+			mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+	for anim_node in character_model.find_children("*", "AnimationPlayer", true, false):
+		var death_anim: AnimationPlayer = anim_node as AnimationPlayer
+		if is_instance_valid(death_anim):
+			death_anim.stop()
+
+	_death_visual_skeleton = null
+	for skeleton_node in character_model.find_children("*", "Skeleton3D", true, false):
+		_death_visual_skeleton = skeleton_node as Skeleton3D
+		break
+	_death_bone_rest_rots.clear()
+	_death_bone_global_rest_rots.clear()
+	if is_instance_valid(_death_visual_skeleton):
+		for bone_name in ["Hips", "Spine02", "Spine01", "Spine", "Head", "LeftShoulder", "RightShoulder", "LeftArm", "RightArm", "LeftForeArm", "RightForeArm"]:
+			var bone_index: int = _death_visual_skeleton.find_bone(bone_name)
+			if bone_index >= 0:
+				_death_bone_rest_rots[bone_name] = _death_visual_skeleton.get_bone_rest(bone_index).basis.get_rotation_quaternion()
+				_death_bone_global_rest_rots[bone_name] = _death_visual_skeleton.get_bone_global_rest(bone_index).basis.get_rotation_quaternion()
+
+	var fall_back: bool = true
+	if is_instance_valid(attacker) and attacker is Node3D:
+		var to_attacker: Vector3 = (attacker as Node3D).global_position - global_position
+		if to_attacker.length_squared() > 0.01:
+			fall_back = (-global_basis.z).dot(to_attacker.normalized()) >= -0.15
+	if is_instance_valid(_death_visual_skeleton):
+		_death_visual_skeleton.reset_bone_poses()
+		var hips_index: int = _death_visual_skeleton.find_bone("Hips")
+		if hips_index >= 0:
+			var hips_rest: Transform3D = _death_visual_skeleton.get_bone_rest(hips_index)
+			_death_visual_skeleton.set_bone_pose_position(hips_index, hips_rest.origin + Vector3(0.0, -0.06, 0.0))
+		var slump_sign: float = -1.0 if fall_back else 1.0
+		_pose_death_bone("Spine02", Quaternion(Vector3.RIGHT, deg_to_rad(10.0 * slump_sign)))
+		_pose_death_bone("Spine01", Quaternion(Vector3.RIGHT, deg_to_rad(12.0 * slump_sign)))
+		_pose_death_bone("Spine", Quaternion(Vector3.UP, deg_to_rad(randf_range(-16.0, 16.0))))
+		_pose_death_bone("LeftShoulder", Quaternion(Vector3.FORWARD, deg_to_rad(-9.0)))
+		_pose_death_bone("RightShoulder", Quaternion(Vector3.FORWARD, deg_to_rad(9.0)))
+		_pose_death_bone("LeftForeArm", Quaternion(Vector3.RIGHT, deg_to_rad(28.0)))
+		_pose_death_bone("RightForeArm", Quaternion(Vector3.RIGHT, deg_to_rad(28.0)))
+		_pose_death_bone("Head", Quaternion(Vector3.UP, deg_to_rad(randf_range(-24.0, 24.0))) * Quaternion(Vector3.RIGHT, deg_to_rad(16.0 * slump_sign)))
+
+	# Keep the weapon visible on the falling body, using the same compact mount as the bots.
+	var weapon_data: Dictionary = WeaponDB.get_weapon(active_weapon_id())
+	var weapon_path: String = str(weapon_data.get("model", ""))
+	if not weapon_path.is_empty() and ResourceLoader.exists(weapon_path):
+		var weapon_scene: PackedScene = ResourceLoader.load(weapon_path) as PackedScene
+		if weapon_scene != null:
+			var weapon_model: Node3D = weapon_scene.instantiate() as Node3D
+			if weapon_model != null:
+				weapon_model.name = "DeathWeapon"
+				weapon_model.position = Vector3(0.08, 1.23, -0.28)
+				weapon_model.rotation_degrees = Vector3(0.0, 4.0, 0.0)
+				weapon_model.scale = Vector3.ONE * 0.90
+				_death_visual_root.add_child(weapon_model)
+
+	var disc: MeshInstance3D = MeshInstance3D.new()
+	var shadow_mesh: CylinderMesh = CylinderMesh.new()
+	shadow_mesh.top_radius = 0.40
+	shadow_mesh.bottom_radius = 0.40
+	shadow_mesh.height = 0.01
+	disc.mesh = shadow_mesh
+	var shadow_material: StandardMaterial3D = StandardMaterial3D.new()
+	shadow_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	shadow_material.albedo_color = Color(0.0, 0.0, 0.0, 0.30)
+	shadow_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	disc.material_override = shadow_material
+	disc.position = Vector3(0.0, 0.02, 0.0)
+	_death_visual_root.add_child(disc)
+
+	var target_rotation: Vector3 = Vector3(deg_to_rad(84.0 if fall_back else -86.0), 0.0, deg_to_rad(randf_range(-14.0, 14.0)))
+	if is_instance_valid(_death_body_tween):
+		_death_body_tween.kill()
+	_death_body_tween = create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	_death_body_tween.tween_property(_death_visual_root, "rotation", target_rotation, 0.62)
+	_death_body_tween.parallel().tween_property(_death_visual_root, "position:y", 0.15, 0.62)
+
+func _pose_death_bone(bone_name: String, world_delta: Quaternion) -> void:
+	if not is_instance_valid(_death_visual_skeleton):
+		return
+	if not _death_bone_rest_rots.has(bone_name) or not _death_bone_global_rest_rots.has(bone_name):
+		return
+	var bone_index: int = _death_visual_skeleton.find_bone(bone_name)
+	if bone_index < 0:
+		return
+	var rest_rotation: Quaternion = _death_bone_rest_rots[bone_name] as Quaternion
+	var global_rest_rotation: Quaternion = _death_bone_global_rest_rots[bone_name] as Quaternion
+	var local_delta: Quaternion = global_rest_rotation.inverse() * world_delta * global_rest_rotation
+	_death_visual_skeleton.set_bone_pose_rotation(bone_index, (rest_rotation * local_delta).normalized())
+
+func _cleanup_death_visual() -> void:
+	if is_instance_valid(_death_body_tween):
+		_death_body_tween.kill()
+		_death_body_tween = null
+	if is_instance_valid(_death_visual_root):
+		_death_visual_root.queue_free()
+	_death_visual_root = null
+	_death_visual_skeleton = null
+	_death_bone_rest_rots.clear()
+	_death_bone_global_rest_rots.clear()
+
+func _make_camera_transform(world_position: Vector3, look_target: Vector3) -> Transform3D:
+	var direction: Vector3 = look_target - world_position
+	if direction.length_squared() < 0.0001:
+		direction = Vector3.FORWARD
+	return Transform3D(Basis.looking_at(direction.normalized(), Vector3.UP), world_position)
+
+func _resolve_camera_obstruction(focus: Vector3, desired: Vector3) -> Vector3:
+	if not is_inside_tree() or get_world_3d() == null:
+		return desired
+	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(focus, desired, 1)
+	query.exclude = [get_rid()]
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		var hit_position: Vector3 = hit["position"] as Vector3
+		return hit_position + (focus - hit_position).normalized() * 0.28
+	return desired
+
+func _update_death_camera(delta: float) -> void:
+	if not is_instance_valid(camera):
+		_death_camera_active = false
+		return
+	_death_camera_elapsed += maxf(delta, 0.0)
+	var reveal_progress: float = clampf(_death_camera_elapsed / DEATH_CAMERA_REVEAL_DURATION, 0.0, 1.0)
+	var reveal_eased: float = get_death_camera_blend(reveal_progress)
+	camera.global_transform = _death_camera_start.interpolate_with(_death_camera_reveal, reveal_eased)
+	if _death_camera_elapsed >= DEATH_CAMERA_REVEAL_DURATION + DEATH_CAMERA_HOLD_DURATION:
+		_death_camera_active = false
+		if is_instance_valid(get_spectator_target()):
+			_begin_spectator_transition(SPECTATOR_CAMERA_BLEND_DURATION)
+
+func _begin_spectator_transition(duration: float) -> void:
+	if not is_instance_valid(camera):
+		return
+	_spec_blend_from = camera.global_transform
+	_spec_blend_duration = maxf(duration, 0.01)
+	_spec_blend_remaining = _spec_blend_duration
+
+func _get_spectator_camera_transform() -> Transform3D:
+	if not is_instance_valid(_spec_target):
+		return camera.global_transform
+	if _spec_first_person:
+		var forward: Vector3 = (-_spec_target.global_basis.z).normalized()
+		var eye_position: Vector3 = _spec_target.global_position + Vector3.UP * 1.56 + forward * 0.24
+		return _make_camera_transform(eye_position, eye_position + forward * 12.0)
+
+	var back: Vector3 = _spec_target.global_basis.z.normalized()
+	var focus: Vector3 = _spec_target.global_position + Vector3.UP * 1.55
+	var desired: Vector3 = _spec_target.global_position + back * 3.6 + Vector3.UP * 2.05
+	if is_inside_tree() and get_world_3d() != null:
+		var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(focus, desired, 1)
+		var exclusions: Array[RID] = [get_rid()]
+		if _spec_target is CollisionObject3D:
+			exclusions.append((_spec_target as CollisionObject3D).get_rid())
+		query.exclude = exclusions
+		var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
+		if not hit.is_empty():
+			var hit_position: Vector3 = hit["position"] as Vector3
+			desired = hit_position + (focus - hit_position).normalized() * 0.28
+	return _make_camera_transform(desired, _spec_target.global_position + Vector3.UP * 1.25)
+
+func _update_spectator(delta: float) -> void:
+	var live_target: Node3D = get_spectator_target()
+	if not is_instance_valid(live_target):
+		var next_target: Node3D = _pick_spectator_target()
+		if next_target != _spec_target:
+			_spec_target = next_target
+			if is_instance_valid(_spec_target):
+				_begin_spectator_transition(0.34)
+	if not is_instance_valid(get_spectator_target()):
+		return
+
+	var desired: Transform3D = _get_spectator_camera_transform()
+	if _spec_blend_remaining > 0.0:
+		_spec_blend_remaining = maxf(_spec_blend_remaining - maxf(delta, 0.0), 0.0)
+		var blend_progress: float = 1.0 - _spec_blend_remaining / maxf(_spec_blend_duration, 0.01)
+		camera.global_transform = _spec_blend_from.interpolate_with(desired, get_death_camera_blend(blend_progress))
+	else:
+		var follow_alpha: float = 1.0 - exp(-15.0 * maxf(delta, 0.0))
+		camera.global_transform = camera.global_transform.interpolate_with(desired, follow_alpha)
 
 func _move_and_step(delta: float, max_step_h: float = 0.48) -> float:
 	var was_on_floor: bool = is_on_floor()
@@ -1328,11 +1586,15 @@ func cycle_spectator(step: int = 1) -> void:
 		idx = 0
 	else:
 		idx = (idx + step + alive_list.size()) % alive_list.size()
-	_spec_target = alive_list[idx]
+	var next_target: Node3D = alive_list[idx]
+	if next_target != _spec_target:
+		_spec_target = next_target
+		_begin_spectator_transition(0.32)
 	AudioManager.play_ui("ui_select")
 
 func toggle_spectator_pov() -> bool:
 	_spec_first_person = not _spec_first_person
+	_begin_spectator_transition(0.34)
 	if is_inside_tree():
 		AudioManager.play_ui("ui_switch")
 	return _spec_first_person
@@ -1353,8 +1615,10 @@ func get_spectator_name() -> String:
 	return "TAKIM ARKADAŞI"
 
 func get_spectator_info() -> Dictionary:
-	if not _spectating or not is_instance_valid(_spec_target):
+	if not _spectating:
 		return {}
+	if not is_instance_valid(get_spectator_target()):
+		return {"first_person": _spec_first_person}
 	if _spec_target is CombatBot:
 		var bot := _spec_target as CombatBot
 		var mm: MatchManager = (get_tree().get_first_node_in_group("match_manager") as MatchManager) if is_inside_tree() else null
@@ -1399,7 +1663,27 @@ func _pick_spectator_target() -> Node3D:
 				return c as Node3D
 	return null
 
-func _update_spectator() -> void:
+func _update_spectator(delta: float) -> void:
+	var current_target: Node3D = get_spectator_target()
+	if not is_instance_valid(current_target):
+		var next_target: Node3D = _pick_spectator_target()
+		if next_target != _spec_target:
+			_spec_target = next_target
+			if is_instance_valid(_spec_target):
+				_begin_spectator_transition(0.34)
+	if not is_instance_valid(get_spectator_target()):
+		return
+	var desired: Transform3D = _get_spectator_camera_transform()
+	if _spec_blend_remaining > 0.0:
+		_spec_blend_remaining = maxf(_spec_blend_remaining - maxf(delta, 0.0), 0.0)
+		var blend_progress: float = 1.0 - _spec_blend_remaining / maxf(_spec_blend_duration, 0.01)
+		camera.global_transform = _spec_blend_from.interpolate_with(desired, smoothstep(0.0, 1.0, blend_progress))
+	else:
+		var follow_alpha: float = 1.0 - exp(-15.0 * maxf(delta, 0.0))
+		camera.global_transform = camera.global_transform.interpolate_with(desired, follow_alpha)
+
+# Legacy orbit logic replaced by the smoothed transform helpers above.
+func _update_spectator_legacy_unused() -> void:
 	if not is_instance_valid(_spec_target) or not _spec_target.is_alive():
 		_spec_target = _pick_spectator_target()
 	if not is_instance_valid(_spec_target):
@@ -1413,15 +1697,5 @@ func _update_spectator() -> void:
 		var back: Vector3 = _spec_target.global_basis.z.normalized()
 		var pivot: Vector3 = _spec_target.global_position + Vector3.UP * 1.55
 		var desired: Vector3 = _spec_target.global_position + back * 3.6 + Vector3.UP * 2.05
-		if is_inside_tree() and get_world_3d() != null and get_world_3d().direct_space_state != null:
-			var rq: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(pivot, desired, 1)
-			var excl: Array[RID] = [get_rid()]
-			if _spec_target is CollisionObject3D:
-				excl.append((_spec_target as CollisionObject3D).get_rid())
-			rq.exclude = excl
-			var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(rq)
-			if not hit.is_empty():
-				var hp: Vector3 = hit["position"] as Vector3
-				desired = hp - (desired - pivot).normalized() * 0.35
-		camera.global_position = desired
+		camera.global_position = _resolve_camera_obstruction(pivot, desired)
 		camera.look_at(_spec_target.global_position + Vector3.UP * 1.25, Vector3.UP)
