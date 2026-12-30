@@ -48,6 +48,22 @@ var _last_radio_msec: int = 0
 var last_killer_info: Dictionary = {} # {name, weapon, is_hs, hp_left}
 var _initial_team_picked: bool = false
 var _bomb_planted_this_round: bool = false
+var planting: bool = false
+var plant_team: int = -1
+var plant_progress: float = 0.0
+var plant_duration: float = 3.2
+var planted_site: String = ""
+var _plant_pos: Vector3 = Vector3.ZERO
+var _plant_actor: Node = null
+var _defuse_actor: Node = null
+var overtime_level: int = 0
+var _round_dmg: Dictionary = {} # victim_name -> {attacker_name: int}
+var _round_hits: Dictionary = {} # victim_name -> {attacker_name: int}
+var _round_kills: Dictionary = {} # actor_name -> int
+var _round_assists: Dictionary = {} # actor_name -> int
+var _round_planter_name: String = ""
+var _round_defuser_name: String = ""
+var last_round_mvp: Dictionary = {} # {name, reason, team}
 
 func _ready() -> void:
 	add_to_group("match_manager")
@@ -57,7 +73,53 @@ func broadcast_sound(pos: Vector3, radius: float, source_team: int, source: Node
 		if is_instance_valid(b) and b.is_alive():
 			b.notify_sound(pos, radius, source_team, source)
 
+func _actor_name(n: Node) -> String:
+	if not is_instance_valid(n):
+		return ""
+	if n == player:
+		return "SEN"
+	if n is CombatBot:
+		return (n as CombatBot).bot_name
+	return ""
+
+func record_damage(attacker: Node, victim: Node, amount: int) -> void:
+	if state != "LIVE" or amount <= 0 or not is_instance_valid(attacker) or not is_instance_valid(victim) or attacker == victim:
+		return
+	var a_nm: String = _actor_name(attacker)
+	var v_nm: String = _actor_name(victim)
+	if a_nm.is_empty() or v_nm.is_empty():
+		return
+	if not _round_dmg.has(v_nm):
+		_round_dmg[v_nm] = {}
+	if not _round_hits.has(v_nm):
+		_round_hits[v_nm] = {}
+	var dm: Dictionary = _round_dmg[v_nm] as Dictionary
+	var hm: Dictionary = _round_hits[v_nm] as Dictionary
+	dm[a_nm] = int(dm.get(a_nm, 0)) + amount
+	hm[a_nm] = int(hm.get(a_nm, 0)) + 1
+
+func get_player_damage_report() -> Dictionary:
+	var given: Array[Dictionary] = []
+	var taken: Array[Dictionary] = []
+	for v_raw in _round_dmg:
+		var v_nm: String = str(v_raw)
+		var dm: Dictionary = _round_dmg[v_raw] as Dictionary
+		if v_nm != "SEN" and dm.has("SEN"):
+			var hm_g: Dictionary = _round_hits.get(v_nm, {}) as Dictionary
+			given.append({"name": v_nm, "dmg": int(dm["SEN"]), "hits": int(hm_g.get("SEN", 0))})
+	var my_dm: Dictionary = _round_dmg.get("SEN", {}) as Dictionary
+	var my_hm: Dictionary = _round_hits.get("SEN", {}) as Dictionary
+	for a_raw in my_dm:
+		var a_nm: String = str(a_raw)
+		taken.append({"name": a_nm, "dmg": int(my_dm[a_raw]), "hits": int(my_hm.get(a_nm, 0))})
+	var sort_dmg := func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a["dmg"]) > int(b["dmg"])
+	given.sort_custom(sort_dmg)
+	taken.sort_custom(sort_dmg)
+	return {"given": given, "taken": taken}
+
 func start_match(selected_mode: String, selected_map: String) -> void:
+	overtime_level = 0
 	mode = selected_mode if selected_mode in ["5v5", "2v2", "tdm", "training"] else "5v5"
 	var allowed_maps: Array[String] = ProfileData.get_maps_for_mode(mode)
 	map_id = selected_map if allowed_maps.has(selected_map) else allowed_maps[0]
@@ -84,7 +146,7 @@ func start_match(selected_mode: String, selected_map: String) -> void:
 	player = PlayerController.new()
 	player.team = 0
 	get_parent().add_child(player)
-	stats["SEN"] = {"team": 0, "kills": 0, "deaths": 0, "hs": 0}
+	stats["SEN"] = {"team": 0, "kills": 0, "deaths": 0, "hs": 0, "assists": 0, "mvp": 0}
 
 	await get_tree().process_frame
 	# Navigation baking is synchronized by the physics server; wait until the
@@ -149,7 +211,7 @@ func _rebuild_roster_for_team(player_team: int) -> void:
 			b.queue_free()
 	bots.clear()
 	stats.clear()
-	stats["SEN"] = {"team": player_team, "kills": 0, "deaths": 0, "hs": 0}
+	stats["SEN"] = {"team": player_team, "kills": 0, "deaths": 0, "hs": 0, "assists": 0, "mvp": 0}
 
 	if mode == "training":
 		for i in range(5):
@@ -178,7 +240,7 @@ func _spawn_bot(team_i: int, bname: String, slot: int, is_passive: bool = false)
 	b.passive_target = is_passive
 	b.assigned_site = "A" if (slot % 2 == 0 or mode == "2v2" or (is_instance_valid(map_node) and map_node.single_site)) else "B"
 	get_parent().add_child(b)
-	stats[bname] = {"team": team_i, "kills": 0, "deaths": 0, "hs": 0}
+	stats[bname] = {"team": team_i, "kills": 0, "deaths": 0, "hs": 0, "assists": 0, "mvp": 0}
 	return b
 
 func is_combat_locked() -> bool:
@@ -269,6 +331,17 @@ func _begin_round(first: bool = false, is_halftime: bool = false) -> void:
 		dropped_bomb_node = null
 	bomb_planted = false
 	_bomb_planted_this_round = false
+	planting = false
+	plant_progress = 0.0
+	planted_site = ""
+	_plant_actor = null
+	_defuse_actor = null
+	_round_dmg.clear()
+	_round_hits.clear()
+	_round_kills.clear()
+	_round_assists.clear()
+	_round_planter_name = ""
+	_round_defuser_name = ""
 	bomb_dropped = false
 	bomb_carrier = null
 	defusing = false
@@ -353,7 +426,9 @@ func _begin_round(first: bool = false, is_halftime: bool = false) -> void:
 		timer = 7.0
 		var team_txt: String = "CT • SAS" if player.team == 0 else "T • PHOENIX"
 		var role_txt: String = ("%s — SALDIRI (C4)" if p_is_atk else "%s — SAVUNMA (İMHA)") % team_txt
-		if is_halftime:
+		if overtime_level > 0:
+			round_banner.emit("UZATMA %d — RAUND %d" % [overtime_level, round_num], role_txt + " • SATIN ALMA", Color("#ffcf56"))
+		elif is_halftime:
 			round_banner.emit("DEVRE ARASI — RAUND %d" % round_num, "TARAF DEĞİŞTİ • " + role_txt, Color("#ffab38"))
 		else:
 			round_banner.emit("RAUND %d" % round_num, role_txt + " • SATIN ALMA", Color("#3cd3e6"))
@@ -407,11 +482,14 @@ func _half_round() -> int:
 	# MR12 changes sides after 12 rounds; Wingman MR8 changes after 4.
 	return 4 if mode == "2v2" else 12
 
+func _ot_half() -> int:
+	return 3 if mode == "5v5" else 2
+
 func _win_score() -> int:
 	if mode == "tdm":
 		return 30
-	# First to 13 wins MR12; first to 5 wins MR8.
-	return 5 if mode == "2v2" else 13
+	# First to 13 wins MR12; first to 5 wins MR8; overtime extends win target.
+	return (_half_round() + 1) + overtime_level * _ot_half()
 
 func _process(delta: float) -> void:
 	if state == "MATCH_END":
@@ -439,6 +517,8 @@ func _process(delta: float) -> void:
 				defuse_progress += delta / defuse_duration
 				if defuse_progress >= 1.0:
 					defusing = false
+					_round_defuser_name = _actor_name(_defuse_actor)
+					_defuse_actor = null
 					if is_instance_valid(bomb_entity):
 						bomb_entity.set_defusing(false)
 					if defuse_team == player.team:
@@ -454,6 +534,13 @@ func _process(delta: float) -> void:
 				_end_round(attacking_team, "BOMBA PATLADI")
 				return
 		elif mode == "5v5" or mode == "2v2":
+			if planting:
+				plant_progress += delta / plant_duration
+				if plant_progress >= 1.0:
+					var p_pos: Vector3 = (_plant_actor as Node3D).global_position if (is_instance_valid(_plant_actor) and _plant_actor is Node3D) else _plant_pos
+					var p_act: Node = _plant_actor
+					plant_bomb(plant_team, p_pos, p_act)
+					return
 			if bomb_dropped:
 				_check_dropped_bomb_pickup()
 			timer -= delta
@@ -470,11 +557,21 @@ func _process(delta: float) -> void:
 		timer -= delta
 		if timer <= 0.0:
 			round_num += 1
-			var is_half: bool = (mode == "5v5" or mode == "2v2") and (round_num == _half_round() + 1)
+			var is_half: bool = (mode == "5v5" or mode == "2v2") and overtime_level == 0 and (round_num == _half_round() + 1)
 			if is_half:
 				attacking_team = 1 - attacking_team
 				money = 800
 				_loss_streak = 0
+			else:
+				var reg_total: int = _half_round() * 2
+				if (mode == "5v5" or mode == "2v2") and overtime_level > 0 and round_num > reg_total:
+					var ot_idx: int = round_num - reg_total - 1
+					if ot_idx % _ot_half() == 0:
+						if ot_idx > 0:
+							attacking_team = 1 - attacking_team
+						money = 10000
+						_loss_streak = 0
+						is_half = true
 			_begin_round(false, is_half)
 			return
 
@@ -530,23 +627,67 @@ func _pickup_bomb(actor: Node) -> void:
 		round_banner.emit("C4 ALINDI!", "Takım arkadaşı bombayı taşıyor", Color("#ffab38"))
 	_emit_hud()
 
+func get_bombsite_name_at(pos: Vector3) -> String:
+	if not is_instance_valid(map_node) or not map_node.has_bombsites:
+		return ""
+	var sites: Dictionary = map_node.get_bombsite_positions()
+	for k_raw in sites:
+		var sv: Vector3 = sites[k_raw] as Vector3
+		if Vector2(pos.x - sv.x, pos.z - sv.z).length() < 4.8 and absf(pos.y - sv.y) < 1.8:
+			return str(k_raw)
+	return ""
+
 func can_player_plant(pos: Vector3) -> bool:
 	if mode == "training" or mode == "tdm" or not is_instance_valid(map_node) or not map_node.has_bombsites:
 		return false
 	if state != "LIVE" or bomb_planted or player.team != attacking_team or bomb_carrier != player:
 		return false
-	for s in map_node.get_bombsite_positions().values():
-		var sv: Vector3 = s
-		if Vector2(pos.x - sv.x, pos.z - sv.z).length() < 4.8 and absf(pos.y - sv.y) < 1.8:
-			return true
-	return false
+	return not get_bombsite_name_at(pos).is_empty()
 
 func can_player_defuse(pos: Vector3) -> bool:
 	return state == "LIVE" and bomb_planted and player.team != attacking_team and pos.distance_to(bomb_pos) < 3.6
 
-func plant_bomb(p_team: int, pos: Vector3) -> bool:
+func begin_plant(p_team: int, pos: Vector3, actor: Node = null) -> bool:
+	if state != "LIVE" or bomb_planted or planting or p_team != attacking_team:
+		return false
+	if get_bombsite_name_at(pos).is_empty():
+		return false
+	planting = true
+	plant_team = p_team
+	plant_progress = 0.0
+	_plant_pos = pos
+	_plant_actor = actor
+	AudioManager.play_3d("c4_plant", pos, 0.5, 0.03, 32.0)
+	broadcast_sound(pos, 24.0, p_team, actor as Node3D)
+	_emit_hud()
+	return true
+
+func cancel_plant(p_team: int) -> void:
+	if planting and plant_team == p_team:
+		planting = false
+		plant_progress = 0.0
+		_plant_actor = null
+		_emit_hud()
+
+func plant_bomb(p_team: int, pos: Vector3, actor: Node = null) -> bool:
 	if state != "LIVE" or bomb_planted or p_team != attacking_team:
 		return false
+	planting = false
+	plant_progress = 0.0
+	planted_site = get_bombsite_name_at(pos)
+	if planted_site.is_empty() and is_instance_valid(map_node):
+		var best_d: float = 99999.0
+		var sites: Dictionary = map_node.get_bombsite_positions()
+		for k_raw in sites:
+			var sv: Vector3 = sites[k_raw] as Vector3
+			var d: float = pos.distance_to(sv)
+			if d < best_d:
+				best_d = d
+				planted_site = str(k_raw)
+	if planted_site.is_empty():
+		planted_site = "A"
+	_round_planter_name = _actor_name(actor if actor != null else _plant_actor)
+	_plant_actor = null
 	bomb_planted = true
 	_bomb_planted_this_round = true
 	bomb_dropped = false
@@ -563,16 +704,18 @@ func plant_bomb(p_team: int, pos: Vector3) -> bool:
 		money = mini(money + 300, 16000)
 		_match_cr_earned += 35
 		ProfileData.record_plant()
+	AudioManager.play_2d("c4_beep", -2.0, 0.0)
 	broadcast_sound(bomb_pos, 28.0, p_team, null)
-	round_banner.emit("BOMBA KURULDU!", "40 saniye kaldı!", Color("#ff5040"))
+	round_banner.emit("BOMBA %s BÖLGESİNE KURULDU!" % planted_site, "40 saniye kaldı!", Color("#ff5040"))
 	_emit_hud()
 	return true
 
-func begin_defuse(d_team: int, has_kit: bool) -> bool:
+func begin_defuse(d_team: int, has_kit: bool, actor: Node = null) -> bool:
 	if not bomb_planted or d_team == attacking_team or defusing:
 		return false
 	defusing = true
 	defuse_team = d_team
+	_defuse_actor = actor
 	defuse_duration = 5.0 if has_kit else 10.0
 	defuse_progress = 0.0
 	if is_instance_valid(bomb_entity):
@@ -585,6 +728,7 @@ func begin_defuse(d_team: int, has_kit: bool) -> bool:
 func cancel_defuse(d_team: int) -> void:
 	if defusing and defuse_team == d_team:
 		defusing = false
+		_defuse_actor = null
 		defuse_progress = 0.0
 		if is_instance_valid(bomb_entity):
 			bomb_entity.set_defusing(false)
@@ -635,10 +779,30 @@ func on_elimination(attacker: Node, victim: Node, is_hs: bool, w_id: String) -> 
 		stats[k_name]["kills"] += 1
 		if is_hs:
 			stats[k_name]["hs"] += 1
+		_round_kills[k_name] = int(_round_kills.get(k_name, 0)) + 1
 	if stats.has(v_name):
 		stats[v_name]["deaths"] += 1
 
-	killfeed_event.emit(k_name, k_team, v_name, v_team, w_id, is_hs)
+	var assist_nm: String = ""
+	var assist_best: int = 39
+	if _round_dmg.has(v_name):
+		var v_map: Dictionary = _round_dmg[v_name] as Dictionary
+		for a_raw in v_map:
+			var a_nm: String = str(a_raw)
+			if a_nm == k_name or not stats.has(a_nm):
+				continue
+			if int(stats[a_nm]["team"]) != k_team:
+				continue
+			var ad: int = int(v_map[a_raw])
+			if ad > assist_best:
+				assist_best = ad
+				assist_nm = a_nm
+	if not assist_nm.is_empty():
+		stats[assist_nm]["assists"] = int(stats[assist_nm].get("assists", 0)) + 1
+		_round_assists[assist_nm] = int(_round_assists.get(assist_nm, 0)) + 1
+
+	var feed_k: String = ("%s + %s" % [k_name, assist_nm]) if not assist_nm.is_empty() else k_name
+	killfeed_event.emit(feed_k, k_team, v_name, v_team, w_id, is_hs)
 
 	if mode == "training":
 		if victim is CombatBot:
@@ -697,11 +861,42 @@ func _count_alive(t: int) -> int:
 			n += 1
 	return n
 
+func _compute_round_mvp(winner_team: int, reason: String) -> Dictionary:
+	var best_nm: String = ""
+	var best_sc: int = -1
+	var best_why: String = "Takım Katkısı"
+	for nm_raw in stats:
+		var nm: String = str(nm_raw)
+		var r: Dictionary = stats[nm_raw] as Dictionary
+		if int(r["team"]) != winner_team:
+			continue
+		var k: int = int(_round_kills.get(nm, 0))
+		var a: int = int(_round_assists.get(nm, 0))
+		var sc: int = k * 2 + a
+		var why: String = ("%d Öldürme" % k) if k > 0 else "Takım Katkısı"
+		if "PATLADI" in reason and nm == _round_planter_name:
+			sc += 3
+			why = "C4 Patlatma"
+		elif "İMHA" in reason and nm == _round_defuser_name:
+			sc += 3
+			why = "C4 İmha"
+		if sc > best_sc or (sc == best_sc and nm == "SEN"):
+			best_sc = sc
+			best_nm = nm
+			best_why = why
+	if not best_nm.is_empty():
+		stats[best_nm]["mvp"] = int(stats[best_nm].get("mvp", 0)) + 1
+	return {"name": best_nm, "reason": best_why, "team": winner_team}
+
 func _end_round(winner_team: int, reason: String) -> void:
 	if state == "ROUND_END" or state == "MATCH_END":
 		return
 	state = "ROUND_END"
+	planting = false
+	plant_progress = 0.0
+	_plant_actor = null
 	defusing = false
+	_defuse_actor = null
 	defuse_progress = 0.0
 	if is_instance_valid(bomb_entity):
 		bomb_entity.set_defusing(false)
@@ -711,21 +906,31 @@ func _end_round(winner_team: int, reason: String) -> void:
 	else:
 		score_bravo += 1
 
+	last_round_mvp = _compute_round_mvp(winner_team, reason) if (mode == "5v5" or mode == "2v2") else {}
+	var mvp_nm: String = str(last_round_mvp.get("name", ""))
+	var mvp_tag: String = ("  •  MVP: %s" % mvp_nm) if not mvp_nm.is_empty() else ""
+
 	var player_won_round: bool = (winner_team == player.team)
 	var win_label: String = "RAUND CT • SAS'IN" if winner_team == 0 else "RAUND T • PHOENIX'İN"
 	if player_won_round:
 		_loss_streak = 0
 		money = mini(money + 3250, 16000)
 		AudioManager.play_2d("round_win", -2.0, 0.0)
-		round_banner.emit(win_label, reason + "  (+$3250)", Color("#3cd3e6") if winner_team == 0 else Color("#ffab38"))
+		round_banner.emit(win_label, reason + "  (+$3250)" + mvp_tag, Color("#3cd3e6") if winner_team == 0 else Color("#ffab38"))
 	else:
 		_loss_streak = mini(_loss_streak + 1, 5)
 		var loss_bonus: int = 1400 + (_loss_streak - 1) * 500
 		var plant_bonus: int = 800 if (player.team == attacking_team and _bomb_planted_this_round) else 0
 		money = mini(money + loss_bonus + plant_bonus, 16000)
 		AudioManager.play_2d("round_lose", -2.0, 0.0)
-		var sub_txt: String = reason + ("  (+$%d + $800 C4)" % loss_bonus if plant_bonus > 0 else "  (+$%d)" % loss_bonus)
+		var sub_txt: String = reason + ("  (+$%d + $800 C4)" % loss_bonus if plant_bonus > 0 else "  (+$%d)" % loss_bonus) + mvp_tag
 		round_banner.emit(win_label, sub_txt, Color("#ff8a2b"))
+
+	if mode == "5v5" or mode == "2v2":
+		var tie_mark: int = _half_round() + overtime_level * _ot_half()
+		if score_alpha == tie_mark and score_bravo == tie_mark:
+			overtime_level += 1
+			round_banner.emit("UZATMA %d!" % overtime_level, "Skor %d-%d • $10000 ile devam" % [score_alpha, score_bravo], Color("#ffcf56"))
 
 	_emit_hud()
 	if score_alpha >= _win_score() or score_bravo >= _win_score():
@@ -738,18 +943,20 @@ func get_match_summary() -> Dictionary:
 	var mvp_team: int = 0
 	for nm in stats:
 		var r: Dictionary = stats[nm]
-		var sc: int = int(r["kills"]) * 3 + int(r["hs"])
+		var sc: int = int(r["kills"]) * 3 + int(r.get("assists", 0)) + int(r["hs"]) + int(r.get("mvp", 0)) * 2
 		if sc > mvp_score:
 			mvp_score = sc
 			mvp_name = str(nm)
 			mvp_team = int(r["team"])
-	var me: Dictionary = stats.get("SEN", {"kills": 0, "deaths": 0, "hs": 0})
+	var me: Dictionary = stats.get("SEN", {"kills": 0, "assists": 0, "deaths": 0, "hs": 0, "mvp": 0})
 	return {
 		"mvp_name": mvp_name,
 		"mvp_team": mvp_team,
 		"kills": int(me["kills"]),
+		"assists": int(me.get("assists", 0)),
 		"deaths": int(me["deaths"]),
 		"hs": int(me["hs"]),
+		"mvp": int(me.get("mvp", 0)),
 		"cr_earned": _match_cr_earned,
 	}
 
@@ -783,8 +990,12 @@ func _emit_hud() -> void:
 		"money": money,
 		"timer": bomb_timer if bomb_planted else timer,
 		"bomb_planted": bomb_planted,
+		"planted_site": planted_site,
+		"planting": planting,
+		"plant_progress": plant_progress,
 		"defusing": defusing,
 		"defuse_progress": defuse_progress,
+		"overtime_level": overtime_level,
 		"can_buy": can_buy_now(),
 		"a_alive": a_states,
 		"b_alive": b_states,

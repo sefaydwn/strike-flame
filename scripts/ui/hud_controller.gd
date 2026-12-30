@@ -90,6 +90,10 @@ var _radio_panel: PanelContainer
 var _spec_bar: PanelContainer
 var _spec_name_lbl: Label
 var _slot_strip: HBoxContainer
+var _drop_btn: Button
+var _dmg_report_panel: PanelContainer
+var _dmg_report_lbl: Label
+var _last_dmg_report_sig: String = ""
 var _alive_a: Array = []
 var _alive_b: Array = []
 var _bomb_planted: bool = false
@@ -380,8 +384,8 @@ func _build_bottom_right() -> void:
 	# Bottom-center weapon slot cards using child TextureRect (avoids 420x240 Button.icon inflation!)
 	_slot_strip = HBoxContainer.new()
 	_slot_strip.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_slot_strip.offset_left = -238.0
-	_slot_strip.offset_right = 238.0
+	_slot_strip.offset_left = -274.0
+	_slot_strip.offset_right = 274.0
 	_slot_strip.offset_top = -64.0
 	_slot_strip.offset_bottom = -14.0
 	_slot_strip.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -392,12 +396,15 @@ func _build_bottom_right() -> void:
 	for slot in ["primary", "secondary", "knife"]:
 		var s_key: String = str(slot)
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(112, 50)
+		b.custom_minimum_size = Vector2(108, 50)
 		b.icon = null
 		UITheme.style_button(b, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, UITheme.SO2_CARD, 3, 11)
 		b.pressed.connect(func():
 			if is_instance_valid(player):
-				player.switch_to_slot(s_key)
+				if player.active_slot == s_key:
+					player.quick_switch()
+				else:
+					player.switch_to_slot(s_key)
 		)
 
 		var tr := TextureRect.new()
@@ -424,8 +431,19 @@ func _build_bottom_right() -> void:
 		_slot_btns[s_key] = b
 		_slot_texs[s_key] = tr
 
+	_drop_btn = Button.new()
+	_drop_btn.custom_minimum_size = Vector2(64, 50)
+	_drop_btn.text = "BIRAK"
+	_drop_btn.visible = false
+	UITheme.style_button(_drop_btn, Color(0.24, 0.11, 0.10, 0.80), Color(1.0, 0.56, 0.24, 0.72), Color(0.34, 0.15, 0.12, 0.94), 3, 12, Color("#ffd4a8"))
+	_drop_btn.pressed.connect(func():
+		if is_instance_valid(player):
+			player.drop_primary_weapon()
+	)
+	_slot_strip.add_child(_drop_btn)
+
 	_nade_btn = Button.new()
-	_nade_btn.custom_minimum_size = Vector2(78, 50)
+	_nade_btn.custom_minimum_size = Vector2(74, 50)
 	_nade_btn.expand_icon = true
 	_nade_btn.text = "1"
 	_nade_btn.visible = false
@@ -585,6 +603,20 @@ func _build_spectator_bar() -> void:
 	_killer_lbl = UITheme.make_label("", 13, Color("#ffdcd8"), HORIZONTAL_ALIGNMENT_LEFT)
 	_killer_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	kh.add_child(_killer_lbl)
+
+	_dmg_report_panel = PanelContainer.new()
+	_dmg_report_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_dmg_report_panel.offset_left = -280.0
+	_dmg_report_panel.offset_right = 280.0
+	_dmg_report_panel.offset_top = -236.0
+	_dmg_report_panel.offset_bottom = -182.0
+	_dmg_report_panel.visible = false
+	_dmg_report_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UITheme.apply_lite_glass(_dmg_report_panel, UITheme.SO2_PANEL, UITheme.SO2_ACCENT, 3, 1, 8)
+	add_child(_dmg_report_panel)
+
+	_dmg_report_lbl = UITheme.make_label("", 12, Color("#dde8ff"), HORIZONTAL_ALIGNMENT_CENTER, false)
+	_dmg_report_panel.add_child(_dmg_report_lbl)
 
 func _build_banner() -> void:
 	_banner_panel = PanelContainer.new()
@@ -876,8 +908,8 @@ func _build_scoreboard() -> void:
 
 	_score_panel = PanelContainer.new()
 	_score_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_score_panel.offset_left = -390.0
-	_score_panel.offset_right = 390.0
+	_score_panel.offset_left = -430.0
+	_score_panel.offset_right = 430.0
 	_score_panel.offset_top = -244.0
 	_score_panel.offset_bottom = 244.0
 	UITheme.apply_lite_glass(_score_panel, UITheme.SO2_PANEL, UITheme.SO2_LINE, 3, 1, 18)
@@ -949,14 +981,18 @@ func _refresh_scoreboard(st: Dictionary) -> void:
 		var nm: String = str(nm_raw)
 		var r: Dictionary = stats_dict[nm_raw] as Dictionary
 		var kills: int = int(r.get("kills", 0))
+		var assists: int = int(r.get("assists", 0))
 		var deaths: int = int(r.get("deaths", 0))
 		var hs: int = int(r.get("hs", 0))
+		var mvp: int = int(r.get("mvp", 0))
 		var entry := {
 			"name": nm,
 			"kills": kills,
+			"assists": assists,
 			"deaths": deaths,
 			"hs": hs,
-			"pts": kills * 100 + hs * 25,
+			"mvp": mvp,
+			"pts": kills * 100 + assists * 40 + hs * 25 + mvp * 100,
 			"alive": _is_actor_alive_by_name(nm),
 		}
 		if int(r.get("team", 0)) == 0:
@@ -983,12 +1019,12 @@ func _append_score_team(header_text: String, col: Color, rows: Array) -> void:
 	var hdr_p := PanelContainer.new()
 	UITheme.apply_lite_glass(hdr_p, Color(col.r * 0.22, col.g * 0.22, col.b * 0.22, 0.78), Color(col, 0.55), 2, 1, 6)
 	var hh := HBoxContainer.new()
-	hh.add_theme_constant_override("separation", 8)
+	hh.add_theme_constant_override("separation", 6)
 	hdr_p.add_child(hh)
 	var t_lbl: Label = UITheme.make_label(header_text, 13, col)
 	t_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hh.add_child(t_lbl)
-	for ch_spec in [["DURUM", 74.0], ["K", 48.0], ["D", 48.0], ["HS", 48.0], ["PUAN", 68.0]]:
+	for ch_spec in [["DURUM", 68.0], ["K", 40.0], ["A", 40.0], ["D", 40.0], ["HS", 40.0], ["MVP", 44.0], ["PUAN", 64.0]]:
 		var cl: Label = UITheme.make_label(str(ch_spec[0]), 11, UITheme.SO2_SILVER, HORIZONTAL_ALIGNMENT_CENTER)
 		cl.custom_minimum_size = Vector2(float(ch_spec[1]), 0)
 		hh.add_child(cl)
@@ -1004,7 +1040,7 @@ func _append_score_team(header_text: String, col: Color, rows: Array) -> void:
 		var row_p := PanelContainer.new()
 		UITheme.apply_lite_glass(row_p, bg, border, 2, 1, 6)
 		var rh := HBoxContainer.new()
-		rh.add_theme_constant_override("separation", 8)
+		rh.add_theme_constant_override("separation", 6)
 		row_p.add_child(rh)
 
 		var name_col: Color = UITheme.GREEN if is_me else (Color.WHITE if alive else UITheme.TEXT_DIM)
@@ -1013,10 +1049,12 @@ func _append_score_team(header_text: String, col: Color, rows: Array) -> void:
 		rh.add_child(nl)
 
 		var st_lbl: Label = UITheme.make_label("CANLI" if alive else "ELENDİ", 11, UITheme.GREEN if alive else UITheme.RED, HORIZONTAL_ALIGNMENT_CENTER)
-		st_lbl.custom_minimum_size = Vector2(74.0, 0)
+		st_lbl.custom_minimum_size = Vector2(68.0, 0)
 		rh.add_child(st_lbl)
 
-		for val_spec in [[str(r["kills"]), 48.0, Color.WHITE], [str(r["deaths"]), 48.0, UITheme.TEXT_MID], [str(r["hs"]), 48.0, UITheme.SO2_GOLD], [str(r["pts"]), 68.0, UITheme.SO2_ACCENT]]:
+		var mvp_i: int = int(r["mvp"])
+		var mvp_txt: String = ("★%d" % mvp_i) if mvp_i > 0 else "0"
+		for val_spec in [[str(r["kills"]), 40.0, Color.WHITE], [str(r["assists"]), 40.0, UITheme.SO2_SILVER], [str(r["deaths"]), 40.0, UITheme.TEXT_MID], [str(r["hs"]), 40.0, UITheme.SO2_GOLD], [mvp_txt, 44.0, UITheme.SO2_GOLD if mvp_i > 0 else UITheme.TEXT_DIM], [str(r["pts"]), 64.0, UITheme.SO2_ACCENT]]:
 			var vl: Label = UITheme.make_label(str(val_spec[0]), 13, val_spec[2], HORIZONTAL_ALIGNMENT_CENTER)
 			vl.custom_minimum_size = Vector2(float(val_spec[1]), 0)
 			rh.add_child(vl)
@@ -1242,15 +1280,21 @@ func _on_hud_updated(st: Dictionary) -> void:
 		_timer_lbl.text = "%d:%02d" % [t / 60, t % 60]
 	_timer_lbl.add_theme_color_override("font_color", UITheme.RED if _bomb_planted else (UITheme.SO2_GOLD if state_str == "BUY" else Color.WHITE))
 	if is_instance_valid(_round_lbl):
+		var ot_lv: int = int(st.get("overtime_level", 0))
+		var p_site: String = str(st.get("planted_site", ""))
 		if md == "training":
 			_round_lbl.text = "POLİGON"
 		elif md == "tdm":
 			_round_lbl.text = "TDM"
 		elif state_str == "TEAM_SELECT":
 			_round_lbl.text = "TAKIM SEÇ"
+		elif _bomb_planted:
+			_round_lbl.text = ("C4 • %s BÖLGESİ" % p_site) if not p_site.is_empty() else "C4 KURULU"
+		elif ot_lv > 0:
+			_round_lbl.text = "UZATMA %d • R%d" % [ot_lv, int(st.get("round", 1))]
 		else:
-			_round_lbl.text = "C4 KURULU" if _bomb_planted else "RAUND %d" % int(st.get("round", 1))
-		_round_lbl.add_theme_color_override("font_color", UITheme.RED if _bomb_planted else UITheme.SO2_ACCENT)
+			_round_lbl.text = "RAUND %d" % int(st.get("round", 1))
+		_round_lbl.add_theme_color_override("font_color", UITheme.RED if _bomb_planted else (UITheme.SO2_GOLD if ot_lv > 0 else UITheme.SO2_ACCENT))
 	_cur_money = int(st["money"])
 	_money_lbl.text = "$%d" % _cur_money
 	if is_instance_valid(_buy_money_lbl):
@@ -1258,9 +1302,23 @@ func _on_hud_updated(st: Dictionary) -> void:
 	_buy_btn.visible = bool(st["can_buy"])
 	_alive_a = st["a_alive"]
 	_alive_b = st["b_alive"]
+	var planting_now: bool = bool(st.get("planting", false))
 	var defusing: bool = bool(st["defusing"])
-	_defuse_panel.visible = defusing
-	_defuse_bar.value = float(st["defuse_progress"])
+	_defuse_panel.visible = planting_now or defusing
+	if planting_now:
+		_defuse_lbl.text = "BOMBA KURULUYOR..."
+		_defuse_lbl.add_theme_color_override("font_color", UITheme.SO2_GOLD)
+		_defuse_bar.value = float(st.get("plant_progress", 0.0))
+		var sb_p: StyleBoxFlat = _defuse_bar.get_theme_stylebox("fill") as StyleBoxFlat
+		if sb_p != null:
+			sb_p.bg_color = UITheme.SO2_GOLD
+	elif defusing:
+		_defuse_lbl.text = "BOMBA İMHA EDİLİYOR..."
+		_defuse_lbl.add_theme_color_override("font_color", ALPHA_COL)
+		_defuse_bar.value = float(st["defuse_progress"])
+		var sb_d: StyleBoxFlat = _defuse_bar.get_theme_stylebox("fill") as StyleBoxFlat
+		if sb_d != null:
+			sb_d.bg_color = ALPHA_COL
 
 	_refresh_slot_strip()
 	if _score_overlay.visible:
@@ -1272,7 +1330,10 @@ func _refresh_slot_strip() -> void:
 	var p_id: String = str(player.owned_slots.get("primary", ""))
 	var s_id: String = str(player.owned_slots.get("secondary", ""))
 	var k_id: String = str(player.owned_slots.get("knife", ""))
-	var sig: String = "%s|%s|%s|%s" % [p_id, s_id, k_id, player.active_slot]
+	var mode_id: String = mm.mode if is_instance_valid(mm) else "5v5"
+	if is_instance_valid(_drop_btn):
+		_drop_btn.visible = (not p_id.is_empty()) and (mode_id == "5v5" or mode_id == "2v2")
+	var sig: String = "%s|%s|%s|%s|%s" % [p_id, s_id, k_id, player.active_slot, mode_id]
 	if sig != _last_slot_sig:
 		_last_slot_sig = sig
 		for slot in ["primary", "secondary", "knife"]:
@@ -1491,6 +1552,30 @@ func _process(delta: float) -> void:
 					if fb_ico.is_empty():
 						fb_ico = "res://assets/icons/w_c4.svg" if kw_id == "c4" else ("res://assets/icons/w_molotov.svg" if kw_id == "molotov" else "res://assets/icons/w_he.svg")
 					_killer_wpn_tex.texture = _load_weapon_card_or_icon(kw_id, fb_ico)
+		if is_instance_valid(_dmg_report_panel) and is_instance_valid(_dmg_report_lbl) and is_instance_valid(mm):
+			var show_rep: bool = (spectating or mm.state == "ROUND_END") and not _end_overlay.visible and (mm.mode == "5v5" or mm.mode == "2v2")
+			if show_rep:
+				var rep: Dictionary = mm.get_player_damage_report()
+				var g_arr: Array = rep.get("given", []) as Array
+				var t_arr: Array = rep.get("taken", []) as Array
+				var g_parts: Array[String] = []
+				for gr in g_arr:
+					var gd: Dictionary = gr as Dictionary
+					g_parts.append("%s: %d (%d)" % [str(gd["name"]), int(gd["dmg"]), int(gd["hits"])])
+				var t_parts: Array[String] = []
+				for tr in t_arr:
+					var td: Dictionary = tr as Dictionary
+					t_parts.append("%s: %d (%d)" % [str(td["name"]), int(td["dmg"]), int(td["hits"])])
+				var g_txt: String = "VERİLEN: " + (", ".join(g_parts.slice(0, 3)) if not g_parts.is_empty() else "—")
+				var t_txt: String = "ALINAN: " + (", ".join(t_parts.slice(0, 3)) if not t_parts.is_empty() else "—")
+				var r_sig: String = g_txt + "\n" + t_txt
+				_dmg_report_panel.visible = (not g_parts.is_empty() or not t_parts.is_empty())
+				if r_sig != _last_dmg_report_sig:
+					_last_dmg_report_sig = r_sig
+					_dmg_report_lbl.text = r_sig
+			else:
+				_dmg_report_panel.visible = false
+				_last_dmg_report_sig = ""
 		if is_instance_valid(_slot_strip):
 			_slot_strip.visible = not spectating
 		if is_instance_valid(_radio_btn):

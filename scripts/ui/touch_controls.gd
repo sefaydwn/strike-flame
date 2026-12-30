@@ -64,6 +64,8 @@ func _release_all() -> void:
 		player.set_touch_firing(false)
 		if player.has_method("try_bomb_action"):
 			player.try_bomb_action(false)
+		if player.has_method("cancel_grenade_aim"):
+			player.cancel_grenade_aim()
 	_joy_touch = -1
 	_look_touch = -1
 	_fire_drag_touch = -1
@@ -232,8 +234,7 @@ func _handle_btn(key: String, down: bool) -> void:
 			if down:
 				player.start_reload()
 		"grenade":
-			if down:
-				player.throw_grenade()
+			player.set_grenade_aiming(down)
 		"inspect":
 			if down:
 				player.start_inspect()

@@ -731,6 +731,55 @@ func _run() -> void:
 	var mm_test: Node = (load("res://scripts/gameplay/match_manager.gd") as GDScript).new()
 	_check(mm_test.has_method("broadcast_sound"), "MatchManager has broadcast_sound()")
 	_check("_bomb_planted_this_round" in mm_test, "MatchManager tracks _bomb_planted_this_round")
+	_check(mm_test.has_method("begin_plant") and mm_test.has_method("cancel_plant") and mm_test.has_method("get_bombsite_name_at"), "MatchManager has timed C4 plant & site API")
+	_check(mm_test.has_method("record_damage") and mm_test.has_method("get_player_damage_report"), "MatchManager has damage report API")
+	# Overtime math checks (5v5 MR12 -> OT at 12-12, win=16; 2v2 MR8 -> OT at 4-4, win=7)
+	mm_test.set("mode", "5v5")
+	mm_test.set("overtime_level", 0)
+	mm_test.set("score_alpha", 11)
+	mm_test.set("score_bravo", 12)
+	mm_test.set("state", "LIVE")
+	var dummy_p: Node = (load("res://scripts/player/player_controller.gd") as GDScript).new()
+	dummy_p.set("team", 0)
+	mm_test.set("player", dummy_p)
+	mm_test.set("stats", {
+		"SEN": {"team": 0, "kills": 0, "deaths": 0, "hs": 0, "assists": 0, "mvp": 0},
+		"KARTAL": {"team": 0, "kills": 0, "deaths": 0, "hs": 0, "assists": 0, "mvp": 0},
+		"KOBRA": {"team": 1, "kills": 0, "deaths": 0, "hs": 0, "assists": 0, "mvp": 0},
+	})
+	# Assist & Damage report check (SEN deals 45 dmg, KARTAL finishes KOBRA -> SEN gets assist)
+	var bot_k: Node = (load("res://scripts/ai/combat_bot.gd") as GDScript).new()
+	bot_k.set("bot_name", "KARTAL")
+	bot_k.set("team", 0)
+	var bot_v: Node = (load("res://scripts/ai/combat_bot.gd") as GDScript).new()
+	bot_v.set("bot_name", "KOBRA")
+	bot_v.set("team", 1)
+	mm_test.call("record_damage", dummy_p, bot_v, 45)
+	var rep_t: Dictionary = mm_test.call("get_player_damage_report") as Dictionary
+	_check((rep_t["given"] as Array).size() == 1 and int((rep_t["given"] as Array)[0]["dmg"]) == 45, "Damage report records given dmg=45")
+	mm_test.call("on_elimination", bot_k, bot_v, false, "ak47")
+	var st_sen: Dictionary = (mm_test.get("stats") as Dictionary)["SEN"] as Dictionary
+	_check(int(st_sen["assists"]) == 1, "Dealing >=40 dmg awards assist on ally kill")
+	mm_test.call("_end_round", 0, "CT • SAS EKİBİ KAZANDI")
+	_check(int(mm_test.get("overtime_level")) == 1 and int(mm_test.call("_win_score")) == 16, "5v5 12-12 triggers OT1 with win_score=16")
+	var mvp_r: Dictionary = mm_test.get("last_round_mvp") as Dictionary
+	_check(str(mvp_r.get("name", "")) == "KARTAL", "Round MVP awarded to round fragger")
+	# 2v2 OT check
+	mm_test.set("mode", "2v2")
+	mm_test.set("overtime_level", 0)
+	mm_test.set("score_alpha", 3)
+	mm_test.set("score_bravo", 4)
+	mm_test.set("state", "LIVE")
+	mm_test.call("_end_round", 0, "CT • SAS EKİBİ KAZANDI")
+	_check(int(mm_test.get("overtime_level")) == 1 and int(mm_test.call("_win_score")) == 7, "2v2 4-4 triggers OT1 with win_score=7")
+	# Backstab & Quick-switch checks
+	var pl_script: GDScript = load("res://scripts/player/player_controller.gd") as GDScript
+	_check(bool(pl_script.call("is_knife_backstab", Vector3(0.0, 0.0, -1.0), Vector3(0.0, 0.0, -1.0))), "Knife backstab detects attack from behind")
+	_check(not bool(pl_script.call("is_knife_backstab", Vector3(0.0, 0.0, -1.0), Vector3(0.0, 0.0, 1.0))), "Knife backstab rejects frontal attack")
+	_check(dummy_p.has_method("quick_switch") and dummy_p.has_method("drop_primary_weapon") and dummy_p.has_method("set_grenade_aiming"), "PlayerController exposes Q-switch, drop, and grenade arc API")
+	bot_k.free()
+	bot_v.free()
+	dummy_p.free()
 	mm_test.free()
 
 	_done = true

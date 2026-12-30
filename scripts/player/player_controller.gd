@@ -73,6 +73,10 @@ var _spectating := false
 var _spec_target: Node3D
 var _flash_alpha := 0.0
 var _defusing := false
+var _planting: bool = false
+var _prev_slot: String = "secondary"
+var _cooking_grenade: bool = false
+var _nade_arc_dots: Array[MeshInstance3D] = []
 var _can_plant_here := false
 var _can_defuse_here := false
 var _near_weapon_name: String = ""
@@ -215,6 +219,10 @@ func reset_for_round(spawn_pos: Vector3, yaw: float, keep_gear: bool, starter_pi
 	_bloom = 0.0
 	_flash_alpha = 0.0
 	_defusing = false
+	_planting = false
+	_prev_slot = "secondary"
+	_cooking_grenade = false
+	_hide_nade_arc()
 	_crouching = false
 	_trigger_held_last = false
 	_touch_firing = false
@@ -259,6 +267,8 @@ func _equip_slot(slot: String) -> void:
 	var w_id := str(owned_slots.get(slot, ""))
 	if w_id.is_empty():
 		return
+	if active_slot != slot and not str(owned_slots.get(active_slot, "")).is_empty():
+		_prev_slot = active_slot
 	_cancel_reload()
 	_scope_level = 0
 	_ads_active = false
@@ -278,6 +288,113 @@ func switch_to_slot(slot: String) -> void:
 		return
 	_equip_slot(slot)
 	AudioManager.play_2d("ui_switch", -8.0, 0.05)
+
+func quick_switch() -> bool:
+	if _spectating:
+		return false
+	var target: String = ""
+	if not _prev_slot.is_empty() and _prev_slot != active_slot and not str(owned_slots.get(_prev_slot, "")).is_empty():
+		target = _prev_slot
+	else:
+		for cand in ["primary", "secondary", "knife"]:
+			if cand != active_slot and not str(owned_slots.get(cand, "")).is_empty():
+				target = cand
+				break
+	if target.is_empty():
+		return false
+	switch_to_slot(target)
+	return true
+
+static func is_knife_backstab(target_fwd: Vector3, attack_dir: Vector3) -> bool:
+	var tf := Vector3(target_fwd.x, 0.0, target_fwd.z)
+	var ad := Vector3(attack_dir.x, 0.0, attack_dir.z)
+	if tf.length_squared() < 0.001 or ad.length_squared() < 0.001:
+		return false
+	return tf.normalized().dot(ad.normalized()) > 0.35
+
+func _ensure_nade_arc() -> void:
+	if not _nade_arc_dots.is_empty():
+		return
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(0.24, 0.91, 0.60, 0.85)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var sm := SphereMesh.new()
+	sm.radius = 0.045
+	sm.height = 0.09
+	sm.radial_segments = 8
+	sm.rings = 4
+	for _i in range(16):
+		var mi := MeshInstance3D.new()
+		mi.mesh = sm
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.top_level = true
+		mi.visible = false
+		add_child(mi)
+		_nade_arc_dots.append(mi)
+
+func _hide_nade_arc() -> void:
+	for dot in _nade_arc_dots:
+		if is_instance_valid(dot):
+			dot.visible = false
+
+func cancel_grenade_aim() -> void:
+	_cooking_grenade = false
+	_hide_nade_arc()
+
+func set_grenade_aiming(active: bool) -> void:
+	if active:
+		if _spectating or _planting or _defusing:
+			return
+		if int(grenades.get(selected_grenade, 0)) <= 0:
+			var found: bool = false
+			for k in ["he_grenade", "flashbang", "smoke_grenade", "molotov"]:
+				if int(grenades.get(k, 0)) > 0:
+					selected_grenade = k
+					found = true
+					break
+			if not found:
+				return
+		_cooking_grenade = true
+		_ensure_nade_arc()
+		AudioManager.play_2d("grenade_pin", -7.0, 0.04)
+	else:
+		if _cooking_grenade:
+			_cooking_grenade = false
+			_hide_nade_arc()
+			throw_grenade()
+
+func _update_grenade_arc() -> void:
+	if not _cooking_grenade or not is_instance_valid(camera) or get_world_3d() == null:
+		_hide_nade_arc()
+		return
+	_ensure_nade_arc()
+	var pos: Vector3 = camera.global_position - camera.global_basis.z * 0.6
+	var vel: Vector3 = -camera.global_basis.z * 14.5 + Vector3.UP * 4.0 + velocity * 0.25
+	var g: float = float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
+	var dt: float = 0.065
+	var sp: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var hit_stopped: bool = false
+	for i in range(_nade_arc_dots.size()):
+		var dot: MeshInstance3D = _nade_arc_dots[i]
+		if hit_stopped:
+			dot.visible = false
+			continue
+		vel.y -= g * dt
+		var nxt: Vector3 = pos + vel * dt
+		var q := PhysicsRayQueryParameters3D.create(pos, nxt)
+		q.collision_mask = 1
+		q.exclude = [get_rid()]
+		var hit: Dictionary = sp.intersect_ray(q)
+		if not hit.is_empty():
+			dot.global_position = hit["position"] as Vector3
+			dot.visible = true
+			hit_stopped = true
+		else:
+			pos = nxt
+			dot.global_position = pos
+			dot.visible = true
 
 func grant_weapon(w_id: String) -> void:
 	var w := WeaponDB.get_weapon(w_id)
@@ -357,9 +474,20 @@ func cycle_grenade() -> String:
 			return selected_grenade
 	return selected_grenade
 
+func _try_knife_heavy() -> void:
+	if _reloading or _cooldown > 0.0 or _planting or _defusing:
+		return
+	var mm := get_tree().get_first_node_in_group("match_manager") as MatchManager
+	if is_instance_valid(mm) and mm.is_buy_frozen():
+		return
+	_try_fire(true)
+
 func toggle_scope() -> void:
 	var w_id: String = active_weapon_id()
-	if w_id == "knife" or _reloading:
+	if _reloading:
+		return
+	if w_id == "knife":
+		_try_knife_heavy()
 		return
 	var w := WeaponDB.get_weapon(w_id)
 	if bool(w.get("scope", false)):
@@ -522,17 +650,23 @@ func try_bomb_action(pressed: bool) -> void:
 		return
 	if pressed:
 		if mm.can_player_plant(global_position):
-			if mm.plant_bomb(team, global_position):
+			_planting = mm.begin_plant(team, global_position, self)
+			if _planting:
+				_cancel_reload()
 				return
 		if mm.can_player_defuse(global_position):
-			_defusing = mm.begin_defuse(team, has_defuse_kit)
+			_defusing = mm.begin_defuse(team, has_defuse_kit, self)
 			if _defusing:
+				_cancel_reload()
 				return
 		var dw_near: DroppedWeapon = _find_nearest_dropped_weapon(2.6)
 		if dw_near != null:
 			dw_near.pickup(self)
 			return
 	else:
+		if _planting:
+			mm.cancel_plant(team)
+			_planting = false
 		if _defusing:
 			mm.cancel_defuse(team)
 			_defusing = false
@@ -589,11 +723,14 @@ func _process(delta: float) -> void:
 	# Flash decay
 	_flash_alpha = maxf(_flash_alpha - delta * 0.42, 0.0)
 
+	if _cooking_grenade:
+		_update_grenade_arc()
+
 	# Firing logic (supports tap semi-auto AND hold full-auto!)
 	var mm := get_tree().get_first_node_in_group("match_manager") as MatchManager
 	var buy_open := is_instance_valid(mm) and mm.is_buy_frozen()
 	var desktop_fire: bool = (not OS.has_feature("mobile")) and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED) and Input.is_action_pressed("fire")
-	var fire_down: bool = (_touch_firing or desktop_fire) and not buy_open
+	var fire_down: bool = (_touch_firing or desktop_fire) and not buy_open and not _planting and not _defusing and not _cooking_grenade
 	if fire_down:
 		var w := WeaponDB.get_weapon(active_weapon_id())
 		if bool(w.get("auto", false)) or not _trigger_held_last:
@@ -614,7 +751,7 @@ func _process(delta: float) -> void:
 	var strafe_in := Input.get_axis("move_left", "move_right")
 	weapon_rig.update_motion(delta, hspeed, strafe_in, is_on_floor(), _scope_level > 0)
 
-	# Objective hint & defuse safety state
+	# Objective hint & plant/defuse safety state
 	if is_instance_valid(mm):
 		_can_plant_here = mm.can_player_plant(global_position)
 		_can_defuse_here = mm.can_player_defuse(global_position)
@@ -623,6 +760,9 @@ func _process(delta: float) -> void:
 			var dw_prompt: DroppedWeapon = _find_nearest_dropped_weapon(2.6)
 			if dw_prompt != null:
 				_near_weapon_name = str(WeaponDB.get_weapon(dw_prompt.weapon_id).get("name", ""))
+		if _planting and (mm.bomb_planted or not mm.planting or not mm.can_player_plant(global_position)):
+			mm.cancel_plant(team)
+			_planting = false
 		if _defusing and (not mm.bomb_planted or global_position.distance_to(mm.bomb_pos) > 4.2):
 			mm.cancel_defuse(team)
 			_defusing = false
@@ -647,8 +787,14 @@ func _physics_process(delta: float) -> void:
 		switch_to_slot("secondary")
 	if Input.is_action_just_pressed("slot_knife"):
 		switch_to_slot("knife")
+	if Input.is_action_just_pressed("quick_switch"):
+		quick_switch()
+	if Input.is_action_just_pressed("drop_weapon"):
+		drop_primary_weapon()
 	if Input.is_action_just_pressed("grenade_throw"):
-		throw_grenade()
+		set_grenade_aiming(true)
+	if Input.is_action_just_released("grenade_throw"):
+		set_grenade_aiming(false)
 	if (not OS.has_feature("mobile")) and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED) and Input.is_action_just_pressed("aim"):
 		toggle_scope()
 	if Input.is_action_just_pressed("use"):
@@ -682,7 +828,7 @@ func _physics_process(delta: float) -> void:
 		_jump_buf = maxf(0.0, _jump_buf - delta)
 
 	var in_vec := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	if frozen or _defusing:
+	if frozen or _defusing or _planting:
 		in_vec = Vector2.ZERO
 	var dir := (global_basis * Vector3(in_vec.x, 0, in_vec.y)).normalized()
 	var w := WeaponDB.get_weapon(active_weapon_id())
@@ -712,8 +858,8 @@ func _physics_process(delta: float) -> void:
 	else:
 		_step_timer = 0.12
 
-func _try_fire() -> void:
-	if _reloading or _cooldown > 0.0:
+func _try_fire(heavy_knife: bool = false) -> void:
+	if _reloading or _cooldown > 0.0 or _planting or _defusing:
 		return
 	var w_id := active_weapon_id()
 	var w := WeaponDB.get_weapon(w_id)
@@ -730,7 +876,7 @@ func _try_fire() -> void:
 
 	if not is_knife:
 		ammo_map[w_id] = [int(a[0]) - 1, int(a[1])]
-	_cooldown = float(w.get("fire_rate", 0.12))
+	_cooldown = 0.85 if (is_knife and heavy_knife) else float(w.get("fire_rate", 0.12))
 	_spray_reset_timer = 0.34
 
 	# Play distinct weapon sound + crisp animation
@@ -761,7 +907,7 @@ func _try_fire() -> void:
 		fx.spawn_shell_casing(muzzle_pos - camera.global_basis.z * -0.45 + camera.global_basis.x * 0.12, camera.global_basis.x, camera.global_basis.y, global_position.y + 0.02)
 
 	for _p in range(pellets):
-		_fire_ray(w_id, w, spray, spread, muzzle_pos, fx, is_knife)
+		_fire_ray(w_id, w, spray, spread, muzzle_pos, fx, is_knife, heavy_knife)
 
 	# Snappy spring viewpunch + bloom
 	_view_punch.x = clampf(_view_punch.x + float(w.get("kick_pitch", 1.5)), -8.0, 10.0)
@@ -785,7 +931,7 @@ func _try_fire() -> void:
 	var updated: Array = ammo_map.get(w_id, [1, 0])
 	weapon_state_changed.emit(w_id, int(updated[0]), int(updated[1]), _scope_level, false)
 
-func _fire_ray(w_id: String, w: Dictionary, spray_deg: Vector2, spread: float, muzzle_pos: Vector3, fx: FXPool, is_knife: bool) -> void:
+func _fire_ray(w_id: String, w: Dictionary, spray_deg: Vector2, spread: float, muzzle_pos: Vector3, fx: FXPool, is_knife: bool, heavy_knife: bool = false) -> void:
 	var origin := camera.global_position
 	var basis := camera.global_basis
 	var yaw_off := deg_to_rad(spray_deg.x * 0.45) + randf_range(-spread, spread)
@@ -818,6 +964,11 @@ func _fire_ray(w_id: String, w: Dictionary, spray_deg: Vector2, spread: float, m
 		var is_hs := local_y >= hs_h
 		var dist := origin.distance_to(hit_pos)
 		var dmg := _calc_damage(w, dist, is_hs)
+		if is_knife:
+			if heavy_knife:
+				dmg = int(round(float(dmg) * 1.55))
+			if is_knife_backstab(-(actor as Node3D).global_basis.z, dir):
+				dmg = 150
 		var was_alive: bool = actor.has_method("is_alive") and actor.is_alive()
 		actor.apply_damage(dmg, team, self, is_hs, w_id)
 		var killed: bool = was_alive and actor.has_method("is_alive") and not actor.is_alive()
@@ -910,6 +1061,9 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, i
 	var incoming: int = dmg_res.x
 	armor = maxi(armor - dmg_res.y, 0)
 	health = maxi(health - incoming, 0)
+	var mm_d := get_tree().get_first_node_in_group("match_manager") as MatchManager
+	if is_instance_valid(mm_d):
+		mm_d.record_damage(attacker, self, incoming)
 	AudioManager.play_2d("player_hurt", -3.0, 0.06)
 	var apos: Vector3 = (attacker as Node3D).global_position if (is_instance_valid(attacker) and attacker is Node3D) else global_position
 	damaged_event.emit(apos, incoming)
@@ -918,16 +1072,27 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, i
 	health_changed.emit(health, armor, has_helmet)
 	if health == 0:
 		_cancel_reload()
+		cancel_grenade_aim()
 		_touch_firing = false
 		_scope_level = 0
 		_ads_active = false
 		weapon_rig.set_ads(false)
 		var mm := get_tree().get_first_node_in_group("match_manager") as MatchManager
+		if _planting:
+			_planting = false
+			if is_instance_valid(mm):
+				mm.cancel_plant(team)
 		if _defusing:
 			_defusing = false
 			if is_instance_valid(mm):
 				mm.cancel_defuse(team)
 		if is_instance_valid(mm):
+			if (mm.mode == "5v5" or mm.mode == "2v2") and not str(owned_slots.get("primary", "")).is_empty() and get_tree().current_scene != null:
+				var dw := DroppedWeapon.new()
+				dw.weapon_id = str(owned_slots["primary"])
+				dw.pickup_lock = 0.5
+				dw.position = mm.snap_to_floor(global_position) + Vector3(0.0, 0.03, 0.0)
+				get_tree().current_scene.add_child(dw)
 			mm.on_elimination(attacker, self, is_headshot, w_id)
 		_enter_spectator()
 		player_died.emit()

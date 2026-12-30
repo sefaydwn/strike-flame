@@ -509,7 +509,7 @@ func _physics_process(delta: float) -> void:
 		_plant_timer += delta
 		if _plant_timer >= 1.2:
 			_plant_timer = 0.0
-			mm.plant_bomb(team, global_position)
+			mm.plant_bomb(team, global_position, self)
 			_combat_crouch = false
 	elif has_enemy_los:
 		_plant_timer = 0.0
@@ -778,7 +778,7 @@ func _handle_bomb_objective(mm: MatchManager) -> void:
 		return
 	if team != mm.attacking_team and mm.bomb_planted and not _is_defusing:
 		if global_position.distance_to(mm.bomb_pos) < 3.4:
-			_is_defusing = mm.begin_defuse(team, has_defuse_kit)
+			_is_defusing = mm.begin_defuse(team, has_defuse_kit, self)
 
 func _find_target() -> Node3D:
 	var best: Node3D = null
@@ -914,6 +914,9 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, i
 	var incoming: int = dmg_res.x
 	armor = maxi(armor - dmg_res.y, 0)
 	health = maxi(health - incoming, 0)
+	var mm_dmg := get_tree().get_first_node_in_group("match_manager") as MatchManager
+	if is_instance_valid(mm_dmg):
+		mm_dmg.record_damage(attacker, self, incoming)
 	if health > 0 and is_instance_valid(_visual_root):
 		if is_instance_valid(_flinch_tween):
 			_flinch_tween.kill()
