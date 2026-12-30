@@ -32,8 +32,8 @@ jobs:
       - name: Import and parse project
         run: godot --headless --editor --path . --import --quit
 
-      - name: Run Strike Flame smoke tests
-        run: godot --headless --path . --script res://tests/smoke_test.gd
+      - name: Run Strike Flame preflight and smoke tests
+        run: python3 .agents/skills/strike-flame-qa/scripts/preflight_check.py --smoke
 
       - name: Launch main menu headlessly
         run: godot --headless --path . --quit-after 5

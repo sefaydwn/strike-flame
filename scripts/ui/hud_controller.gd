@@ -2001,7 +2001,7 @@ func _build_radar_static_cache() -> void:
 	for wall_value in walls:
 		if not (wall_value is Rect2):
 			continue
-		var wall: Rect2 = wall_value as Rect2
+		var wall: Rect2 = wall_value
 		var px: float = (wall.position.x - bounds.position.x) / bounds.size.x * float(RADAR_STATIC_SIZE)
 		var py: float = (wall.position.y - bounds.position.y) / bounds.size.y * float(RADAR_STATIC_SIZE)
 		var pw: float = wall.size.x / bounds.size.x * float(RADAR_STATIC_SIZE)
