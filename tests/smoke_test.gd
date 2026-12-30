@@ -99,6 +99,31 @@ func _check_rig(path: String, label: String) -> void:
 	_check(textured_surfs > 0, label + " has textured PBR surfaces")
 	inst.free()
 
+func _check_tactical_arms(path: String) -> void:
+	var packed: PackedScene = ResourceLoader.load(path) as PackedScene
+	_check(packed != null, "Tactical first-person arm model loads")
+	if packed == null:
+		return
+	var inst: Node = packed.instantiate()
+	var meshes: Array[Node] = inst.find_children("*", "MeshInstance3D", true, false)
+	var sleeves_found: bool = false
+	var gloves_found: bool = false
+	var skeleton: Skeleton3D = null
+	for child in meshes:
+		var mesh_instance: MeshInstance3D = child as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		var mesh_name: String = mesh_instance.name.to_lower()
+		sleeves_found = sleeves_found or mesh_name.contains("phoenixtacticalsleeves")
+		gloves_found = gloves_found or mesh_name.contains("phoenixtacticalgloves")
+	for child in inst.find_children("*", "Skeleton3D", true, false):
+		skeleton = child as Skeleton3D
+		break
+	_check(meshes.size() == 2, "Tactical first-person rig contains only sleeve and glove meshes (got %d)" % meshes.size())
+	_check(sleeves_found and gloves_found, "Tactical first-person rig keeps named sleeves and gloves")
+	_check(skeleton != null and skeleton.find_bone("LeftArm") >= 0 and skeleton.find_bone("RightArm") >= 0 and skeleton.find_bone("LeftHand") >= 0 and skeleton.find_bone("RightHand") >= 0, "Tactical first-person rig preserves both arm and hand bones")
+	inst.free()
+
 func _check_c4_assets() -> void:
 	var c4_path: String = "res://assets/weapons/c4.glb"
 	var exists: bool = ResourceLoader.exists(c4_path)
@@ -603,6 +628,7 @@ func _run() -> void:
 	# CS2 PBR operator rigs (18 bones + textures)
 	_check_rig("res://assets/characters/alpha_swat.glb", "Alpha SAS")
 	_check_rig("res://assets/characters/bravo_soldier.glb", "Bravo Phoenix")
+	_check_tactical_arms("res://assets/characters/fps_arms_t.glb")
 
 	# Deleted procedural maps must stay removed
 	for old_scr in DELETED_MAP_SCRIPTS:
