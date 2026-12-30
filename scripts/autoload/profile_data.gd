@@ -62,12 +62,24 @@ const MISSIONS := [
 ]
 
 const RANK_TIERS := [
-	{"name": "ÇAYLAK I", "min_xp": 0, "color": Color("#8fa6b8")},
-	{"name": "GÜMÜŞ II", "min_xp": 250, "color": Color("#cbd5e1")},
-	{"name": "ALTIN III", "min_xp": 650, "color": Color("#ffd166")},
-	{"name": "USTA NİŞANCI", "min_xp": 1300, "color": Color("#3cd3e6")},
-	{"name": "ELMAS", "min_xp": 2200, "color": Color("#a78bfa")},
-	{"name": "EFSANE", "min_xp": 3500, "color": Color("#ffab38")},
+	{"id": "silver_1", "name": "Silver I", "min_xp": 0, "color": Color("#8fa6b8")},
+	{"id": "silver_2", "name": "Silver II", "min_xp": 900, "color": Color("#9eafc0")},
+	{"id": "silver_3", "name": "Silver III", "min_xp": 2100, "color": Color("#aebdce")},
+	{"id": "silver_4", "name": "Silver IV", "min_xp": 4000, "color": Color("#c0ccda")},
+	{"id": "silver_elite", "name": "Silver Elite", "min_xp": 6500, "color": Color("#d0d9e4")},
+	{"id": "silver_elite_master", "name": "Silver Elite Master", "min_xp": 10000, "color": Color("#e0e7ef")},
+	{"id": "gold_nova_1", "name": "Gold Nova I", "min_xp": 15000, "color": Color("#e5c45c")},
+	{"id": "gold_nova_2", "name": "Gold Nova II", "min_xp": 21500, "color": Color("#e9b94d")},
+	{"id": "gold_nova_3", "name": "Gold Nova III", "min_xp": 29500, "color": Color("#f0aa3d")},
+	{"id": "gold_nova_master", "name": "Gold Nova Master", "min_xp": 39000, "color": Color("#f59b36")},
+	{"id": "master_guardian_1", "name": "Master Guardian I", "min_xp": 50000, "color": Color("#53c9c2")},
+	{"id": "master_guardian_2", "name": "Master Guardian II", "min_xp": 63000, "color": Color("#42bdb8")},
+	{"id": "master_guardian_elite", "name": "Master Guardian Elite", "min_xp": 78000, "color": Color("#32aaa9")},
+	{"id": "distinguished_master_guardian", "name": "Distinguished Master Guardian", "min_xp": 95000, "color": Color("#4a9edb")},
+	{"id": "legendary_eagle", "name": "Legendary Eagle", "min_xp": 115000, "color": Color("#6388e6")},
+	{"id": "legendary_eagle_master", "name": "Legendary Eagle Master", "min_xp": 138000, "color": Color("#806fe0")},
+	{"id": "supreme_master_first_class", "name": "Supreme Master First Class", "min_xp": 164000, "color": Color("#a46ad9")},
+	{"id": "global_elite", "name": "Global Elite", "min_xp": 195000, "color": Color("#e3a34b")},
 ]
 
 func _ready() -> void:
@@ -182,17 +194,30 @@ func get_total_xp() -> int:
 	return total_kills * 22 + total_headshots * 14 + total_plants * 30 + total_defuses * 40 + total_wins * 140 + matches_played * 35
 
 func get_rank_info() -> Dictionary:
-	var xp: int = get_total_xp()
+	return get_rank_info_for_xp(get_total_xp())
+
+func get_rank_info_for_xp(xp: int) -> Dictionary:
+	var safe_xp: int = maxi(xp, 0)
 	var idx: int = 0
 	for i in range(RANK_TIERS.size()):
-		var t: Dictionary = RANK_TIERS[i]
-		if xp >= int(t["min_xp"]):
+		var tier: Dictionary = RANK_TIERS[i]
+		if safe_xp >= int(tier["min_xp"]):
 			idx = i
-	var cur: Dictionary = RANK_TIERS[idx]
-	var nxt_xp: int = int(RANK_TIERS[mini(idx + 1, RANK_TIERS.size() - 1)]["min_xp"])
-	var prev_xp: int = int(cur["min_xp"])
-	var pct: float = 1.0 if idx == RANK_TIERS.size() - 1 else clampf(float(xp - prev_xp) / maxf(float(nxt_xp - prev_xp), 1.0), 0.0, 1.0)
-	return {"name": str(cur["name"]), "color": cur["color"], "xp": xp, "next_xp": nxt_xp, "progress": pct, "maxed": idx == RANK_TIERS.size() - 1}
+	var current: Dictionary = RANK_TIERS[idx]
+	var next_tier: Dictionary = RANK_TIERS[mini(idx + 1, RANK_TIERS.size() - 1)]
+	var next_xp: int = int(next_tier["min_xp"])
+	var previous_xp: int = int(current["min_xp"])
+	var is_maxed: bool = idx == RANK_TIERS.size() - 1
+	var progress: float = 1.0 if is_maxed else clampf(float(safe_xp - previous_xp) / maxf(float(next_xp - previous_xp), 1.0), 0.0, 1.0)
+	return {
+		"id": str(current["id"]),
+		"name": str(current["name"]),
+		"color": current["color"],
+		"xp": safe_xp,
+		"next_xp": next_xp,
+		"progress": progress,
+		"maxed": is_maxed,
+	}
 
 func get_mission_progress(stat_key: String) -> int:
 	match stat_key:

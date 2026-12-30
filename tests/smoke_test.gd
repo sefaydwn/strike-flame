@@ -1241,6 +1241,14 @@ func _run() -> void:
 		_check(rec_ok and int(pd_v17.call("get_training_best", "timed_30")) == prev_b30 + 5, "ProfileData records new training personal best")
 		pd_v17.set("training_best_30s", prev_b30)
 		_check((pd_v17.call("get_maps_for_mode", "arms_race") as Array).size() == 5, "arms_race supports 5 maps")
+		var rank_start: Dictionary = pd_v17.call("get_rank_info_for_xp", 0) as Dictionary
+		var rank_second: Dictionary = pd_v17.call("get_rank_info_for_xp", 900) as Dictionary
+		var rank_near_top: Dictionary = pd_v17.call("get_rank_info_for_xp", 194999) as Dictionary
+		var rank_top: Dictionary = pd_v17.call("get_rank_info_for_xp", 195000) as Dictionary
+		_check(str(rank_start.get("name", "")) == "Silver I", "Competitive rank progression starts at CS2 Silver I")
+		_check(str(rank_second.get("name", "")) == "Silver II", "CS2 rank advances only after its XP threshold")
+		_check(str(rank_near_top.get("name", "")) == "Supreme Master First Class", "Global Elite remains locked below its high XP threshold")
+		_check(str(rank_top.get("name", "")) == "Global Elite" and bool(rank_top.get("maxed", false)), "Global Elite is the final CS2 rank tier")
 
 	# Arms Race mode: ladder promotion, +25 HP boost, and knife demotion
 	mm_b.set("mode", "arms_race")
