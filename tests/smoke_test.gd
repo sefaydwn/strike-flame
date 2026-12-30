@@ -522,6 +522,8 @@ func _run() -> void:
 	var ads_pose: float = float(wr_test.call("compute_sprint_factor", 4.4, false, true, false, false))
 	var crouch_pose: float = float(wr_test.call("compute_sprint_factor", 4.4, false, false, true, false))
 	_check(run_pose > 0.0 and ads_pose == 0.0 and crouch_pose == 0.0, "Weapon viewmodel lowers only for unscoped running, not ADS or crouch")
+	_check(str(wr_test.call("get_reload_style", "nova")) == "shell", "Nova uses a shell-by-shell reload animation")
+	_check(str(wr_test.call("get_reload_style", "ak47")) == "magazine" and str(wr_test.call("get_reload_style", "awp")) == "magazine", "Rifles and sniper rifles retain magazine reload animations")
 	var awp_kick: float = float(wr_test.call("compute_recoil_kick_scale", 4.6, false))
 	var silenced_kick: float = float(wr_test.call("compute_recoil_kick_scale", 1.15, true))
 	_check(awp_kick > silenced_kick, "Viewmodel recoil animation scales from each weapon's recoil data")

@@ -50,6 +50,9 @@ static func compute_recoil_kick_scale(kick_pitch: float, suppressed: bool = fals
 	var scale: float = clampf(0.82 + maxf(kick_pitch, 0.0) * 0.12, 0.82, 1.42)
 	return scale * (0.88 if suppressed else 1.0)
 
+static func get_reload_style(w_id: String) -> String:
+	return "shell" if w_id == "nova" else "magazine"
+
 func equip(new_weapon_id: String, new_skin_id: String = "") -> void:
 	weapon_id = new_weapon_id
 	if new_skin_id.is_empty():
@@ -249,27 +252,40 @@ func play_reload(duration: float, w_id: String) -> void:
 	_reloading = true
 	_inspecting = false
 	_anim_tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	# Step 1: cant rifle & drop mag
-	_anim_tween.tween_callback(func(): AudioManager.play_2d("mag_out", -4.0, 0.04))
-	_anim_tween.tween_property(self, "_anim_offset_pos", Vector3(-0.05, -0.09, 0.04), duration * 0.22)
-	_anim_tween.parallel().tween_property(self, "_anim_offset_rot", Vector3(-0.18, 0.16, 0.34), duration * 0.22)
-	if is_instance_valid(mag_node):
-		_anim_tween.parallel().tween_property(mag_node, "position", _mag_base + Vector3(0, -0.26, 0.04), duration * 0.22)
-	_anim_tween.tween_interval(duration * 0.16)
-	# Step 2: slam new mag home
-	_anim_tween.tween_callback(func(): AudioManager.play_2d("mag_in", -3.0, 0.04))
-	if is_instance_valid(mag_node):
-		_anim_tween.tween_property(mag_node, "position", _mag_base, duration * 0.18)
-	# Step 3: rack bolt/slide!
-	_anim_tween.tween_interval(duration * 0.12)
-	var rack_sfx := "awp_bolt" if w_id == "awp" else ("shotgun_pump" if w_id == "nova" else "bolt_rack")
-	_anim_tween.tween_callback(func(): AudioManager.play_2d(rack_sfx, -3.5, 0.03))
-	if is_instance_valid(slide_node):
-		_anim_tween.tween_property(slide_node, "position", _slide_base + Vector3(0, 0, 0.065), duration * 0.09)
-		_anim_tween.tween_property(slide_node, "position", _slide_base, duration * 0.09)
-	# Step 4: settle back to firing stance
-	_anim_tween.tween_property(self, "_anim_offset_pos", Vector3.ZERO, duration * 0.18)
-	_anim_tween.parallel().tween_property(self, "_anim_offset_rot", Vector3.ZERO, duration * 0.18)
+	if get_reload_style(w_id) == "shell":
+		# Nova is tube-fed: keep the weapon shouldered and insert shells individually.
+		_anim_tween.tween_property(self, "_anim_offset_pos", Vector3(-0.035, -0.105, 0.035), duration * 0.14)
+		_anim_tween.parallel().tween_property(self, "_anim_offset_rot", Vector3(-0.10, 0.12, 0.24), duration * 0.14)
+		var shell_count: int = clampi(roundi(duration / 0.42), 2, 8)
+		for shell_i in range(shell_count):
+			_anim_tween.tween_callback(func(): AudioManager.play_2d("mag_in", -5.0, 0.025))
+			_anim_tween.tween_property(self, "_anim_offset_pos", Vector3(-0.025, -0.075, 0.02), duration * 0.055)
+			_anim_tween.tween_property(self, "_anim_offset_pos", Vector3(-0.035, -0.105, 0.035), duration * 0.055)
+		_anim_tween.tween_callback(func(): AudioManager.play_2d("shotgun_pump", -3.5, 0.03))
+		if is_instance_valid(slide_node):
+			_anim_tween.tween_property(slide_node, "position", _slide_base + Vector3(0, 0, 0.065), duration * 0.08)
+			_anim_tween.tween_property(slide_node, "position", _slide_base, duration * 0.08)
+		_anim_tween.tween_property(self, "_anim_offset_pos", Vector3.ZERO, duration * 0.16)
+		_anim_tween.parallel().tween_property(self, "_anim_offset_rot", Vector3.ZERO, duration * 0.16)
+	else:
+		# Magazine-fed weapons: remove, seat, then cycle the bolt.
+		_anim_tween.tween_callback(func(): AudioManager.play_2d("mag_out", -4.0, 0.04))
+		_anim_tween.tween_property(self, "_anim_offset_pos", Vector3(-0.05, -0.09, 0.04), duration * 0.22)
+		_anim_tween.parallel().tween_property(self, "_anim_offset_rot", Vector3(-0.18, 0.16, 0.34), duration * 0.22)
+		if is_instance_valid(mag_node):
+			_anim_tween.parallel().tween_property(mag_node, "position", _mag_base + Vector3(0, -0.26, 0.04), duration * 0.22)
+		_anim_tween.tween_interval(duration * 0.16)
+		_anim_tween.tween_callback(func(): AudioManager.play_2d("mag_in", -3.0, 0.04))
+		if is_instance_valid(mag_node):
+			_anim_tween.tween_property(mag_node, "position", _mag_base, duration * 0.18)
+		_anim_tween.tween_interval(duration * 0.12)
+		var rack_sfx: String = "awp_bolt" if w_id == "awp" else "bolt_rack"
+		_anim_tween.tween_callback(func(): AudioManager.play_2d(rack_sfx, -3.5, 0.03))
+		if is_instance_valid(slide_node):
+			_anim_tween.tween_property(slide_node, "position", _slide_base + Vector3(0, 0, 0.065), duration * 0.09)
+			_anim_tween.tween_property(slide_node, "position", _slide_base, duration * 0.09)
+		_anim_tween.tween_property(self, "_anim_offset_pos", Vector3.ZERO, duration * 0.18)
+		_anim_tween.parallel().tween_property(self, "_anim_offset_rot", Vector3.ZERO, duration * 0.18)
 	_anim_tween.tween_callback(func(): _reloading = false)
 
 func cancel_reload() -> void:
