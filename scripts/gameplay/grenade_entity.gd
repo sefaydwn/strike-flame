@@ -259,7 +259,7 @@ func _spawn_smoke_cloud(pos: Vector3) -> void:
 
 	# Overlapping soft volumetric billboard puffs arranged in a natural billowing dome
 	var lv: int = GameSettings.effect_detail if is_instance_valid(GameSettings) else 2
-	var puff_count: int = 10 if lv == 0 else (13 if lv == 1 else 16)
+	var puff_count: int = 8 if lv == 0 else (11 if lv == 1 else 16)
 	var sz_mult: float = 1.18 if lv == 0 else (1.08 if lv == 1 else 1.0)
 	for i in range(puff_count):
 		var angle: float = float(i) * (TAU / float(puff_count)) + randf_range(-0.22, 0.22)

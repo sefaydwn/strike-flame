@@ -1328,6 +1328,13 @@ func _run() -> void:
 		var nova_prof: Dictionary = wr_cls.call("get_reload_sound_profile", "nova") as Dictionary
 		_check(str(nova_prof.get("style", "")) == "shell" and str(nova_prof.get("shell_in", "")) == "shell_insert", "Nova uses tube shell_insert reload")
 
+	# TDM respawn scoring prefers cover and penalizes spawn points visible to enemies.
+	var mm_spawn_script: GDScript = load("res://scripts/gameplay/match_manager.gd") as GDScript
+	var covered_spawn_score: float = float(mm_spawn_script.call("score_tdm_spawn_candidate", 14.0, 0, 0.0))
+	var exposed_spawn_score: float = float(mm_spawn_script.call("score_tdm_spawn_candidate", 20.0, 1, 0.0))
+	_check(covered_spawn_score > exposed_spawn_score, "TDM spawn scoring prefers covered positions over visible spawn-camp lanes")
+	_check(float(mm_spawn_script.call("score_tdm_spawn_candidate", 18.0, 0, 0.0)) > float(mm_spawn_script.call("score_tdm_spawn_candidate", 10.0, 0, 0.0)), "TDM spawn scoring prefers greater enemy separation when cover is equal")
+
 	# Multi-round & TDM stability regression checks
 	var bot_leak_test: Node3D = cb_script.new() as Node3D
 	bot_leak_test.set("team", 0)

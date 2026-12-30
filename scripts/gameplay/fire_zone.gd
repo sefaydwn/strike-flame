@@ -18,6 +18,7 @@ var _elapsed: float = 0.0
 var _tick_timer: float = 0.20
 var _crackle_timer: float = 0.15
 var _extinguished: bool = false
+var _smoke_check_timer: float = 0.0
 var _flame_mat: StandardMaterial3D
 var _scorch_mat: StandardMaterial3D
 var _light: OmniLight3D
@@ -76,8 +77,9 @@ func _ready() -> void:
 	_flame_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	_flame_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 
-	for i in range(11):
-		var ang: float = float(i) * (TAU / 11.0) + randf_range(-0.22, 0.22)
+	var flame_quad_count: int = 6 if fx_lv == 0 else (8 if fx_lv == 1 else 11)
+	for i in range(flame_quad_count):
+		var ang: float = float(i) * (TAU / float(flame_quad_count)) + randf_range(-0.22, 0.22)
 		var rr: float = randf_range(0.0, radius * 0.68) if i > 0 else 0.0
 		var sz: float = randf_range(1.35, 2.25)
 		var q := MeshInstance3D.new()
@@ -92,7 +94,7 @@ func _ready() -> void:
 
 	# 3. Rising glowing ember sparks
 	_particles = CPUParticles3D.new()
-	_particles.amount = 18
+	_particles.amount = 6 if fx_lv == 0 else (11 if fx_lv == 1 else 18)
 	_particles.lifetime = 0.85
 	_particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	_particles.emission_sphere_radius = radius * 0.62
@@ -109,7 +111,8 @@ func _ready() -> void:
 
 	# 4. Warm flickering glow light (capped for mobile GL Compatibility shader budget)
 	var fx_lv: int = GameSettings.effect_detail if is_instance_valid(GameSettings) else 2
-	if active_lights < 2 and fx_lv >= 1:
+	var light_limit: int = 0 if fx_lv == 0 else (1 if fx_lv == 1 else 2)
+	if active_lights < light_limit:
 		_light = OmniLight3D.new()
 		_light.light_color = Color(1.0, 0.46, 0.12)
 		_light.light_energy = 2.6
@@ -181,13 +184,16 @@ func _process(delta: float) -> void:
 		tw.chain().tween_callback(queue_free)
 		return
 
-	# Check if any active smoke cloud overlaps -> CS2 extinguish mechanic
-	for sc in get_tree().get_nodes_in_group("smoke_clouds"):
-		if is_instance_valid(sc) and sc is Node3D:
-			var sr: float = float(sc.get_meta("radius", 4.35))
-			if global_position.distance_to((sc as Node3D).global_position) < sr + 1.2:
-				extinguish()
-				return
+	# Check smoke overlap at a bounded cadence instead of scanning the group every frame.
+	_smoke_check_timer -= delta
+	if _smoke_check_timer <= 0.0:
+		_smoke_check_timer = 0.22
+		for sc in get_tree().get_nodes_in_group("smoke_clouds"):
+			if is_instance_valid(sc) and sc is Node3D:
+				var sr: float = float(sc.get_meta("radius", 4.35))
+				if global_position.distance_to((sc as Node3D).global_position) < sr + 1.2:
+					extinguish()
+					return
 
 	# Organic flame flicker
 	var t_ms: float = float(Time.get_ticks_msec()) * 0.015

@@ -1030,6 +1030,47 @@ func cancel_defuse(d_team: int) -> void:
 			bomb_entity.set_defusing(false)
 		_emit_hud()
 
+static func score_tdm_spawn_candidate(min_enemy_distance: float, visible_enemy_count: int, tie_breaker: float = 0.0) -> float:
+	return maxf(min_enemy_distance, 0.0) - float(maxi(visible_enemy_count, 0)) * 12.0 + clampf(tie_breaker, 0.0, 0.99)
+
+func _choose_tdm_spawn(team_i: int, spawns: Array[Vector3]) -> Vector3:
+	if spawns.is_empty():
+		return Vector3.ZERO
+	if spawns.size() == 1 or not is_instance_valid(map_node):
+		return spawns[0]
+	var enemies: Array[Node3D] = []
+	if is_instance_valid(player) and player.team != team_i and player.is_alive():
+		enemies.append(player)
+	for bot in bots:
+		if is_instance_valid(bot) and bot.team != team_i and bot.is_alive():
+			enemies.append(bot)
+	if enemies.is_empty():
+		return spawns[randi() % spawns.size()]
+	var space: PhysicsDirectSpaceState3D = map_node.get_world_3d().direct_space_state
+	var best_index: int = 0
+	var best_score: float = -INF
+	for i in range(spawns.size()):
+		var spawn_pos: Vector3 = spawns[i]
+		var spawn_eye: Vector3 = spawn_pos + Vector3.UP * 1.25
+		var min_distance: float = INF
+		var visible_enemies: int = 0
+		for enemy in enemies:
+			if not is_instance_valid(enemy):
+				continue
+			var enemy_eye: Vector3 = enemy.global_position + Vector3.UP * 1.25
+			var distance: float = spawn_eye.distance_to(enemy_eye)
+			min_distance = minf(min_distance, distance)
+			if distance <= 26.0:
+				var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(spawn_eye, enemy_eye)
+				query.collision_mask = 1
+				if space.intersect_ray(query).is_empty():
+					visible_enemies += 1
+		var score: float = score_tdm_spawn_candidate(min_distance, visible_enemies, randf() * 0.5)
+		if score > best_score:
+			best_score = score
+			best_index = i
+	return spawns[best_index]
+
 func on_elimination(attacker: Node, victim: Node, is_hs: bool, w_id: String) -> void:
 	# Ignore delayed grenade/area damage after a round or match has already ended.
 	if state != "LIVE":
@@ -1145,7 +1186,7 @@ func on_elimination(attacker: Node, victim: Node, is_hs: bool, w_id: String) -> 
 				if sp.is_empty():
 					return
 				var py: float = map_node.alpha_yaw if player.team == 0 else map_node.bravo_yaw
-				player.reset_for_round(sp[randi() % sp.size()], py, false, "usp_s" if player.team == 0 else "glock_18", "m4a1_s" if player.team == 0 else "ak47")
+				player.reset_for_round(_choose_tdm_spawn(player.team, sp), py, false, "usp_s" if player.team == 0 else "glock_18", "m4a1_s" if player.team == 0 else "ak47")
 			elif victim is CombatBot and is_instance_valid(victim):
 				var bot := victim as CombatBot
 				var sp: Array[Vector3] = map_node.get_spawns(bot.team, 5)
@@ -1153,7 +1194,7 @@ func on_elimination(attacker: Node, victim: Node, is_hs: bool, w_id: String) -> 
 					return
 				var w_tdm: String = _pick_bot_weapon(bot.team, false)
 				var cfg_tdm: Dictionary = {"weapon": w_tdm, "armor": 100, "has_helmet": true, "has_defuse_kit": false, "has_nade": randf() < 0.20}
-				bot.reset_bot(sp[randi() % sp.size()], map_node.alpha_yaw if bot.team == 0 else map_node.bravo_yaw, w_tdm, cfg_tdm)
+				bot.reset_bot(_choose_tdm_spawn(bot.team, sp), map_node.alpha_yaw if bot.team == 0 else map_node.bravo_yaw, w_tdm, cfg_tdm)
 		)
 		return
 
