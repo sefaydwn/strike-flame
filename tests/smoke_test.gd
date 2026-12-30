@@ -437,6 +437,12 @@ func _run() -> void:
 	_check(_be_scr != null and _im_scr != null and _mm_scr != null and _pc_scr != null and _cb_scr != null and _tc_scr != null and _mb_scr != null, "Core gameplay scripts load cleanly")
 	var loading_script: GDScript = load("res://scripts/ui/loading_screen.gd") as GDScript
 	_check(loading_script != null and ResourceLoader.exists("res://scenes/loading.tscn"), "Custom match loading screen scene and script exist")
+	var warmup_paths: Array = _mm_scr.call("get_match_warmup_paths", "sandstone")
+	var warmup_assets_valid: bool = warmup_paths.size() >= 20 and warmup_paths.has("res://assets/maps/sandstone.glb") and warmup_paths.has("res://assets/weapons/ak47.glb") and warmup_paths.has("res://assets/characters/alpha_swat.glb") and warmup_paths.has("res://assets/characters/fps_arms_ct.glb")
+	for warm_path in warmup_paths:
+		if not ResourceLoader.exists(str(warm_path)):
+			warmup_assets_valid = false
+	_check(warmup_assets_valid, "Match warmup includes all required map, character, arm and weapon GLBs")
 	_check(ResourceLoader.exists("res://assets/icons/boot_splash.svg"), "Custom STRIKE FLAME boot splash asset exists")
 	_check(str(ProjectSettings.get_setting("application/boot_splash/image", "")) == "res://assets/icons/boot_splash.svg", "Godot boot splash uses the STRIKE FLAME branding")
 

@@ -11,6 +11,7 @@ signal hud_updated(state: Dictionary)
 signal killfeed_event(killer_name: String, killer_team: int, victim_name: String, victim_team: int, weapon_id: String, is_headshot: bool)
 signal round_banner(title: String, subtitle: String, color: Color)
 signal match_over(won: bool, score_a: int, score_b: int)
+signal loading_progress_changed(progress: float, status: String)
 
 var mode := "5v5"
 var map_id: String = "sandstone"
@@ -312,6 +313,69 @@ func get_player_damage_report() -> Dictionary:
 	taken.sort_custom(sort_dmg)
 	return {"given": given, "taken": taken}
 
+static func get_match_warmup_paths(selected_map: String) -> Array[String]:
+	var safe_map: String = selected_map if selected_map in ["sandstone", "sakura", "office", "nuke", "dust2_short", "stornig", "polygon"] else "sandstone"
+	var paths: Array[String] = [
+		"res://assets/maps/%s.glb" % safe_map,
+		"res://assets/characters/alpha_swat.glb",
+		"res://assets/characters/bravo_soldier.glb",
+		"res://assets/characters/fps_arms_ct.glb",
+		"res://assets/characters/fps_arms_t.glb",
+		"res://assets/weapons/ak47.glb",
+		"res://assets/weapons/m4a1_s.glb",
+		"res://assets/weapons/m4a4.glb",
+		"res://assets/weapons/famas.glb",
+		"res://assets/weapons/awp.glb",
+		"res://assets/weapons/ssg08.glb",
+		"res://assets/weapons/mp9.glb",
+		"res://assets/weapons/p90.glb",
+		"res://assets/weapons/nova.glb",
+		"res://assets/weapons/desert_eagle.glb",
+		"res://assets/weapons/usp_s.glb",
+		"res://assets/weapons/glock_18.glb",
+		"res://assets/weapons/knife.glb",
+		"res://assets/weapons/c4.glb",
+		"res://assets/weapons/grenade.glb",
+	]
+	return paths
+
+func _warm_match_resources() -> void:
+	var warm_paths: Array[String] = get_match_warmup_paths(map_id)
+	var pending_paths: Array[String] = []
+	for path in warm_paths:
+		if not ResourceLoader.exists(path):
+			push_warning("MatchManager: warmup asset missing; regular loading will continue: " + path)
+			continue
+		var request_error: Error = ResourceLoader.load_threaded_request(path, "PackedScene", true)
+		if request_error == OK or request_error == ERR_BUSY:
+			pending_paths.append(path)
+		else:
+			push_warning("MatchManager: warmup request failed (%d): %s" % [request_error, path])
+
+	var total_count: int = pending_paths.size()
+	var completed_count: int = 0
+	loading_progress_changed.emit(4.0, "HARİTA VE MODEL KAYNAKLARI HAZIRLANIYOR...")
+	while not pending_paths.is_empty():
+		var remaining_paths: Array[String] = []
+		for path in pending_paths:
+			var load_status: int = ResourceLoader.load_threaded_get_status(path)
+			if load_status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				remaining_paths.append(path)
+			elif load_status == ResourceLoader.THREAD_LOAD_LOADED:
+				var warmed_resource: Resource = ResourceLoader.load_threaded_get(path)
+				if warmed_resource == null:
+					push_warning("MatchManager: warmup returned an empty resource: " + path)
+				completed_count += 1
+			else:
+				push_warning("MatchManager: warmup failed; regular loading will continue: " + path)
+				completed_count += 1
+		pending_paths = remaining_paths
+		var warm_progress: float = 4.0 + 32.0 * float(completed_count) / float(maxi(total_count, 1))
+		loading_progress_changed.emit(warm_progress, "MODELLER HAZIRLANIYOR: %d/%d" % [completed_count, total_count])
+		if not pending_paths.is_empty():
+			await get_tree().process_frame
+	loading_progress_changed.emit(38.0, "HARİTA OLUŞTURULUYOR...")
+
 func start_match(selected_mode: String, selected_map: String) -> void:
 	_round_generation += 1
 	overtime_level = 0
@@ -335,6 +399,7 @@ func start_match(selected_mode: String, selected_map: String) -> void:
 	_loss_streak = 0
 	_initial_team_picked = false
 	money = 16000 if (mode == "tdm" or mode == "training") else 800
+	await _warm_match_resources()
 
 	fx_pool = FXPool.new()
 	get_parent().add_child(fx_pool)
@@ -352,6 +417,7 @@ func start_match(selected_mode: String, selected_map: String) -> void:
 		map_node = ImportedMap.new(map_id)
 	get_parent().add_child(map_node)
 
+	loading_progress_changed.emit(68.0, "OYUNCULAR VE NAVİGASYON HAZIRLANIYOR...")
 	# Spawn local player
 	player = PlayerController.new()
 	player.team = 0
@@ -382,6 +448,7 @@ func start_match(selected_mode: String, selected_map: String) -> void:
 		var preview_pos: Vector3 = preview_spawns[0] if not preview_spawns.is_empty() else Vector3.ZERO
 		player.reset_for_round(preview_pos, map_node.alpha_yaw, false, "usp_s", "")
 		_emit_hud()
+	loading_progress_changed.emit(100.0, "MAÇ HAZIR")
 
 func select_player_team(chosen_team: int) -> void:
 	if mode == "training" or not is_instance_valid(map_node) or not is_instance_valid(player):

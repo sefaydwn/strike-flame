@@ -20,6 +20,7 @@ func _ready() -> void:
 
 	var loading_overlay: Control = _build_loading_overlay()
 	canvas.add_child(loading_overlay)
+	mm.loading_progress_changed.connect(_on_match_loading_progress.bind(loading_overlay))
 	if not OS.has_feature("mobile"):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -69,7 +70,8 @@ func _build_loading_overlay() -> Control:
 	content.add_child(title)
 
 	var subtitle := Label.new()
-	subtitle.text = "HARİTA VE TAKIMLAR HAZIRLANIYOR"
+	subtitle.name = "LoadingStatus"
+	subtitle.text = "HARİTA VE MODEL KAYNAKLARI HAZIRLANIYOR"
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	subtitle.add_theme_font_size_override("font_size", 13)
 	subtitle.add_theme_color_override("font_color", Color("#8fa6b8"))
@@ -83,9 +85,20 @@ func _build_loading_overlay() -> Control:
 	content.add_child(map_label)
 
 	var progress := ProgressBar.new()
+	progress.name = "LoadingProgress"
 	progress.custom_minimum_size = Vector2(320.0, 8.0)
 	progress.show_percentage = false
-	progress.value = 100.0
+	progress.value = 0.0
 	progress.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	content.add_child(progress)
 	return overlay
+
+func _on_match_loading_progress(progress_value: float, status_text: String, overlay: Control) -> void:
+	if not is_instance_valid(overlay):
+		return
+	var status_label: Label = overlay.find_child("LoadingStatus", true, false) as Label
+	var progress_bar: ProgressBar = overlay.find_child("LoadingProgress", true, false) as ProgressBar
+	if is_instance_valid(status_label):
+		status_label.text = status_text
+	if is_instance_valid(progress_bar):
+		progress_bar.value = clampf(progress_value, 0.0, 100.0)
