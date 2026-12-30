@@ -821,6 +821,24 @@ func _spawn_has_clearance(point: Vector3) -> bool:
 		query.collide_with_areas = false
 		if not space.intersect_ray(query).is_empty():
 			return false
+	var floor_q := PhysicsRayQueryParameters3D.create(
+		point + Vector3(0.0, 0.55, 0.0),
+		point - Vector3(0.0, 0.55, 0.0),
+		1
+	)
+	floor_q.collide_with_areas = false
+	if space.intersect_ray(floor_q).is_empty():
+		return false
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.34
+	cap.height = 1.66
+	var sq := PhysicsShapeQueryParameters3D.new()
+	sq.shape = cap
+	sq.transform = Transform3D(Basis.IDENTITY, point + Vector3(0.0, 0.94, 0.0))
+	sq.collision_mask = 1
+	sq.collide_with_areas = false
+	if not space.intersect_shape(sq, 1).is_empty():
+		return false
 	return true
 
 func _spawn_has_route(nav_map: RID, point: Vector3, anchor: Vector3) -> bool:
@@ -850,7 +868,7 @@ func _resolve_spawn_point(seed: Vector3, nav_map: RID, anchor: Vector3, occupied
 				continue
 			if Vector2(nav_point.x - xz.x, nav_point.z - xz.y).length() > 1.35:
 				continue
-			if absf(nav_point.y - seed.y) > 3.5:
+			if absf(nav_point.y - seed.y) > 1.2:
 				continue
 			if not _spawn_has_route(nav_map, nav_point, anchor) or not _spawn_has_clearance(nav_point):
 				continue
@@ -889,6 +907,8 @@ func _resolve_team_fallback(team: int, nav_map: RID, anchor: Vector3, occupied: 
 			if not NavigationServer3D.map_get_closest_point_owner(nav_map, nav_point).is_valid():
 				continue
 			if Vector2(nav_point.x - xz.x, nav_point.z - xz.y).length() > 1.5:
+				continue
+			if absf(nav_point.y - y_hint) > 1.8:
 				continue
 			if not _spawn_has_route(nav_map, nav_point, anchor) or not _spawn_has_clearance(nav_point):
 				continue

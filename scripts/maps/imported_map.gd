@@ -91,111 +91,111 @@ func _configure_map(id: String) -> void:
 			map_bounds = Rect2(-46.0, -52.0, 94.0, 104.0)
 			single_site = false
 			has_bombsites = true
-			site_a = Vector3(21.5, 3.03, -12.0)
-			site_b = Vector3(-19.5, 3.03, -2.0)
-			alpha_yaw = -2.77
-			bravo_yaw = -0.34
+			site_a = Vector3(-7.5, 3.01, -29.0)
+			site_b = Vector3(32.5, 3.03, 19.5)
+			alpha_yaw = -3.13 # CT (NE courtyard above Park) facing South toward Park / Temple
+			bravo_yaw = -0.09 # T (SW lower street) facing North toward Alley / Shop / Mid
 			alpha_spawns = [
-				Vector3(-21.5, 3.03, -44.2),
-				Vector3(-19.0, 3.03, -44.2),
-				Vector3(-16.5, 3.03, -43.8),
-				Vector3(-20.2, 3.03, -41.8),
-				Vector3(-17.5, 3.03, -41.6),
+				Vector3(18.5, 3.48, -31.0),
+				Vector3(20.8, 3.48, -32.0),
+				Vector3(23.0, 3.48, -32.5),
+				Vector3(26.0, 3.48, -32.5),
+				Vector3(15.8, 3.48, -33.2),
 			]
 			bravo_spawns = [
-				Vector3(-28.0, 0.03, 42.0),
-				Vector3(-25.0, 0.03, 42.0),
-				Vector3(-22.0, 0.04, 42.0),
-				Vector3(-26.5, 0.03, 44.5),
-				Vector3(-23.5, 0.05, 44.5),
+				Vector3(-28.0, -0.04, 41.0),
+				Vector3(-25.5, -0.02, 41.0),
+				Vector3(-23.0, 0.00, 41.0),
+				Vector3(-26.5, -0.03, 39.0),
+				Vector3(-23.5, -0.01, 39.0),
 			]
 		"office":
 			map_bounds = Rect2(-44.0, -44.0, 94.0, 86.0)
 			single_site = false
 			has_bombsites = true
-			site_a = Vector3(-15.5, 4.70, -29.0)
-			site_b = Vector3(35.5, 4.70, -31.5)
-			alpha_yaw = 0.60
-			bravo_yaw = 1.31
+			site_a = Vector3(-17.0, 4.70, -29.5)
+			site_b = Vector3(16.0, 4.70, -26.0)
+			alpha_yaw = 0.43 # CT (Front Courtyard) facing N/NW toward Main Entrance & Garage
+			bravo_yaw = 1.48 # T (Projector Room) facing West into Main Corridor
 			alpha_spawns = [
-				Vector3(23.5, 0.23, 19.5),
-				Vector3(26.0, 0.23, 19.5),
-				Vector3(28.5, 0.23, 19.5),
-				Vector3(24.8, 0.23, 22.2),
-				Vector3(27.5, 0.23, 22.2),
+				Vector3(25.2, 0.23, 21.0),
+				Vector3(27.2, 0.23, 21.0),
+				Vector3(29.2, 0.23, 21.0),
+				Vector3(26.5, 0.23, 23.0),
+				Vector3(29.0, 0.23, 23.0),
 			]
 			bravo_spawns = [
-				Vector3(45.5, 4.70, -15.5),
-				Vector3(45.5, 4.70, -13.0),
-				Vector3(45.5, 4.70, -6.0),
-				Vector3(45.5, 4.70, -3.2),
-				Vector3(36.0, 4.70, -2.5),
+				Vector3(46.0, 4.70, -16.8),
+				Vector3(47.4, 4.70, -15.0),
+				Vector3(45.5, 4.70, -15.0),
+				Vector3(46.0, 4.70, -5.2),
+				Vector3(47.4, 4.70, -3.4),
 			]
 		"nuke":
 			map_bounds = Rect2(-38.0, -62.0, 76.0, 122.0)
 			single_site = false
 			has_bombsites = true
 			site_a = Vector3(2.5, 0.03, -8.0)
-			site_b = Vector3(-15.5, -4.51, -10.5)
-			alpha_yaw = 2.30
-			bravo_yaw = 0.07
+			site_b = Vector3(-11.5, -4.51, -4.2)
+			alpha_yaw = 2.37 # CT (NE parking) facing SW toward Outside / Heaven / Main
+			bravo_yaw = 0.0 # T (South plaza) facing North toward Lobby / Silo / Outside
 			alpha_spawns = [
-				Vector3(20.5, 0.03, -33.0),
-				Vector3(23.0, 0.03, -32.2),
-				Vector3(25.2, 0.03, -31.2),
-				Vector3(21.8, 0.03, -29.8),
-				Vector3(24.8, 0.03, -28.8),
+				Vector3(20.5, 0.03, -30.5),
+				Vector3(22.5, 0.03, -30.5),
+				Vector3(24.5, 0.03, -30.5),
+				Vector3(21.2, 0.03, -28.5),
+				Vector3(23.5, 0.03, -28.5),
 			]
 			bravo_spawns = [
-				Vector3(1.6, 0.03, 40.5),
-				Vector3(2.8, 0.03, 42.0),
-				Vector3(1.5, 0.03, 44.0),
-				Vector3(2.8, 0.03, 46.0),
-				Vector3(1.8, 0.03, 48.0),
+				Vector3(4.0, 0.03, 41.8),
+				Vector3(2.0, 0.03, 43.2),
+				Vector3(2.0, 0.03, 45.4),
+				Vector3(2.0, 0.03, 47.6),
+				Vector3(2.0, 0.03, 49.8),
 			]
 		"dust2_short":
 			map_bounds = Rect2(18.0, -36.0, 40.0, 62.0)
 			single_site = true
 			has_bombsites = true
-			site_a = Vector3(45.5, 2.97, -28.5)
+			site_a = Vector3(43.5, 3.07, -33.0)
 			site_b = site_a
-			alpha_yaw = -2.14
-			bravo_yaw = 0.0
+			alpha_yaw = -1.62 # CT (Short / Catwalk) facing East toward A-Site
+			bravo_yaw = 0.01 # T (Outside Long) facing North toward Long Doors & Mid
 			alpha_spawns = [
-				Vector3(26.5, 2.67, -26.5),
-				Vector3(29.0, 2.67, -26.5),
-				Vector3(31.5, 2.67, -26.2),
-				Vector3(27.5, 2.67, -24.0),
-				Vector3(30.2, 2.67, -23.8),
+				Vector3(27.5, 2.67, -26.5),
+				Vector3(29.5, 2.67, -26.5),
+				Vector3(31.2, 2.67, -26.5),
+				Vector3(27.2, 2.67, -24.2),
+				Vector3(29.0, 2.67, -24.8),
 			]
 			bravo_spawns = [
-				Vector3(34.5, 0.14, 15.0),
-				Vector3(37.5, 0.17, 15.0),
-				Vector3(40.2, 0.17, 15.5),
-				Vector3(35.8, 0.18, 18.2),
-				Vector3(38.8, 0.18, 18.5),
+				Vector3(35.5, 0.18, 17.8),
+				Vector3(37.5, 0.18, 17.8),
+				Vector3(39.8, 0.16, 17.2),
+				Vector3(37.8, 0.18, 15.2),
+				Vector3(40.0, 0.18, 15.0),
 			]
 		"stornig":
-			map_bounds = Rect2(-24.0, -38.0, 48.0, 74.0)
+			map_bounds = Rect2(-22.0, -44.0, 46.0, 79.0)
 			single_site = true
 			has_bombsites = true
-			site_a = Vector3(-6.8, 0.03, 0.0)
+			site_a = Vector3(-4.5, 0.03, 0.0)
 			site_b = site_a
-			alpha_yaw = PI
-			bravo_yaw = 0.38
+			alpha_yaw = 3.02 # CT (North platform) facing South into yard
+			bravo_yaw = -0.03 # T (South platform) facing North into yard
 			alpha_spawns = [
-				Vector3(3.8, 2.17, -31.2),
-				Vector3(5.5, 2.17, -31.2),
-				Vector3(3.5, 2.17, -27.2),
-				Vector3(1.0, 2.17, -27.2),
-				Vector3(-1.5, 2.17, -27.2),
+				Vector3(5.2, 2.15, -31.2),
+				Vector3(9.6, 2.15, -30.4),
+				Vector3(9.6, 2.15, -28.4),
+				Vector3(0.0, 2.15, -27.2),
+				Vector3(2.5, 2.15, -27.6),
 			]
 			bravo_spawns = [
-				Vector3(7.6, 2.25, 25.0),
-				Vector3(9.8, 2.25, 25.0),
-				Vector3(7.6, 2.25, 26.8),
-				Vector3(9.6, 2.25, 26.8),
-				Vector3(8.6, 2.17, 28.0),
+				Vector3(-2.2, 2.15, 30.2),
+				Vector3(-0.2, 2.15, 30.2),
+				Vector3(1.6, 2.15, 29.2),
+				Vector3(-2.2, 2.15, 28.0),
+				Vector3(-0.2, 2.15, 28.0),
 			]
 		"polygon":
 			map_bounds = Rect2(-25.0, -15.5, 53.0, 31.0)
@@ -228,12 +228,12 @@ func _add_map_extras() -> void:
 		"dust2_short":
 			add_atmosphere(Color(0.96, 0.86, 0.68, 0.22), 18, Vector3(28.0, 9.0, 38.0), Vector3(0.7, -0.10, 0.28))
 		"office":
-			_add_fill_light(Vector3(12.0, 7.2, -16.0), Color("#ffe9d2"), 2.2, 26.0)
-			_add_fill_light(Vector3(-14.0, 7.2, -22.0), Color("#e6f0ff"), 2.2, 26.0)
-			_add_fill_light(Vector3(34.0, 7.2, -8.0), Color("#ffe9d2"), 2.0, 22.0)
+			_add_fill_light(Vector3(16.0, 7.2, -26.0), Color("#ffe9d2"), 2.2, 26.0)
+			_add_fill_light(Vector3(-17.0, 7.2, -28.0), Color("#e6f0ff"), 2.2, 26.0)
+			_add_fill_light(Vector3(44.0, 7.2, -10.0), Color("#ffe9d2"), 2.0, 22.0)
 		"nuke":
 			_add_fill_light(Vector3(2.0, 5.5, -8.0), Color("#f4f8ff"), 2.4, 28.0)
-			_add_fill_light(Vector3(-14.5, -1.2, -10.5), Color("#ffdcb8"), 2.2, 24.0)
+			_add_fill_light(Vector3(-11.5, -1.4, -4.2), Color("#ffdcb8"), 2.2, 24.0)
 		"polygon":
 			_add_fill_light(Vector3(12.0, 4.2, 0.0), Color("#fff4e0"), 2.8, 22.0)
 			_add_fill_light(Vector3(1.0, 4.2, 0.0), Color("#f8fbff"), 2.6, 22.0)
@@ -258,35 +258,39 @@ func _add_fill_light(pos: Vector3, col: Color, energy: float, range_m: float) ->
 func get_callout_name(pos: Vector3) -> String:
 	match map_id:
 		"sakura":
-			if pos.z < -34.0:
-				return "CT BAHÇESİ"
-			if pos.z > 32.0 and pos.x < 4.0:
-				return "T SOKAĞI"
-			if pos.z > 30.0 and pos.x >= 4.0:
-				return "GÜNEY AVLU"
-			if pos.x > 10.0 and pos.z >= -24.0 and pos.z <= 8.0:
-				return "A DOJO / TAPINAK"
-			if pos.x > 10.0 and pos.z < -24.0:
-				return "KUZEY GEÇİT"
-			if pos.x < -10.0 and absf(pos.z) <= 16.0:
-				return "B MEYDANI"
-			if pos.x < -24.0 and pos.z > 16.0:
-				return "BATI CADDESİ"
-			return "ORTA BAHÇE (MID)"
+			if pos.x > 10.0 and pos.z < -26.0:
+				return "CT BAŞLANGIÇ"
+			if pos.x < -8.0 and pos.z > 32.0:
+				return "T BAŞLANGIÇ"
+			if pos.x >= -14.0 and pos.x <= 2.0 and pos.z >= -37.0 and pos.z <= -21.0:
+				return "A BÖLGESİ"
+			if pos.x < -14.0 and pos.z < -20.0:
+				return "DOJO / UZUN A"
+			if pos.x > 22.0 and pos.z >= 6.0 and pos.z <= 26.0:
+				return "B BÖLGESİ (TAŞ BAHÇESİ)"
+			if pos.x > 12.0 and pos.z >= -26.0 and pos.z < 6.0:
+				return "TAPINAK / PARK"
+			if pos.x >= 4.0 and pos.z > 26.0:
+				return "ANA GİRİŞ / CADDE"
+			if pos.x >= -16.0 and pos.x <= 4.0 and pos.z >= -21.0 and pos.z < -8.0:
+				return "DAİRELER"
+			return "ORTA (MID)"
 		"office":
 			if pos.y < 2.4 and pos.z > 6.0:
 				return "CT AVLUSU / GARAJ"
 			if pos.y < 2.4:
 				return "YAN AVLU / RAMPA"
-			if pos.x > 30.0 and pos.z > -20.0:
-				return "T ARKA OFİS"
-			if pos.x < -6.0 and pos.z < -18.0:
+			if pos.x > 38.0 and pos.z > -20.0:
+				return "T PROJEKTÖR ODASI"
+			if pos.x < -8.0 and pos.z < -20.0:
 				return "A KONFERANS"
-			if pos.x > 22.0 and pos.z <= -20.0:
-				return "B PROJEKTÖR"
-			if pos.x < -16.0:
-				return "ÖN SALON"
-			return "ANA KORİDOR"
+			if pos.x >= 8.0 and pos.x <= 24.0 and pos.z <= -18.0:
+				return "B UZUN KORİDOR"
+			if pos.x > 24.0 and pos.z <= -20.0:
+				return "KAĞIT ODASI"
+			if pos.x < -14.0:
+				return "ANA OFİS"
+			return "MERKEZ KORİDOR"
 		"nuke":
 			if pos.z < -24.0 and pos.x > 12.0:
 				return "CT AVLUSU"
@@ -303,21 +307,21 @@ func get_callout_name(pos: Vector3) -> String:
 			return "LOBİ / ÇATI"
 		"dust2_short":
 			if pos.z > 8.0:
-				return "T BAŞLANGIÇ"
+				return "T BAŞLANGIÇ (UZUN)"
 			if pos.x < 35.0 and pos.z < -18.0:
-				return "CT MEYDANI"
-			if pos.x >= 39.0 and pos.z < -20.0:
+				return "CT KISA (SHORT)"
+			if pos.x >= 38.0 and pos.z < -24.0:
 				return "A BÖLGESİ"
-			if pos.x >= 40.0 and pos.z >= -20.0 and pos.z <= 6.0:
-				return "SARAY İÇİ"
-			return "TÜNEL / ORTA"
+			if pos.x >= 42.0 and pos.z >= -24.0 and pos.z <= 8.0:
+				return "UZUN A / ÇUKUR"
+			return "ORTA / KAPILAR"
 		"stornig":
 			if pos.z < -18.0:
 				return "CT ÜSSÜ"
 			if pos.z > 18.0:
 				return "T ÜSSÜ"
 			if absf(pos.z) <= 8.0 and absf(pos.x) <= 12.0:
-				return "A KONTEYNER"
+				return "A BÖLGESİ"
 			if pos.x < -12.0:
 				return "BATI KORİDORU"
 			if pos.x > 12.0:

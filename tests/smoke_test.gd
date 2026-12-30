@@ -1,5 +1,5 @@
 extends SceneTree
-## Quiet-pass headless smoke test for Strike Flame v0.12.0:
+## Quiet-pass headless smoke test for Strike Flame v0.12.1:
 ## Uses runtime load() after autoload startup (zero static class_name refs) so
 ## SceneTree -s never hits pre-autoload compile errors or hangs CI.
 
@@ -178,14 +178,16 @@ func _check_map_spawn_points(m: Node3D, label: String) -> void:
 	# Audit bombsites: floor/capsule/anti-trap + NavMesh + route to map anchor
 	var sites: Dictionary = m.call("get_bombsite_positions") as Dictionary
 	var site_keys: Array = sites.keys()
+	var site_floors: Dictionary = {}
 	for site_key in site_keys:
 		var site_pos: Vector3 = sites[site_key] as Vector3
 		var slbl: String = label + " site " + str(site_key)
 		_check(bounds_pad.has_point(Vector2(site_pos.x, site_pos.z)), slbl + " inside bounds")
 		_check_point_physics_clear(sp, cap, site_pos, slbl)
 		var site_floor: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, site_pos + Vector3.UP * 0.4)
+		site_floors[site_key] = site_floor
 		_check(NavigationServer3D.map_get_closest_point_owner(nav_map, site_floor).is_valid(), slbl + " is on playable NavMesh")
-		_check(Vector2(site_floor.x - site_pos.x, site_floor.z - site_pos.z).length() <= 4.0 and absf(site_floor.y - site_pos.y) <= 2.0, slbl + " is near walkable floor")
+		_check(Vector2(site_floor.x - site_pos.x, site_floor.z - site_pos.z).length() <= 1.5 and absf(site_floor.y - site_pos.y) <= 1.0, slbl + " is near walkable floor")
 		if anchor != Vector3.INF:
 			var spath: PackedVector3Array = NavigationServer3D.map_get_path(nav_map, site_floor, anchor, true)
 			_check(not spath.is_empty() and spath[spath.size() - 1].distance_to(anchor) <= 1.5, slbl + " route connects to anchor")
@@ -194,8 +196,10 @@ func _check_map_spawn_points(m: Node3D, label: String) -> void:
 
 	# Audit resolved runtime spawns returned by MapBuilder.get_spawns()
 	var team_centers: Array[Vector2] = []
+	var team_nav0: Array[Vector3] = []
 	for team_i in [0, 1]:
 		var spawns: Array = m.call("get_spawns", team_i, 5) as Array
+		var raw_src: Array = alpha_raw if team_i == 0 else bravo_raw
 		_check(spawns.size() == 5, label + " team %d returns five spawn points" % team_i)
 		var team_center := Vector2.ZERO
 		for spawn_pos_v in spawns:
@@ -204,8 +208,12 @@ func _check_map_spawn_points(m: Node3D, label: String) -> void:
 		team_centers.append(team_center / float(maxi(spawns.size(), 1)))
 		for i in range(spawns.size()):
 			var p: Vector3 = spawns[i] as Vector3
+			var raw_p: Vector3 = raw_src[i % raw_src.size()] as Vector3
 			_check(map_bounds.grow(-0.75).has_point(Vector2(p.x, p.z)), label + " team %d spawn %d inside playable bounds" % [team_i, i])
+			_check(Vector2(p.x - raw_p.x, p.z - raw_p.z).length() <= 1.2 and absf(p.y - raw_p.y) <= 0.8, label + " team %d spawn %d stayed near authored pos" % [team_i, i])
 			var nearest: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, p - Vector3.UP * 0.08)
+			if i == 0:
+				team_nav0.append(nearest)
 			_check(NavigationServer3D.map_get_closest_point_owner(nav_map, nearest).is_valid(), label + " team %d spawn %d on NavMesh" % [team_i, i])
 			_check(Vector2(nearest.x - p.x, nearest.z - p.z).length() <= 0.25, label + " team %d spawn %d grounded" % [team_i, i])
 			_check(bool(m.call("_spawn_has_clearance", p - Vector3.UP * 0.08)), label + " team %d spawn %d has standing clearance" % [team_i, i])
@@ -217,7 +225,46 @@ func _check_map_spawn_points(m: Node3D, label: String) -> void:
 				_check(Vector2(prev_p.x - p.x, prev_p.z - p.z).length() >= 0.85, label + " team %d spawns do not overlap" % team_i)
 	_check(team_centers[0].distance_to(team_centers[1]) >= 6.0, label + " CT/T spawn regions remain separated")
 
-	if str(m.get("map_id")) == "polygon" and not alpha_raw.is_empty() and not bravo_raw.is_empty():
+	# Verify mutual reachability: CT0 <-> T0 and both teams <-> every bombsite
+	if team_nav0.size() == 2:
+		var ct0_nav: Vector3 = team_nav0[0]
+		var t0_nav: Vector3 = team_nav0[1]
+		var ct_valid: bool = NavigationServer3D.map_get_closest_point_owner(nav_map, ct0_nav).is_valid()
+		var t_valid: bool = NavigationServer3D.map_get_closest_point_owner(nav_map, t0_nav).is_valid()
+		_check(ct_valid and t_valid, label + " CT0/T0 NavMesh owners valid")
+		if ct_valid and t_valid:
+			var ct_to_t: PackedVector3Array = NavigationServer3D.map_get_path(nav_map, ct0_nav, t0_nav, true)
+			_check(not ct_to_t.is_empty() and ct_to_t[ct_to_t.size() - 1].distance_to(t0_nav) <= 1.5, label + " CT0 route reaches T0")
+			for sf_key in site_floors.keys():
+				var sf_pos: Vector3 = site_floors[sf_key] as Vector3
+				if NavigationServer3D.map_get_closest_point_owner(nav_map, sf_pos).is_valid():
+					var ct_to_s: PackedVector3Array = NavigationServer3D.map_get_path(nav_map, ct0_nav, sf_pos, true)
+					var t_to_s: PackedVector3Array = NavigationServer3D.map_get_path(nav_map, t0_nav, sf_pos, true)
+					_check(not ct_to_s.is_empty() and ct_to_s[ct_to_s.size() - 1].distance_to(sf_pos) <= 1.5, label + " CT0 route reaches site " + str(sf_key))
+					_check(not t_to_s.is_empty() and t_to_s[t_to_s.size() - 1].distance_to(sf_pos) <= 1.5, label + " T0 route reaches site " + str(sf_key))
+
+	var mid: String = str(m.get("map_id"))
+	if mid == "sandstone" and sites.size() == 2:
+		var sa: Vector3 = sites["A"] as Vector3
+		var sb: Vector3 = sites["B"] as Vector3
+		_check(sa.x < 0.0 and sa.z > 0.0, "sandstone site A in SW quadrant")
+		_check(sb.x > 0.0 and sb.z < 0.0, "sandstone site B in NE quadrant")
+		_check(str(m.call("get_callout_name", sa)) == "A BÖLGESİ", "sandstone site A callout")
+		_check(str(m.call("get_callout_name", sb)) == "B BÖLGESİ", "sandstone site B callout")
+		_check(str(m.call("get_callout_name", alpha_raw[0] as Vector3)) == "CT BAŞLANGIÇ", "sandstone CT callout")
+		_check(str(m.call("get_callout_name", bravo_raw[0] as Vector3)) == "T BAŞLANGIÇ", "sandstone T callout")
+	elif mid == "sakura" and sites.size() == 2:
+		var sa_sk: Vector3 = sites["A"] as Vector3
+		var sb_sk: Vector3 = sites["B"] as Vector3
+		var ct0_sk: Vector3 = alpha_raw[0] as Vector3
+		_check(ct0_sk.x > 10.0, "sakura CT spawn in NE quadrant")
+		_check(sb_sk.x > 25.0 and sb_sk.z > 10.0, "sakura site B in East Stone Garden")
+		_check(str(m.call("get_callout_name", sa_sk)) == "A BÖLGESİ", "sakura site A callout")
+		_check(str(m.call("get_callout_name", sb_sk)).begins_with("B BÖLGESİ"), "sakura site B callout")
+		_check(str(m.call("get_callout_name", ct0_sk)) == "CT BAŞLANGIÇ", "sakura CT callout")
+		_check(str(m.call("get_callout_name", bravo_raw[0] as Vector3)) == "T BAŞLANGIÇ", "sakura T callout")
+
+	if mid == "polygon" and not alpha_raw.is_empty() and not bravo_raw.is_empty():
 		var eye_p: Vector3 = (alpha_raw[0] as Vector3) + Vector3(0.0, 1.4, 0.0)
 		var tgt_p: Vector3 = (bravo_raw[0] as Vector3) + Vector3(0.0, 1.3, 0.0)
 		var los_q := PhysicsRayQueryParameters3D.create(eye_p, tgt_p)
