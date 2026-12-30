@@ -47,9 +47,15 @@ var _match_cr_earned: int = 0
 var _last_radio_msec: int = 0
 var last_killer_info: Dictionary = {} # {name, weapon, is_hs, hp_left}
 var _initial_team_picked: bool = false
+var _bomb_planted_this_round: bool = false
 
 func _ready() -> void:
 	add_to_group("match_manager")
+
+func broadcast_sound(pos: Vector3, radius: float, source_team: int, source: Node3D = null) -> void:
+	for b in bots:
+		if is_instance_valid(b) and b.is_alive():
+			b.notify_sound(pos, radius, source_team, source)
 
 func start_match(selected_mode: String, selected_map: String) -> void:
 	mode = selected_mode if selected_mode in ["5v5", "2v2", "tdm", "training"] else "5v5"
@@ -202,6 +208,14 @@ func buy_weapon(w_id: String) -> bool:
 			AudioManager.play_ui("ui_error")
 			return false
 		money -= price
+	if (mode == "5v5" or mode == "2v2") and str(w.get("slot", "")) == "primary":
+		var old_prim: String = str(player.owned_slots.get("primary", ""))
+		if not old_prim.is_empty() and old_prim != w_id and get_tree().current_scene != null:
+			var dw_old := DroppedWeapon.new()
+			dw_old.weapon_id = old_prim
+			dw_old.pickup_lock = 0.85
+			dw_old.position = snap_to_floor(player.global_position) + Vector3(0.0, 0.03, 0.0)
+			get_tree().current_scene.add_child(dw_old)
 	player.grant_weapon(w_id)
 	AudioManager.play_ui("ui_buy")
 	_emit_hud()
@@ -254,6 +268,7 @@ func _begin_round(first: bool = false, is_halftime: bool = false) -> void:
 		dropped_bomb_node.queue_free()
 		dropped_bomb_node = null
 	bomb_planted = false
+	_bomb_planted_this_round = false
 	bomb_dropped = false
 	bomb_carrier = null
 	defusing = false
@@ -533,6 +548,7 @@ func plant_bomb(p_team: int, pos: Vector3) -> bool:
 	if state != "LIVE" or bomb_planted or p_team != attacking_team:
 		return false
 	bomb_planted = true
+	_bomb_planted_this_round = true
 	bomb_dropped = false
 	bomb_carrier = null
 	if is_instance_valid(dropped_bomb_node):
@@ -547,6 +563,7 @@ func plant_bomb(p_team: int, pos: Vector3) -> bool:
 		money = mini(money + 300, 16000)
 		_match_cr_earned += 35
 		ProfileData.record_plant()
+	broadcast_sound(bomb_pos, 28.0, p_team, null)
 	round_banner.emit("BOMBA KURULDU!", "40 saniye kaldı!", Color("#ff5040"))
 	_emit_hud()
 	return true
@@ -561,6 +578,7 @@ func begin_defuse(d_team: int, has_kit: bool) -> bool:
 	if is_instance_valid(bomb_entity):
 		bomb_entity.set_defusing(true)
 	AudioManager.play_3d("c4_defuse_start", bomb_pos, 0.5, 0.02, 42.0)
+	broadcast_sound(bomb_pos, 22.0, d_team, null)
 	_emit_hud()
 	return true
 
@@ -703,9 +721,11 @@ func _end_round(winner_team: int, reason: String) -> void:
 	else:
 		_loss_streak = mini(_loss_streak + 1, 5)
 		var loss_bonus: int = 1400 + (_loss_streak - 1) * 500
-		money = mini(money + loss_bonus, 16000)
+		var plant_bonus: int = 800 if (player.team == attacking_team and _bomb_planted_this_round) else 0
+		money = mini(money + loss_bonus + plant_bonus, 16000)
 		AudioManager.play_2d("round_lose", -2.0, 0.0)
-		round_banner.emit(win_label, reason + "  (+$%d)" % loss_bonus, Color("#ff8a2b"))
+		var sub_txt: String = reason + ("  (+$%d + $800 C4)" % loss_bonus if plant_bonus > 0 else "  (+$%d)" % loss_bonus)
+		round_banner.emit(win_label, sub_txt, Color("#ff8a2b"))
 
 	_emit_hud()
 	if score_alpha >= _win_score() or score_bravo >= _win_score():

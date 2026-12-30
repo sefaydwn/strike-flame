@@ -64,6 +64,10 @@ var _last_pos_chk := Vector3.ZERO
 var _plant_timer: float = 0.0
 var _col_shape: CollisionShape3D
 var _cap_shape: CapsuleShape3D
+var _alert_pos: Vector3 = Vector3.ZERO
+var _alert_timer: float = 0.0
+var _alert_target: Node3D = null
+var _last_seen_target: Node3D = null
 
 static var _shared_char_cache: Dictionary = {}
 static var _shared_wpn_cache: Dictionary = {}
@@ -111,6 +115,43 @@ func get_headshot_height() -> float:
 func apply_flash(seconds: float) -> void:
 	_blind_timer = maxf(_blind_timer, seconds)
 
+func notify_sound(pos: Vector3, radius: float, source_team: int, source: Node3D = null) -> void:
+	if not _alive or passive_target or stationary_target or source_team == team:
+		return
+	if global_position.distance_to(pos) > radius:
+		return
+	_alert_pos = pos
+	_alert_timer = maxf(_alert_timer, 3.0)
+	if is_instance_valid(source):
+		_alert_target = source
+
+func _is_in_vision_cone(target_pos: Vector3, dist: float, target: Node3D) -> bool:
+	if dist <= 3.2:
+		return true
+	if _alert_timer > 0.0 and is_instance_valid(_alert_target) and _alert_target == target:
+		return true
+	var to_t: Vector3 = target_pos - global_position
+	to_t.y = 0.0
+	if to_t.length_squared() < 0.001:
+		return true
+	var fwd: Vector3 = -global_basis.z
+	fwd.y = 0.0
+	if fwd.length_squared() < 0.001:
+		return true
+	var d_dot: float = fwd.normalized().dot(to_t.normalized())
+	return d_dot >= (0.17 if dist <= 10.0 else 0.42)
+
+func _turn_toward(world_pos: Vector3, turn_speed: float, delta: float) -> float:
+	var to_p: Vector3 = world_pos - global_position
+	to_p.y = 0.0
+	if to_p.length_squared() < 0.001:
+		return 0.0
+	var tgt_yaw: float = atan2(-to_p.x, -to_p.z)
+	var diff_ang: float = wrapf(tgt_yaw - rotation.y, -PI, PI)
+	var step: float = clampf(diff_ang, -turn_speed * delta, turn_speed * delta)
+	rotation.y += step
+	return absf(diff_ang - step)
+
 func reset_bot(spawn_pos: Vector3, yaw: float, new_weapon: String) -> void:
 	_alive = true
 	health = 100
@@ -135,6 +176,10 @@ func reset_bot(spawn_pos: Vector3, yaw: float, new_weapon: String) -> void:
 	_stuck_timer = 0.0
 	_unstick_timer = 0.0
 	_plant_timer = 0.0
+	_alert_pos = Vector3.ZERO
+	_alert_timer = 0.0
+	_alert_target = null
+	_last_seen_target = null
 	_last_pos_chk = spawn_pos
 	if is_instance_valid(_cap_shape) and is_instance_valid(_col_shape):
 		_cap_shape.height = 1.76
@@ -440,6 +485,10 @@ func _physics_process(delta: float) -> void:
 		_move_and_step(delta, 0.48)
 		return
 
+	_alert_timer = maxf(_alert_timer - delta, 0.0)
+	if _alert_timer <= 0.0:
+		_alert_target = null
+
 	_retarget_timer -= delta
 	if _retarget_timer <= 0.0 or not is_instance_valid(_target) or not _target.is_alive():
 		_target = _find_target()
@@ -453,6 +502,7 @@ func _physics_process(delta: float) -> void:
 
 	# Reliable C4 planting on site even if a far enemy peeks (>13m)!
 	if on_plant_site and (not has_enemy_los or enemy_dist > 13.0):
+		_last_seen_target = null
 		_combat_crouch = true
 		velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
@@ -469,7 +519,12 @@ func _physics_process(delta: float) -> void:
 			mm.cancel_defuse(team)
 			_is_defusing = false
 		if not _is_defusing:
-			look_at(Vector3(tpos.x, global_position.y, tpos.z), Vector3.UP)
+			if _target != _last_seen_target:
+				_last_seen_target = _target
+				var react: float = 0.42 if diff == 0 else (0.25 if diff == 1 else 0.13)
+				_shot_timer = maxf(_shot_timer, react)
+			var turn_spd: float = 6.0 if diff == 0 else (9.0 if diff == 1 else 12.5)
+			var aim_err: float = _turn_toward(tpos, turn_spd, delta)
 			if diff >= 1 and enemy_dist >= 7.0 and enemy_dist <= 22.0:
 				_crouch_timer -= delta
 				if _crouch_timer <= 0.0:
@@ -495,13 +550,14 @@ func _physics_process(delta: float) -> void:
 			else:
 				_move_toward_point(tpos, move_spd, delta)
 
-			if _shot_timer <= 0.0 and enemy_dist < 44.0:
+			if _shot_timer <= 0.0 and enemy_dist < 44.0 and aim_err < 0.38:
 				_fire_at_target(_target, enemy_dist, diff)
 		else:
 			_combat_crouch = false
 			velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
 			velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
 	elif _is_defusing:
+		_last_seen_target = null
 		_plant_timer = 0.0
 		_combat_crouch = false
 		velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
@@ -509,15 +565,16 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(mm) and not mm.bomb_planted:
 			_is_defusing = false
 	else:
+		_last_seen_target = null
 		_plant_timer = 0.0
 		_combat_crouch = false
 		var goal: Vector3 = _get_objective_pos(mm)
 		_move_toward_point(goal, move_spd, delta)
+		if _alert_timer > 0.0:
+			_turn_toward(_alert_pos, 7.5, delta)
 		_handle_bomb_objective(mm)
 
-	_move_and_step(delta, 0.48)
-
-	# Escape active Molotov fire pools swiftly instead of standing inside flames
+	# Escape active Molotov fire pools swiftly BEFORE stepping motion!
 	for fz in get_tree().get_nodes_in_group("fire_zones"):
 		if is_instance_valid(fz) and fz is Node3D:
 			var fp: Vector3 = (fz as Node3D).global_position
@@ -528,6 +585,8 @@ func _physics_process(delta: float) -> void:
 				var away := diff_f.normalized() if diff_f.length_squared() > 0.01 else Vector3(1, 0, 0)
 				velocity.x = move_toward(velocity.x, away.x * move_spd * 1.15, 22.0 * delta)
 				velocity.z = move_toward(velocity.z, away.z * move_spd * 1.15, 22.0 * delta)
+
+	_move_and_step(delta, 0.48)
 
 func _is_carrier_on_site(mm: MatchManager) -> bool:
 	if not is_instance_valid(mm) or (mm.mode != "5v5" and mm.mode != "2v2"):
@@ -732,7 +791,7 @@ func _find_target() -> Node3D:
 		if not c.has_method("is_alive") or not c.is_alive():
 			continue
 		var d := global_position.distance_to((c as Node3D).global_position)
-		if d < best_d and d < 48.0 and _has_los(c as Node3D):
+		if d < best_d and d < 48.0 and _is_in_vision_cone((c as Node3D).global_position, d, c as Node3D) and _has_los(c as Node3D):
 			best_d = d
 			best = c as Node3D
 	return best
@@ -823,7 +882,8 @@ func _fire_at_target(target: Node3D, dist: float, diff: int) -> void:
 	var col_node := hit.get("collider") as Node
 	if is_instance_valid(col_node) and col_node.has_method("apply_damage"):
 		var dmg := mini(int(w.get("damage", 24)), 24 if diff == 0 else 32)
-		var is_hs := (col_node as Node3D).to_local(hpos).y >= 1.42 and diff == 2 and randf() < 0.22
+		var target_hs_h: float = float(col_node.get_headshot_height()) if col_node.has_method("get_headshot_height") else 1.38
+		var is_hs: bool = (col_node as Node3D).to_local(hpos).y >= target_hs_h and diff == 2 and randf() < 0.22
 		col_node.apply_damage(dmg * (2 if is_hs else 1), team, self, is_hs, weapon_id)
 		if is_instance_valid(fx):
 			fx.spawn_impact_sparks(hpos, hnrm, true, is_hs)
@@ -840,20 +900,19 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, i
 	_spotted_timer = 2.5
 	var fall_back: bool = true
 	if is_instance_valid(attacker) and attacker is Node3D:
-		var to_att: Vector3 = (attacker as Node3D).global_position - global_position
+		var att_n := attacker as Node3D
+		var to_att: Vector3 = att_n.global_position - global_position
 		if to_att.length_squared() > 0.1:
 			fall_back = (-global_basis.z).dot(to_att.normalized()) >= -0.15
+		_alert_pos = att_n.global_position
+		_alert_target = att_n
+		_alert_timer = 3.5
 		if not _is_defusing:
-			_target = attacker as Node3D
+			_target = att_n
 			_retarget_timer = 0.25
-			if to_att.length_squared() > 0.1:
-				rotation.y = atan2(-to_att.x, -to_att.z)
-	var incoming := amount
-	if armor > 0:
-		var ratio := 0.60 if (is_headshot and has_helmet) else 0.45
-		var abs_d := mini(armor, int(ceil(float(amount) * ratio)))
-		armor -= abs_d
-		incoming = maxi(amount - abs_d, 1)
+	var dmg_res: Vector2i = WeaponDB.calc_armored_damage(amount, armor, has_helmet, is_headshot, w_id)
+	var incoming: int = dmg_res.x
+	armor = maxi(armor - dmg_res.y, 0)
 	health = maxi(health - incoming, 0)
 	if health > 0 and is_instance_valid(_visual_root):
 		if is_instance_valid(_flinch_tween):

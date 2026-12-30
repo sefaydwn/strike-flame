@@ -86,7 +86,8 @@ func _process(delta: float) -> void:
 		var g: Vector3 = Input.get_gyroscope()
 		if g.length_squared() > 0.0004:
 			player.apply_gyro(g, delta)
-	var ui_sig: String = "%s|%s|%s|%s" % [player._reloading, player._can_plant_here, player._can_defuse_here, player._near_weapon_name]
+	var cur_prim: String = str(player.owned_slots.get("primary", ""))
+	var ui_sig: String = "%s|%s|%s|%s|%s" % [player._reloading, player._can_plant_here, player._can_defuse_here, player._near_weapon_name, cur_prim]
 	if ui_sig != _last_ui_sig or player._reloading or player._can_plant_here or player._can_defuse_here or not player._near_weapon_name.is_empty():
 		_last_ui_sig = ui_sig
 		queue_redraw()
@@ -304,10 +305,13 @@ func _draw() -> void:
 			var iy_off: float = -r * 0.16 if key == "use" else 0.0
 			draw_texture_rect(tex, Rect2(c + Vector2(-isz * 0.5, -isz * 0.5 + iy_off), Vector2(isz, isz)), false, Color(accent if (active or key == "use") else Color.WHITE, (0.98 if active else 0.94) * op))
 		if key == "walk":
-			draw_string(hud_font, c + Vector2(-18.0, 4.0), "WALK", HORIZONTAL_ALIGNMENT_CENTER, 36.0, 10, Color(accent, op))
+			draw_string(hud_font, c + Vector2(-18.0, 4.0), "YÜRÜ", HORIZONTAL_ALIGNMENT_CENTER, 36.0, 10, Color(accent, op))
 		if key == "use":
-			var lbl: String = "İMHA" if show_defuse else ("KUR" if show_plant else "AL")
-			draw_string(hud_font, c + Vector2(-20.0, r * 0.62), lbl, HORIZONTAL_ALIGNMENT_CENTER, 40.0, 12, Color(accent, op))
+			var has_prim: bool = is_instance_valid(player) and not str(player.owned_slots.get("primary", "")).is_empty()
+			var lbl: String = "İMHA" if show_defuse else ("KUR" if show_plant else ("DEĞİŞ" if has_prim else "AL"))
+			draw_string(hud_font, c + Vector2(-24.0, r * 0.62), lbl, HORIZONTAL_ALIGNMENT_CENTER, 48.0, 12, Color(accent, op))
+			if show_pickup and not player._near_weapon_name.is_empty():
+				draw_string(hud_font, c + Vector2(-56.0, -r - 8.0), player._near_weapon_name.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 112.0, 11, Color(accent, op))
 		elif key == "grenade" and total_nades > 0:
 			var bc: Vector2 = c + Vector2(r * 0.66, r * 0.66)
 			draw_circle(bc, 10.5, Color(UITheme.SO2_DARK_OPT.r, UITheme.SO2_DARK_OPT.g, UITheme.SO2_DARK_OPT.b, 0.92 * op))

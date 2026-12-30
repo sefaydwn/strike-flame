@@ -4,9 +4,13 @@ class_name DroppedWeapon
 ## Auto-equips when the player walks over it with an empty primary slot!
 
 var weapon_id: String = "ak47"
+var pickup_lock: float = 0.0
 var _bob_phase: float = 0.0
 var _mesh_root: Node3D
 var _picked: bool = false
+
+func can_be_picked_up() -> bool:
+	return (not _picked) and pickup_lock <= 0.0
 
 func _ready() -> void:
 	add_to_group("dropped_weapons")
@@ -46,11 +50,15 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if _picked:
 		return
+	if pickup_lock > 0.0:
+		pickup_lock = maxf(pickup_lock - delta, 0.0)
 	_bob_phase += delta * 2.4
 	if is_instance_valid(_mesh_root):
 		_mesh_root.rotation.y += delta * 0.85
 		_mesh_root.position.y = 0.26 + sin(_bob_phase) * 0.05
 
+	if not can_be_picked_up():
+		return
 	var player := get_tree().get_first_node_in_group("local_player") as PlayerController
 	if is_instance_valid(player) and player.is_alive():
 		var d: float = Vector2(player.global_position.x - global_position.x, player.global_position.z - global_position.z).length()
@@ -62,10 +70,23 @@ func pickup(player: PlayerController) -> void:
 	if _picked or not is_instance_valid(player):
 		return
 	_picked = true
+	var mm := get_tree().get_first_node_in_group("match_manager") as MatchManager
+	var w_data: Dictionary = WeaponDB.get_weapon(weapon_id)
+	var swapped: bool = false
+	if str(w_data.get("slot", "")) == "primary":
+		var old_prim: String = str(player.owned_slots.get("primary", ""))
+		if not old_prim.is_empty() and old_prim != weapon_id:
+			swapped = true
+			if get_tree().current_scene != null:
+				var dw_old := DroppedWeapon.new()
+				dw_old.weapon_id = old_prim
+				dw_old.pickup_lock = 0.75
+				var drop_base: Vector3 = mm.snap_to_floor(player.global_position) if is_instance_valid(mm) else player.global_position
+				dw_old.position = drop_base + Vector3(0.0, 0.03, 0.0)
+				get_tree().current_scene.add_child(dw_old)
 	player.grant_weapon(weapon_id)
 	AudioManager.play_2d("ui_buy", -4.0, 0.05)
-	var mm := get_tree().get_first_node_in_group("match_manager") as MatchManager
 	if is_instance_valid(mm):
-		var wn: String = str(WeaponDB.get_weapon(weapon_id).get("name", weapon_id.to_upper()))
-		mm.round_banner.emit("SİLAH ALINDI", wn, Color("#3de89a"))
+		var wn: String = str(w_data.get("name", weapon_id.to_upper()))
+		mm.round_banner.emit("SİLAH DEĞİŞTİRİLDİ" if swapped else "SİLAH ALINDI", wn, Color("#3de89a"))
 	queue_free()

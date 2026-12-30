@@ -146,6 +146,52 @@ func active_weapon_id() -> String:
 func is_alive() -> bool:
 	return health > 0 and not _spectating
 
+func get_headshot_height() -> float:
+	return 1.02 if _crouching else 1.36
+
+func _find_nearest_dropped_weapon(max_dist: float = 2.6) -> DroppedWeapon:
+	var best: DroppedWeapon = null
+	var best_d: float = max_dist
+	var cur_prim: String = str(owned_slots.get("primary", ""))
+	for dw in get_tree().get_nodes_in_group("dropped_weapons"):
+		if not is_instance_valid(dw) or not (dw is DroppedWeapon):
+			continue
+		var dnode := dw as DroppedWeapon
+		if not dnode.can_be_picked_up() or dnode.weapon_id == cur_prim:
+			continue
+		var d: float = global_position.distance_to(dnode.global_position)
+		if d < best_d:
+			best_d = d
+			best = dnode
+	return best
+
+func drop_primary_weapon() -> bool:
+	if _spectating:
+		return false
+	var prim: String = str(owned_slots.get("primary", ""))
+	if prim.is_empty():
+		return false
+	var mm := get_tree().get_first_node_in_group("match_manager") as MatchManager
+	if is_instance_valid(mm) and (mm.mode == "training" or mm.state == "TEAM_SELECT"):
+		return false
+	if get_tree().current_scene != null:
+		var dw := DroppedWeapon.new()
+		dw.weapon_id = prim
+		dw.pickup_lock = 0.85
+		var raw_drop: Vector3 = global_position - global_basis.z * 0.85
+		var drop_pos: Vector3 = mm.snap_to_floor(raw_drop) if is_instance_valid(mm) else raw_drop
+		dw.position = drop_pos + Vector3(0.0, 0.03, 0.0)
+		get_tree().current_scene.add_child(dw)
+	owned_slots["primary"] = ""
+	_cancel_reload()
+	_scope_level = 0
+	_ads_active = false
+	weapon_rig.set_ads(false)
+	var fallback_slot: String = "secondary" if not str(owned_slots.get("secondary", "")).is_empty() else "knife"
+	_equip_slot(fallback_slot)
+	AudioManager.play_2d("dry_fire", -6.0, 0.06)
+	return true
+
 func set_team(new_team: int) -> void:
 	team = new_team
 	if is_in_group("team_alpha"):
@@ -482,10 +528,10 @@ func try_bomb_action(pressed: bool) -> void:
 			_defusing = mm.begin_defuse(team, has_defuse_kit)
 			if _defusing:
 				return
-		for dw in get_tree().get_nodes_in_group("dropped_weapons"):
-			if is_instance_valid(dw) and dw is DroppedWeapon and global_position.distance_to((dw as Node3D).global_position) < 2.6:
-				(dw as DroppedWeapon).pickup(self)
-				return
+		var dw_near: DroppedWeapon = _find_nearest_dropped_weapon(2.6)
+		if dw_near != null:
+			dw_near.pickup(self)
+			return
 	else:
 		if _defusing:
 			mm.cancel_defuse(team)
@@ -574,10 +620,9 @@ func _process(delta: float) -> void:
 		_can_defuse_here = mm.can_player_defuse(global_position)
 		_near_weapon_name = ""
 		if not _can_plant_here and not _can_defuse_here:
-			for dw in get_tree().get_nodes_in_group("dropped_weapons"):
-				if is_instance_valid(dw) and dw is DroppedWeapon and global_position.distance_to((dw as Node3D).global_position) < 2.6:
-					_near_weapon_name = str(WeaponDB.get_weapon((dw as DroppedWeapon).weapon_id).get("name", ""))
-					break
+			var dw_prompt: DroppedWeapon = _find_nearest_dropped_weapon(2.6)
+			if dw_prompt != null:
+				_near_weapon_name = str(WeaponDB.get_weapon(dw_prompt.weapon_id).get("name", ""))
 		if _defusing and (not mm.bomb_planted or global_position.distance_to(mm.bomb_pos) > 4.2):
 			mm.cancel_defuse(team)
 			_defusing = false
@@ -662,6 +707,8 @@ func _physics_process(delta: float) -> void:
 			if not hs.is_empty():
 				surf = FXPool.detect_surface(hs.get("collider") as Node)
 			AudioManager.play_footstep(global_position, true, _crouching, surf)
+			if is_instance_valid(mm):
+				mm.broadcast_sound(global_position, 14.0, team, self)
 	else:
 		_step_timer = 0.12
 
@@ -688,6 +735,10 @@ func _try_fire() -> void:
 
 	# Play distinct weapon sound + crisp animation
 	AudioManager.play_2d(str(w.get("sfx", "ak47")), -1.5 if bool(w.get("suppressed", false)) else 0.0, 0.032)
+	var snd_r: float = 4.5 if is_knife else (12.0 if bool(w.get("suppressed", false)) else 34.0)
+	var mm_f := get_tree().get_first_node_in_group("match_manager") as MatchManager
+	if is_instance_valid(mm_f):
+		mm_f.broadcast_sound(global_position, snd_r, team, self)
 	weapon_rig.play_fire(bool(w.get("suppressed", false)), is_knife)
 
 	var pellets := int(w.get("pellets", 1))
@@ -855,12 +906,9 @@ func _find_damageable(n: Node) -> Node:
 func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, is_headshot: bool = false, w_id: String = "ak47") -> void:
 	if amount <= 0 or not is_alive() or attacker_team == team:
 		return
-	var incoming := amount
-	if armor > 0:
-		var ratio := 0.62 if (is_headshot and has_helmet) else 0.48
-		var absorbed := mini(armor, int(ceil(float(amount) * ratio)))
-		armor -= absorbed
-		incoming = maxi(amount - absorbed, 1)
+	var dmg_res: Vector2i = WeaponDB.calc_armored_damage(amount, armor, has_helmet, is_headshot, w_id)
+	var incoming: int = dmg_res.x
+	armor = maxi(armor - dmg_res.y, 0)
 	health = maxi(health - incoming, 0)
 	AudioManager.play_2d("player_hurt", -3.0, 0.06)
 	var apos: Vector3 = (attacker as Node3D).global_position if (is_instance_valid(attacker) and attacker is Node3D) else global_position

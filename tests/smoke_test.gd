@@ -550,7 +550,8 @@ func _run() -> void:
 			var hp_before: int = int(player.get("health"))
 			player.call("apply_damage", 40, 1, null, true, "ak47")
 			var hp_after: int = int(player.get("health"))
-			_check(hp_after < hp_before and hp_after > 75, "Helmet absorbed headshot damage (hp=%d)" % hp_after)
+			var arm_after: int = int(player.get("armor"))
+			_check(hp_after == 69 and arm_after == 95, "AK-47 helmeted HS uses armor_pen=0.775 (hp=%d armor=%d)" % [hp_after, arm_after])
 			var sp_off: Vector2 = wdb.call("get_spray_offset", "ak47", 5) as Vector2
 			_check(sp_off.y > 1.0, "AK-47 spray rises vertically")
 
@@ -680,6 +681,57 @@ func _run() -> void:
 
 	# Automated stair-climbing verification (zero jump)
 	await _check_stair_climbing()
+
+	# v0.13.0 armor/helmet ballistics & weapon swap/AI contracts
+	var ak_hs: Vector2i = wdb.call("calc_armored_damage", int(round(36.0 * 4.0)), 100, true, true, "ak47")
+	_check(ak_hs.x >= 100 and ak_hs.y > 0, "AK-47 helmet HS 1-taps and strips armor")
+	var m4_hs: Vector2i = wdb.call("calc_armored_damage", int(round(33.0 * 3.5)), 100, true, true, "m4a4")
+	_check(m4_hs.x > 70 and m4_hs.x < 100 and m4_hs.y > 0, "M4A4 helmet HS dinks (<100, >70)")
+	var usp_unh: Vector2i = wdb.call("calc_armored_damage", int(round(33.0 * 4.0)), 100, false, true, "usp_s")
+	_check(usp_unh.x >= 100 and usp_unh.y == 0, "USP-S unhelmeted HS ignores body vest")
+	var usp_helm: Vector2i = wdb.call("calc_armored_damage", int(round(33.0 * 4.0)), 100, true, true, "usp_s")
+	_check(usp_helm.x < 100 and usp_helm.y > 0, "USP-S helmeted HS is reduced by helmet")
+	var awp_body: Vector2i = wdb.call("calc_armored_damage", 115, 100, true, false, "awp")
+	_check(awp_body.x >= 100, "AWP armored body shot kills")
+	var mol_dmg: Vector2i = wdb.call("calc_armored_damage", 12, 100, true, false, "molotov")
+	_check(mol_dmg.x == 12 and mol_dmg.y == 0, "Molotov bypasses armor cleanly")
+
+	var dw_test: Node = (load("res://scripts/gameplay/dropped_weapon.gd") as GDScript).new()
+	dw_test.set("pickup_lock", 0.5)
+	_check(not bool(dw_test.call("can_be_picked_up")), "DroppedWeapon pickup_lock blocks pickup")
+	dw_test.set("pickup_lock", 0.0)
+	_check(bool(dw_test.call("can_be_picked_up")), "DroppedWeapon unlocks at pickup_lock == 0")
+	dw_test.free()
+
+	var bot_test: Node3D = (load("res://scripts/ai/combat_bot.gd") as GDScript).new() as Node3D
+	bot_test.set("team", 0)
+	bot_test.set("stationary_target", false)
+	root.add_child(bot_test)
+	bot_test.global_position = Vector3.ZERO
+	bot_test.rotation = Vector3.ZERO
+	_check(not bool(bot_test.call("_is_in_vision_cone", Vector3(0.0, 0.0, 15.0), 15.0, null)), "Bot cannot see 15m behind")
+	_check(bool(bot_test.call("_is_in_vision_cone", Vector3(0.0, 0.0, -15.0), 15.0, null)), "Bot sees 15m straight ahead")
+	_check(bool(bot_test.call("_is_in_vision_cone", Vector3(0.0, 0.0, 2.5), 2.5, null)), "Bot senses close enemy 2.5m behind")
+	bot_test.call("notify_sound", Vector3(0.0, 0.0, 20.0), 10.0, 1, null)
+	_check(float(bot_test.get("_alert_timer")) == 0.0, "Bot ignores out-of-radius sound")
+	bot_test.call("notify_sound", Vector3(0.0, 0.0, 5.0), 10.0, 0, null)
+	_check(float(bot_test.get("_alert_timer")) == 0.0, "Bot ignores friendly sound")
+	bot_test.call("notify_sound", Vector3(0.0, 0.0, 5.0), 10.0, 1, null)
+	_check(float(bot_test.get("_alert_timer")) > 0.0, "Bot alerts on enemy sound within radius")
+	bot_test.queue_free()
+	await process_frame
+
+	var pl_test: Node = (load("res://scripts/player/player_controller.gd") as GDScript).new()
+	var stand_hs_h: float = float(pl_test.call("get_headshot_height"))
+	pl_test.set("_crouching", true)
+	var crouch_hs_h: float = float(pl_test.call("get_headshot_height"))
+	_check(crouch_hs_h < stand_hs_h, "Player crouch lowers get_headshot_height()")
+	pl_test.free()
+
+	var mm_test: Node = (load("res://scripts/gameplay/match_manager.gd") as GDScript).new()
+	_check(mm_test.has_method("broadcast_sound"), "MatchManager has broadcast_sound()")
+	_check("_bomb_planted_this_round" in mm_test, "MatchManager tracks _bomb_planted_this_round")
+	mm_test.free()
 
 	_done = true
 	if _fails > 0:

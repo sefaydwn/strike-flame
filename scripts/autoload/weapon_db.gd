@@ -527,3 +527,29 @@ static func get_spray_offset(id: String, shot_index: int) -> Vector2:
 		return Vector2.ZERO
 	var idx := clampi(shot_index, 0, pattern.size() - 1)
 	return pattern[idx]
+
+static func calc_armored_damage(amount: int, cur_armor: int, has_helmet: bool, is_headshot: bool, w_id: String) -> Vector2i:
+	if amount <= 0:
+		return Vector2i.ZERO
+	# Body vest never protects an unhelmeted head!
+	if cur_armor <= 0 or (is_headshot and not has_helmet):
+		return Vector2i(amount, 0)
+	var pen: float = 0.65
+	if w_id == "molotov":
+		return Vector2i(amount, 0)
+	elif w_id == "he_grenade":
+		pen = 0.55
+	elif w_id == "c4":
+		pen = 0.90
+	else:
+		var w: Dictionary = get_weapon(w_id)
+		pen = clampf(float(w.get("armor_pen", 0.65)), 0.35, 1.0)
+	if pen >= 0.999:
+		return Vector2i(amount, 0)
+	var hp_dmg: int = maxi(int(round(float(amount) * pen)), 1)
+	var armor_cost: int = maxi(int(ceil(float(amount) * (1.0 - pen) * 0.5)), 1)
+	if cur_armor < armor_cost:
+		var absorbed_ratio: float = float(cur_armor) / float(armor_cost)
+		hp_dmg = maxi(int(round(lerpf(float(amount), float(hp_dmg), absorbed_ratio))), 1)
+		armor_cost = cur_armor
+	return Vector2i(hp_dmg, armor_cost)
