@@ -112,17 +112,71 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		player.apply_look_delta(event.relative, false)
 
+const JOY_DEFAULT_POS := Vector2(0.16, 0.72)
+const JOY_DEFAULT_R := 0.125
+const BTN_LABELS := {
+	"joy": "HAREKET JOYSTICK",
+	"fire": "SAĞ ATEŞ",
+	"fire_l": "SOL ATEŞ",
+	"aim": "DÜRBÜN / NİŞAN",
+	"walk": "SESSİZ YÜRÜ",
+	"jump": "ZIPLA",
+	"crouch": "ÇÖMEL",
+	"reload": "ŞARJÖR",
+	"grenade": "BOMBA",
+	"inspect": "İNCELE",
+	"use": "KUR / İMHA / AL",
+}
+
+static func get_default_norm_pos(key: String) -> Vector2:
+	if key == "joy":
+		return JOY_DEFAULT_POS
+	if BTN_DEFS.has(key):
+		var def: Dictionary = BTN_DEFS[key] as Dictionary
+		return def["pos"] as Vector2
+	return Vector2(0.5, 0.5)
+
+static func get_default_radius_frac(key: String) -> float:
+	if key == "joy":
+		return JOY_DEFAULT_R
+	if BTN_DEFS.has(key):
+		var def: Dictionary = BTN_DEFS[key] as Dictionary
+		return float(def["r"])
+	return 0.06
+
+static func get_button_label(key: String) -> String:
+	return str(BTN_LABELS.get(key, key.to_upper()))
+
 func _btn_center(key: String, sr: Rect2) -> Vector2:
-	var def: Dictionary = BTN_DEFS[key]
-	var p: Vector2 = def["pos"]
-	if is_instance_valid(GameSettings) and GameSettings.left_handed:
-		p.x = 1.0 - p.x
+	var p: Vector2 = get_default_norm_pos(key)
+	if is_instance_valid(GameSettings):
+		var ov: Dictionary = GameSettings.get_hud_button_override(key)
+		if not ov.is_empty():
+			p = Vector2(float(ov["x"]), float(ov["y"]))
+		elif GameSettings.left_handed:
+			p.x = 1.0 - p.x
 	return sr.position + p * sr.size
 
 func _btn_rad(key: String, sr: Rect2) -> float:
-	var def: Dictionary = BTN_DEFS[key]
-	var sc: float = GameSettings.btn_scale if is_instance_valid(GameSettings) else 1.0
-	return float(def["r"]) * minf(sr.size.x, sr.size.y) * sc
+	var r_frac: float = get_default_radius_frac(key)
+	var g_sc: float = GameSettings.btn_scale if is_instance_valid(GameSettings) else 1.0
+	if key == "joy":
+		g_sc = clampf(g_sc, 0.85, 1.25)
+	var b_sc: float = 1.0
+	if is_instance_valid(GameSettings):
+		var ov: Dictionary = GameSettings.get_hud_button_override(key)
+		if not ov.is_empty():
+			b_sc = float(ov["scale"])
+	return r_frac * minf(sr.size.x, sr.size.y) * g_sc * b_sc
+
+func _btn_alpha(key: String) -> float:
+	var op: float = GameSettings.btn_opacity if is_instance_valid(GameSettings) else 0.90
+	var b_a: float = 1.0
+	if is_instance_valid(GameSettings):
+		var ov: Dictionary = GameSettings.get_hud_button_override(key)
+		if not ov.is_empty():
+			b_a = float(ov["alpha"])
+	return clampf(op * b_a, 0.15, 1.0)
 
 func _is_over_hud_button(pos: Vector2) -> bool:
 	var p_node: Node = get_parent()
@@ -167,9 +221,11 @@ func _on_touch_down(idx: int, pos: Vector2) -> void:
 		return
 	var norm: Vector2 = (pos - sr.position) / sr.size
 	var left_zone: bool = (norm.x < 0.42) if not GameSettings.left_handed else (norm.x > 0.58)
-	if left_zone and norm.y >= 0.45 and _joy_touch == -1:
+	var j_def_c: Vector2 = _btn_center("joy", sr)
+	var j_r: float = _btn_rad("joy", sr)
+	if ((left_zone and norm.y >= 0.45) or pos.distance_to(j_def_c) <= j_r * 1.45) and _joy_touch == -1:
 		_joy_touch = idx
-		_joy_origin = pos if GameSettings.dynamic_joystick else sr.position + Vector2(sr.size.x * (0.82 if GameSettings.left_handed else 0.16), sr.size.y * 0.72)
+		_joy_origin = pos if GameSettings.dynamic_joystick else j_def_c
 		_update_joy(pos)
 	elif _look_touch == -1:
 		_look_touch = idx
@@ -193,8 +249,7 @@ func _on_touch_up(idx: int) -> void:
 
 func _update_joy(pos: Vector2) -> void:
 	var sr: Rect2 = SAFE.get_rect(get_viewport_rect().size)
-	var jsc: float = clampf(GameSettings.btn_scale if is_instance_valid(GameSettings) else 1.0, 0.85, 1.25)
-	var r: float = minf(sr.size.x, sr.size.y) * 0.125 * jsc
+	var r: float = maxf(_btn_rad("joy", sr), 12.0)
 	_joy_vec = (pos - _joy_origin).limit_length(r) / r
 	_set_move_action("move_left", maxf(-_joy_vec.x, 0.0))
 	_set_move_action("move_right", maxf(_joy_vec.x, 0.0))
@@ -245,18 +300,16 @@ func _draw() -> void:
 	var sr: Rect2 = SAFE.get_rect(get_viewport_rect().size)
 	if sr.size.x <= 0.0:
 		return
-	var s: float = minf(sr.size.x, sr.size.y)
-	var op: float = GameSettings.btn_opacity if is_instance_valid(GameSettings) else 0.90
+	var j_op: float = _btn_alpha("joy")
 	# Sleek Standoff 2 slate-indigo glassmorphic movement joystick
-	var j_center: Vector2 = _joy_origin if _joy_touch != -1 else sr.position + Vector2(sr.size.x * (0.82 if GameSettings.left_handed else 0.16), sr.size.y * 0.72)
-	var jsc_d: float = clampf(GameSettings.btn_scale if is_instance_valid(GameSettings) else 1.0, 0.85, 1.25)
-	var j_rad: float = s * 0.125 * jsc_d
-	draw_circle(j_center, j_rad, Color(0.065, 0.078, 0.138, 0.34 * op))
-	draw_arc(j_center, j_rad, 0.0, TAU, 48, Color(UITheme.SO2_ACCENT, 0.42 * op), 2.2)
-	draw_arc(j_center, j_rad - 2.0, -PI * 0.85, -PI * 0.15, 24, Color(1.0, 1.0, 1.0, 0.28 * op), 1.6)
+	var j_center: Vector2 = _joy_origin if _joy_touch != -1 else _btn_center("joy", sr)
+	var j_rad: float = _btn_rad("joy", sr)
+	draw_circle(j_center, j_rad, Color(0.065, 0.078, 0.138, 0.34 * j_op))
+	draw_arc(j_center, j_rad, 0.0, TAU, 48, Color(UITheme.SO2_ACCENT, 0.42 * j_op), 2.2)
+	draw_arc(j_center, j_rad - 2.0, -PI * 0.85, -PI * 0.15, 24, Color(1.0, 1.0, 1.0, 0.28 * j_op), 1.6)
 	var thumb: Vector2 = j_center + _joy_vec * j_rad
-	draw_circle(thumb, j_rad * 0.38, Color(0.86, 0.90, 0.98, (0.46 if _joy_touch != -1 else 0.26) * op))
-	draw_arc(thumb, j_rad * 0.38, 0.0, TAU, 32, Color(1.0, 1.0, 1.0, 0.74 * op), 2.0)
+	draw_circle(thumb, j_rad * 0.38, Color(0.86, 0.90, 0.98, (0.46 if _joy_touch != -1 else 0.26) * j_op))
+	draw_arc(thumb, j_rad * 0.38, 0.0, TAU, 32, Color(1.0, 1.0, 1.0, 0.74 * j_op), 2.0)
 
 	var hud_font: Font = UITheme.get_font_bold() if UITheme.get_font_bold() != null else ThemeDB.fallback_font
 	var show_plant: bool = is_instance_valid(player) and player._can_plant_here
@@ -275,6 +328,7 @@ func _draw() -> void:
 			continue
 		if key == "grenade" and not show_nade:
 			continue
+		var op: float = _btn_alpha(key)
 		var c: Vector2 = _btn_center(key, sr)
 		var base_r: float = _btn_rad(key, sr)
 		var pressed_now: bool = _btn_touches.values().has(key)

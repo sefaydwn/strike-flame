@@ -89,6 +89,21 @@ var _radio_btn: Button
 var _radio_panel: PanelContainer
 var _spec_bar: PanelContainer
 var _spec_name_lbl: Label
+var _spec_team_lbl: Label
+var _spec_callout_lbl: Label
+var _spec_stats_lbl: Label
+var _spec_pov_btn: Button
+var _spec_hp_lbl: Label
+var _spec_hp_bar: ProgressBar
+var _spec_gear_lbl: Label
+var _spec_wpn_tex: TextureRect
+var _spec_wpn_lbl: Label
+var _last_spec_wpn: String = ""
+var _last_spec_sig: String = ""
+var _last_spectating_state: bool = false
+var _hud_editor: HudEditorOverlay
+var _bottom_left_panel: PanelContainer
+var _bottom_right_panel: PanelContainer
 var _slot_strip: HBoxContainer
 var _drop_btn: Button
 var _dmg_report_panel: PanelContainer
@@ -140,6 +155,16 @@ func _ready() -> void:
 	_build_scoreboard()
 	_build_end_panel()
 	_build_team_select_overlay()
+	_hud_editor = HudEditorOverlay.new()
+	_hud_editor.z_index = 85
+	_hud_editor.editor_closed.connect(func(_saved: bool):
+		if is_instance_valid(_pause_menu):
+			_pause_menu.visible = true
+		_sync_modal_block()
+		if is_instance_valid(touch_controls):
+			touch_controls.queue_redraw()
+	)
+	add_child(_hud_editor)
 	_build_flash()
 
 	# Quick top-right action buttons (Market, Score, Pause)
@@ -205,6 +230,14 @@ func bind_match(match_mgr: MatchManager, p: PlayerController, pause_ctrl: Contro
 	player = p
 	_pause_menu = pause_ctrl
 	touch_controls.player = p
+	if is_instance_valid(pause_ctrl) and pause_ctrl.has_signal("hud_editor_requested"):
+		pause_ctrl.connect("hud_editor_requested", func():
+			if is_instance_valid(_pause_menu):
+				_pause_menu.visible = false
+			if is_instance_valid(_hud_editor):
+				_hud_editor.open_editor()
+			_sync_modal_block()
+		)
 	mm.hud_updated.connect(_on_hud_updated)
 	mm.killfeed_event.connect(_on_killfeed)
 	mm.round_banner.connect(_on_banner)
@@ -224,12 +257,21 @@ func bind_match(match_mgr: MatchManager, p: PlayerController, pause_ctrl: Contro
 	_sync_modal_block()
 
 func _unhandled_input(event: InputEvent) -> void:
+	if is_instance_valid(_hud_editor) and _hud_editor.visible:
+		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+			_hud_editor.close_editor(false)
+			get_viewport().set_input_as_handled()
+		return
 	if is_instance_valid(_team_overlay) and _team_overlay.visible:
 		return
 	if event.is_action_pressed("buy_menu"):
 		_toggle_buy()
 	elif event.is_action_pressed("scoreboard"):
 		_toggle_scoreboard()
+	elif event is InputEventKey and event.pressed and event.keycode == KEY_SPACE:
+		var any_modal: bool = _buy_overlay.visible or _score_overlay.visible or _end_overlay.visible or (is_instance_valid(_pause_menu) and _pause_menu.visible)
+		if not any_modal and is_instance_valid(player) and player._spectating:
+			player.toggle_spectator_pov()
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		if _buy_overlay.visible:
 			_buy_overlay.visible = false
@@ -247,7 +289,10 @@ func _sync_modal_block() -> void:
 		var paused_open: bool = is_instance_valid(_pause_menu) and _pause_menu.visible
 		var radio_open: bool = is_instance_valid(_radio_panel) and _radio_panel.visible
 		var team_open: bool = is_instance_valid(_team_overlay) and _team_overlay.visible
-		touch_controls.input_blocked = _buy_overlay.visible or _score_overlay.visible or _end_overlay.visible or paused_open or radio_open or team_open
+		var editor_open: bool = is_instance_valid(_hud_editor) and _hud_editor.visible
+		var spectating: bool = is_instance_valid(player) and player._spectating
+		touch_controls.input_blocked = _buy_overlay.visible or _score_overlay.visible or _end_overlay.visible or paused_open or radio_open or team_open or editor_open or spectating
+		touch_controls.visible = not spectating and not editor_open
 
 func _build_top_bar() -> void:
 	_top_bar = PanelContainer.new()
@@ -293,6 +338,7 @@ func _build_top_bar() -> void:
 
 func _build_bottom_left() -> void:
 	var box := PanelContainer.new()
+	_bottom_left_panel = box
 	box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	box.offset_left = 18.0
 	box.offset_right = 278.0
@@ -358,6 +404,7 @@ func _make_bar(col: Color, max_v: float) -> ProgressBar:
 
 func _build_bottom_right() -> void:
 	var panel := PanelContainer.new()
+	_bottom_right_panel = panel
 	panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	panel.offset_left = -246.0
 	panel.offset_right = -18.0
@@ -536,51 +583,110 @@ func _build_radio_ui() -> void:
 func _build_spectator_bar() -> void:
 	_spec_bar = PanelContainer.new()
 	_spec_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_spec_bar.offset_left = -176.0
-	_spec_bar.offset_right = 176.0
-	_spec_bar.offset_top = -114.0
-	_spec_bar.offset_bottom = -64.0
+	_spec_bar.offset_left = -274.0
+	_spec_bar.offset_right = 274.0
+	_spec_bar.offset_top = -110.0
+	_spec_bar.offset_bottom = -14.0
 	_spec_bar.visible = false
-	UITheme.apply_lite_glass(_spec_bar, UITheme.SO2_PANEL, UITheme.SO2_ACCENT, 3, 1, 6)
+	UITheme.apply_lite_glass(_spec_bar, UITheme.SO2_PANEL, UITheme.SO2_ACCENT, 4, 1, 8)
 	add_child(_spec_bar)
 
-	var h := HBoxContainer.new()
-	h.alignment = BoxContainer.ALIGNMENT_CENTER
-	h.add_theme_constant_override("separation", 10)
-	_spec_bar.add_child(h)
+	var outer := HBoxContainer.new()
+	outer.alignment = BoxContainer.ALIGNMENT_CENTER
+	outer.add_theme_constant_override("separation", 10)
+	_spec_bar.add_child(outer)
 
 	var prev_b := Button.new()
 	prev_b.text = "◀"
-	prev_b.custom_minimum_size = Vector2(44, 34)
+	prev_b.custom_minimum_size = Vector2(42, 74)
 	UITheme.style_button(prev_b, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, UITheme.SO2_CARD, 2, 14, ALPHA_COL)
 	prev_b.pressed.connect(func():
 		if is_instance_valid(player):
 			player.cycle_spectator(-1)
 			AudioManager.play_ui("ui_click")
 	)
-	h.add_child(prev_b)
+	outer.add_child(prev_b)
 
-	_spec_name_lbl = UITheme.make_label("İZLENİYOR", 14, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	_spec_name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(_spec_name_lbl)
+	var cv := VBoxContainer.new()
+	cv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cv.alignment = BoxContainer.ALIGNMENT_CENTER
+	cv.add_theme_constant_override("separation", 5)
+	outer.add_child(cv)
+
+	var top_r := HBoxContainer.new()
+	top_r.add_theme_constant_override("separation", 8)
+	cv.add_child(top_r)
+
+	_spec_team_lbl = UITheme.make_label("CT • SAS", 11, ALPHA_COL, HORIZONTAL_ALIGNMENT_LEFT)
+	top_r.add_child(_spec_team_lbl)
+
+	_spec_name_lbl = UITheme.make_label("İZLENİYOR", 16, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
+	top_r.add_child(_spec_name_lbl)
+
+	_spec_callout_lbl = UITheme.make_label("", 11, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_LEFT)
+	top_r.add_child(_spec_callout_lbl)
+
+	var top_sp := Control.new()
+	top_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_r.add_child(top_sp)
+
+	_spec_stats_lbl = UITheme.make_label("0/0/0  •  $800", 12, UITheme.SO2_GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+	top_r.add_child(_spec_stats_lbl)
+
+	_spec_pov_btn = Button.new()
+	_spec_pov_btn.text = "3. ŞAHIS"
+	_spec_pov_btn.custom_minimum_size = Vector2(78, 26)
+	UITheme.style_button(_spec_pov_btn, UITheme.SO2_DARK_OPT, UITheme.SO2_ACCENT, UITheme.SO2_CARD, 2, 10, Color("#d8f4ff"))
+	_spec_pov_btn.pressed.connect(func():
+		if is_instance_valid(player):
+			player.toggle_spectator_pov()
+	)
+	top_r.add_child(_spec_pov_btn)
+
+	var bot_r := HBoxContainer.new()
+	bot_r.add_theme_constant_override("separation", 8)
+	cv.add_child(bot_r)
+
+	_spec_hp_lbl = UITheme.make_label("100 HP", 15, UITheme.GREEN, HORIZONTAL_ALIGNMENT_LEFT)
+	_spec_hp_lbl.custom_minimum_size = Vector2(58, 20)
+	bot_r.add_child(_spec_hp_lbl)
+
+	_spec_hp_bar = _make_bar(UITheme.GREEN, 100.0)
+	_spec_hp_bar.custom_minimum_size = Vector2(92, 8)
+	_spec_hp_bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	bot_r.add_child(_spec_hp_bar)
+
+	_spec_gear_lbl = UITheme.make_label("ZIRH YOK", 11, ALPHA_COL, HORIZONTAL_ALIGNMENT_LEFT)
+	_spec_gear_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bot_r.add_child(_spec_gear_lbl)
+
+	_spec_wpn_tex = TextureRect.new()
+	_spec_wpn_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_spec_wpn_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_spec_wpn_tex.custom_minimum_size = Vector2(74, 32)
+	_spec_wpn_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bot_r.add_child(_spec_wpn_tex)
+
+	_spec_wpn_lbl = UITheme.make_label("", 12, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT)
+	bot_r.add_child(_spec_wpn_lbl)
 
 	var next_b := Button.new()
 	next_b.text = "▶"
-	next_b.custom_minimum_size = Vector2(44, 34)
+	next_b.custom_minimum_size = Vector2(42, 74)
 	UITheme.style_button(next_b, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, UITheme.SO2_CARD, 2, 14, ALPHA_COL)
 	next_b.pressed.connect(func():
 		if is_instance_valid(player):
 			player.cycle_spectator(1)
 			AudioManager.play_ui("ui_click")
 	)
-	h.add_child(next_b)
+	outer.add_child(next_b)
 
 	_killer_card = PanelContainer.new()
 	_killer_card.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_killer_card.offset_left = -280.0
 	_killer_card.offset_right = 280.0
-	_killer_card.offset_top = -178.0
-	_killer_card.offset_bottom = -120.0
+	_killer_card.offset_top = -174.0
+	_killer_card.offset_bottom = -116.0
 	_killer_card.visible = false
 	_killer_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UITheme.apply_lite_glass(_killer_card, UITheme.SO2_PANEL, Color(1.0, 0.34, 0.28, 0.78), 3, 1, 8)
@@ -608,8 +714,8 @@ func _build_spectator_bar() -> void:
 	_dmg_report_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_dmg_report_panel.offset_left = -280.0
 	_dmg_report_panel.offset_right = 280.0
-	_dmg_report_panel.offset_top = -236.0
-	_dmg_report_panel.offset_bottom = -182.0
+	_dmg_report_panel.offset_top = -232.0
+	_dmg_report_panel.offset_bottom = -178.0
 	_dmg_report_panel.visible = false
 	_dmg_report_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UITheme.apply_lite_glass(_dmg_report_panel, UITheme.SO2_PANEL, UITheme.SO2_ACCENT, 3, 1, 8)
@@ -1527,13 +1633,78 @@ func _process(delta: float) -> void:
 		if float(pop["life"]) <= 0.0:
 			_dmg_popups.remove_at(i)
 	if is_instance_valid(player):
-		if is_instance_valid(_callout_lbl) and is_instance_valid(mm) and is_instance_valid(mm.map_node):
-			_callout_lbl.text = mm.map_node.get_callout_name(player.global_position)
 		var spectating: bool = player._spectating
+		if spectating != _last_spectating_state:
+			_last_spectating_state = spectating
+			_last_spec_sig = ""
+			_sync_modal_block()
+		var s_info: Dictionary = player.get_spectator_info() if spectating else {}
+		if is_instance_valid(_callout_lbl):
+			var s_co: String = str(s_info.get("callout", "")) if spectating else ""
+			if not s_co.is_empty():
+				_callout_lbl.text = s_co
+			elif is_instance_valid(mm) and is_instance_valid(mm.map_node):
+				_callout_lbl.text = mm.map_node.get_callout_name(player.global_position)
 		if is_instance_valid(_spec_bar):
-			_spec_bar.visible = spectating and not _end_overlay.visible
-			if _spec_bar.visible and is_instance_valid(_spec_name_lbl):
-				_spec_name_lbl.text = "İZLENİYOR: %s" % player.get_spectator_name()
+			var show_spec: bool = spectating and not _end_overlay.visible
+			_spec_bar.visible = show_spec
+			if show_spec:
+				var s_name: String = str(s_info.get("name", player.get_spectator_name()))
+				var s_team: int = int(s_info.get("team", player.team))
+				var s_hp: int = clampi(int(s_info.get("health", 0)), 0, 100)
+				var s_arm: int = clampi(int(s_info.get("armor", 0)), 0, 100)
+				var s_helm: bool = bool(s_info.get("has_helmet", false))
+				var s_kit: bool = bool(s_info.get("has_defuse_kit", false))
+				var s_c4: bool = bool(s_info.get("has_c4", false))
+				var s_wid: String = str(s_info.get("weapon_id", ""))
+				var s_cash: int = int(s_info.get("money", 0))
+				var s_k: int = int(s_info.get("kills", 0))
+				var s_a: int = int(s_info.get("assists", 0))
+				var s_d: int = int(s_info.get("deaths", 0))
+				var s_co2: String = str(s_info.get("callout", ""))
+				var s_fp: bool = bool(s_info.get("first_person", false))
+				var s_sig: String = "%s|%d|%d|%d|%s|%s|%s|%s|%d|%d|%d|%d|%s|%s" % [s_name, s_team, s_hp, s_arm, s_helm, s_kit, s_c4, s_wid, s_cash, s_k, s_a, s_d, s_co2, s_fp]
+				if s_sig != _last_spec_sig:
+					_last_spec_sig = s_sig
+					var t_col: Color = ALPHA_COL if s_team == 0 else UITheme.SO2_GOLD
+					var t_txt: String = "CT • SAS" if s_team == 0 else "T • PHOENIX"
+					if is_instance_valid(_spec_team_lbl):
+						_spec_team_lbl.text = t_txt
+						_spec_team_lbl.add_theme_color_override("font_color", t_col)
+					var sb_card: StyleBoxFlat = _spec_bar.get_theme_stylebox("panel") as StyleBoxFlat
+					if sb_card != null:
+						sb_card.border_color = t_col
+					if is_instance_valid(_spec_name_lbl):
+						_spec_name_lbl.text = s_name if not s_name.is_empty() else "İZLENİYOR"
+					if is_instance_valid(_spec_callout_lbl):
+						_spec_callout_lbl.text = ("• " + s_co2) if not s_co2.is_empty() else ""
+					if is_instance_valid(_spec_stats_lbl):
+						_spec_stats_lbl.text = "%d/%d/%d  •  $%d" % [s_k, s_a, s_d, s_cash]
+					if is_instance_valid(_spec_pov_btn):
+						_spec_pov_btn.text = "1. ŞAHIS" if s_fp else "3. ŞAHIS"
+					var hp_col: Color = UITheme.GREEN if s_hp > 50 else (UITheme.SO2_GOLD if s_hp > 25 else UITheme.RED)
+					if is_instance_valid(_spec_hp_lbl):
+						_spec_hp_lbl.text = "%d HP" % s_hp
+						_spec_hp_lbl.add_theme_color_override("font_color", hp_col)
+					if is_instance_valid(_spec_hp_bar):
+						_spec_hp_bar.value = float(s_hp)
+						var sb_hp: StyleBoxFlat = _spec_hp_bar.get_theme_stylebox("fill") as StyleBoxFlat
+						if sb_hp != null:
+							sb_hp.bg_color = hp_col
+					if is_instance_valid(_spec_gear_lbl):
+						var g_txt: String = ("ZIRH+KASK %d" % s_arm) if (s_arm > 0 and s_helm) else (("ZIRH %d" % s_arm) if s_arm > 0 else "ZIRH YOK")
+						if s_kit:
+							g_txt += " • İMHA KİTİ"
+						elif s_c4:
+							g_txt += " • C4"
+						_spec_gear_lbl.text = g_txt
+						_spec_gear_lbl.add_theme_color_override("font_color", UITheme.SO2_GOLD if s_c4 else ALPHA_COL)
+					var sw_data: Dictionary = WeaponDB.get_weapon(s_wid)
+					if is_instance_valid(_spec_wpn_lbl):
+						_spec_wpn_lbl.text = str(sw_data.get("name", s_wid.to_upper()))
+					if is_instance_valid(_spec_wpn_tex) and s_wid != _last_spec_wpn:
+						_last_spec_wpn = s_wid
+						_spec_wpn_tex.texture = _load_weapon_card_or_icon(s_wid, str(sw_data.get("icon", ""))) if not s_wid.is_empty() else null
 		if is_instance_valid(_killer_card) and is_instance_valid(mm):
 			var ki: Dictionary = mm.last_killer_info
 			var show_k: bool = spectating and not _end_overlay.visible and not ki.is_empty()
@@ -1576,12 +1747,19 @@ func _process(delta: float) -> void:
 			else:
 				_dmg_report_panel.visible = false
 				_last_dmg_report_sig = ""
+		if is_instance_valid(_bottom_left_panel):
+			_bottom_left_panel.visible = not spectating
+		if is_instance_valid(_bottom_right_panel):
+			_bottom_right_panel.visible = not spectating
 		if is_instance_valid(_slot_strip):
 			_slot_strip.visible = not spectating
 		if is_instance_valid(_radio_btn):
 			_radio_btn.visible = not spectating and not _end_overlay.visible
 		if spectating and is_instance_valid(_radio_panel) and _radio_panel.visible:
 			_radio_panel.visible = false
+		if is_instance_valid(touch_controls):
+			var editor_vis: bool = is_instance_valid(_hud_editor) and _hud_editor.visible
+			touch_controls.visible = not spectating and not editor_vis
 		var has_c4: bool = is_instance_valid(mm) and mm.bomb_carrier == player and not mm.bomb_planted
 		if player.has_defuse_kit != _last_kit_val or has_c4 != _last_c4_val:
 			_last_kit_val = player.has_defuse_kit
@@ -1778,13 +1956,21 @@ func _draw_radar(rect: Rect2) -> void:
 			draw_circle(fp, 5.2, Color(1.0, 0.42, 0.12, 0.52))
 			draw_arc(fp, 5.2, 0.0, TAU, 12, Color(1.0, 0.72, 0.22, 0.80), 1.0)
 
-	# Player position + facing cone
+	# Player position + facing cone (or watched spectator target)
 	if is_instance_valid(player) and player.is_alive():
 		var pp: Vector2 = map_to_ui.call(player.global_position)
 		var fwd: Vector3 = -player.global_basis.z
 		var f2: Vector2 = Vector2(fwd.x, fwd.z).normalized()
 		draw_line(pp, pp + f2 * 13.0, Color(0.24, 0.91, 0.60, 0.90), 2.0)
 		draw_circle(pp, 4.2, UITheme.GREEN)
+	elif is_instance_valid(player) and player._spectating:
+		var stgt: Node3D = player.get_spectator_target()
+		if is_instance_valid(stgt):
+			var sp_pos: Vector2 = map_to_ui.call(stgt.global_position)
+			var sfwd: Vector3 = -stgt.global_basis.z
+			var sf2: Vector2 = Vector2(sfwd.x, sfwd.z).normalized()
+			draw_line(sp_pos, sp_pos + sf2 * 14.0, Color(1.0, 1.0, 1.0, 0.92), 2.0)
+			draw_arc(sp_pos, 6.8, 0.0, TAU, 16, Color.WHITE, 1.8)
 
 func _draw_vignette(vs: Vector2) -> void:
 	var low_hp_a: float = 0.0

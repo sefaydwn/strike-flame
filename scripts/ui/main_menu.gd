@@ -93,6 +93,7 @@ var _nav_bars: Dictionary = {}
 var _pages: Dictionary = {}
 var _mode_overlay: Control
 var _missions_overlay: Control
+var _hud_editor: HudEditorOverlay
 var _toast_panel: PanelContainer
 var _toast_lbl: Label
 var _toast_tween: Tween
@@ -434,6 +435,14 @@ func _build_ui_root() -> void:
 	_build_sidebar()
 	_build_mode_overlay()
 	_build_missions_overlay()
+	_hud_editor = HudEditorOverlay.new()
+	_hud_editor.z_index = 60
+	_hud_editor.editor_closed.connect(func(saved: bool):
+		if saved:
+			_show_toast("Özel HUD düzeni kaydedildi")
+		_rebuild_settings_rows()
+	)
+	_ui.add_child(_hud_editor)
 	_build_toast()
 
 func _build_sidebar() -> void:
@@ -516,7 +525,7 @@ func _build_sidebar() -> void:
 	gap2.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(gap2)
 
-	var ver: Label = UITheme.make_label("v0.15.0", 11, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, false)
+	var ver: Label = UITheme.make_label("v0.16.0", 11, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, false)
 	ver.custom_minimum_size = Vector2(0, 26)
 	col.add_child(ver)
 
@@ -1772,6 +1781,26 @@ func _rebuild_settings_rows() -> void:
 					GameSettings.btn_opacity = val
 					GameSettings.save_settings()
 				)
+				var hud_row := HBoxContainer.new()
+				hud_row.custom_minimum_size = Vector2(0, 44)
+				hud_row.add_theme_constant_override("separation", 12)
+				var hud_title: Label = UITheme.make_label("Özel Dokunmatik HUD", 14, UITheme.TEXT_HI)
+				hud_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				hud_row.add_child(hud_title)
+				var ov_cnt: int = GameSettings.custom_hud_layout.size()
+				var hud_stat: Label = UITheme.make_label("Özel Düzen (%d)" % ov_cnt if ov_cnt > 0 else "Varsayılan", 12, Color("#3cd3e6") if ov_cnt > 0 else UITheme.TEXT_MID)
+				hud_row.add_child(hud_stat)
+				var hud_btn := Button.new()
+				hud_btn.text = "HUD DÜZENLE"
+				hud_btn.custom_minimum_size = Vector2(154, 34)
+				UITheme.style_button(hud_btn, UITheme.SO2_DARK_OPT, UITheme.SO2_ACCENT, UITheme.SO2_CARD, 2, 12, Color("#d8f4ff"))
+				hud_btn.pressed.connect(func():
+					AudioManager.play_ui("ui_click")
+					if is_instance_valid(_hud_editor):
+						_hud_editor.open_editor()
+				)
+				hud_row.add_child(hud_btn)
+				_set_rows_host.add_child(hud_row)
 				_add_segment_row("Dokunmatik Nişan Yardımı", ["KAPALI", "AÇIK"], 1 if GameSettings.aim_assist else 0, func(i: int):
 					GameSettings.aim_assist = (i == 1)
 					GameSettings.save_settings()
@@ -2016,13 +2045,13 @@ func _rebuild_chat_view() -> void:
 		UITheme.apply_lite_glass(item, UITheme.SO2_CARD, UITheme.SO2_ACCENT, 2, 1, 10)
 		var iv := VBoxContainer.new()
 		iv.add_theme_constant_override("separation", 3)
-		iv.add_child(UITheme.make_label("STRIKE FLAME v0.15.0", 14, Color.WHITE))
-		iv.add_child(UITheme.make_label("Bot ekonomisi, post-plant taktik ve silah toplama", 11, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_LEFT, false))
+		iv.add_child(UITheme.make_label("STRIKE FLAME v0.16.0", 14, Color.WHITE))
+		iv.add_child(UITheme.make_label("Özel mobil HUD düzenleyici ve gelişmiş izleyici kartı", 11, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_LEFT, false))
 		item.add_child(iv)
 		_chat_list_host.add_child(item)
 
 		_chat_detail_host.alignment = BoxContainer.ALIGNMENT_BEGIN
-		_chat_detail_host.add_child(UITheme.make_label("SİSTEM BİLDİRİMİ  •  v0.15.0", 20, UITheme.SO2_ACCENT))
+		_chat_detail_host.add_child(UITheme.make_label("SİSTEM BİLDİRİMİ  •  v0.16.0", 20, UITheme.SO2_ACCENT))
 		_chat_detail_host.add_child(_make_divider())
 		var note: Label = UITheme.make_label(
 			"• Gerçekçi PBR dokulu ve iskelet animasyonlu operatör modelleri (Alpha & Bravo) eklendi.\n" +

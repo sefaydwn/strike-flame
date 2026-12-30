@@ -2,6 +2,8 @@ extends Control
 class_name PauseMenu
 ## Lightweight frosted-glass Standoff 2 / CS2 pause menu with single-pass backdrop blur.
 
+signal hud_editor_requested
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -16,14 +18,14 @@ func _ready() -> void:
 	card.set_anchors_preset(Control.PRESET_CENTER)
 	card.offset_left = -228.0
 	card.offset_right = 228.0
-	card.offset_top = -280.0
-	card.offset_bottom = 280.0
+	card.offset_top = -296.0
+	card.offset_bottom = 296.0
 	UITheme.apply_lite_glass(card, UITheme.SO2_PANEL, UITheme.SO2_ACCENT, 3, 1, 24)
 	UITheme.add_panel_grain(card, 0.06)
 	add_child(card)
 
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 11)
+	v.add_theme_constant_override("separation", 9)
 	card.add_child(v)
 
 	var header: Label = UITheme.make_label("DURAKLATILDI", 28, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
@@ -63,6 +65,16 @@ func _ready() -> void:
 		GameSettings.save_settings()
 	)
 	v.add_child(aa)
+
+	var edit_hud := Button.new()
+	edit_hud.text = "HUD DÜZENLE"
+	edit_hud.custom_minimum_size = Vector2(0, 40)
+	UITheme.style_button(edit_hud, UITheme.SO2_DARK_OPT, UITheme.SO2_ACCENT, UITheme.SO2_CARD, 2, 14, Color("#d8f4ff"))
+	edit_hud.pressed.connect(func():
+		AudioManager.play_ui("ui_click")
+		hud_editor_requested.emit()
+	)
+	v.add_child(edit_hud)
 
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL

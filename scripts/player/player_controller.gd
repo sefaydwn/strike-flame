@@ -71,6 +71,7 @@ var _was_grounded := true
 var _step_timer := 0.0
 var _spectating := false
 var _spec_target: Node3D
+var _spec_first_person: bool = false
 var _flash_alpha := 0.0
 var _defusing := false
 var _planting: bool = false
@@ -1195,12 +1196,64 @@ func cycle_spectator(step: int = 1) -> void:
 	_spec_target = alive_list[idx]
 	AudioManager.play_ui("ui_select")
 
+func toggle_spectator_pov() -> bool:
+	_spec_first_person = not _spec_first_person
+	if is_inside_tree():
+		AudioManager.play_ui("ui_switch")
+	return _spec_first_person
+
+func is_spectator_first_person() -> bool:
+	return _spec_first_person
+
+func get_spectator_target() -> Node3D:
+	if is_instance_valid(_spec_target) and _spec_target.has_method("is_alive") and _spec_target.is_alive():
+		return _spec_target
+	return null
+
 func get_spectator_name() -> String:
 	if not is_instance_valid(_spec_target):
 		return ""
 	if _spec_target is CombatBot:
 		return (_spec_target as CombatBot).bot_name
 	return "TAKIM ARKADAŞI"
+
+func get_spectator_info() -> Dictionary:
+	if not _spectating or not is_instance_valid(_spec_target):
+		return {}
+	if _spec_target is CombatBot:
+		var bot := _spec_target as CombatBot
+		var mm: MatchManager = (get_tree().get_first_node_in_group("match_manager") as MatchManager) if is_inside_tree() else null
+		var k: int = 0
+		var a: int = 0
+		var d: int = 0
+		var has_c4: bool = false
+		var callout: String = ""
+		if is_instance_valid(mm):
+			if mm.stats.has(bot.bot_name):
+				var st: Dictionary = mm.stats[bot.bot_name] as Dictionary
+				k = int(st.get("kills", 0))
+				a = int(st.get("assists", 0))
+				d = int(st.get("deaths", 0))
+			has_c4 = (not mm.bomb_planted and mm.bomb_carrier == bot)
+			if is_instance_valid(mm.map_node) and bot.is_inside_tree():
+				callout = mm.map_node.get_callout_name(bot.global_position)
+		return {
+			"name": bot.bot_name,
+			"team": bot.team,
+			"health": bot.health,
+			"armor": bot.armor,
+			"has_helmet": bot.has_helmet,
+			"has_defuse_kit": bot.has_defuse_kit,
+			"has_c4": has_c4,
+			"weapon_id": bot.weapon_id,
+			"money": bot.bot_money,
+			"kills": k,
+			"assists": a,
+			"deaths": d,
+			"callout": callout,
+			"first_person": _spec_first_person,
+		}
+	return {}
 
 func _pick_spectator_target() -> Node3D:
 	var ally_grp: String = "team_alpha" if team == 0 else "team_bravo"
@@ -1214,7 +1267,26 @@ func _pick_spectator_target() -> Node3D:
 func _update_spectator() -> void:
 	if not is_instance_valid(_spec_target) or not _spec_target.is_alive():
 		_spec_target = _pick_spectator_target()
-	if is_instance_valid(_spec_target):
-		var back := _spec_target.global_basis.z.normalized()
-		camera.global_position = _spec_target.global_position + back * 3.8 + Vector3.UP * 2.2
+	if not is_instance_valid(_spec_target):
+		return
+	if _spec_first_person:
+		var fwd: Vector3 = (-_spec_target.global_basis.z).normalized()
+		var eye_pos: Vector3 = _spec_target.global_position + Vector3.UP * 1.56 + fwd * 0.24
+		camera.global_position = eye_pos
+		camera.look_at(eye_pos + fwd * 12.0, Vector3.UP)
+	else:
+		var back: Vector3 = _spec_target.global_basis.z.normalized()
+		var pivot: Vector3 = _spec_target.global_position + Vector3.UP * 1.55
+		var desired: Vector3 = _spec_target.global_position + back * 3.6 + Vector3.UP * 2.05
+		if is_inside_tree() and get_world_3d() != null and get_world_3d().direct_space_state != null:
+			var rq: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(pivot, desired, 1)
+			var excl: Array[RID] = [get_rid()]
+			if _spec_target is CollisionObject3D:
+				excl.append((_spec_target as CollisionObject3D).get_rid())
+			rq.exclude = excl
+			var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(rq)
+			if not hit.is_empty():
+				var hp: Vector3 = hit["position"] as Vector3
+				desired = hp - (desired - pivot).normalized() * 0.35
+		camera.global_position = desired
 		camera.look_at(_spec_target.global_position + Vector3.UP * 1.25, Vector3.UP)

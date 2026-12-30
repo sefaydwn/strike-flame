@@ -17,6 +17,34 @@ var fire_drag_aim := true # Standoff 2 style: hold fire button and drag to track
 var btn_scale: float = 1.0 # 0.75 - 1.35 touch button scale
 var btn_opacity: float = 0.90 # 0.35 - 1.0 touch button opacity
 
+const HUD_BUTTON_KEYS: Array[String] = ["joy", "fire", "fire_l", "aim", "walk", "jump", "crouch", "reload", "grenade", "inspect", "use"]
+const HUD_PRESETS: Dictionary = {
+	"default": {},
+	"claw_3": {
+		"fire_l": {"x": 0.14, "y": 0.22, "scale": 1.22, "alpha": 0.95},
+		"fire": {"x": 0.88, "y": 0.72, "scale": 0.88, "alpha": 0.75},
+		"aim": {"x": 0.90, "y": 0.44, "scale": 1.08, "alpha": 1.0},
+		"crouch": {"x": 0.78, "y": 0.80, "scale": 1.05, "alpha": 1.0},
+		"jump": {"x": 0.78, "y": 0.58, "scale": 1.05, "alpha": 1.0},
+		"reload": {"x": 0.80, "y": 0.33, "scale": 0.95, "alpha": 1.0},
+		"walk": {"x": 0.11, "y": 0.45, "scale": 0.95, "alpha": 0.90},
+		"joy": {"x": 0.16, "y": 0.74, "scale": 1.0, "alpha": 1.0},
+	},
+	"claw_4": {
+		"fire_l": {"x": 0.13, "y": 0.21, "scale": 1.28, "alpha": 1.0},
+		"fire": {"x": 0.91, "y": 0.78, "scale": 0.78, "alpha": 0.60},
+		"aim": {"x": 0.87, "y": 0.22, "scale": 1.18, "alpha": 1.0},
+		"crouch": {"x": 0.76, "y": 0.23, "scale": 1.08, "alpha": 1.0},
+		"jump": {"x": 0.89, "y": 0.43, "scale": 1.08, "alpha": 1.0},
+		"reload": {"x": 0.78, "y": 0.42, "scale": 0.96, "alpha": 1.0},
+		"grenade": {"x": 0.67, "y": 0.36, "scale": 0.95, "alpha": 1.0},
+		"walk": {"x": 0.24, "y": 0.24, "scale": 0.95, "alpha": 0.90},
+		"use": {"x": 0.62, "y": 0.62, "scale": 1.05, "alpha": 1.0},
+		"joy": {"x": 0.16, "y": 0.75, "scale": 1.0, "alpha": 1.0},
+	},
+}
+var custom_hud_layout: Dictionary = {}
+
 # Crosshair customization
 var crosshair_color := Color("#3de89a")
 var crosshair_size := 7.0
@@ -42,6 +70,49 @@ func _ready() -> void:
 	apply_audio()
 	apply_graphics()
 
+func _sanitize_hud_entry(raw: Dictionary) -> Dictionary:
+	return {
+		"x": clampf(float(raw.get("x", 0.5)), 0.06, 0.94),
+		"y": clampf(float(raw.get("y", 0.5)), 0.12, 0.90),
+		"scale": clampf(float(raw.get("scale", 1.0)), 0.65, 1.50),
+		"alpha": clampf(float(raw.get("alpha", 1.0)), 0.25, 1.0),
+	}
+
+func get_hud_button_override(key: String) -> Dictionary:
+	if custom_hud_layout.has(key) and custom_hud_layout[key] is Dictionary:
+		return _sanitize_hud_entry(custom_hud_layout[key] as Dictionary)
+	return {}
+
+func set_hud_button_override(key: String, pos_norm: Vector2, scale_mul: float = 1.0, alpha_mul: float = 1.0) -> void:
+	if not (key in HUD_BUTTON_KEYS):
+		return
+	custom_hud_layout[key] = _sanitize_hud_entry({
+		"x": pos_norm.x,
+		"y": pos_norm.y,
+		"scale": scale_mul,
+		"alpha": alpha_mul,
+	})
+
+func apply_hud_preset(preset_id: String, save_now: bool = true) -> void:
+	custom_hud_layout.clear()
+	if HUD_PRESETS.has(preset_id):
+		var preset: Dictionary = HUD_PRESETS[preset_id] as Dictionary
+		for raw_k in preset:
+			var k: String = str(raw_k)
+			if k in HUD_BUTTON_KEYS and preset[raw_k] is Dictionary:
+				custom_hud_layout[k] = _sanitize_hud_entry(preset[raw_k] as Dictionary)
+	if save_now:
+		save_settings()
+	else:
+		settings_changed.emit()
+
+func reset_hud_layout(save_now: bool = true) -> void:
+	custom_hud_layout.clear()
+	if save_now:
+		save_settings()
+	else:
+		settings_changed.emit()
+
 func load_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) != OK:
@@ -58,6 +129,16 @@ func load_settings() -> void:
 	fire_drag_aim = bool(cfg.get_value("controls", "fire_drag_aim", fire_drag_aim))
 	btn_scale = clampf(float(cfg.get_value("controls", "btn_scale", btn_scale)), 0.75, 1.35)
 	btn_opacity = clampf(float(cfg.get_value("controls", "btn_opacity", btn_opacity)), 0.35, 1.0)
+	var layout_json: String = str(cfg.get_value("hud_layout", "buttons_json", ""))
+	if not layout_json.is_empty():
+		var parsed: Variant = JSON.parse_string(layout_json)
+		if parsed is Dictionary:
+			custom_hud_layout.clear()
+			var pd: Dictionary = parsed as Dictionary
+			for raw_k in pd:
+				var k: String = str(raw_k)
+				if k in HUD_BUTTON_KEYS and pd[raw_k] is Dictionary:
+					custom_hud_layout[k] = _sanitize_hud_entry(pd[raw_k] as Dictionary)
 	crosshair_color = cfg.get_value("crosshair", "color", crosshair_color)
 	crosshair_size = float(cfg.get_value("crosshair", "size", crosshair_size))
 	crosshair_gap = float(cfg.get_value("crosshair", "gap", crosshair_gap))
@@ -90,6 +171,7 @@ func save_settings() -> void:
 	cfg.set_value("controls", "fire_drag_aim", fire_drag_aim)
 	cfg.set_value("controls", "btn_scale", btn_scale)
 	cfg.set_value("controls", "btn_opacity", btn_opacity)
+	cfg.set_value("hud_layout", "buttons_json", JSON.stringify(custom_hud_layout))
 	cfg.set_value("crosshair", "color", crosshair_color)
 	cfg.set_value("crosshair", "size", crosshair_size)
 	cfg.set_value("crosshair", "gap", crosshair_gap)
@@ -123,6 +205,7 @@ func reset_defaults() -> void:
 	fire_drag_aim = true
 	btn_scale = 1.0
 	btn_opacity = 0.90
+	custom_hud_layout.clear()
 	crosshair_color = Color("#3de89a")
 	crosshair_size = 7.0
 	crosshair_gap = 4.5

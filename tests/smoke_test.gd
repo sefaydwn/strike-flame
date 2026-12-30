@@ -909,6 +909,86 @@ func _run() -> void:
 	dummy_p.free()
 	mm_test.free()
 
+	# v0.16.0: Custom mobile HUD layout editor & tactical spectator card
+	var gs_h: Node = root.get_node_or_null("GameSettings")
+	_check(gs_h != null, "GameSettings autoload accessible for HUD layout tests")
+	if gs_h != null:
+		var prev_lh: bool = bool(gs_h.get("left_handed"))
+		var prev_sc: float = float(gs_h.get("btn_scale"))
+		var prev_op: float = float(gs_h.get("btn_opacity"))
+		gs_h.set("left_handed", false)
+		gs_h.set("btn_scale", 1.0)
+		gs_h.set("btn_opacity", 0.90)
+		gs_h.call("apply_hud_preset", "claw_4", false)
+		var fl_ov: Dictionary = gs_h.call("get_hud_button_override", "fire_l") as Dictionary
+		_check(not fl_ov.is_empty() and is_equal_approx(float(fl_ov["x"]), 0.13) and is_equal_approx(float(fl_ov["scale"]), 1.28), "claw_4 preset sets fire_l override")
+		gs_h.call("set_hud_button_override", "fire", Vector2(2.0, -1.0), 3.0, 0.05)
+		var clamp_ov: Dictionary = gs_h.call("get_hud_button_override", "fire") as Dictionary
+		_check(is_equal_approx(float(clamp_ov["x"]), 0.94) and is_equal_approx(float(clamp_ov["y"]), 0.12) and is_equal_approx(float(clamp_ov["scale"]), 1.50) and is_equal_approx(float(clamp_ov["alpha"]), 0.25), "set_hud_button_override clamps pos/scale/alpha bounds")
+
+		var tc_script: GDScript = load("res://scripts/ui/touch_controls.gd") as GDScript
+		var tc_h: Control = tc_script.new() as Control
+		var test_sr := Rect2(Vector2(20.0, 10.0), Vector2(1240.0, 700.0))
+		var tc_c: Vector2 = tc_h.call("_btn_center", "fire", test_sr) as Vector2
+		var exp_c: Vector2 = test_sr.position + Vector2(0.94, 0.12) * test_sr.size
+		_check(tc_c.distance_to(exp_c) < 0.5, "TouchControls._btn_center applies custom override position")
+		var tc_r_ov: float = float(tc_h.call("_btn_rad", "fire", test_sr))
+		var tc_a_ov: float = float(tc_h.call("_btn_alpha", "fire"))
+		gs_h.call("reset_hud_layout", false)
+		_check((gs_h.get("custom_hud_layout") as Dictionary).is_empty(), "reset_hud_layout empties custom_hud_layout")
+		var tc_r_def: float = float(tc_h.call("_btn_rad", "fire", test_sr))
+		_check(is_equal_approx(tc_r_ov, tc_r_def * 1.50) and is_equal_approx(tc_a_ov, 0.90 * 0.25), "TouchControls applies custom scale & alpha multipliers")
+		tc_h.free()
+
+		var ed_script: GDScript = load("res://scripts/ui/hud_editor_overlay.gd") as GDScript
+		var ed_h: Control = ed_script.new() as Control
+		root.add_child(ed_h)
+		ed_h.call("open_editor")
+		ed_h.call("apply_preset_draft", "claw_3")
+		var draft_fl: Dictionary = ed_h.call("get_draft_entry", "fire_l") as Dictionary
+		_check(not draft_fl.is_empty() and is_equal_approx(float(draft_fl.get("scale", 0.0)), 1.22), "HudEditorOverlay applies claw_3 draft preset")
+		ed_h.call("select_button", "aim")
+		_check(str(ed_h.get("_selected_key")) == "aim", "HudEditorOverlay.select_button updates _selected_key")
+		ed_h.call("close_editor", false)
+		_check((gs_h.get("custom_hud_layout") as Dictionary).is_empty(), "HudEditorOverlay cancel leaves GameSettings unchanged")
+		ed_h.queue_free()
+
+		gs_h.set("left_handed", prev_lh)
+		gs_h.set("btn_scale", prev_sc)
+		gs_h.set("btn_opacity", prev_op)
+
+	var spec_bot: Node3D = (load("res://scripts/ai/combat_bot.gd") as GDScript).new() as Node3D
+	spec_bot.set("bot_name", "ŞAHİN")
+	spec_bot.set("team", 0)
+	spec_bot.set("health", 74)
+	spec_bot.set("armor", 85)
+	spec_bot.set("has_helmet", true)
+	spec_bot.set("has_defuse_kit", true)
+	spec_bot.set("weapon_id", "m4a1_s")
+	spec_bot.set("bot_money", 4200)
+	var sp_pl: Node = (load("res://scripts/player/player_controller.gd") as GDScript).new()
+	sp_pl.set("_spectating", true)
+	sp_pl.set("_spec_target", spec_bot)
+	_check(not bool(sp_pl.call("is_spectator_first_person")), "Spectator POV starts in 3rd person")
+	_check(bool(sp_pl.call("toggle_spectator_pov")) and bool(sp_pl.call("is_spectator_first_person")), "toggle_spectator_pov switches to 1st person")
+	_check(not bool(sp_pl.call("toggle_spectator_pov")), "toggle_spectator_pov switches back to 3rd person")
+	var s_inf: Dictionary = sp_pl.call("get_spectator_info") as Dictionary
+	_check(str(s_inf.get("name", "")) == "ŞAHİN" and int(s_inf.get("health", 0)) == 74 and int(s_inf.get("armor", 0)) == 85 and bool(s_inf.get("has_helmet", false)) and bool(s_inf.get("has_defuse_kit", false)) and str(s_inf.get("weapon_id", "")) == "m4a1_s" and int(s_inf.get("money", 0)) == 4200, "PlayerController.get_spectator_info reports full bot telemetry")
+	sp_pl.free()
+	spec_bot.free()
+
+	var hud_h: Control = (load("res://scripts/ui/hud_controller.gd") as GDScript).new() as Control
+	var pm_h: Control = (load("res://scripts/ui/pause_menu.gd") as GDScript).new() as Control
+	root.add_child(hud_h)
+	root.add_child(pm_h)
+	var sw_tex: TextureRect = hud_h.get("_spec_wpn_tex") as TextureRect
+	_check(is_instance_valid(hud_h.get("_spec_bar") as Node) and is_instance_valid(hud_h.get("_spec_hp_bar") as Node) and is_instance_valid(hud_h.get("_spec_pov_btn") as Node) and is_instance_valid(hud_h.get("_hud_editor") as Node), "HUDController builds upgraded spectator card & HudEditorOverlay")
+	_check(is_instance_valid(sw_tex) and sw_tex.expand_mode == TextureRect.EXPAND_IGNORE_SIZE, "Spectator weapon card TextureRect uses EXPAND_IGNORE_SIZE")
+	_check(pm_h.has_signal("hud_editor_requested"), "PauseMenu exposes hud_editor_requested signal")
+	hud_h.queue_free()
+	pm_h.queue_free()
+	await process_frame
+
 	_done = true
 	if _fails > 0:
 		push_error("Smoke tests finished with %d failure(s) out of %d checks." % [_fails, _checks])
