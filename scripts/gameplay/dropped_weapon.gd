@@ -90,3 +90,25 @@ func pickup(player: PlayerController) -> void:
 		var wn: String = str(w_data.get("name", weapon_id.to_upper()))
 		mm.round_banner.emit("SİLAH DEĞİŞTİRİLDİ" if swapped else "SİLAH ALINDI", wn, Color("#3de89a"))
 	queue_free()
+
+func pickup_by_bot(bot: CombatBot) -> bool:
+	if not can_be_picked_up() or not is_instance_valid(bot) or not bot.is_alive():
+		return false
+	if WeaponDB.get_weapon_tier(weapon_id) <= WeaponDB.get_weapon_tier(bot.weapon_id):
+		return false
+	_picked = true
+	var old_w: String = bot.weapon_id
+	var old_data: Dictionary = WeaponDB.get_weapon(old_w)
+	var mm: MatchManager = (get_tree().get_first_node_in_group("match_manager") as MatchManager) if is_inside_tree() else null
+	if str(old_data.get("slot", "")) == "primary" and old_w != weapon_id and is_inside_tree() and get_tree().current_scene != null:
+		var dw_old := DroppedWeapon.new()
+		dw_old.weapon_id = old_w
+		dw_old.pickup_lock = 0.85
+		var drop_base: Vector3 = mm.snap_to_floor(bot.global_position) if is_instance_valid(mm) else bot.global_position
+		dw_old.position = drop_base + Vector3(0.0, 0.03, 0.0)
+		get_tree().current_scene.add_child(dw_old)
+	bot.equip_scavenged_weapon(weapon_id)
+	if is_inside_tree():
+		AudioManager.play_3d("ui_switch", global_position, -6.0, 0.05, 18.0)
+	queue_free()
+	return true

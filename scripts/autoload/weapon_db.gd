@@ -553,3 +553,20 @@ static func calc_armored_damage(amount: int, cur_armor: int, has_helmet: bool, i
 		hp_dmg = maxi(int(round(lerpf(float(amount), float(hp_dmg), absorbed_ratio))), 1)
 		armor_cost = cur_armor
 	return Vector2i(hp_dmg, armor_cost)
+
+static func get_weapon_tier(w_id: String) -> int:
+	match w_id:
+		"awp":
+			return 6
+		"ak47", "m4a1_s", "m4a4":
+			return 5
+		"famas", "p90", "ssg08":
+			return 4
+		"mp9", "nova":
+			return 3
+		"desert_eagle":
+			return 2
+		"usp_s", "glock_18":
+			return 1
+		_:
+			return 0

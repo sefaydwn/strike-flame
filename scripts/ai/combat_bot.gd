@@ -20,6 +20,10 @@ var squad_slot := 0
 var assigned_site := "A"
 var stationary_target := false
 var passive_target: bool = false
+var bot_money: int = 800
+var survived_last_round: bool = false
+var _relay_cooldown: float = 0.0
+var _scavenge_check_timer: float = 0.0
 
 var _alive := true
 var _nav: NavigationAgent3D
@@ -152,13 +156,92 @@ func _turn_toward(world_pos: Vector3, turn_speed: float, delta: float) -> float:
 	rotation.y += step
 	return absf(diff_ang - step)
 
-func reset_bot(spawn_pos: Vector3, yaw: float, new_weapon: String) -> void:
+func equip_scavenged_weapon(new_w_id: String) -> void:
+	weapon_id = new_w_id
+	_equip_weapon_visual(weapon_id)
+
+func notify_ally_callout(pos: Vector3, source: Node3D = null) -> void:
+	if not _alive or passive_target or stationary_target:
+		return
+	if is_instance_valid(_target) and _has_los(_target):
+		return
+	_alert_pos = pos
+	_alert_timer = maxf(_alert_timer, 2.5)
+	if is_instance_valid(source):
+		_alert_target = source
+
+static func compute_tactical_ring_offset(slot: int, is_attacker: bool) -> Vector3:
+	var rad: float = (5.8 + float(slot % 2) * 1.4) if is_attacker else (5.0 + float(slot % 2) * 1.3)
+	var ang: float = (float(slot) * 1.55 + 0.65) if is_attacker else (float(slot) * 1.65 + 0.2)
+	return Vector3(cos(ang) * rad, 0.0, sin(ang) * rad)
+
+func _get_post_plant_anchor(bomb_p: Vector3, is_attacker: bool) -> Vector3:
+	var off: Vector3 = compute_tactical_ring_offset(squad_slot, is_attacker)
+	var raw: Vector3 = bomb_p + off
+	if is_inside_tree() and get_world_3d() != null:
+		var nav_map: RID = get_world_3d().navigation_map
+		if nav_map.is_valid():
+			var snapped: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, raw)
+			var d_xz: float = Vector2(snapped.x - bomb_p.x, snapped.z - bomb_p.z).length()
+			if d_xz >= 2.5 and d_xz <= 12.0:
+				return snapped
+	return bomb_p + off.normalized() * 3.5
+
+func _pick_designated_defuser(mm: MatchManager) -> CombatBot:
+	if not is_instance_valid(mm):
+		return self
+	var best: CombatBot = null
+	var best_score: float = 99999.0
+	for b in mm.bots:
+		if not is_instance_valid(b) or not b.is_alive() or b.team == mm.attacking_team:
+			continue
+		var d: float = b.global_position.distance_to(mm.bomb_pos)
+		var sc: float = d - (8.0 if b.has_defuse_kit else 0.0)
+		if best == null or sc < best_score - 0.01 or (absf(sc - best_score) <= 0.01 and b.squad_slot < best.squad_slot):
+			best_score = sc
+			best = b
+	return best if best != null else self
+
+func _find_upgrade_weapon() -> DroppedWeapon:
+	if _is_defusing or _plant_timer > 0.0 or passive_target or stationary_target or not is_inside_tree():
+		return null
+	var cur_tier: int = WeaponDB.get_weapon_tier(weapon_id)
+	var max_r: float = 11.0 if cur_tier < 5 else 4.5
+	var best: DroppedWeapon = null
+	var best_tier: int = cur_tier
+	var best_d: float = max_r
+	for node in get_tree().get_nodes_in_group("dropped_weapons"):
+		if not is_instance_valid(node) or not (node is DroppedWeapon):
+			continue
+		var dw := node as DroppedWeapon
+		if not dw.can_be_picked_up():
+			continue
+		if absf(dw.global_position.y - global_position.y) >= 1.8:
+			continue
+		var d: float = global_position.distance_to(dw.global_position)
+		if d >= max_r:
+			continue
+		var t: int = WeaponDB.get_weapon_tier(dw.weapon_id)
+		if t > best_tier or (t == best_tier and t > cur_tier and d < best_d):
+			best_tier = t
+			best_d = d
+			best = dw
+	return best
+
+func reset_bot(spawn_pos: Vector3, yaw: float, new_weapon: String, buy_cfg: Dictionary = {}) -> void:
 	_alive = true
 	health = 100
-	var is_pistol: bool = new_weapon in ["usp_s", "glock_18", "desert_eagle"]
-	armor = 0 if is_pistol else 100
-	has_helmet = new_weapon in ["ak47", "m4a4", "m4a1_s", "famas", "awp", "ssg08", "p90"]
-	has_defuse_kit = (team == 0 and not is_pistol and randf() < 0.55)
+	if buy_cfg.is_empty():
+		var is_pistol: bool = new_weapon in ["usp_s", "glock_18", "desert_eagle"]
+		armor = 0 if is_pistol else 100
+		has_helmet = new_weapon in ["ak47", "m4a4", "m4a1_s", "famas", "awp", "ssg08", "p90"]
+		has_defuse_kit = (team == 0 and not is_pistol and randf() < 0.55)
+		_has_nade = true
+	else:
+		armor = int(buy_cfg.get("armor", 0))
+		has_helmet = bool(buy_cfg.get("has_helmet", false))
+		has_defuse_kit = bool(buy_cfg.get("has_defuse_kit", false))
+		_has_nade = bool(buy_cfg.get("has_nade", false))
 	weapon_id = new_weapon
 	_target = null
 	_blind_timer = 0.0
@@ -166,7 +249,6 @@ func reset_bot(spawn_pos: Vector3, yaw: float, new_weapon: String) -> void:
 	_spotted_timer = 0.0
 	_shot_timer = randf_range(0.55, 1.1)
 	_burst_left = 0
-	_has_nade = true
 	_crouch_blend = 0.0
 	_combat_crouch = false
 	_crouch_timer = 0.0
@@ -180,6 +262,8 @@ func reset_bot(spawn_pos: Vector3, yaw: float, new_weapon: String) -> void:
 	_alert_timer = 0.0
 	_alert_target = null
 	_last_seen_target = null
+	_relay_cooldown = 0.0
+	_scavenge_check_timer = randf_range(0.2, 0.6)
 	_last_pos_chk = spawn_pos
 	if is_instance_valid(_cap_shape) and is_instance_valid(_col_shape):
 		_cap_shape.height = 1.76
@@ -488,6 +572,8 @@ func _physics_process(delta: float) -> void:
 	_alert_timer = maxf(_alert_timer - delta, 0.0)
 	if _alert_timer <= 0.0:
 		_alert_target = null
+	_relay_cooldown = maxf(_relay_cooldown - delta, 0.0)
+	_scavenge_check_timer = maxf(_scavenge_check_timer - delta, 0.0)
 
 	_retarget_timer -= delta
 	if _retarget_timer <= 0.0 or not is_instance_valid(_target) or not _target.is_alive():
@@ -515,6 +601,12 @@ func _physics_process(delta: float) -> void:
 		_plant_timer = 0.0
 		_spotted_timer = 1.6
 		var tpos: Vector3 = _target.global_position
+		if _relay_cooldown <= 0.0 and is_instance_valid(mm):
+			_relay_cooldown = 1.8
+			for ally in mm.bots:
+				if is_instance_valid(ally) and ally != self and ally.is_alive() and ally.team == team:
+					if global_position.distance_to(ally.global_position) <= 22.0:
+						ally.notify_ally_callout(tpos, _target)
 		if _is_defusing and enemy_dist < 12.0 and is_instance_valid(mm):
 			mm.cancel_defuse(team)
 			_is_defusing = false
@@ -570,8 +662,18 @@ func _physics_process(delta: float) -> void:
 		_combat_crouch = false
 		var goal: Vector3 = _get_objective_pos(mm)
 		_move_toward_point(goal, move_spd, delta)
+		if _scavenge_check_timer <= 0.0:
+			_scavenge_check_timer = 0.45
+			var dw_up: DroppedWeapon = _find_upgrade_weapon()
+			if dw_up != null and global_position.distance_to(dw_up.global_position) < 2.1:
+				dw_up.pickup_by_bot(self)
 		if _alert_timer > 0.0:
 			_turn_toward(_alert_pos, 7.5, delta)
+		elif is_instance_valid(mm) and mm.bomb_planted and Vector2(goal.x - global_position.x, goal.z - global_position.z).length() < 1.8:
+			if team == mm.attacking_team:
+				_turn_toward(mm.bomb_pos, 6.0, delta)
+			else:
+				_turn_toward(global_position + (global_position - mm.bomb_pos), 6.0, delta)
 		_handle_bomb_objective(mm)
 
 	# Escape active Molotov fire pools swiftly BEFORE stepping motion!
@@ -751,7 +853,23 @@ func _get_objective_pos(mm: MatchManager) -> Vector3:
 		return global_position
 	var sites: Dictionary = map.get_bombsite_positions()
 	if is_instance_valid(mm) and mm.bomb_planted:
-		return mm.bomb_pos
+		if team == mm.attacking_team:
+			if mm.defusing:
+				var pusher: CombatBot = self
+				var best_pd: float = global_position.distance_to(mm.bomb_pos)
+				for b in mm.bots:
+					if is_instance_valid(b) and b.is_alive() and b.team == team:
+						var bd: float = b.global_position.distance_to(mm.bomb_pos)
+						if bd < best_pd:
+							best_pd = bd
+							pusher = b
+				if pusher == self:
+					return mm.bomb_pos
+			return _get_post_plant_anchor(mm.bomb_pos, true)
+		else:
+			if (not mm.defusing) and _pick_designated_defuser(mm) == self:
+				return mm.bomb_pos
+			return _get_post_plant_anchor(mm.bomb_pos, false)
 	if is_instance_valid(mm) and mm.bomb_dropped and team == mm.attacking_team:
 		# Nearest alive attacking bot rushes to recover dropped C4
 		var best_bot: CombatBot = self
@@ -764,6 +882,10 @@ func _get_objective_pos(mm: MatchManager) -> Vector3:
 					best_bot = b
 		if best_bot == self:
 			return mm.dropped_bomb_pos
+	if not (is_instance_valid(mm) and mm.bomb_carrier == self):
+		var dw_scav: DroppedWeapon = _find_upgrade_weapon()
+		if dw_scav != null:
+			return dw_scav.global_position
 	if sites.is_empty():
 		return global_position
 	var sk: String = assigned_site if sites.has(assigned_site) else str(sites.keys()[0])
@@ -776,9 +898,18 @@ func _get_objective_pos(mm: MatchManager) -> Vector3:
 func _handle_bomb_objective(mm: MatchManager) -> void:
 	if not is_instance_valid(mm) or (mm.mode != "5v5" and mm.mode != "2v2"):
 		return
-	if team != mm.attacking_team and mm.bomb_planted and not _is_defusing:
+	if team != mm.attacking_team and mm.bomb_planted and not _is_defusing and not mm.defusing:
 		if global_position.distance_to(mm.bomb_pos) < 3.4:
-			_is_defusing = mm.begin_defuse(team, has_defuse_kit, self)
+			var allow_defuse: bool = (_pick_designated_defuser(mm) == self)
+			if not allow_defuse:
+				allow_defuse = true
+				for b in mm.bots:
+					if is_instance_valid(b) and b != self and b.is_alive() and b.team == team:
+						if b.global_position.distance_to(mm.bomb_pos) < 4.5:
+							allow_defuse = false
+							break
+			if allow_defuse:
+				_is_defusing = mm.begin_defuse(team, has_defuse_kit, self)
 
 func _find_target() -> Node3D:
 	var best: Node3D = null

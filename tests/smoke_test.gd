@@ -777,6 +777,133 @@ func _run() -> void:
 	_check(bool(pl_script.call("is_knife_backstab", Vector3(0.0, 0.0, -1.0), Vector3(0.0, 0.0, -1.0))), "Knife backstab detects attack from behind")
 	_check(not bool(pl_script.call("is_knife_backstab", Vector3(0.0, 0.0, -1.0), Vector3(0.0, 0.0, 1.0))), "Knife backstab rejects frontal attack")
 	_check(dummy_p.has_method("quick_switch") and dummy_p.has_method("drop_primary_weapon") and dummy_p.has_method("set_grenade_aiming"), "PlayerController exposes Q-switch, drop, and grenade arc API")
+	# v0.15.0: Bot economy, post-plant coordination, scavenging & callout relay
+	var wdb_s: GDScript = load("res://scripts/autoload/weapon_db.gd") as GDScript
+	var t_knife: int = int(wdb_s.call("get_weapon_tier", "knife"))
+	var t_usp: int = int(wdb_s.call("get_weapon_tier", "usp_s"))
+	var t_deagle: int = int(wdb_s.call("get_weapon_tier", "desert_eagle"))
+	var t_mp9: int = int(wdb_s.call("get_weapon_tier", "mp9"))
+	var t_famas: int = int(wdb_s.call("get_weapon_tier", "famas"))
+	var t_ak: int = int(wdb_s.call("get_weapon_tier", "ak47"))
+	var t_awp: int = int(wdb_s.call("get_weapon_tier", "awp"))
+	_check(t_knife < t_usp and t_usp < t_deagle and t_deagle < t_mp9 and t_mp9 < t_famas and t_famas < t_ak and t_ak < t_awp, "WeaponDB.get_weapon_tier strictly orders tiers")
+
+	mm_test.set("mode", "5v5")
+	mm_test.set("attacking_team", 1)
+	mm_test.set("overtime_level", 0)
+	mm_test.set("round_num", 1)
+	var b_econ: Node = (load("res://scripts/ai/combat_bot.gd") as GDScript).new()
+	b_econ.set("team", 1)
+	b_econ.set("squad_slot", 0)
+	b_econ.set("bot_money", 800)
+	var cfg_pistol: Dictionary = mm_test.call("_plan_bot_buy", b_econ, true, false, 800, false) as Dictionary
+	_check(str(cfg_pistol.get("weapon", "")) == "glock_18" and int(cfg_pistol.get("armor", 0)) == 100 and int(b_econ.get("bot_money")) == 150, "Bot pistol round buys armor and leaves $150")
+	b_econ.set("bot_money", 1400)
+	b_econ.set("survived_last_round", false)
+	var cfg_eco: Dictionary = mm_test.call("_plan_bot_buy", b_econ, false, false, 1400, false) as Dictionary
+	_check(str(cfg_eco.get("weapon", "")) == "glock_18" and int(cfg_eco.get("armor", 0)) == 0 and int(b_econ.get("bot_money")) == 1400, "Bot eco round saves $1400 and keeps starter pistol")
+	b_econ.set("bot_money", 4800)
+	var cfg_full: Dictionary = mm_test.call("_plan_bot_buy", b_econ, false, false, 4800, true) as Dictionary
+	_check(int(wdb_s.call("get_weapon_tier", str(cfg_full.get("weapon", "")))) >= 4 and int(cfg_full.get("armor", 0)) == 100 and bool(cfg_full.get("has_helmet", false)), "Bot full-buy purchases tier>=4 weapon + vesthelm")
+	b_econ.set("survived_last_round", true)
+	b_econ.set("weapon_id", "ak47")
+	b_econ.set("armor", 80)
+	b_econ.set("has_helmet", true)
+	b_econ.set("bot_money", 2000)
+	var cfg_keep: Dictionary = mm_test.call("_plan_bot_buy", b_econ, false, true, 2000, false) as Dictionary
+	_check(str(cfg_keep.get("weapon", "")) == "ak47" and int(cfg_keep.get("armor", 0)) == 80, "Surviving rifle bot retains AK-47 and armor")
+
+	mm_test.set("state", "LIVE")
+	mm_test.set("score_alpha", 0)
+	mm_test.set("score_bravo", 0)
+	mm_test.set("_bomb_planted_this_round", true)
+	var tls: Array = mm_test.get("_team_loss_streak") as Array
+	tls[0] = 0
+	tls[1] = 0
+	b_econ.set("bot_money", 1000)
+	b_econ.set("_alive", true)
+	bot_k.set("bot_money", 1000)
+	bot_k.set("_alive", true)
+	var mm_bots: Array = mm_test.get("bots") as Array
+	mm_bots.clear()
+	mm_bots.append(bot_k)
+	mm_bots.append(b_econ)
+	mm_test.call("on_elimination", bot_k, bot_v, false, "mp9")
+	_check(int(bot_k.get("bot_money")) == 1600, "Bot kill awards MP9 $600 kill_reward")
+	mm_test.call("_end_round", 0, "CT • SAS EKİBİ KAZANDI")
+	_check(int(bot_k.get("bot_money")) == 4850 and bool(bot_k.get("survived_last_round")), "Winning bot receives $3250 and survived_last_round=true")
+	_check(int(b_econ.get("bot_money")) == 3200, "Losing T bot after plant receives $1400+$800 loss bonus")
+	mm_bots.clear()
+
+	var cb_script: GDScript = load("res://scripts/ai/combat_bot.gd") as GDScript
+	var ring_atk_ok: bool = true
+	var ring_def_ok: bool = true
+	var seen_atk: Array[Vector3] = []
+	for s_i in range(4):
+		var oa: Vector3 = cb_script.call("compute_tactical_ring_offset", s_i, true) as Vector3
+		var od: Vector3 = cb_script.call("compute_tactical_ring_offset", s_i, false) as Vector3
+		if Vector2(oa.x, oa.z).length() < 4.5:
+			ring_atk_ok = false
+		if Vector2(od.x, od.z).length() < 4.5:
+			ring_def_ok = false
+		for prev_o in seen_atk:
+			if prev_o.distance_to(oa) < 1.0:
+				ring_atk_ok = false
+		seen_atk.append(oa)
+	_check(ring_atk_ok and ring_def_ok, "Post-plant ring offsets are distinct and >=4.5m from bomb")
+
+	var bot_ct_nokit: Node3D = cb_script.new() as Node3D
+	var bot_ct_kit: Node3D = cb_script.new() as Node3D
+	var dw_script: GDScript = load("res://scripts/gameplay/dropped_weapon.gd") as GDScript
+	var dw_ak: Node3D = dw_script.new() as Node3D
+	var dw_mp9: Node3D = dw_script.new() as Node3D
+	root.add_child(bot_ct_nokit)
+	root.add_child(bot_ct_kit)
+	root.add_child(dw_ak)
+	root.add_child(dw_mp9)
+	bot_ct_nokit.set("team", 0)
+	bot_ct_nokit.set("squad_slot", 0)
+	bot_ct_nokit.set("_alive", true)
+	bot_ct_nokit.set("has_defuse_kit", false)
+	bot_ct_nokit.set("weapon_id", "usp_s")
+	bot_ct_nokit.global_position = Vector3(7.0, 0.0, 0.0)
+	bot_ct_kit.set("team", 0)
+	bot_ct_kit.set("squad_slot", 1)
+	bot_ct_kit.set("_alive", true)
+	bot_ct_kit.set("has_defuse_kit", true)
+	bot_ct_kit.set("weapon_id", "usp_s")
+	bot_ct_kit.global_position = Vector3(10.0, 0.0, 0.0)
+	mm_test.set("bomb_pos", Vector3.ZERO)
+	mm_bots.append(bot_ct_nokit)
+	mm_bots.append(bot_ct_kit)
+	var chosen_defuser: Variant = bot_ct_nokit.call("_pick_designated_defuser", mm_test)
+	_check(chosen_defuser == bot_ct_kit, "Designated defuser prefers defuse kit holder")
+	mm_bots.clear()
+
+	dw_ak.set("weapon_id", "ak47")
+	dw_ak.set("pickup_lock", 0.0)
+	dw_mp9.set("weapon_id", "mp9")
+	dw_mp9.set("pickup_lock", 0.0)
+	var picked_up: bool = bool(dw_ak.call("pickup_by_bot", bot_ct_nokit))
+	_check(picked_up and str(bot_ct_nokit.get("weapon_id")) == "ak47", "Bot with usp_s scavenges AK-47 upgrade")
+	var picked_down: bool = bool(dw_mp9.call("pickup_by_bot", bot_ct_nokit))
+	_check(not picked_down and str(bot_ct_nokit.get("weapon_id")) == "ak47", "Bot with AK-47 rejects MP9 downgrade")
+
+	bot_ct_kit.set("passive_target", false)
+	bot_ct_kit.set("stationary_target", false)
+	bot_ct_kit.set("_alert_timer", 0.0)
+	bot_ct_kit.call("notify_ally_callout", Vector3(12.0, 0.0, 4.0), bot_v)
+	_check(float(bot_ct_kit.get("_alert_timer")) > 0.0, "notify_ally_callout sets _alert_timer > 0")
+
+	if is_instance_valid(dw_ak):
+		dw_ak.queue_free()
+	if is_instance_valid(dw_mp9):
+		dw_mp9.queue_free()
+	bot_ct_nokit.queue_free()
+	bot_ct_kit.queue_free()
+	await process_frame
+
+	b_econ.free()
 	bot_k.free()
 	bot_v.free()
 	dummy_p.free()

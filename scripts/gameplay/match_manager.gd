@@ -57,6 +57,7 @@ var _plant_pos: Vector3 = Vector3.ZERO
 var _plant_actor: Node = null
 var _defuse_actor: Node = null
 var overtime_level: int = 0
+var _team_loss_streak: Array[int] = [0, 0]
 var _round_dmg: Dictionary = {} # victim_name -> {attacker_name: int}
 var _round_hits: Dictionary = {} # victim_name -> {attacker_name: int}
 var _round_kills: Dictionary = {} # actor_name -> int
@@ -72,6 +73,108 @@ func broadcast_sound(pos: Vector3, radius: float, source_team: int, source: Node
 	for b in bots:
 		if is_instance_valid(b) and b.is_alive():
 			b.notify_sound(pos, radius, source_team, source)
+
+func _team_avg_bot_money(team_i: int) -> int:
+	var total: int = 0
+	var count: int = 0
+	if is_instance_valid(player) and player.team == team_i:
+		total += money
+		count += 1
+	for b in bots:
+		if is_instance_valid(b) and b.team == team_i:
+			total += b.bot_money
+			count += 1
+	return (total / count) if count > 0 else 800
+
+func _plan_bot_buy(b: CombatBot, is_pistol_round: bool, keep_gear: bool, team_avg_cash: int, team_has_awp: bool) -> Dictionary:
+	var starter: String = "glock_18" if b.team == attacking_team else "usp_s"
+	var cfg: Dictionary = {"weapon": starter, "armor": 0, "has_helmet": false, "has_defuse_kit": false, "has_nade": false}
+	if is_pistol_round:
+		if b.team != attacking_team and b.squad_slot == 0 and b.bot_money >= 400:
+			b.bot_money -= 400
+			cfg["has_defuse_kit"] = true
+			if b.bot_money >= 300:
+				b.bot_money -= 300
+				cfg["has_nade"] = true
+		elif b.bot_money >= 650:
+			b.bot_money -= 650
+			cfg["armor"] = 100
+		return cfg
+
+	if keep_gear and b.survived_last_round and WeaponDB.get_weapon_tier(b.weapon_id) >= 4:
+		cfg["weapon"] = b.weapon_id
+		cfg["armor"] = b.armor
+		cfg["has_helmet"] = b.has_helmet
+		cfg["has_defuse_kit"] = b.has_defuse_kit
+		if int(cfg["armor"]) < 65 and b.bot_money >= 650:
+			b.bot_money -= 650
+			cfg["armor"] = 100
+		if not bool(cfg["has_helmet"]) and int(cfg["armor"]) > 0 and b.bot_money >= 350:
+			b.bot_money -= 350
+			cfg["has_helmet"] = true
+		if b.team != attacking_team and not bool(cfg["has_defuse_kit"]) and b.bot_money >= 400:
+			b.bot_money -= 400
+			cfg["has_defuse_kit"] = true
+		if b.bot_money >= 300:
+			b.bot_money -= 300
+			cfg["has_nade"] = true
+		return cfg
+
+	if b.bot_money >= 3700:
+		b.bot_money -= 1000
+		cfg["armor"] = 100
+		cfg["has_helmet"] = true
+		var chosen: String = starter
+		if (not team_has_awp) and b.bot_money >= 4750 and (b.squad_slot % 3 == 2):
+			chosen = "awp"
+			b.bot_money -= int(WeaponDB.get_weapon("awp").get("price", 4750))
+		else:
+			var rifles: Array[String] = []
+			if b.team != attacking_team:
+				rifles.assign(["m4a1_s", "m4a4", "famas"])
+			else:
+				rifles.assign(["ak47", "p90"])
+			var affordable: Array[String] = []
+			for wid in rifles:
+				var p: int = int(WeaponDB.get_weapon(wid).get("price", 99999))
+				if b.bot_money >= p:
+					affordable.append(wid)
+			if not affordable.is_empty():
+				chosen = affordable[randi() % affordable.size()]
+				b.bot_money -= int(WeaponDB.get_weapon(chosen).get("price", 0))
+		cfg["weapon"] = chosen
+		if b.team != attacking_team and b.bot_money >= 400:
+			b.bot_money -= 400
+			cfg["has_defuse_kit"] = true
+		if b.bot_money >= 300:
+			b.bot_money -= 300
+			cfg["has_nade"] = true
+		return cfg
+
+	if b.bot_money >= 2000 and (team_avg_cash >= 2400 or overtime_level > 0 or round_num == _half_round()):
+		b.bot_money -= 650
+		cfg["armor"] = 100
+		var mids: Array[String] = ["famas", "mp9", "p90", "nova", "ssg08"]
+		var aff_m: Array[String] = []
+		for wid in mids:
+			var pm: int = int(WeaponDB.get_weapon(wid).get("price", 99999))
+			if b.bot_money >= pm:
+				aff_m.append(wid)
+		if not aff_m.is_empty():
+			var cm: String = aff_m[randi() % aff_m.size()]
+			b.bot_money -= int(WeaponDB.get_weapon(cm).get("price", 0))
+			cfg["weapon"] = cm
+		if b.bot_money >= 300:
+			b.bot_money -= 300
+			cfg["has_nade"] = true
+		return cfg
+
+	# Eco / save round: preserve cash for full-buy next round.
+	if b.bot_money >= 2200:
+		var dp: int = int(WeaponDB.get_weapon("desert_eagle").get("price", 700))
+		b.bot_money -= dp
+		cfg["weapon"] = "desert_eagle"
+	return cfg
 
 func _actor_name(n: Node) -> String:
 	if not is_instance_valid(n):
@@ -120,6 +223,7 @@ func get_player_damage_report() -> Dictionary:
 
 func start_match(selected_mode: String, selected_map: String) -> void:
 	overtime_level = 0
+	_team_loss_streak = [0, 0]
 	mode = selected_mode if selected_mode in ["5v5", "2v2", "tdm", "training"] else "5v5"
 	var allowed_maps: Array[String] = ProfileData.get_maps_for_mode(mode)
 	map_id = selected_map if allowed_maps.has(selected_map) else allowed_maps[0]
@@ -386,9 +490,22 @@ func _begin_round(first: bool = false, is_halftime: bool = false) -> void:
 	if mode == "training":
 		player.grant_gear("vesthelm")
 
+	if is_defuse:
+		for b in bots:
+			if not is_instance_valid(b):
+				continue
+			if first or (is_halftime and overtime_level == 0):
+				b.bot_money = 800
+				b.survived_last_round = false
+			elif is_halftime and overtime_level > 0:
+				b.bot_money = 10000
+				b.survived_last_round = false
 	var p_idx: int = 1
 	var e_idx: int = 0
 	var atk_bots: Array[CombatBot] = []
+	var avg_cash_0: int = _team_avg_bot_money(0)
+	var avg_cash_1: int = _team_avg_bot_money(1)
+	var awp_bought: Array[bool] = [false, false]
 	for b in bots:
 		if not is_instance_valid(b):
 			continue
@@ -402,8 +519,17 @@ func _begin_round(first: bool = false, is_halftime: bool = false) -> void:
 			pos = pool_spawns[e_idx % pool_spawns.size()]
 			e_idx += 1
 		var yaw: float = map_node.bravo_yaw if b_spawn_side == 1 else map_node.alpha_yaw
-		var bot_gun: String = _pick_bot_weapon(b.team, is_pistol_round)
-		b.reset_bot(pos, yaw, bot_gun)
+		if is_defuse:
+			var t_avg: int = avg_cash_0 if b.team == 0 else avg_cash_1
+			var keep_bot: bool = not first and not is_pistol_round and not is_halftime
+			var cfg: Dictionary = _plan_bot_buy(b, is_pistol_round, keep_bot, t_avg, awp_bought[b.team])
+			var chosen_w: String = str(cfg["weapon"])
+			if chosen_w == "awp":
+				awp_bought[b.team] = true
+			b.reset_bot(pos, yaw, chosen_w, cfg)
+		else:
+			var bot_gun: String = _pick_bot_weapon(b.team, is_pistol_round)
+			b.reset_bot(pos, yaw, bot_gun)
 		if is_defuse and b.team == attacking_team:
 			atk_bots.append(b)
 
@@ -517,8 +643,12 @@ func _process(delta: float) -> void:
 				defuse_progress += delta / defuse_duration
 				if defuse_progress >= 1.0:
 					defusing = false
-					_round_defuser_name = _actor_name(_defuse_actor)
+					var defuser_node: Node = _defuse_actor
+					_round_defuser_name = _actor_name(defuser_node)
 					_defuse_actor = null
+					if is_instance_valid(defuser_node) and defuser_node is CombatBot:
+						var db := defuser_node as CombatBot
+						db.bot_money = mini(db.bot_money + 300, 16000)
 					if is_instance_valid(bomb_entity):
 						bomb_entity.set_defusing(false)
 					if defuse_team == player.team:
@@ -562,6 +692,7 @@ func _process(delta: float) -> void:
 				attacking_team = 1 - attacking_team
 				money = 800
 				_loss_streak = 0
+				_team_loss_streak = [0, 0]
 			else:
 				var reg_total: int = _half_round() * 2
 				if (mode == "5v5" or mode == "2v2") and overtime_level > 0 and round_num > reg_total:
@@ -571,6 +702,7 @@ func _process(delta: float) -> void:
 							attacking_team = 1 - attacking_team
 						money = 10000
 						_loss_streak = 0
+						_team_loss_streak = [0, 0]
 						is_half = true
 			_begin_round(false, is_half)
 			return
@@ -686,8 +818,12 @@ func plant_bomb(p_team: int, pos: Vector3, actor: Node = null) -> bool:
 				planted_site = str(k_raw)
 	if planted_site.is_empty():
 		planted_site = "A"
-	_round_planter_name = _actor_name(actor if actor != null else _plant_actor)
+	var planter_node: Node = actor if actor != null else _plant_actor
+	_round_planter_name = _actor_name(planter_node)
 	_plant_actor = null
+	if is_instance_valid(planter_node) and planter_node is CombatBot:
+		var pb := planter_node as CombatBot
+		pb.bot_money = mini(pb.bot_money + 300, 16000)
 	bomb_planted = true
 	_bomb_planted_this_round = true
 	bomb_dropped = false
@@ -765,8 +901,12 @@ func on_elimination(attacker: Node, victim: Node, is_hs: bool, w_id: String) -> 
 							AudioManager.play_2d("kill_ace", -1.0, 0.0)
 							round_banner.emit("ACE!", "Tüm rakip takımı eledin!", Color("#ffcf56"))
 		elif attacker is CombatBot:
-			k_name = (attacker as CombatBot).bot_name
-			k_team = (attacker as CombatBot).team
+			var ab := attacker as CombatBot
+			k_name = ab.bot_name
+			k_team = ab.team
+			if mode == "5v5" or mode == "2v2":
+				var wb: Dictionary = WeaponDB.get_weapon(w_id)
+				ab.bot_money = mini(ab.bot_money + int(wb.get("kill_reward", 300)), 16000)
 	var v_name: String = "SEN" if victim == player else ((victim as CombatBot).bot_name if victim is CombatBot else "BOT")
 	var v_team: int = int(victim.team) if victim.get("team") != null else -1
 	if victim == player:
@@ -927,6 +1067,19 @@ func _end_round(winner_team: int, reason: String) -> void:
 		round_banner.emit(win_label, sub_txt, Color("#ff8a2b"))
 
 	if mode == "5v5" or mode == "2v2":
+		var loser_team: int = 1 - winner_team
+		_team_loss_streak[winner_team] = 0
+		_team_loss_streak[loser_team] = mini(_team_loss_streak[loser_team] + 1, 5)
+		var bot_loss_bonus: int = 1400 + (_team_loss_streak[loser_team] - 1) * 500
+		for b in bots:
+			if not is_instance_valid(b):
+				continue
+			b.survived_last_round = b.is_alive()
+			if b.team == winner_team:
+				b.bot_money = mini(b.bot_money + 3250, 16000)
+			else:
+				var bp_bonus: int = 800 if (b.team == attacking_team and _bomb_planted_this_round) else 0
+				b.bot_money = mini(b.bot_money + bot_loss_bonus + bp_bonus, 16000)
 		var tie_mark: int = _half_round() + overtime_level * _ot_half()
 		if score_alpha == tie_mark and score_bravo == tie_mark:
 			overtime_level += 1
