@@ -123,8 +123,21 @@ def close_open_boundaries(obj):
                 material_votes[face.material_index] = material_votes.get(face.material_index, 0) + 1
         cap_material = max(material_votes, key=material_votes.get) if material_votes else 0
 
-        result = bmesh.ops.holes_fill(bm, edges=list(component), sides=0)
-        cap_faces = result.get("faces", [])
+        cap_faces = []
+        operations = (
+            ("holes_fill", lambda: bmesh.ops.holes_fill(bm, edges=list(component), sides=0)),
+            ("edgenet_fill", lambda: bmesh.ops.edgenet_fill(bm, edges=list(component))),
+            ("contextual_create", lambda: bmesh.ops.contextual_create(bm, geom=list(component))),
+        )
+        for operation_name, operation in operations:
+            faces_before = set(bm.faces)
+            try:
+                operation()
+            except Exception as error:
+                print("  %s fallback for %s: %s" % (operation_name, obj.name, error))
+            cap_faces = [face for face in bm.faces if face not in faces_before]
+            if cap_faces:
+                break
         if not cap_faces:
             bm.free()
             raise RuntimeError("Could not cap an open boundary in " + obj.name)
@@ -143,7 +156,6 @@ def close_open_boundaries(obj):
     obj.data.update()
     print("  capped %d boundary loops (%d edges): %s" % (filled_loops, initial_count, obj.name))
     return filled_loops
-
 
 def join_mesh_objects(objects, object_name):
     mesh_objects = [obj for obj in objects if obj is not None and obj.type == "MESH"]

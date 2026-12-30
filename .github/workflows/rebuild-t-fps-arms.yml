@@ -34,9 +34,10 @@ jobs:
 
       - name: Rebuild Phoenix arms from the original T character
         run: |
-          "$RUNNER_TEMP/blender/blender" --background --python tools/extract_fps_arms.py -- --team t
+          "$RUNNER_TEMP/blender/blender" --background --python-exit-code 1 --python tools/extract_fps_arms.py -- --team t
           test -s assets/characters/fps_arms_t.glb
           git diff --stat -- assets/characters/fps_arms_t.glb
+          git diff --quiet -- assets/characters/fps_arms_t.glb && { echo "::error::Phoenix FPS arms were not regenerated."; exit 1; }
 
       - name: Commit regenerated arm model
         run: |
