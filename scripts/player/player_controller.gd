@@ -39,6 +39,9 @@ static func get_effective_move_speed(weapon_data: Dictionary, walking: bool = fa
 		speed *= 0.58
 	return speed
 
+static func compute_crosshair_bloom(movement_bloom: float, shot_bloom: float) -> float:
+	return clampf(maxf(movement_bloom, 0.0) + maxf(shot_bloom, 0.0), 0.0, 3.25)
+
 var team := 0 # 0=Alpha (CT), 1=Bravo (T)
 var health := 100
 var armor := 0
@@ -62,6 +65,7 @@ var _spray_reset_timer := 0.0
 var _view_punch := Vector2.ZERO # x=pitch deg, y=yaw deg
 var _shake_amount: float = 0.0
 var _bloom := 0.0
+var _shot_bloom: float = 0.0
 
 var _crouching := false
 var _coyote := 0.0
@@ -218,6 +222,7 @@ func reset_for_round(spawn_pos: Vector3, yaw: float, keep_gear: bool, starter_pi
 	_eye_target_y = STAND_EYE
 	_shake_amount = 0.0
 	_bloom = 0.0
+	_shot_bloom = 0.0
 	_flash_alpha = 0.0
 	_defusing = false
 	_planting = false
@@ -802,12 +807,14 @@ func _process(delta: float) -> void:
 		move_bloom = 2.0
 	elif _crouching:
 		move_bloom *= 0.45
-	_bloom = lerpf(_bloom, move_bloom, 1.0 - exp(-10.0 * delta))
+	_shot_bloom = maxf(_shot_bloom - delta * 2.6, 0.0)
+	var desired_bloom: float = compute_crosshair_bloom(move_bloom, _shot_bloom)
+	_bloom = lerpf(_bloom, desired_bloom, 1.0 - exp(-10.0 * delta))
 	crosshair_bloom_changed.emit(_bloom)
 
-	# Update procedural weapon motion
+	# Update procedural weapon motion using the actual movement stance.
 	var strafe_in := Input.get_axis("move_left", "move_right")
-	weapon_rig.update_motion(delta, hspeed, strafe_in, is_on_floor(), _scope_level > 0)
+	weapon_rig.update_motion(delta, hspeed, strafe_in, is_on_floor(), _scope_level > 0, Input.is_action_pressed("walk"), _crouching)
 
 	# Objective hint & plant/defuse safety state
 	if is_instance_valid(mm):
@@ -970,7 +977,8 @@ func _try_fire(heavy_knife: bool = false) -> void:
 	# Snappy spring viewpunch + bloom
 	_view_punch.x = clampf(_view_punch.x + float(w.get("kick_pitch", 1.5)), -8.0, 10.0)
 	_view_punch.y = clampf(_view_punch.y + randf_range(-1.0, 1.0) * float(w.get("kick_yaw", 0.5)), -4.0, 4.0)
-	_bloom = minf(_bloom + 0.72, 2.4)
+	_shot_bloom = minf(_shot_bloom + 0.72, 2.2)
+	_bloom = maxf(_bloom, compute_crosshair_bloom(0.0, _shot_bloom))
 
 	# AWP & SSG 08 auto-unscope briefly to play satisfying bolt cycle
 	if w_id == "awp" or w_id == "ssg08":

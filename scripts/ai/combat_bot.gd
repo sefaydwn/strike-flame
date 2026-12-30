@@ -84,6 +84,9 @@ var _alert_pos: Vector3 = Vector3.ZERO
 var _alert_timer: float = 0.0
 var _alert_target: Node3D = null
 var _last_seen_target: Node3D = null
+var _last_seen_target_pos: Vector3 = Vector3.ZERO
+var _last_seen_target_valid: bool = false
+var _shot_recoil: float = 0.0
 
 static var _shared_char_cache: Dictionary = {}
 static var _shared_wpn_cache: Dictionary = {}
@@ -213,6 +216,21 @@ static func should_fallback_to_direct_goal(next_distance_squared: float, navigat
 
 static func should_investigate_alert(alert_time: float, distance_to_alert: float) -> bool:
 	return alert_time > 0.15 and distance_to_alert > 2.4
+
+static func compute_target_score(distance: float, alignment: float, keep_current: bool, objective_critical: bool) -> float:
+	var score: float = maxf(distance, 0.0) + (1.0 - clampf(alignment, -1.0, 1.0)) * 7.0
+	if keep_current:
+		score -= 2.0
+	if objective_critical:
+		score -= 5.5
+	return score
+
+static func compute_bot_shot_spread(difficulty: int, distance: float, move_speed: float, crouch_blend: float) -> float:
+	var base: float = 0.14 if difficulty <= 0 else (0.085 if difficulty == 1 else 0.048)
+	var range_factor: float = 1.0 + maxf(distance, 0.0) * 0.01
+	var movement_factor: float = 1.0 + clampf(move_speed / 5.0, 0.0, 1.0) * 0.55
+	var stance_factor: float = lerpf(1.0, 0.72, clampf(crouch_blend, 0.0, 1.0))
+	return base * range_factor * movement_factor * stance_factor
 
 func _build_post_plant_goal(bomb_p: Vector3, is_attacker: bool) -> Vector3:
 	for attempt in range(8):
@@ -358,6 +376,9 @@ func reset_bot(spawn_pos: Vector3, yaw: float, new_weapon: String, buy_cfg: Dict
 	_alert_timer = 0.0
 	_alert_target = null
 	_last_seen_target = null
+	_last_seen_target_pos = Vector3.ZERO
+	_last_seen_target_valid = false
+	_shot_recoil = 0.0
 	_post_plant_bomb_pos = Vector3.ZERO
 	_post_plant_is_attacker = false
 	_post_plant_goal = Vector3.ZERO
@@ -569,6 +590,7 @@ func _animate_skeleton(delta: float) -> void:
 	if not is_instance_valid(_skeleton):
 		return
 	var hspd: float = Vector2(velocity.x, velocity.z).length()
+	_shot_recoil = maxf(_shot_recoil - delta * 6.5, 0.0)
 	var want_crouch: bool = _is_defusing or (_combat_crouch and hspd < 1.2)
 	_crouch_blend = lerpf(_crouch_blend, 1.0 if want_crouch else 0.0, 1.0 - exp(-10.0 * delta))
 
@@ -609,7 +631,9 @@ func _animate_skeleton(delta: float) -> void:
 		var bob: float = (absf(sin(_gait)) * 0.032 * clampf(hspd / 4.8, 0.0, 0.6)) if (not used_embedded_anim and hspd > 0.25) else 0.0
 		var local_velocity: Vector3 = global_basis.inverse() * velocity
 		var strafe_lean: float = clampf(-local_velocity.x * 0.018, -0.085, 0.085)
+		var forward_lean: float = clampf(-local_velocity.z * 0.010, -0.045, 0.045)
 		_visual_root.rotation.z = lerpf(_visual_root.rotation.z, strafe_lean, 1.0 - exp(-9.0 * delta))
+		_visual_root.rotation.x = lerpf(_visual_root.rotation.x, forward_lean, 1.0 - exp(-8.0 * delta))
 		_visual_root.position.y = -0.34 * _crouch_blend + bob
 	if _alive and is_instance_valid(_cap_shape) and is_instance_valid(_col_shape):
 		var target_h: float = 1.76 - 0.34 * _crouch_blend
@@ -622,13 +646,24 @@ func _animate_skeleton(delta: float) -> void:
 	var def_drop: float = -0.24 if _is_defusing else 0.0
 	_aim_arm_chain("RightArm", "RightForeArm", Vector3(-0.14, -0.92 + def_drop * 0.4, 0.36), Vector3(0.55, 0.04 + def_drop, 0.83))
 	_aim_arm_chain("LeftArm", "LeftForeArm", Vector3(-0.26, -0.52 + def_drop * 0.4, 0.81), Vector3(-0.62, -0.14 + def_drop, 0.77))
+	if _shot_recoil > 0.001:
+		_pose_bone("Spine", Quaternion(Vector3.RIGHT, deg_to_rad(-2.8 * _shot_recoil)))
+		_pose_bone("Spine02", Quaternion(Vector3.RIGHT, deg_to_rad(-1.6 * _shot_recoil)))
 	if _is_defusing:
 		_pose_bone("Head", Quaternion(Vector3.RIGHT, deg_to_rad(28.0)))
 	elif _bone_ids.has("Head"):
+		var look_pos: Vector3 = Vector3.ZERO
+		var has_look_pos: bool = false
+		if _target_los_cached and is_instance_valid(_target) and _target.is_alive():
+			look_pos = _target.global_position + Vector3.UP * 1.35
+			has_look_pos = true
+		elif _alert_timer > 0.0:
+			look_pos = _alert_pos + Vector3.UP * 1.25
+			has_look_pos = true
 		var head_yaw: float = 0.0
 		var head_pitch: float = 0.0
-		if is_instance_valid(_target) and _target.is_alive():
-			var to_target: Vector3 = global_basis.inverse() * (_target.global_position + Vector3.UP * 1.35 - global_position).normalized()
+		if has_look_pos:
+			var to_target: Vector3 = global_basis.inverse() * (look_pos - global_position).normalized()
 			head_yaw = clampf(atan2(-to_target.x, -to_target.z), -0.42, 0.42)
 			head_pitch = clampf(atan2(to_target.y, Vector2(to_target.x, to_target.z).length()), -0.24, 0.24)
 		var head_pose: Quaternion = Quaternion(Vector3.UP, head_yaw) * Quaternion(Vector3.RIGHT, head_pitch)
@@ -720,6 +755,7 @@ func _physics_process(delta: float) -> void:
 	# Reliable C4 planting on site even if a far enemy peeks (>13m)!
 	if on_plant_site and (not has_enemy_los or enemy_dist > 13.0):
 		_last_seen_target = null
+		_last_seen_target_valid = false
 		_combat_crouch = true
 		velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
@@ -732,6 +768,8 @@ func _physics_process(delta: float) -> void:
 		_plant_timer = 0.0
 		_spotted_timer = 1.6
 		var tpos: Vector3 = _target.global_position
+		_last_seen_target_pos = tpos
+		_last_seen_target_valid = true
 		if _relay_cooldown <= 0.0 and is_instance_valid(mm):
 			_relay_cooldown = 1.8
 			for ally in mm.bots:
@@ -784,6 +822,7 @@ func _physics_process(delta: float) -> void:
 			velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
 	elif _is_defusing:
 		_last_seen_target = null
+		_last_seen_target_valid = false
 		_plant_timer = 0.0
 		_combat_crouch = false
 		velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
@@ -791,10 +830,11 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(mm) and not mm.bomb_planted:
 			_is_defusing = false
 	else:
-		# Preserve the last visible enemy position briefly and investigate it.
-		if is_instance_valid(_last_seen_target):
-			_alert_pos = _last_seen_target.global_position
+		# Search the last confirmed position, not the target's live position through walls.
+		if _last_seen_target_valid:
+			_alert_pos = _last_seen_target_pos
 			_alert_timer = maxf(_alert_timer, 2.2)
+			_last_seen_target_valid = false
 		_last_seen_target = null
 		_plant_timer = 0.0
 		_combat_crouch = false
@@ -1060,7 +1100,11 @@ func _handle_bomb_objective(mm: MatchManager) -> void:
 
 func _find_target() -> Node3D:
 	var best: Node3D = null
-	var best_d := 9999.0
+	var best_score: float = INF
+	var mm := get_tree().get_first_node_in_group("match_manager") as MatchManager
+	var forward: Vector3 = -global_basis.z
+	forward.y = 0.0
+	forward = forward.normalized()
 	for c in get_tree().get_nodes_in_group("combatants"):
 		if not is_instance_valid(c) or c == self or not (c is Node3D):
 			continue
@@ -1068,10 +1112,19 @@ func _find_target() -> Node3D:
 			continue
 		if not c.has_method("is_alive") or not c.is_alive():
 			continue
-		var d := global_position.distance_to((c as Node3D).global_position)
-		if d < best_d and d < 48.0 and _is_in_vision_cone((c as Node3D).global_position, d, c as Node3D) and _has_los(c as Node3D):
-			best_d = d
-			best = c as Node3D
+		var candidate: Node3D = c as Node3D
+		var d: float = global_position.distance_to(candidate.global_position)
+		if d >= 48.0 or not _is_in_vision_cone(candidate.global_position, d, candidate) or not _has_los(candidate):
+			continue
+		var to_target: Vector3 = candidate.global_position - global_position
+		to_target.y = 0.0
+		var alignment: float = forward.dot(to_target.normalized()) if to_target.length_squared() > 0.001 else 1.0
+		var carries_bomb: bool = is_instance_valid(mm) and mm.bomb_carrier == candidate
+		var is_objective_actor: bool = carries_bomb or bool(candidate.get("_is_defusing")) or bool(candidate.get("_defusing")) or bool(candidate.get("_planting"))
+		var score: float = compute_target_score(d, alignment, candidate == _target, is_objective_actor)
+		if score < best_score:
+			best_score = score
+			best = candidate
 	return best
 
 func _has_los(target: Node3D) -> bool:
@@ -1129,9 +1182,11 @@ func _fire_at_target(target: Node3D, dist: float, diff: int) -> void:
 		_shot_timer = 0.85
 		return
 
+	_shot_recoil = minf(_shot_recoil + 0.72, 1.0)
 	var muzzle := global_position + Vector3.UP * (1.24 - 0.32 * _crouch_blend) - global_basis.z * 0.72
 	var aim_pt := target.global_position + Vector3.UP * randf_range(1.0, 1.5)
-	var spread := (0.14 if diff == 0 else (0.085 if diff == 1 else 0.048)) * (1.0 + dist * 0.01)
+	var move_speed: float = Vector2(velocity.x, velocity.z).length()
+	var spread: float = compute_bot_shot_spread(diff, dist, move_speed, _crouch_blend)
 	var aim_dir: Vector3 = (aim_pt - muzzle).normalized()
 	# Apply recoil in the target-relative plane, not world X/Y/Z. This keeps
 	# the shot cone consistent regardless of which direction the bot is facing.

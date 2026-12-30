@@ -19,6 +19,7 @@ var _slide_base := Vector3.ZERO
 var _mag_base := Vector3.ZERO
 var _sway := Vector2.ZERO
 var _bob_phase := 0.0
+var _breath_phase := 0.0
 var _recoil_kick := 0.0
 var _recoil_roll := 0.0
 var _slide_kick := 0.0
@@ -39,6 +40,11 @@ func _ready() -> void:
 
 func set_ads(active: bool) -> void:
 	_ads_target = 1.0 if active else 0.0
+
+static func compute_sprint_factor(horiz_speed: float, scoped: bool, ads_active: bool, crouched: bool, walking: bool) -> float:
+	if scoped or ads_active or crouched or walking:
+		return 0.0
+	return clampf((horiz_speed - 3.45) / 1.35, 0.0, 1.0)
 
 func equip(new_weapon_id: String, new_skin_id: String = "") -> void:
 	weapon_id = new_weapon_id
@@ -275,7 +281,7 @@ func _cancel_anim() -> void:
 	_anim_offset_pos = Vector3.ZERO
 	_anim_offset_rot = Vector3.ZERO
 
-func update_motion(delta: float, horiz_speed: float, strafe_input: float, grounded: bool, scoped: bool) -> void:
+func update_motion(delta: float, horiz_speed: float, strafe_input: float, grounded: bool, scoped: bool, walking: bool = false, crouched: bool = false) -> void:
 	if is_instance_valid(model_root):
 		model_root.visible = not scoped
 	if _flash_timer > 0.0:
@@ -296,21 +302,27 @@ func update_motion(delta: float, horiz_speed: float, strafe_input: float, ground
 	if is_instance_valid(slide_node) and not _reloading:
 		slide_node.position = _slide_base + Vector3(0.0, 0.0, _slide_kick)
 
-	# Idle breathing + crisp CS2 velocity walk bob (dampened when ADS)
-	var bob_mult: float = lerpf(1.0, 0.42, _ads_factor)
+	# Idle breathing, stance-aware walk bob and a compact lowered sprint-ready pose.
+	var stance_mult: float = 0.54 if crouched else (0.78 if walking else 1.0)
+	var bob_mult: float = lerpf(stance_mult, 0.34, _ads_factor)
 	var move_amt: float = (clampf(horiz_speed / 6.2, 0.0, 1.0) if grounded else 0.1) * bob_mult
 	_bob_phase += delta * lerpf(1.6, 11.2, move_amt)
-	var bob_x: float = sin(_bob_phase * 0.5) * lerpf(0.002 * bob_mult, 0.014, move_amt)
-	var bob_y: float = absf(cos(_bob_phase * 0.5)) * lerpf(0.003 * bob_mult, 0.013, move_amt)
+	_breath_phase += delta * 1.35
+	var bob_x: float = sin(_bob_phase * 0.5) * lerpf(0.0015 * bob_mult, 0.012, move_amt)
+	var bob_y: float = absf(cos(_bob_phase * 0.5)) * lerpf(0.0025 * bob_mult, 0.010, move_amt)
+	var breath_weight: float = 1.0 - _ads_factor
+	var breath_offset := Vector3(sin(_breath_phase) * 0.0018, cos(_breath_phase * 0.8) * 0.0022, 0.0) * breath_weight
+	var sprint_factor: float = compute_sprint_factor(horiz_speed, scoped, _ads_target > 0.5, crouched, walking)
+	var sprint_offset := Vector3(0.0, -0.052, -0.026) * sprint_factor
 	var ads_off := Vector3(-0.075, 0.035, 0.03) * _ads_factor
 
-	position = _base_pos + ads_off + _anim_offset_pos + Vector3(
+	position = _base_pos + ads_off + sprint_offset + breath_offset + _anim_offset_pos + Vector3(
 		bob_x - _sway.x * 0.55 * bob_mult,
 		bob_y - _sway.y * 0.45 * bob_mult + _dip_y,
 		_recoil_kick
 	)
 	rotation = _anim_offset_rot + Vector3(
-		_recoil_kick * 1.45 - _sway.y * 0.85 * bob_mult,
+		_recoil_kick * 1.45 - _sway.y * 0.85 * bob_mult - 0.035 * sprint_factor,
 		-_sway.x * 0.95 * bob_mult,
-		-strafe_input * 0.042 * bob_mult + _recoil_roll
+		-strafe_input * 0.042 * bob_mult + _recoil_roll + 0.055 * sprint_factor
 	)
