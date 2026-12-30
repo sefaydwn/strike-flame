@@ -1,0 +1,12 @@
+CC0 weapon audio subset
+
+Source archive: military_sfx_pack_v0.4.zip (provided by the project owner).
+License: CC0 1.0 Universal. The supplied curated manifest and SOURCES_CC0.txt identify the source recordings and confirm CC0 status.
+
+Files are mobile-optimized mono MP3 excerpts (22.05 kHz, 24 kbps, max 1 second):
+- ak47.mp3: AK-47 / M4A4 / M4A1-S / FAMAS
+- awp.mp3: AWP / SSG08
+- deagle.mp3: Desert Eagle / Glock 18
+- usp_s.mp3: USP-S
+- smg.mp3: MP9 / P90
+- nova.mp3: Nova
