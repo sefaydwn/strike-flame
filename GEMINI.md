@@ -18,6 +18,7 @@ Do **not** preload skills eagerly. Call `lookup_skill` **only** when your task e
 | `godot-fps-gameplay` | `scripts/player/`, `scripts/ai/`, `scripts/gameplay/`, `scripts/autoload/`, `tests/`, `export_presets.cfg` — 3Cs feel, ballistics, wallbang, `CombatBot` AI/IK, mobile perf, APK bump. |
 | `so2-mobile-ui` | `scripts/ui/`, `assets/shaders/`, `assets/icons/`, `assets/ui/` — SO2 slate-indigo glass lobby/HUD, 3D weapon cards, scoreboard, touch ergonomics, non-inflation rules. |
 | `usdz-blender-pipeline` | `tools/*.py`, `scripts/maps/`, `assets/characters/`, `assets/maps/` — OpenUSD/Blender USDZ→GLB conversion, humanoid bones, trimesh maps, radar JSON, navmesh, Cycles cards. |
+| `strike-flame-qa` | Before reading large scripts (`>250L`), refactoring/linting GDScript, or pushing — `gd_index.py` symbol/line-range lookup, `preflight_check.py` static lint & smoke runner. |
 
 See [SKILL.md](./SKILL.md) for the full skill catalog and game-dev methodology.
 

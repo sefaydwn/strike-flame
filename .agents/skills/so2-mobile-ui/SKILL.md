@@ -44,6 +44,7 @@ parent_btn.add_child(tex_rect)
 - Keep `TouchControls` responsive to `GameSettings.touch_button_scale` and `touch_opacity`; display grenade count badge and Turkish action verbs (`KUR`, `İMHA`, `AL`) using `UITheme.get_font_bold()`.
 - Keep Scoreboard columns fixed-width for numeric stats (`DURUM`, `K`, `D`, `HS`, `PUAN`), sorted by kills, highlighting `"SEN"`, refreshing immediately from `_last_hud_state` on toggle.
 - Custom `_draw` elements (`_draw_radar`, `_draw_world_markers`, `_draw_dmg_popups`) must pass `UITheme.get_font_bold()` so Turkish glyphs (`Ç Ğ İ Ö Ş Ü`) render cleanly.
+- Keep hold-to-walk and auto-fire controls in `touch_controls.gd` within ergonomic thumb reach without overlapping weapon slot strip or crouch/jump buttons.
 
 ## 5. Verification
 - Confirm zero inflation and clean layout via `tests/smoke_test.gd` (asserts `_slot_btns` `custom_minimum_size.y <= 64.0`, `main_menu.tscn` & `match.tscn` load without errors).

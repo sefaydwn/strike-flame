@@ -10,7 +10,7 @@ description: >-
 
 # USDZ / Blender 4.0.2 3D Asset & Map Pipeline
 
-Domain runbook for converting external 3D agents/maps and maintaining procedural maps in Strike Flame.
+Domain runbook for converting external 3D agents/maps and integrating 3D GLB maps in Strike Flame.
 
 ## 1. Two-Phase USDZ → GLB Conversion (`tools/import_usdz_assets.py`)
 Blender 4.0.2 on this VM lacks `bpy.ops.wm.usd_import`, and inheriting pyenv variables crashes Blender's bundled `_ctypes` module (even when exiting `0`!).
@@ -31,6 +31,8 @@ Blender 4.0.2 on this VM lacks `bpy.ops.wm.usd_import`, and inheriting pyenv var
 - Nudge decals `+0.005m` along vertex normals to stop z-fighting; skip duplicate lightmap-only meshes (e.g., `LightMap_Mesh_1`). Some USDZ exports put base textures on `tex_emissive` with `diffuseColor=(0,0,0)` — inspect both shader inputs in Phase A.
 - For solid geometry, `MapBuilder.load_glb_scene()` builds `StaticBody3D` trimesh colliders with **`shape.backface_collision = true`**, collision layer/mask `1`, and `set_meta("surface", ...)` for footsteps and wallbangs. Put cutouts/decals/glass/water under non-colliding `decor_root`.
 - Verify every spawn (`alpha_spawns`, `bravo_spawns`) and bombsite (`site_a`, `site_b`) via `verify_point_on_floor()` (watch roof/canopy hits — re-probe with low `y_ceil` under awnings!).
+- **Floor Top-Face & Capsule Clearance:** Measure GLB floor **top** face Y (not slab bottom — e.g. Nuke upper `0.0` vs `-0.15`, lower `-4.54` vs `-4.69`), place spawns `+0.03m` above top face, and require `0` obstacle triangle intersections inside a `0.45m`-radius / `0.25–1.85m` capsule.
+- **Room-Bounded Floor Probes & Nav Reachability:** Probe downward from `y + 1.5` (never `y + 50`) in `verify_point_on_floor()` / `snap_to_floor()` so indoor/under-canopy spawns (Office, Nuke B, containers) never snap onto roofs; verify baked `0.125m` NavMesh paths connect every spawn to Site A/B in `tests/smoke_test.gd`.
 - Extract merged wall rectangles to `assets/maps/<id>_radar.json` (match `wall_y` to each map's real floor elevation, e.g. Sakura `3.8–5.5`), bake `NavigationMesh` via `bake_navigation()`, and render a `640×360` Cycles preview to `assets/ui/map_<id>.jpg`.
 
 ## 4. Registering a New Imported Map & Weapon Props

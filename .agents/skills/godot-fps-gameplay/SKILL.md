@@ -41,6 +41,8 @@ Domain runbook for Strike Flame gameplay, AI, ballistics, and verification. Chec
   - `FXPool._fx_level()` scales impact spark count, dust puffs (`lv >= 1`), shell casings (`lv >= 1`), and explosion puffs.
   - `GrenadeEntity` scales smoke puffs (`10 / 13 / 16`) with compensating quad sizes (`1.18 / 1.08 / 1.0`) so smoke stays visually opaque on Low.
   - `MapBuilder.apply_visual_settings()` toggles sun shadows/distance (`32m / 50m`), fog, `OmniLight3D`, `CPUParticles3D`, and texture anisotropy across cached and embedded GLB materials.
+- **Hot-Path Zero-Allocation:** Never call `load()`, `StandardMaterial3D.new()`, or unpooled node creation every frame inside `_process`/`_physics_process`; pool VFX in `FXPool` and stagger `CombatBot` LOS/whisker raycasts across frames.
+- **Regression Coverage:** Pair every gameplay, spawn, hitbox, or navigation fix with a deterministic assertion in `tests/smoke_test.gd`.
 
 ## 5. Verification & Release Checklist
 1. Run quiet smoke test:
