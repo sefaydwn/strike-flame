@@ -34,6 +34,10 @@ const BTN_DEFS := {
 	"grenade": {"pos": Vector2(0.65, 0.39), "r": 0.055, "icon": "grenade", "accent": Color("#3de89a")},
 	"inspect": {"pos": Vector2(0.58, 0.82), "r": 0.048, "icon": "inspect", "accent": Color("#a9c0d0")},
 	"use": {"pos": Vector2(0.58, 0.61), "r": 0.064, "icon": "use", "accent": Color("#ffab38")},
+	"quick_switch": {"pos": Vector2(0.65, 0.50), "r": 0.052, "icon": "switch_wpn", "accent": Color("#3cd3e6")},
+	"knife": {"pos": Vector2(0.60, 0.72), "r": 0.052, "icon": "w_knife", "accent": Color("#ffcf56")},
+	"drop": {"pos": Vector2(0.50, 0.76), "r": 0.048, "icon": "use", "accent": Color("#ff6b57")},
+	"nade_next": {"pos": Vector2(0.65, 0.27), "r": 0.048, "icon": "grenade", "accent": Color("#3de89a")},
 }
 
 func _ready() -> void:
@@ -126,6 +130,10 @@ const BTN_LABELS := {
 	"grenade": "BOMBA",
 	"inspect": "İNCELE",
 	"use": "KUR / İMHA / AL",
+	"quick_switch": "HIZLI DEĞİŞ (Q)",
+	"knife": "BIÇAK",
+	"drop": "SİLAH BIRAK",
+	"nade_next": "BOMBA DEĞİŞ",
 }
 
 static func get_default_norm_pos(key: String) -> Vector2:
@@ -204,9 +212,13 @@ func _on_touch_down(idx: int, pos: Vector2) -> void:
 	var best_dist: float = INF
 	for raw_key in BTN_DEFS:
 		var key: String = str(raw_key)
+		if not _is_btn_enabled(key):
+			continue
 		if key == "use" and not (player._can_plant_here or player._can_defuse_here or not player._near_weapon_name.is_empty()):
 			continue
-		if key == "grenade" and player.total_grenades() <= 0:
+		if key == "drop" and str(player.owned_slots.get("primary", "")).is_empty():
+			continue
+		if (key == "grenade" or key == "nade_next") and player.total_grenades() <= 0:
 			continue
 		var d: float = pos.distance_to(_btn_center(key, sr))
 		if d <= _btn_rad(key, sr) and d < best_dist:
@@ -229,6 +241,11 @@ func _on_touch_down(idx: int, pos: Vector2) -> void:
 		_update_joy(pos)
 	elif _look_touch == -1:
 		_look_touch = idx
+
+func _is_btn_enabled(key: String) -> bool:
+	if is_instance_valid(GameSettings):
+		return GameSettings.is_hud_button_visible(key)
+	return not (key in ["quick_switch", "knife", "drop", "nade_next"])
 
 func _on_touch_up(idx: int) -> void:
 	if idx == _joy_touch:
@@ -295,6 +312,18 @@ func _handle_btn(key: String, down: bool) -> void:
 				player.start_inspect()
 		"use":
 			player.try_bomb_action(down)
+		"quick_switch":
+			if down:
+				player.quick_switch()
+		"knife":
+			if down:
+				player.switch_to_slot("knife")
+		"drop":
+			if down:
+				player.drop_primary_weapon()
+		"nade_next":
+			if down:
+				player.cycle_grenade()
 
 func _draw() -> void:
 	var sr: Rect2 = SAFE.get_rect(get_viewport_rect().size)
@@ -318,15 +347,20 @@ func _draw() -> void:
 	var show_use: bool = show_plant or show_defuse or show_pickup
 	var total_nades: int = player.total_grenades() if is_instance_valid(player) else 0
 	var show_nade: bool = total_nades > 0
+	var has_prim: bool = is_instance_valid(player) and not str(player.owned_slots.get("primary", "")).is_empty()
 	var ads_on: bool = is_instance_valid(player) and (player._ads_active or player._scope_level > 0)
 	var rel_prog: float = player.get_reload_progress() if is_instance_valid(player) else 0.0
 	var pulse_u: float = 0.55 + 0.45 * sin(Time.get_ticks_msec() * 0.009)
 
 	for raw_key in BTN_DEFS:
 		var key: String = str(raw_key)
+		if not _is_btn_enabled(key):
+			continue
 		if key == "use" and not show_use:
 			continue
-		if key == "grenade" and not show_nade:
+		if key == "drop" and not has_prim:
+			continue
+		if (key == "grenade" or key == "nade_next") and not show_nade:
 			continue
 		var op: float = _btn_alpha(key)
 		var c: Vector2 = _btn_center(key, sr)
@@ -361,8 +395,15 @@ func _draw() -> void:
 			draw_texture_rect(tex, Rect2(c + Vector2(-isz * 0.5, -isz * 0.5 + iy_off), Vector2(isz, isz)), false, Color(accent if (active or key == "use") else Color.WHITE, (0.98 if active else 0.94) * op))
 		if key == "walk":
 			draw_string(hud_font, c + Vector2(-18.0, 4.0), "YÜRÜ", HORIZONTAL_ALIGNMENT_CENTER, 36.0, 10, Color(accent, op))
+		elif key == "quick_switch":
+			draw_string(hud_font, c + Vector2(-18.0, r * 0.72), "Q", HORIZONTAL_ALIGNMENT_CENTER, 36.0, 11, Color(accent, op))
+		elif key == "knife":
+			draw_string(hud_font, c + Vector2(-24.0, r * 0.72), "BIÇAK", HORIZONTAL_ALIGNMENT_CENTER, 48.0, 9, Color(accent, op))
+		elif key == "drop":
+			draw_string(hud_font, c + Vector2(-24.0, r * 0.72), "BIRAK", HORIZONTAL_ALIGNMENT_CENTER, 48.0, 9, Color(accent, op))
+		elif key == "nade_next":
+			draw_string(hud_font, c + Vector2(-24.0, r * 0.72), "DEĞİŞ", HORIZONTAL_ALIGNMENT_CENTER, 48.0, 9, Color(accent, op))
 		if key == "use":
-			var has_prim: bool = is_instance_valid(player) and not str(player.owned_slots.get("primary", "")).is_empty()
 			var lbl: String = "İMHA" if show_defuse else ("KUR" if show_plant else ("DEĞİŞ" if has_prim else "AL"))
 			draw_string(hud_font, c + Vector2(-24.0, r * 0.62), lbl, HORIZONTAL_ALIGNMENT_CENTER, 48.0, 12, Color(accent, op))
 			if show_pickup and not player._near_weapon_name.is_empty():

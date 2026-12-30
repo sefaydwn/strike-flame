@@ -1,6 +1,7 @@
 extends Control
 class_name HudEditorOverlay
-## Fullscreen drag-and-drop mobile touch HUD layout editor with 2/3/4-finger claw presets.
+## Fullscreen drag-and-drop mobile touch HUD layout editor with 2/3/4-finger claw presets,
+## "+ TUŞ EKLE" button catalog (15 total controls), and per-button hide/show toggle.
 ## Works cleanly while get_tree().paused == true (PROCESS_MODE_ALWAYS).
 
 const SAFE := preload("res://scripts/ui/safe_area.gd")
@@ -11,14 +12,18 @@ var _canvas: Control
 var _toolbar: PanelContainer
 var _toolbar_bottom: bool = false
 var _sel_lbl: Label
+var _add_btn: Button
+var _hide_sel_btn: Button
 var _snap_btn: Button
 var _scale_slider: HSlider
 var _scale_val_lbl: Label
 var _alpha_slider: HSlider
 var _alpha_val_lbl: Label
+var _palette_panel: PanelContainer
+var _palette_grid: GridContainer
 
 var _icons: Dictionary = {}
-var _draft: Dictionary = {} # key -> {x, y, scale, alpha}
+var _draft: Dictionary = {} # key -> {x, y, scale, alpha, visible}
 var _draft_is_custom: bool = false
 var _selected_key: String = "fire"
 var _snap_grid: bool = true
@@ -51,10 +56,11 @@ func _ready() -> void:
 	add_child(_canvas)
 
 	_build_toolbar()
+	_build_palette_panel()
 
 func _build_toolbar() -> void:
 	_toolbar = PanelContainer.new()
-	_toolbar.custom_minimum_size = Vector2(840.0, 0.0)
+	_toolbar.custom_minimum_size = Vector2(920.0, 0.0)
 	UITheme.apply_lite_glass(_toolbar, UITheme.SO2_PANEL, UITheme.SO2_ACCENT, 4, 1, 10)
 	UITheme.add_panel_grain(_toolbar, 0.05)
 	add_child(_toolbar)
@@ -64,21 +70,31 @@ func _build_toolbar() -> void:
 	root_v.add_theme_constant_override("separation", 8)
 	_toolbar.add_child(root_v)
 
-	# Row 1: Selected label, presets, grid snap, reset, cancel, save
+	# Row 1: Selected label, +TUŞ EKLE, presets, grid snap, reset, cancel, save
 	var r1 := HBoxContainer.new()
-	r1.add_theme_constant_override("separation", 7)
+	r1.add_theme_constant_override("separation", 6)
 	root_v.add_child(r1)
 
-	_sel_lbl = UITheme.make_label("SEÇİLİ: SAĞ ATEŞ", 13, Color("#3cd3e6"), HORIZONTAL_ALIGNMENT_LEFT)
+	_sel_lbl = UITheme.make_label("SEÇİLİ: SAĞ ATEŞ", 12, Color("#3cd3e6"), HORIZONTAL_ALIGNMENT_LEFT)
 	_sel_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	r1.add_child(_sel_lbl)
+
+	_add_btn = Button.new()
+	_add_btn.text = "+ TUŞ EKLE"
+	_add_btn.custom_minimum_size = Vector2(94, 30)
+	UITheme.style_button(_add_btn, Color(0.10, 0.24, 0.34, 0.94), UITheme.SO2_ACCENT, UITheme.SO2_CARD, 2, 11, Color("#d8f4ff"))
+	_add_btn.pressed.connect(func():
+		AudioManager.play_ui("ui_click")
+		toggle_button_palette()
+	)
+	r1.add_child(_add_btn)
 
 	for pd in [["default", "2 PARMAK"], ["claw_3", "3 PARMAK"], ["claw_4", "4 PARMAK"]]:
 		var pid: String = str(pd[0])
 		var pb := Button.new()
 		pb.text = str(pd[1])
-		pb.custom_minimum_size = Vector2(82, 30)
-		UITheme.style_button(pb, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, UITheme.SO2_CARD, 2, 11, UITheme.TEXT_HI)
+		pb.custom_minimum_size = Vector2(78, 30)
+		UITheme.style_button(pb, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, UITheme.SO2_CARD, 2, 10, UITheme.TEXT_HI)
 		pb.pressed.connect(func():
 			AudioManager.play_ui("ui_click")
 			apply_preset_draft(pid)
@@ -86,7 +102,7 @@ func _build_toolbar() -> void:
 		r1.add_child(pb)
 
 	_snap_btn = Button.new()
-	_snap_btn.custom_minimum_size = Vector2(106, 30)
+	_snap_btn.custom_minimum_size = Vector2(98, 30)
 	_snap_btn.pressed.connect(func():
 		AudioManager.play_ui("ui_click")
 		_snap_grid = not _snap_grid
@@ -97,8 +113,8 @@ func _build_toolbar() -> void:
 
 	var reset_all_b := Button.new()
 	reset_all_b.text = "SIFIRLA"
-	reset_all_b.custom_minimum_size = Vector2(74, 30)
-	UITheme.style_button(reset_all_b, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, UITheme.SO2_CARD, 2, 11, UITheme.TEXT_MID)
+	reset_all_b.custom_minimum_size = Vector2(68, 30)
+	UITheme.style_button(reset_all_b, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, UITheme.SO2_CARD, 2, 10, UITheme.TEXT_MID)
 	reset_all_b.pressed.connect(func():
 		AudioManager.play_ui("ui_switch")
 		apply_preset_draft("default")
@@ -107,8 +123,8 @@ func _build_toolbar() -> void:
 
 	var cancel_b := Button.new()
 	cancel_b.text = "İPTAL"
-	cancel_b.custom_minimum_size = Vector2(68, 30)
-	UITheme.style_button(cancel_b, Color(0.24, 0.09, 0.12, 0.85), Color(0.95, 0.34, 0.30, 0.55), Color(0.36, 0.13, 0.16, 0.95), 2, 11, Color("#ffd9d4"))
+	cancel_b.custom_minimum_size = Vector2(62, 30)
+	UITheme.style_button(cancel_b, Color(0.24, 0.09, 0.12, 0.85), Color(0.95, 0.34, 0.30, 0.55), Color(0.36, 0.13, 0.16, 0.95), 2, 10, Color("#ffd9d4"))
 	cancel_b.pressed.connect(func():
 		AudioManager.play_ui("ui_back")
 		close_editor(false)
@@ -117,15 +133,15 @@ func _build_toolbar() -> void:
 
 	var save_b := Button.new()
 	save_b.text = "KAYDET"
-	save_b.custom_minimum_size = Vector2(82, 30)
-	UITheme.style_button(save_b, UITheme.SO2_GREEN_CTA, Color(0.5, 0.95, 0.6, 0.65), UITheme.SO2_GREEN_CTA.lightened(0.12), 2, 12, Color.WHITE)
+	save_b.custom_minimum_size = Vector2(78, 30)
+	UITheme.style_button(save_b, UITheme.SO2_GREEN_CTA, Color(0.5, 0.95, 0.6, 0.65), UITheme.SO2_GREEN_CTA.lightened(0.12), 2, 11, Color.WHITE)
 	save_b.pressed.connect(func():
 		AudioManager.play_ui("ui_confirm")
 		close_editor(true)
 	)
 	r1.add_child(save_b)
 
-	# Row 2: Scale, opacity, reset selected
+	# Row 2: Scale, opacity, hide selected, reset selected
 	var r2 := HBoxContainer.new()
 	r2.add_theme_constant_override("separation", 10)
 	root_v.add_child(r2)
@@ -164,6 +180,16 @@ func _build_toolbar() -> void:
 	_alpha_val_lbl.custom_minimum_size = Vector2(44, 22)
 	r2.add_child(_alpha_val_lbl)
 
+	_hide_sel_btn = Button.new()
+	_hide_sel_btn.text = "GİZLE"
+	_hide_sel_btn.custom_minimum_size = Vector2(68, 28)
+	UITheme.style_button(_hide_sel_btn, Color(0.24, 0.09, 0.12, 0.85), Color(0.95, 0.34, 0.30, 0.55), Color(0.36, 0.13, 0.16, 0.95), 2, 10, Color("#ffd9d4"))
+	_hide_sel_btn.pressed.connect(func():
+		AudioManager.play_ui("ui_click")
+		set_draft_button_visible(_selected_key, false)
+	)
+	r2.add_child(_hide_sel_btn)
+
 	var reset_sel_b := Button.new()
 	reset_sel_b.text = "SEÇİLİYİ SIFIRLA"
 	reset_sel_b.custom_minimum_size = Vector2(126, 28)
@@ -171,25 +197,128 @@ func _build_toolbar() -> void:
 	reset_sel_b.pressed.connect(func():
 		AudioManager.play_ui("ui_click")
 		var dp: Vector2 = _effective_default_pos(_selected_key)
-		_draft[_selected_key] = {"x": dp.x, "y": dp.y, "scale": 1.0, "alpha": 1.0}
+		_draft[_selected_key] = {"x": dp.x, "y": dp.y, "scale": 1.0, "alpha": 1.0, "visible": GameSettings.is_hud_button_default_visible(_selected_key) or GameSettings.is_hud_button_required(_selected_key)}
 		_draft_is_custom = true
 		_sync_selected_ui()
+		_rebuild_palette()
 		_canvas.queue_redraw()
 	)
 	r2.add_child(reset_sel_b)
+
+func _build_palette_panel() -> void:
+	_palette_panel = PanelContainer.new()
+	_palette_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_palette_panel.offset_left = -290.0
+	_palette_panel.offset_right = 290.0
+	_palette_panel.offset_top = -145.0
+	_palette_panel.offset_bottom = 145.0
+	_palette_panel.visible = false
+	UITheme.apply_lite_glass(_palette_panel, UITheme.SO2_PANEL, UITheme.SO2_ACCENT, 4, 1, 14)
+	UITheme.add_panel_grain(_palette_panel, 0.05)
+	add_child(_palette_panel)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	_palette_panel.add_child(v)
+
+	var hdr := HBoxContainer.new()
+	var t_lbl: Label = UITheme.make_label("TUŞ EKLE / GİZLE (DOKUNARAK AÇ-KAPAT)", 13, Color("#3cd3e6"))
+	t_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hdr.add_child(t_lbl)
+	var cls_b := Button.new()
+	cls_b.text = "✕"
+	cls_b.custom_minimum_size = Vector2(32, 28)
+	UITheme.style_button(cls_b, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, UITheme.SO2_CARD, 2, 12)
+	cls_b.pressed.connect(func():
+		AudioManager.play_ui("ui_click")
+		_palette_panel.visible = false
+	)
+	hdr.add_child(cls_b)
+	v.add_child(hdr)
+
+	_palette_grid = GridContainer.new()
+	_palette_grid.columns = 3
+	_palette_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_palette_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_palette_grid.add_theme_constant_override("h_separation", 8)
+	_palette_grid.add_theme_constant_override("v_separation", 8)
+	v.add_child(_palette_grid)
+
+	var note_l: Label = UITheme.make_label("★ Zorunlu tuşlar gizlenemez • Yeni tuşlar sürüklenerek yerleştirilir", 10, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_CENTER)
+	v.add_child(note_l)
+
+func _rebuild_palette() -> void:
+	if not is_instance_valid(_palette_grid):
+		return
+	for ch in _palette_grid.get_children():
+		ch.queue_free()
+	for key in GameSettings.HUD_BUTTON_KEYS:
+		var e: Dictionary = _draft.get(key, {}) as Dictionary
+		var is_vis: bool = bool(e.get("visible", GameSettings.is_hud_button_default_visible(key)))
+		var is_req: bool = GameSettings.is_hud_button_required(key)
+		var lbl: String = TouchControls.get_button_label(key)
+		var chip := Button.new()
+		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		chip.custom_minimum_size = Vector2(0, 34)
+		chip.text = ("★ " + lbl) if is_req else (("✓ " + lbl) if is_vis else ("+ " + lbl))
+		chip.disabled = is_req
+		if is_req:
+			UITheme.style_button(chip, Color(0.14, 0.17, 0.24, 0.72), UITheme.SO2_GOLD, UITheme.SO2_CARD, 2, 10, UITheme.SO2_GOLD)
+		elif is_vis:
+			UITheme.style_button(chip, Color(0.09, 0.24, 0.19, 0.92), Color("#3de89a"), UITheme.SO2_CARD, 2, 10, Color("#d8ffec"))
+		else:
+			UITheme.style_button(chip, UITheme.SO2_DARK_OPT, UITheme.SO2_ACCENT, UITheme.SO2_CARD, 2, 10, Color("#cfe8ff"))
+		var k_copy: String = key
+		var vis_copy: bool = is_vis
+		chip.pressed.connect(func():
+			AudioManager.play_ui("ui_click")
+			if not vis_copy:
+				set_draft_button_visible(k_copy, true)
+				select_button(k_copy)
+				_palette_panel.visible = false
+			else:
+				set_draft_button_visible(k_copy, false)
+		)
+		_palette_grid.add_child(chip)
+
+func toggle_button_palette() -> void:
+	if not is_instance_valid(_palette_panel):
+		return
+	_palette_panel.visible = not _palette_panel.visible
+	if _palette_panel.visible:
+		_rebuild_palette()
+
+func set_draft_button_visible(key: String, vis: bool) -> bool:
+	if not (key in GameSettings.HUD_BUTTON_KEYS):
+		return false
+	if not vis and GameSettings.is_hud_button_required(key):
+		return false
+	if not _draft.has(key):
+		var dp: Vector2 = _effective_default_pos(key)
+		_draft[key] = {"x": dp.x, "y": dp.y, "scale": 1.0, "alpha": 1.0, "visible": vis}
+	else:
+		(_draft[key] as Dictionary)["visible"] = vis
+	_draft_is_custom = true
+	if not vis and _selected_key == key:
+		_selected_key = "fire"
+	_sync_selected_ui()
+	_rebuild_palette()
+	if is_instance_valid(_canvas):
+		_canvas.queue_redraw()
+	return true
 
 func _position_toolbar(at_bottom: bool) -> void:
 	_toolbar_bottom = at_bottom
 	if at_bottom:
 		_toolbar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-		_toolbar.offset_left = -420.0
-		_toolbar.offset_right = 420.0
+		_toolbar.offset_left = -460.0
+		_toolbar.offset_right = 460.0
 		_toolbar.offset_top = -114.0
 		_toolbar.offset_bottom = -12.0
 	else:
 		_toolbar.set_anchors_preset(Control.PRESET_CENTER_TOP)
-		_toolbar.offset_left = -420.0
-		_toolbar.offset_right = 420.0
+		_toolbar.offset_left = -460.0
+		_toolbar.offset_right = 460.0
 		_toolbar.offset_top = 12.0
 		_toolbar.offset_bottom = 114.0
 
@@ -199,7 +328,7 @@ func _refresh_snap_btn() -> void:
 	_snap_btn.text = "IZGARA: AÇIK" if _snap_grid else "IZGARA: KAPALI"
 	var bc: Color = Color(0.11, 0.22, 0.30, 0.90) if _snap_grid else UITheme.SO2_DARK_OPT
 	var lc: Color = UITheme.SO2_ACCENT if _snap_grid else UITheme.SO2_LINE
-	UITheme.style_button(_snap_btn, bc, lc, UITheme.SO2_CARD, 2, 11, Color("#d8f4ff") if _snap_grid else UITheme.TEXT_MID)
+	UITheme.style_button(_snap_btn, bc, lc, UITheme.SO2_CARD, 2, 10, Color("#d8f4ff") if _snap_grid else UITheme.TEXT_MID)
 
 func _effective_default_pos(key: String) -> Vector2:
 	var p: Vector2 = TouchControls.get_default_norm_pos(key)
@@ -212,18 +341,22 @@ func open_editor() -> void:
 	_draft_is_custom = is_instance_valid(GameSettings) and not GameSettings.custom_hud_layout.is_empty()
 	for key in GameSettings.HUD_BUTTON_KEYS:
 		var ov: Dictionary = GameSettings.get_hud_button_override(key) if is_instance_valid(GameSettings) else {}
+		var vis: bool = GameSettings.is_hud_button_visible(key) if is_instance_valid(GameSettings) else true
 		if not ov.is_empty():
 			_draft[key] = {
 				"x": float(ov["x"]),
 				"y": float(ov["y"]),
 				"scale": float(ov["scale"]),
 				"alpha": float(ov["alpha"]),
+				"visible": vis,
 			}
 		else:
 			var dp: Vector2 = _effective_default_pos(key)
-			_draft[key] = {"x": dp.x, "y": dp.y, "scale": 1.0, "alpha": 1.0}
+			_draft[key] = {"x": dp.x, "y": dp.y, "scale": 1.0, "alpha": 1.0, "visible": vis}
 	_drag_idx = -1
 	_dragging_mouse = false
+	if is_instance_valid(_palette_panel):
+		_palette_panel.visible = false
 	_position_toolbar(false)
 	visible = true
 	select_button("fire")
@@ -241,13 +374,16 @@ func close_editor(save_changes: bool) -> void:
 						key,
 						Vector2(float(e["x"]), float(e["y"])),
 						float(e["scale"]),
-						float(e["alpha"])
+						float(e["alpha"]),
+						bool(e.get("visible", GameSettings.is_hud_button_default_visible(key)))
 					)
 			GameSettings.save_settings()
 		else:
 			GameSettings.reset_hud_layout(true)
 	_drag_idx = -1
 	_dragging_mouse = false
+	if is_instance_valid(_palette_panel):
+		_palette_panel.visible = false
 	visible = false
 	editor_closed.emit(save_changes)
 
@@ -255,23 +391,26 @@ func apply_preset_draft(preset_id: String) -> void:
 	_draft.clear()
 	for key in GameSettings.HUD_BUTTON_KEYS:
 		var dp: Vector2 = _effective_default_pos(key)
-		_draft[key] = {"x": dp.x, "y": dp.y, "scale": 1.0, "alpha": 1.0}
+		_draft[key] = {"x": dp.x, "y": dp.y, "scale": 1.0, "alpha": 1.0, "visible": GameSettings.is_hud_button_default_visible(key)}
 	if preset_id != "default" and GameSettings.HUD_PRESETS.has(preset_id):
 		var preset: Dictionary = GameSettings.HUD_PRESETS[preset_id] as Dictionary
 		for raw_k in preset:
 			var k: String = str(raw_k)
 			if _draft.has(k) and preset[raw_k] is Dictionary:
 				var pv: Dictionary = preset[raw_k] as Dictionary
+				var def_v: bool = GameSettings.is_hud_button_default_visible(k)
 				_draft[k] = {
 					"x": clampf(float(pv.get("x", 0.5)), 0.06, 0.94),
 					"y": clampf(float(pv.get("y", 0.5)), 0.12, 0.90),
 					"scale": clampf(float(pv.get("scale", 1.0)), 0.65, 1.50),
 					"alpha": clampf(float(pv.get("alpha", 1.0)), 0.25, 1.0),
+					"visible": true if GameSettings.is_hud_button_required(k) else bool(pv.get("visible", def_v)),
 				}
 		_draft_is_custom = true
 	else:
 		_draft_is_custom = false
 	_sync_selected_ui()
+	_rebuild_palette()
 	if is_instance_valid(_canvas):
 		_canvas.queue_redraw()
 
@@ -291,6 +430,8 @@ func get_draft_entry(key: String) -> Dictionary:
 func _sync_selected_ui() -> void:
 	if is_instance_valid(_sel_lbl):
 		_sel_lbl.text = "SEÇİLİ: %s" % TouchControls.get_button_label(_selected_key)
+	if is_instance_valid(_hide_sel_btn):
+		_hide_sel_btn.disabled = GameSettings.is_hud_button_required(_selected_key)
 	var e: Dictionary = _draft.get(_selected_key, {}) as Dictionary
 	var sc: float = float(e.get("scale", 1.0))
 	var al: float = float(e.get("alpha", 1.0))
@@ -347,6 +488,9 @@ func _hit_test(pos: Vector2, sr: Rect2) -> String:
 	var best_key: String = ""
 	var best_d: float = INF
 	for key in GameSettings.HUD_BUTTON_KEYS:
+		var e: Dictionary = _draft.get(key, {}) as Dictionary
+		if not bool(e.get("visible", true)):
+			continue
 		var c: Vector2 = _entry_center(key, sr)
 		var hit_r: float = maxf(_entry_rad(key, sr), 34.0)
 		var d: float = pos.distance_to(c)
@@ -438,10 +582,12 @@ func _on_canvas_draw() -> void:
 	_draw_ghost_box(Rect2(vp.x * 0.5 - 245.0, vp.y - 64.0, 490.0, 50.0), "SİLAH SLOTLARI", font)
 	_draw_ghost_box(Rect2(vp.x - 246.0, vp.y - 92.0, 228.0, 78.0), "MERMİ", font)
 
-	# 3. Draggable touch controls preview
+	# 3. Draggable visible touch controls preview
 	var g_op: float = GameSettings.btn_opacity if is_instance_valid(GameSettings) else 0.90
 	for key in GameSettings.HUD_BUTTON_KEYS:
 		var e: Dictionary = _draft.get(key, {}) as Dictionary
+		if not bool(e.get("visible", true)):
+			continue
 		var c: Vector2 = _entry_center(key, sr)
 		var r: float = _entry_rad(key, sr)
 		var op: float = clampf(g_op * float(e.get("alpha", 1.0)), 0.15, 1.0)
@@ -467,6 +613,14 @@ func _on_canvas_draw() -> void:
 				_canvas.draw_string(font, c + Vector2(-18.0, 4.0), "YÜRÜ", HORIZONTAL_ALIGNMENT_CENTER, 36.0, 10, Color(accent, op))
 			elif key == "use":
 				_canvas.draw_string(font, c + Vector2(-34.0, r * 0.62), "KUR/İMHA", HORIZONTAL_ALIGNMENT_CENTER, 68.0, 10, Color(accent, op))
+			elif key == "quick_switch":
+				_canvas.draw_string(font, c + Vector2(-18.0, r * 0.68), "Q", HORIZONTAL_ALIGNMENT_CENTER, 36.0, 11, Color(accent, op))
+			elif key == "knife":
+				_canvas.draw_string(font, c + Vector2(-24.0, r * 0.68), "BIÇAK", HORIZONTAL_ALIGNMENT_CENTER, 48.0, 9, Color(accent, op))
+			elif key == "drop":
+				_canvas.draw_string(font, c + Vector2(-24.0, r * 0.68), "BIRAK", HORIZONTAL_ALIGNMENT_CENTER, 48.0, 9, Color(accent, op))
+			elif key == "nade_next":
+				_canvas.draw_string(font, c + Vector2(-24.0, r * 0.68), "DEĞİŞ", HORIZONTAL_ALIGNMENT_CENTER, 48.0, 9, Color(accent, op))
 			elif key == "grenade":
 				var bc: Vector2 = c + Vector2(r * 0.66, r * 0.66)
 				_canvas.draw_circle(bc, 9.5, Color(UITheme.SO2_DARK_OPT.r, UITheme.SO2_DARK_OPT.g, UITheme.SO2_DARK_OPT.b, 0.92 * op))

@@ -17,7 +17,9 @@ var fire_drag_aim := true # Standoff 2 style: hold fire button and drag to track
 var btn_scale: float = 1.0 # 0.75 - 1.35 touch button scale
 var btn_opacity: float = 0.90 # 0.35 - 1.0 touch button opacity
 
-const HUD_BUTTON_KEYS: Array[String] = ["joy", "fire", "fire_l", "aim", "walk", "jump", "crouch", "reload", "grenade", "inspect", "use"]
+const HUD_BUTTON_KEYS: Array[String] = ["joy", "fire", "fire_l", "aim", "walk", "jump", "crouch", "reload", "grenade", "inspect", "use", "quick_switch", "knife", "drop", "nade_next"]
+const HUD_OPTIONAL_DEFAULT_OFF: Array[String] = ["quick_switch", "knife", "drop", "nade_next"]
+const HUD_REQUIRED_KEYS: Array[String] = ["joy", "fire"]
 const HUD_PRESETS: Dictionary = {
 	"default": {},
 	"claw_3": {
@@ -40,6 +42,7 @@ const HUD_PRESETS: Dictionary = {
 		"grenade": {"x": 0.67, "y": 0.36, "scale": 0.95, "alpha": 1.0},
 		"walk": {"x": 0.24, "y": 0.24, "scale": 0.95, "alpha": 0.90},
 		"use": {"x": 0.62, "y": 0.62, "scale": 1.05, "alpha": 1.0},
+		"quick_switch": {"x": 0.65, "y": 0.23, "scale": 0.96, "alpha": 0.95, "visible": true},
 		"joy": {"x": 0.16, "y": 0.75, "scale": 1.0, "alpha": 1.0},
 	},
 }
@@ -70,20 +73,36 @@ func _ready() -> void:
 	apply_audio()
 	apply_graphics()
 
-func _sanitize_hud_entry(raw: Dictionary) -> Dictionary:
+func is_hud_button_default_visible(key: String) -> bool:
+	return not (key in HUD_OPTIONAL_DEFAULT_OFF)
+
+func is_hud_button_required(key: String) -> bool:
+	return key in HUD_REQUIRED_KEYS
+
+func _sanitize_hud_entry(raw: Dictionary, key: String = "") -> Dictionary:
+	var def_vis: bool = is_hud_button_default_visible(key)
+	var vis: bool = true if is_hud_button_required(key) else bool(raw.get("visible", def_vis))
 	return {
 		"x": clampf(float(raw.get("x", 0.5)), 0.06, 0.94),
 		"y": clampf(float(raw.get("y", 0.5)), 0.12, 0.90),
 		"scale": clampf(float(raw.get("scale", 1.0)), 0.65, 1.50),
 		"alpha": clampf(float(raw.get("alpha", 1.0)), 0.25, 1.0),
+		"visible": vis,
 	}
+
+func is_hud_button_visible(key: String) -> bool:
+	if is_hud_button_required(key):
+		return true
+	if custom_hud_layout.has(key) and custom_hud_layout[key] is Dictionary:
+		return bool((custom_hud_layout[key] as Dictionary).get("visible", is_hud_button_default_visible(key)))
+	return is_hud_button_default_visible(key)
 
 func get_hud_button_override(key: String) -> Dictionary:
 	if custom_hud_layout.has(key) and custom_hud_layout[key] is Dictionary:
-		return _sanitize_hud_entry(custom_hud_layout[key] as Dictionary)
+		return _sanitize_hud_entry(custom_hud_layout[key] as Dictionary, key)
 	return {}
 
-func set_hud_button_override(key: String, pos_norm: Vector2, scale_mul: float = 1.0, alpha_mul: float = 1.0) -> void:
+func set_hud_button_override(key: String, pos_norm: Vector2, scale_mul: float = 1.0, alpha_mul: float = 1.0, is_vis: bool = true) -> void:
 	if not (key in HUD_BUTTON_KEYS):
 		return
 	custom_hud_layout[key] = _sanitize_hud_entry({
@@ -91,7 +110,8 @@ func set_hud_button_override(key: String, pos_norm: Vector2, scale_mul: float = 
 		"y": pos_norm.y,
 		"scale": scale_mul,
 		"alpha": alpha_mul,
-	})
+		"visible": is_vis,
+	}, key)
 
 func apply_hud_preset(preset_id: String, save_now: bool = true) -> void:
 	custom_hud_layout.clear()
@@ -100,7 +120,7 @@ func apply_hud_preset(preset_id: String, save_now: bool = true) -> void:
 		for raw_k in preset:
 			var k: String = str(raw_k)
 			if k in HUD_BUTTON_KEYS and preset[raw_k] is Dictionary:
-				custom_hud_layout[k] = _sanitize_hud_entry(preset[raw_k] as Dictionary)
+				custom_hud_layout[k] = _sanitize_hud_entry(preset[raw_k] as Dictionary, k)
 	if save_now:
 		save_settings()
 	else:
@@ -138,7 +158,7 @@ func load_settings() -> void:
 			for raw_k in pd:
 				var k: String = str(raw_k)
 				if k in HUD_BUTTON_KEYS and pd[raw_k] is Dictionary:
-					custom_hud_layout[k] = _sanitize_hud_entry(pd[raw_k] as Dictionary)
+					custom_hud_layout[k] = _sanitize_hud_entry(pd[raw_k] as Dictionary, k)
 	crosshair_color = cfg.get_value("crosshair", "color", crosshair_color)
 	crosshair_size = float(cfg.get_value("crosshair", "size", crosshair_size))
 	crosshair_gap = float(cfg.get_value("crosshair", "gap", crosshair_gap))

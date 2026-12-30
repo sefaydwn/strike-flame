@@ -37,6 +37,15 @@ const NAV_ICONS := {
 	"set": "nav_settings",
 	"chat": "nav_chat",
 }
+const NAV_LABELS := {
+	"play": "OYNA",
+	"inv": "ENVANTER",
+	"shop": "MAĞAZA",
+	"market": "PAZAR",
+	"clan": "KLAN",
+	"set": "AYARLAR",
+	"chat": "SOHBET",
+}
 const MODE_META := {
 	"5v5": {"title": "5v5 REKABETÇİ", "sub": "C4 İmha • İlk 13 Raunt"},
 	"2v2": {"title": "2v2 YOLDAŞ", "sub": "Tek Bölge • İlk 5 Raunt"},
@@ -489,18 +498,19 @@ func _build_sidebar() -> void:
 	for raw_id in NAV_ORDER:
 		var id: String = str(raw_id)
 		var wrap := Control.new()
-		wrap.custom_minimum_size = Vector2(SIDEBAR_W, 66)
+		wrap.custom_minimum_size = Vector2(SIDEBAR_W, 68)
 		col.add_child(wrap)
 
 		var btn := Button.new()
 		btn.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		btn.offset_bottom = -16.0
 		btn.icon = UITheme.load_icon(str(NAV_ICONS[id]))
 		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		btn.expand_icon = true
 		btn.flat = false
 		btn.focus_mode = Control.FOCUS_NONE
-		var empty_sb := UITheme.panel(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 0, 16)
-		var hov_sb := UITheme.panel(Color(1, 1, 1, 0.07), Color(0, 0, 0, 0), 0, 0, 16)
+		var empty_sb := UITheme.panel(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 0, 10)
+		var hov_sb := UITheme.panel(Color(1, 1, 1, 0.07), Color(0, 0, 0, 0), 0, 0, 10)
 		btn.add_theme_stylebox_override("normal", empty_sb)
 		btn.add_theme_stylebox_override("hover", hov_sb)
 		btn.add_theme_stylebox_override("pressed", hov_sb)
@@ -510,6 +520,14 @@ func _build_sidebar() -> void:
 		)
 		wrap.add_child(btn)
 		_nav_btns[id] = btn
+
+		var lbl_txt: String = str(NAV_LABELS.get(id, id.to_upper()))
+		var lbl: Label = UITheme.make_label(lbl_txt, 10, Color(0.84, 0.88, 0.96, 0.88), HORIZONTAL_ALIGNMENT_CENTER, false)
+		lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		lbl.offset_top = -18.0
+		lbl.offset_bottom = -2.0
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		wrap.add_child(lbl)
 
 		var bar := ColorRect.new()
 		bar.color = Color.WHITE
@@ -526,7 +544,7 @@ func _build_sidebar() -> void:
 	gap2.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(gap2)
 
-	var ver: Label = UITheme.make_label("v0.17.0", 11, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, false)
+	var ver: Label = UITheme.make_label("v0.18.0", 11, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, false)
 	ver.custom_minimum_size = Vector2(0, 26)
 	col.add_child(ver)
 
@@ -541,7 +559,7 @@ func _show_page(id: String) -> void:
 		bar.visible = act
 		b.modulate = Color.WHITE if act else Color(0.70, 0.75, 0.88, 0.72)
 		var bg: Color = Color(0.55, 0.64, 0.82, 0.16) if act else Color(0, 0, 0, 0)
-		b.add_theme_stylebox_override("normal", UITheme.panel(bg, Color(0, 0, 0, 0), 0, 0, 16))
+		b.add_theme_stylebox_override("normal", UITheme.panel(bg, Color(0, 0, 0, 0), 0, 0, 10))
 	if id == "play":
 		_refresh_home_summary()
 	elif id == "inv":
@@ -744,6 +762,24 @@ func _build_page_home() -> void:
 	)
 	_op_toggle_lbl = op_btn.get_meta("lbl") as Label
 	bl.add_child(op_btn)
+
+	# Top-Right Quick Settings Shortcut
+	var set_shortcut := Button.new()
+	set_shortcut.text = "AYARLAR"
+	set_shortcut.icon = UITheme.load_icon("nav_settings")
+	set_shortcut.expand_icon = true
+	set_shortcut.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	set_shortcut.offset_left = -352.0
+	set_shortcut.offset_right = -232.0
+	set_shortcut.offset_top = 18.0
+	set_shortcut.offset_bottom = 54.0
+	set_shortcut.add_theme_font_size_override("font_size", 12)
+	UITheme.style_button(set_shortcut, Color(0.10, 0.16, 0.26, 0.92), UITheme.SO2_ACCENT, UITheme.SO2_CARD, 2, 12, Color("#d8f4ff"))
+	set_shortcut.pressed.connect(func():
+		AudioManager.play_ui("ui_switch")
+		_show_page("set")
+	)
+	root.add_child(set_shortcut)
 
 	# Top-Right Blank Currencies
 	var cur := _make_currency_bar(true)
@@ -1762,6 +1798,26 @@ func _rebuild_settings_rows() -> void:
 					GameSettings.save_settings()
 				)
 			else:
+				var hud_row := HBoxContainer.new()
+				hud_row.custom_minimum_size = Vector2(0, 48)
+				hud_row.add_theme_constant_override("separation", 12)
+				var hud_title: Label = UITheme.make_label("Özel Dokunmatik HUD", 15, Color.WHITE)
+				hud_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				hud_row.add_child(hud_title)
+				var ov_cnt: int = GameSettings.custom_hud_layout.size()
+				var hud_stat: Label = UITheme.make_label("Özel Düzen (%d)" % ov_cnt if ov_cnt > 0 else "Varsayılan", 12, Color("#3cd3e6") if ov_cnt > 0 else UITheme.TEXT_MID)
+				hud_row.add_child(hud_stat)
+				var hud_btn := Button.new()
+				hud_btn.text = "TUŞ DÜZENLE / EKLE"
+				hud_btn.custom_minimum_size = Vector2(186, 36)
+				UITheme.style_button(hud_btn, Color(0.10, 0.24, 0.34, 0.94), UITheme.SO2_ACCENT, UITheme.SO2_CARD, 2, 12, Color("#d8f4ff"))
+				hud_btn.pressed.connect(func():
+					AudioManager.play_ui("ui_click")
+					if is_instance_valid(_hud_editor):
+						_hud_editor.open_editor()
+				)
+				hud_row.add_child(hud_btn)
+				_set_rows_host.add_child(hud_row)
 				_add_slider_row("Hassasiyet", 0.3, 2.5, 0.05, GameSettings.look_sensitivity, "%.2f", func(val: float):
 					GameSettings.look_sensitivity = val
 					GameSettings.save_settings()
@@ -1782,26 +1838,6 @@ func _rebuild_settings_rows() -> void:
 					GameSettings.btn_opacity = val
 					GameSettings.save_settings()
 				)
-				var hud_row := HBoxContainer.new()
-				hud_row.custom_minimum_size = Vector2(0, 44)
-				hud_row.add_theme_constant_override("separation", 12)
-				var hud_title: Label = UITheme.make_label("Özel Dokunmatik HUD", 14, UITheme.TEXT_HI)
-				hud_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				hud_row.add_child(hud_title)
-				var ov_cnt: int = GameSettings.custom_hud_layout.size()
-				var hud_stat: Label = UITheme.make_label("Özel Düzen (%d)" % ov_cnt if ov_cnt > 0 else "Varsayılan", 12, Color("#3cd3e6") if ov_cnt > 0 else UITheme.TEXT_MID)
-				hud_row.add_child(hud_stat)
-				var hud_btn := Button.new()
-				hud_btn.text = "HUD DÜZENLE"
-				hud_btn.custom_minimum_size = Vector2(154, 34)
-				UITheme.style_button(hud_btn, UITheme.SO2_DARK_OPT, UITheme.SO2_ACCENT, UITheme.SO2_CARD, 2, 12, Color("#d8f4ff"))
-				hud_btn.pressed.connect(func():
-					AudioManager.play_ui("ui_click")
-					if is_instance_valid(_hud_editor):
-						_hud_editor.open_editor()
-				)
-				hud_row.add_child(hud_btn)
-				_set_rows_host.add_child(hud_row)
 				_add_segment_row("Dokunmatik Nişan Yardımı", ["KAPALI", "AÇIK"], 1 if GameSettings.aim_assist else 0, func(i: int):
 					GameSettings.aim_assist = (i == 1)
 					GameSettings.save_settings()
@@ -2046,13 +2082,13 @@ func _rebuild_chat_view() -> void:
 		UITheme.apply_lite_glass(item, UITheme.SO2_CARD, UITheme.SO2_ACCENT, 2, 1, 10)
 		var iv := VBoxContainer.new()
 		iv.add_theme_constant_override("separation", 3)
-		iv.add_child(UITheme.make_label("STRIKE FLAME v0.17.0", 14, Color.WHITE))
-		iv.add_child(UITheme.make_label("Poligon egzersizleri, Silah Yarışı modu ve market düzeltmesi", 11, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_LEFT, false))
+		iv.add_child(UITheme.make_label("STRIKE FLAME v0.18.0", 14, Color.WHITE))
+		iv.add_child(UITheme.make_label("Gelişmiş Ayarlar menüsü ve tuş ekleme/özelleştirme düzenleyici", 11, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_LEFT, false))
 		item.add_child(iv)
 		_chat_list_host.add_child(item)
 
 		_chat_detail_host.alignment = BoxContainer.ALIGNMENT_BEGIN
-		_chat_detail_host.add_child(UITheme.make_label("SİSTEM BİLDİRİMİ  •  v0.17.0", 20, UITheme.SO2_ACCENT))
+		_chat_detail_host.add_child(UITheme.make_label("SİSTEM BİLDİRİMİ  •  v0.18.0", 20, UITheme.SO2_ACCENT))
 		_chat_detail_host.add_child(_make_divider())
 		var note: Label = UITheme.make_label(
 			"• Gerçekçi PBR dokulu ve iskelet animasyonlu operatör modelleri (Alpha & Bravo) eklendi.\n" +

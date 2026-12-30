@@ -1087,6 +1087,50 @@ func _run() -> void:
 	mm_b.queue_free()
 	await process_frame
 
+	# v0.18.0: Addable/hideable touch buttons, HudEditorOverlay catalog, and 4-tab PauseMenu
+	var gs_v18: Node = root.get_node_or_null("GameSettings")
+	if gs_v18 != null:
+		gs_v18.call("reset_hud_layout", false)
+		var keys_18: Array = gs_v18.get("HUD_BUTTON_KEYS") as Array
+		_check(keys_18.has("quick_switch") and keys_18.has("knife") and keys_18.has("drop") and keys_18.has("nade_next"), "GameSettings exposes 4 addable optional buttons")
+		_check(not bool(gs_v18.call("is_hud_button_visible", "quick_switch")) and not bool(gs_v18.call("is_hud_button_visible", "knife")), "Optional buttons default to hidden")
+		_check(bool(gs_v18.call("is_hud_button_visible", "fire")) and bool(gs_v18.call("is_hud_button_visible", "joy")), "Required buttons default to visible")
+		gs_v18.call("set_hud_button_override", "quick_switch", Vector2(0.65, 0.50), 1.1, 0.9, true)
+		_check(bool(gs_v18.call("is_hud_button_visible", "quick_switch")), "Adding quick_switch makes it visible")
+		gs_v18.call("set_hud_button_override", "fire", Vector2(0.86, 0.68), 1.0, 1.0, false)
+		_check(bool(gs_v18.call("is_hud_button_visible", "fire")), "Required fire button cannot be hidden")
+		var tc_v18: Control = (load("res://scripts/ui/touch_controls.gd") as GDScript).new() as Control
+		_check(bool(tc_v18.call("_is_btn_enabled", "quick_switch")), "TouchControls enables quick_switch when visible")
+		gs_v18.call("reset_hud_layout", false)
+		_check(not bool(tc_v18.call("_is_btn_enabled", "quick_switch")), "TouchControls hides quick_switch after reset")
+		tc_v18.free()
+
+		var ed_v18: Control = (load("res://scripts/ui/hud_editor_overlay.gd") as GDScript).new() as Control
+		root.add_child(ed_v18)
+		ed_v18.call("open_editor")
+		var add_k: bool = bool(ed_v18.call("set_draft_button_visible", "knife", true))
+		var draft_k: Dictionary = ed_v18.call("get_draft_entry", "knife") as Dictionary
+		_check(add_k and bool(draft_k.get("visible", false)), "HudEditorOverlay adds optional knife button to draft")
+		var hide_req: bool = bool(ed_v18.call("set_draft_button_visible", "fire", false))
+		_check(not hide_req, "HudEditorOverlay blocks hiding required fire button")
+		var hide_opt: bool = bool(ed_v18.call("set_draft_button_visible", "inspect", false))
+		var draft_i: Dictionary = ed_v18.call("get_draft_entry", "inspect") as Dictionary
+		_check(hide_opt and not bool(draft_i.get("visible", true)), "HudEditorOverlay hides optional inspect button")
+		ed_v18.call("close_editor", false)
+		ed_v18.queue_free()
+		gs_v18.call("reset_hud_layout", false)
+
+	var pm_v18: Control = (load("res://scripts/ui/pause_menu.gd") as GDScript).new() as Control
+	root.add_child(pm_v18)
+	var p_tabs: Dictionary = pm_v18.get("_tab_btns") as Dictionary
+	_check(p_tabs.has("menu") and p_tabs.has("controls") and p_tabs.has("crosshair") and p_tabs.has("av") and pm_v18.has_signal("hud_editor_requested"), "PauseMenu builds 4 settings tabs & editor signal")
+	pm_v18.call("_switch_tab", "controls")
+	pm_v18.call("_switch_tab", "crosshair")
+	pm_v18.call("_switch_tab", "av")
+	_check(str(pm_v18.get("_active_tab")) == "av", "PauseMenu switches cleanly across settings tabs")
+	pm_v18.queue_free()
+	await process_frame
+
 	_done = true
 	if _fails > 0:
 		push_error("Smoke tests finished with %d failure(s) out of %d checks." % [_fails, _checks])
