@@ -84,104 +84,41 @@ def trim_torso_to_sleeves(obj, arm_bone_names, min_arm_weight=0.45):
     ))
 
 
-def close_open_boundaries(obj):
-    """Cap every closed boundary loop on an arm/glove mesh and recalculate normals."""
+def solidify_mesh_and_validate(obj, thickness=0.003):
+    """Give skinned arm surfaces a thin inner shell and seal their open edges."""
+    modifier = obj.modifiers.new(name="FPSArmShell", type="SOLIDIFY")
+    modifier.thickness = thickness
+    modifier.offset = -1.0
+    modifier.use_rim = True
+    modifier.use_rim_only = False
+    modifier.use_even_offset = True
+    modifier.material_offset = 0
+    modifier.material_offset_rim = 0
+
+    # Solidify must run in rest space and before the Armature modifier so the
+    # generated inner vertices retain interpolated skin weights.
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    bpy.ops.object.modifier_move_to_index(modifier=modifier.name, index=0)
+    result = bpy.ops.object.modifier_apply(modifier=modifier.name)
+    if "FINISHED" not in result:
+        raise RuntimeError("Could not apply solidify shell to " + obj.name)
+
     bm = bmesh.new()
     bm.from_mesh(obj.data)
-    boundary_edges = {edge for edge in bm.edges if edge.is_boundary}
-    initial_count = len(boundary_edges)
-    if initial_count == 0:
-        bm.free()
-        return 0
-
-    pending = set(boundary_edges)
-    filled_loops = 0
-    while pending:
-        seed = pending.pop()
-        component = {seed}
-        stack = [seed]
-        while stack:
-            edge = stack.pop()
-            for vertex in edge.verts:
-                for linked_edge in vertex.link_edges:
-                    if linked_edge in pending:
-                        pending.remove(linked_edge)
-                        component.add(linked_edge)
-                        stack.append(linked_edge)
-
-        adjacent_edges = {}
-        material_votes = {}
-        for edge in component:
-            for vertex in edge.verts:
-                adjacent_edges.setdefault(vertex, []).append(edge)
-            for face in edge.link_faces:
-                material_votes[face.material_index] = material_votes.get(face.material_index, 0) + 1
-        if len(component) < 3 or any(len(edges) != 2 for edges in adjacent_edges.values()):
-            bm.free()
-            raise RuntimeError("Open boundary is not a closed loop in " + obj.name)
-
-        cap_material = max(material_votes, key=material_votes.get) if material_votes else 0
-        start_vertex = next(iter(adjacent_edges))
-        ordered_vertices = [start_vertex]
-        current_vertex = start_vertex
-        previous_edge = None
-        for _ in range(len(component)):
-            candidates = [
-                edge for edge in adjacent_edges[current_vertex]
-                if edge != previous_edge
-            ]
-            if not candidates:
-                break
-            next_edge = candidates[0]
-            next_vertex = next(vertex for vertex in next_edge.verts if vertex != current_vertex)
-            if next_vertex is start_vertex:
-                break
-            ordered_vertices.append(next_vertex)
-            previous_edge = next_edge
-            current_vertex = next_vertex
-
-        cap_face = None
-        if len(ordered_vertices) == len(component):
-            try:
-                cap_face = bm.faces.new(ordered_vertices)
-                cap_face.material_index = cap_material
-            except ValueError:
-                cap_face = None
-
-        if cap_face is None:
-            cap_faces = []
-            operations = (
-                lambda: bmesh.ops.holes_fill(bm, edges=list(component), sides=0),
-                lambda: bmesh.ops.edgenet_fill(bm, edges=list(component)),
-                lambda: bmesh.ops.contextual_create(bm, geom=list(component)),
-            )
-            for operation in operations:
-                faces_before = set(bm.faces)
-                try:
-                    operation()
-                except Exception as error:
-                    print("  cap fallback for %s: %s" % (obj.name, error))
-                cap_faces = [face for face in bm.faces if face not in faces_before]
-                if cap_faces:
-                    break
-            if not cap_faces:
-                bm.free()
-                raise RuntimeError("Could not cap an open boundary in " + obj.name)
-            for face in cap_faces:
-                face.material_index = cap_material
-        filled_loops += 1
-
     bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
-    remaining_edges = sum(1 for edge in bm.edges if edge.is_boundary)
-    if remaining_edges:
+    open_edges = sum(1 for edge in bm.edges if edge.is_boundary)
+    nonmanifold_edges = sum(1 for edge in bm.edges if not edge.is_manifold)
+    if open_edges or nonmanifold_edges:
         bm.free()
-        raise RuntimeError("Mesh still has %d open boundary edges: %s" % (remaining_edges, obj.name))
-
+        raise RuntimeError(
+            "%s is not closed after solidify (open=%d, nonmanifold=%d)" %
+            (obj.name, open_edges, nonmanifold_edges)
+        )
     bm.to_mesh(obj.data)
     bm.free()
     obj.data.update()
-    print("  capped %d boundary loops (%d edges): %s" % (filled_loops, initial_count, obj.name))
-    return filled_loops
+    print("  sealed mesh: %s (%.1f mm shell, closed topology)" % (obj.name, thickness * 1000.0))
 
 def join_mesh_objects(objects, object_name):
     mesh_objects = [obj for obj in objects if obj is not None and obj.type == "MESH"]
@@ -274,14 +211,14 @@ def extract_arms(src_glb, dst_glb, delete_substrings, trim_substrings, keep_subs
                 "(found %d, %d, %d)" % (len(trimmed_parts), len(bare_arm_parts), len(glove_parts))
             )
         sleeves = join_mesh_objects(trimmed_parts + bare_arm_parts, sleeve_name)
-        close_open_boundaries(sleeves)
+        solidify_mesh_and_validate(sleeves)
         for glove in glove_parts:
             glove.name = glove_name
             glove.data.name = glove_name + "Mesh"
-            close_open_boundaries(glove)
+            solidify_mesh_and_validate(glove)
     else:
         for arm_mesh in trimmed_parts + glove_parts:
-            close_open_boundaries(arm_mesh)
+            solidify_mesh_and_validate(arm_mesh)
 
     # Remove unused source character materials/textures only after the arm meshes are isolated.
     for material in list(bpy.data.materials):
