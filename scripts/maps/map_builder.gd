@@ -26,6 +26,9 @@ var _mat_cache: Dictionary = {}
 var _prop_cache: Dictionary = {}
 var _spawn_cache: Dictionary = {}
 var _spawn_cache_navigation_iteration: int = -1
+var _pre_bake_iteration: int = 0
+var _clearance_cap: CapsuleShape3D = null
+var _clearance_query: PhysicsShapeQueryParameters3D = null
 var _playable_boundary_added: bool = false
 
 func _init() -> void:
@@ -714,12 +717,29 @@ func load_glb_scene(glb_path: String, default_surface: String = "stone") -> void
 			dup.transform = Transform3D.IDENTITY
 			body.add_child(dup)
 
-			var shape: ConcavePolygonShape3D = mi.mesh.create_trimesh_shape()
-			if shape != null:
-				shape.backface_collision = true
-				var col := CollisionShape3D.new()
-				col.shape = shape
+			var n_tris: int = 0
+			for si in range(mi.mesh.get_surface_count()):
+				var arr: Array = mi.mesh.surface_get_arrays(si)
+				if arr.size() > Mesh.ARRAY_INDEX and arr[Mesh.ARRAY_INDEX] is PackedInt32Array and (arr[Mesh.ARRAY_INDEX] as PackedInt32Array).size() > 0:
+					n_tris += (arr[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+				elif arr.size() > Mesh.ARRAY_VERTEX and arr[Mesh.ARRAY_VERTEX] is PackedVector3Array:
+					n_tris += (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3
+			var aabb: AABB = mi.mesh.get_aabb()
+			var max_axis: float = maxf(aabb.size.x, maxf(aabb.size.y, aabb.size.z))
+			var vol: float = aabb.size.x * aabb.size.y * aabb.size.z
+			var col := CollisionShape3D.new()
+			if n_tris > 2500 and vol < 30.0 and max_axis < 8.0:
+				var box := BoxShape3D.new()
+				box.size = Vector3(maxf(aabb.size.x, 0.05), maxf(aabb.size.y, 0.05), maxf(aabb.size.z, 0.05))
+				col.shape = box
+				col.position = aabb.get_center()
 				body.add_child(col)
+			else:
+				var shape: ConcavePolygonShape3D = mi.mesh.create_trimesh_shape()
+				if shape != null:
+					shape.backface_collision = true
+					col.shape = shape
+					body.add_child(col)
 			var surf: String = default_surface
 			if low.contains("wood"):
 				surf = "wood"
@@ -841,6 +861,7 @@ func bake_navigation() -> void:
 	_add_playable_boundary()
 	if is_inside_tree() and get_world_3d() != null:
 		var nav_map: RID = get_world_3d().navigation_map
+		_pre_bake_iteration = NavigationServer3D.map_get_iteration_id(nav_map)
 		if not is_equal_approx(NavigationServer3D.map_get_cell_size(nav_map), 0.125):
 			NavigationServer3D.map_set_cell_size(nav_map, 0.125)
 		if not is_equal_approx(NavigationServer3D.map_get_cell_height(nav_map), 0.125):
@@ -922,15 +943,17 @@ func _spawn_has_clearance(point: Vector3) -> bool:
 	floor_q.collide_with_areas = false
 	if space.intersect_ray(floor_q).is_empty():
 		return false
-	var cap := CapsuleShape3D.new()
-	cap.radius = 0.34
-	cap.height = 1.66
-	var sq := PhysicsShapeQueryParameters3D.new()
-	sq.shape = cap
-	sq.transform = Transform3D(Basis.IDENTITY, point + Vector3(0.0, 0.94, 0.0))
-	sq.collision_mask = 1
-	sq.collide_with_areas = false
-	if not space.intersect_shape(sq, 1).is_empty():
+	if _clearance_cap == null:
+		_clearance_cap = CapsuleShape3D.new()
+		_clearance_cap.radius = 0.34
+		_clearance_cap.height = 1.66
+	if _clearance_query == null:
+		_clearance_query = PhysicsShapeQueryParameters3D.new()
+		_clearance_query.shape = _clearance_cap
+		_clearance_query.collision_mask = 1
+		_clearance_query.collide_with_areas = false
+	_clearance_query.transform = Transform3D(Basis.IDENTITY, point + Vector3(0.0, 0.94, 0.0))
+	if not space.intersect_shape(_clearance_query, 1).is_empty():
 		return false
 	return true
 
@@ -1025,32 +1048,46 @@ func get_spawns(team: int, count: int) -> Array[Vector3]:
 			out.append(src[i % src.size()])
 		return out
 	var nav_map: RID = get_world_3d().navigation_map
-	if not nav_map.is_valid() or NavigationServer3D.map_get_iteration_id(nav_map) <= 0 or not NavigationServer3D.map_get_closest_point_owner(nav_map, Vector3.ZERO).is_valid():
+	var iteration: int = NavigationServer3D.map_get_iteration_id(nav_map) if nav_map.is_valid() else 0
+	if not nav_map.is_valid() or iteration <= 0 or iteration <= _pre_bake_iteration:
 		for i in range(count):
 			out.append(src[i % src.size()])
 		return out
-	var iteration: int = NavigationServer3D.map_get_iteration_id(nav_map)
+	var probe_center := Vector3(map_bounds.get_center().x, 0.0, map_bounds.get_center().y)
+	var sync_owner: RID = NavigationServer3D.map_get_closest_point_owner(nav_map, probe_center)
+	if not sync_owner.is_valid() or (nav_region != null and sync_owner != nav_region.get_rid()):
+		for i in range(count):
+			out.append(src[i % src.size()])
+		return out
 	if iteration != _spawn_cache_navigation_iteration:
 		_spawn_cache.clear()
 		_spawn_cache_navigation_iteration = iteration
-	var cache_key: String = "%d:%d" % [team, count]
-	if _spawn_cache.has(cache_key):
-		return (_spawn_cache[cache_key] as Array[Vector3]).duplicate()
+	var cached_full: Array[Vector3] = []
+	if _spawn_cache.has(team):
+		cached_full = (_spawn_cache[team] as Array[Vector3]).duplicate()
+	if cached_full.size() >= count:
+		for i in range(count):
+			out.append(cached_full[i])
+		return out
 	var anchor: Vector3 = _get_spawn_anchor(nav_map)
 	if anchor == Vector3.INF:
-		push_error("MapBuilder: no clear navigation anchor for %s; refusing unsafe authored spawn fallback." % map_id)
+		push_warning("MapBuilder: no clear navigation anchor for %s (iter=%d); using authored spawns." % [map_id, iteration])
+		for i in range(count):
+			out.append(src[i % src.size()])
 		return out
-	for i in range(count):
+	var target_count: int = maxi(maxi(src.size(), 6), count)
+	for i in range(cached_full.size(), target_count):
 		var seed: Vector3 = src[i % src.size()]
-		var resolved: Vector3 = _resolve_spawn_point(seed, nav_map, anchor, out)
+		var resolved: Vector3 = _resolve_spawn_point(seed, nav_map, anchor, cached_full)
 		if resolved == Vector3.INF:
-			resolved = _resolve_team_fallback(team, nav_map, anchor, out)
+			resolved = _resolve_team_fallback(team, nav_map, anchor, cached_full)
 		if resolved == Vector3.INF:
 			push_error("MapBuilder: no safe reachable spawn for %s team %d slot %d." % [map_id, team, i])
-			# Last-resort safe anchor avoids spawning the player inside invalid geometry.
 			resolved = anchor + Vector3.UP * 0.08
-		out.append(resolved)
-	_spawn_cache[cache_key] = out.duplicate()
+		cached_full.append(resolved)
+	_spawn_cache[team] = cached_full.duplicate()
+	for i in range(count):
+		out.append(cached_full[i])
 	return out
 
 func get_bombsite_positions() -> Dictionary:

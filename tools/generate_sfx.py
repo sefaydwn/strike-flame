@@ -12,14 +12,48 @@ SR = 44100
 OUT = "/home/antigravity/sefaydwn/strike-flame/assets/audio"
 
 
-def save_wav(rel_path: str, samples: list[float], peak: float = 0.92) -> None:
+def _soft_limit(x: float, knee: float = 0.86) -> float:
+    ax = abs(x)
+    if ax <= knee:
+        return x
+    excess = ax - knee
+    compressed = knee + (1.0 - knee) * math.tanh(excess / max(1.0 - knee, 0.01))
+    return math.copysign(compressed, x)
+
+
+def save_wav(
+    rel_path: str,
+    samples: list[float],
+    peak: float = 0.90,
+    target_rms_db: float | None = None,
+    drive_cap: float = 1.25,
+) -> None:
     path = os.path.join(OUT, rel_path)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    m = max((abs(s) for s in samples), default=1e-6)
-    scale = (peak / m) if m > 1e-6 else 1.0
+    if not samples:
+        samples = [0.0]
+    # Remove any DC offset
+    mean = sum(samples) / len(samples)
+    centered = [s - mean for s in samples]
+    # Short 4ms fade-out tail prevents click on loop/stop
+    fade_n = min(len(centered), int(SR * 0.004))
+    for i in range(fade_n):
+        centered[-1 - i] *= i / max(fade_n, 1)
+    m = max((abs(s) for s in centered), default=1e-6)
+    if m < 1e-6:
+        scale = 1.0
+    elif target_rms_db is not None:
+        rms = math.sqrt(sum(s * s for s in centered) / len(centered))
+        target_rms = 10.0 ** (target_rms_db / 20.0)
+        scale = target_rms / max(rms, 1e-6)
+        max_allowed = (peak * drive_cap) / m
+        scale = min(scale, max_allowed)
+    else:
+        scale = peak / m
     data = bytearray()
-    for s in samples:
-        v = math.tanh(s * scale * 1.15) * 0.94
+    for s in centered:
+        v = _soft_limit(s * scale, 0.72 if drive_cap > 1.8 else 0.86)
+        v = max(-peak, min(peak, v * peak))
         iv = max(-32767, min(32767, int(v * 32767.0)))
         data += struct.pack("<h", iv)
     with wave.open(path, "wb") as wf:
@@ -54,6 +88,25 @@ def bandpass(buf: list[float], low: float, high: float) -> list[float]:
     return one_pole_lp(one_pole_hp(buf, low), high)
 
 
+def biquad_bp(buf: list[float], center_hz: float, q: float = 2.0) -> list[float]:
+    w0 = 2.0 * math.pi * max(25.0, min(center_hz, SR * 0.45)) / SR
+    cos_w0 = math.cos(w0)
+    alpha = math.sin(w0) / (2.0 * max(q, 0.1))
+    a0 = 1.0 + alpha
+    b0 = alpha / a0
+    b2 = -alpha / a0
+    a1 = (-2.0 * cos_w0) / a0
+    a2 = (1.0 - alpha) / a0
+    out = [0.0] * len(buf)
+    x1 = x2 = y1 = y2 = 0.0
+    for i, x0 in enumerate(buf):
+        y0 = b0 * x0 + b2 * x2 - a1 * y1 - a2 * y2
+        out[i] = y0
+        x2, x1 = x1, x0
+        y2, y1 = y1, y0
+    return out
+
+
 def mix_into(dst: list[float], src: list[float], gain: float = 1.0, offset_s: float = 0.0) -> None:
     off = int(offset_s * SR)
     n = len(dst)
@@ -76,7 +129,7 @@ def env_exp(n: int, attack_s: float, decay_s: float) -> list[float]:
             out[i] = i / a_n
         else:
             t = (i - a_n) / SR
-            out[i] = math.exp(-t / max(decay_s, 0.001))
+            out[i] = math.exp(-t / max(decay_s, 0.0005))
     return out
 
 
@@ -104,167 +157,339 @@ def add_slapback(buf: list[float], delay_s: float, feedback: float, wet: float, 
     return [buf[i] + echo[i] * wet for i in range(len(buf))]
 
 
+def add_courtyard_tail(buf: list[float], taps: list[tuple[float, float, float]]) -> list[float]:
+    out = list(buf)
+    for delay_s, gain, lp_hz in taps:
+        d = int(delay_s * SR)
+        if d <= 0 or d >= len(buf):
+            continue
+        ref = one_pole_lp(buf, lp_hz)
+        for i in range(d, len(out)):
+            out[i] += ref[i - d] * gain
+    return out
+
+
+def make_mech_transient(
+    dur: float,
+    modes: list[tuple[float, float, float]],
+    noise_band: tuple[float, float],
+    decay_ms: float,
+    seed: int,
+    noise_gain: float = 0.72,
+    snap_gain: float = 0.65,
+) -> list[float]:
+    """Physically motivated metallic/polymer impact via impulse-excited inharmonic resonators."""
+    buf = make_buf(dur)
+    n = len(buf)
+    raw = white_noise(dur, seed)
+    # 1. Very short sharp mechanical impact snap (no pitch-swept sine blip!)
+    snap_band = bandpass(raw, noise_band[0], noise_band[1])
+    snap_env = env_exp(n, 0.00025, max(decay_ms * 0.00065, 0.0025))
+    mix_into(buf, [snap_band[i] * snap_env[i] for i in range(n)], snap_gain)
+    # 2. Body friction / housing clack filtered noise
+    body_env = env_exp(n, 0.0005, max(decay_ms * 0.001, 0.005))
+    mix_into(buf, [snap_band[i] * body_env[i] for i in range(n)], noise_gain * 0.55)
+    # 3. Tight resonant steel/polymer modes excited by a sharp noise impulse
+    exc = [raw[i] * math.exp(-i / (SR * 0.0014)) for i in range(n)]
+    for freq_hz, q, gain in modes:
+        res = biquad_bp(exc, freq_hz, q)
+        dec_s = max(decay_ms * 0.0012 * (1200.0 / max(freq_hz, 300.0)), 0.004)
+        e = env_exp(n, 0.0002, dec_s)
+        mix_into(buf, [res[i] * e[i] for i in range(n)], gain)
+    return buf
+
+
+def make_slide_friction(dur: float, low_hz: float, high_hz: float, seed: int, peak_pos: float = 0.45) -> list[float]:
+    """Controlled metal-on-metal or polymer sliding scrape."""
+    n = int(SR * dur)
+    nz = bandpass(white_noise(dur, seed), low_hz, high_hz)
+    out = [0.0] * n
+    rng = random.Random(seed + 7)
+    mod = 1.0
+    for i in range(n):
+        frac = i / max(n - 1, 1)
+        if i % 48 == 0:
+            mod = 0.68 + rng.random() * 0.58
+        if frac < peak_pos:
+            env = 0.28 + 0.72 * ((frac / max(peak_pos, 0.05)) ** 0.85)
+        else:
+            env = ((1.0 - frac) / max(1.0 - peak_pos, 0.05)) ** 1.5
+        out[i] = nz[i] * env * mod
+    return out
+
+
+def make_metallic_click(dur: float, f1: float, f2: float, seed: int, noise_gain: float = 0.5) -> list[float]:
+    hi: float = max(f1, f2, 400.0)
+    lo: float = max(min(f1, f2), 250.0)
+    modes: list[tuple[float, float, float]] = [
+        (lo, 6.5, 0.52),
+        ((lo + hi) * 0.52, 8.5, 0.44),
+        (hi * 1.15, 9.5, 0.30),
+    ]
+    return make_mech_transient(dur, modes, (max(600.0, lo * 0.8), min(9800.0, hi * 2.8)), dur * 95.0, seed, noise_gain=noise_gain, snap_gain=0.80)
+
+
 def make_gunshot(
     dur: float,
     seed: int,
     crack_hz: tuple[float, float],
     body_hz: tuple[float, float],
-    sub_f0: float,
-    sub_f1: float,
-    sub_decay: float,
+    thump_hz: float,
+    thump_decay: float,
     body_decay: float,
+    mech_modes: list[tuple[float, float, float]],
     crack_gain: float = 1.0,
     body_gain: float = 1.0,
-    sub_gain: float = 1.0,
+    thump_gain: float = 0.9,
     tail_wet: float = 0.28,
-    tail_delay: float = 0.085,
-    mech_delay: float = 0.025,
+    mech_delay: float = 0.022,
     mech_gain: float = 0.35,
     suppressed: bool = False,
 ) -> list[float]:
     buf = make_buf(dur)
     n = len(buf)
 
-    # 1. Sharp crack transient (supersonic snap / bolt)
+    # 1. Razor-sharp supersonic muzzle crack (fast 0.2ms attack preserves crest factor)
     n1 = bandpass(white_noise(dur, seed), crack_hz[0], crack_hz[1])
-    e1 = env_exp(n, 0.0005, 0.012 if suppressed else 0.022)
+    e1 = env_exp(n, 0.0002, 0.0085 if suppressed else 0.016)
     mix_into(buf, [n1[i] * e1[i] for i in range(n)], crack_gain)
 
-    # 2. Gunpowder blast body
+    # 2. Caliber-tuned broadband gunpowder blast body
     n2 = bandpass(white_noise(dur, seed + 17), body_hz[0], body_hz[1])
-    e2 = env_exp(n, 0.001, body_decay)
+    e2 = env_exp(n, 0.0006, body_decay)
     mix_into(buf, [n2[i] * e2[i] for i in range(n)], body_gain)
 
-    # 3. Chest punch low-end sweep
-    sub = pitch_sweep(dur, sub_f0, sub_f1, sub_decay, drive=2.2 if not suppressed else 1.1)
-    mix_into(buf, sub, sub_gain)
+    # 3. Tight damped low-end chest thump (filtered noise burst + short membrane impulse, zero synth laser sweep)
+    lo_nz = one_pole_lp(white_noise(dur, seed + 29), thump_hz * 1.45)
+    lo_bp = biquad_bp(lo_nz, thump_hz, 1.35)
+    e3 = env_exp(n, 0.0008, min(thump_decay, 0.036 if suppressed else 0.055))
+    mix_into(buf, [lo_bp[i] * e3[i] for i in range(n)], thump_gain * 1.4)
+    # Subtle short fundamental punch (decays cleanly under 28ms so it never reads as a kick drum)
+    mem_len = min(n, int(SR * 0.045))
+    mem = [math.sin(2.0 * math.pi * thump_hz * (i / SR)) * math.exp(-(i / SR) / min(thump_decay * 0.55, 0.022)) for i in range(mem_len)]
+    mix_into(buf, mem, thump_gain * (0.28 if suppressed else 0.45))
 
-    # 4. Metallic receiver bolt rattle
+    # 4. Caliber-matched mechanical bolt/action transient
     if mech_gain > 0.0:
-        mn = bandpass(white_noise(0.06, seed + 41), 2200, 6200)
-        me = env_exp(len(mn), 0.001, 0.012)
-        mix_into(buf, [mn[i] * me[i] for i in range(len(mn))], mech_gain, mech_delay)
-        ping = pitch_sweep(0.05, 1650, 920, 0.014, drive=1.0)
-        mix_into(buf, ping, mech_gain * 0.45, mech_delay + 0.008)
+        mech = make_mech_transient(0.065, mech_modes, (1800.0, 7200.0), 11.0, seed + 41, noise_gain=0.65, snap_gain=0.55)
+        mix_into(buf, mech, mech_gain, mech_delay)
 
-    # 5. Subtle desert courtyard slapback reverb tail
+    # 5. Diffused multi-tap courtyard reflection tail (natural spatial air without metallic ringing)
     if tail_wet > 0.0:
-        buf = add_slapback(buf, tail_delay, 0.34, tail_wet, 1900.0 if not suppressed else 1400.0)
-        if not suppressed:
-            buf = add_slapback(buf, tail_delay * 1.9, 0.22, tail_wet * 0.45, 1100.0)
+        taps = [
+            (0.042, tail_wet * 0.46, 2600.0 if not suppressed else 1500.0),
+            (0.089, tail_wet * 0.34, 1850.0 if not suppressed else 1150.0),
+            (0.153, tail_wet * 0.22, 1300.0 if not suppressed else 900.0),
+            (0.241, tail_wet * 0.14, 920.0),
+        ]
+        buf = add_courtyard_tail(buf, taps)
+        # Blend subtle filtered late air tail for larger rifles/snipers
+        if not suppressed and dur >= 0.45:
+            air_n = bandpass(white_noise(dur, seed + 73), 240.0, 1450.0)
+            air_e = env_exp(n, 0.015, min(dur * 0.28, 0.22))
+            mix_into(buf, [air_n[i] * air_e[i] for i in range(n)], tail_wet * 0.20, 0.028)
 
-    # Short soft clip for punch
-    buf = [math.tanh(s * (1.8 if not suppressed else 1.25)) for s in buf]
-    return buf
-
-
-def make_metallic_click(dur: float, f1: float, f2: float, seed: int, noise_gain: float = 0.5) -> list[float]:
-    buf = make_buf(dur)
-    n = len(buf)
-    mix_into(buf, pitch_sweep(dur, f1, f2, dur * 0.32, 1.5), 0.85)
-    nz = bandpass(white_noise(dur, seed), 1800, 7500)
-    ev = env_exp(n, 0.0005, dur * 0.22)
-    mix_into(buf, [nz[i] * ev[i] for i in range(n)], noise_gain)
     return buf
 
 
 def generate_all() -> None:
-    # --- Weapons ---
-    # AK-47: heavy, raw, throaty 7.62mm bark
+    # --- Weapons (calibrated RMS bands, peak <= -0.8 dBFS, <1ms start) ---
+    # Rifles / Shotgun / Heavy: -15.5 to -12.5 dB RMS
     save_wav("weapons/ak47.wav", make_gunshot(
-        0.48, 101, (1400, 7800), (190, 1900), 210, 46, 0.075, 0.088,
-        crack_gain=1.25, body_gain=1.35, sub_gain=1.15, tail_wet=0.34, tail_delay=0.095, mech_gain=0.42
-    ))
-    # M4A4: crisp bright 5.56mm snap
+        0.50, 101, (1450, 8200), (190, 2100), 115.0, 0.036, 0.082,
+        [(1320, 7.0, 0.45), (2750, 8.5, 0.35), (4100, 9.0, 0.22)],
+        crack_gain=1.35, body_gain=1.25, thump_gain=1.05, tail_wet=0.34, mech_delay=0.026, mech_gain=0.42
+    ), peak=0.90, target_rms_db=-13.8, drive_cap=2.8)
+
     save_wav("weapons/m4a4.wav", make_gunshot(
-        0.40, 102, (2000, 9500), (300, 2600), 260, 58, 0.055, 0.062,
-        crack_gain=1.35, body_gain=1.15, sub_gain=0.9, tail_wet=0.28, tail_delay=0.08, mech_gain=0.45
-    ))
-    # M4A1-S: crisp suppressed thwip-snap
-    save_wav("weapons/m4a1_s.wav", make_gunshot(
-        0.24, 103, (2600, 8800), (500, 3200), 190, 72, 0.032, 0.038,
-        crack_gain=0.9, body_gain=0.75, sub_gain=0.48, tail_wet=0.10, tail_delay=0.05, mech_gain=0.65, suppressed=True
-    ))
-    # AWP: earth-shaking sniper cannon + echo
-    awp = make_gunshot(
-        1.05, 104, (900, 6800), (110, 1500), 165, 30, 0.19, 0.24,
-        crack_gain=1.45, body_gain=1.6, sub_gain=1.55, tail_wet=0.52, tail_delay=0.135, mech_gain=0.3
-    )
-    save_wav("weapons/awp.wav", awp)
-    # Desert Eagle: booming heavy .50 AE blast
-    save_wav("weapons/desert_eagle.wav", make_gunshot(
-        0.58, 105, (1200, 8500), (160, 2100), 220, 42, 0.095, 0.115,
-        crack_gain=1.35, body_gain=1.45, sub_gain=1.25, tail_wet=0.40, tail_delay=0.105, mech_gain=0.45
-    ))
-    # Glock-18: light snappy 9mm pop
-    save_wav("weapons/glock_18.wav", make_gunshot(
-        0.28, 106, (2200, 9200), (420, 2800), 300, 85, 0.038, 0.042,
-        crack_gain=1.1, body_gain=0.9, sub_gain=0.65, tail_wet=0.18, tail_delay=0.07, mech_gain=0.50
-    ))
-    # USP-S: sleek silenced pistol pfft-clack
-    save_wav("weapons/usp_s.wav", make_gunshot(
-        0.20, 107, (3000, 9500), (650, 3400), 240, 92, 0.024, 0.026,
-        crack_gain=0.85, body_gain=0.65, sub_gain=0.38, tail_wet=0.06, tail_delay=0.04, mech_gain=0.72, suppressed=True
-    ))
-    # MP9: rapid tight SMG punch
-    save_wav("weapons/mp9.wav", make_gunshot(
-        0.24, 108, (2300, 9000), (380, 2900), 320, 88, 0.032, 0.036,
-        crack_gain=1.05, body_gain=0.95, sub_gain=0.65, tail_wet=0.15, tail_delay=0.06, mech_gain=0.55
-    ))
-    # Nova: massive shotgun boom
-    save_wav("weapons/nova.wav", make_gunshot(
-        0.66, 109, (800, 6200), (95, 1650), 175, 34, 0.14, 0.175,
-        crack_gain=1.25, body_gain=1.6, sub_gain=1.45, tail_wet=0.44, tail_delay=0.115, mech_gain=0.25
-    ))
-    # FAMAS: high-tempo tight bullpup 5.56mm bark
+        0.42, 102, (2100, 9800), (300, 2900), 145.0, 0.028, 0.060,
+        [(1680, 7.5, 0.42), (3280, 9.0, 0.34), (4950, 10.0, 0.20)],
+        crack_gain=1.42, body_gain=1.08, thump_gain=0.88, tail_wet=0.28, mech_delay=0.022, mech_gain=0.44
+    ), peak=0.90, target_rms_db=-14.2, drive_cap=2.8)
+
     save_wav("weapons/famas.wav", make_gunshot(
-        0.34, 110, (2150, 9600), (340, 2900), 285, 66, 0.048, 0.056,
-        crack_gain=1.28, body_gain=1.08, sub_gain=0.82, tail_wet=0.26, tail_delay=0.075, mech_gain=0.52
-    ))
-    # P90: snappy rapid 5.7mm crack
-    save_wav("weapons/p90.wav", make_gunshot(
-        0.21, 111, (2650, 9800), (460, 3200), 360, 96, 0.026, 0.032,
-        crack_gain=1.18, body_gain=0.88, sub_gain=0.55, tail_wet=0.13, tail_delay=0.055, mech_gain=0.62
-    ))
-    # SSG 08 (Scout): sharp crisp lightweight sniper snap
+        0.36, 110, (2250, 10200), (360, 3100), 158.0, 0.026, 0.054,
+        [(1920, 8.0, 0.40), (3620, 9.5, 0.32), (5400, 10.5, 0.20)],
+        crack_gain=1.38, body_gain=1.04, thump_gain=0.82, tail_wet=0.25, mech_delay=0.020, mech_gain=0.46
+    ), peak=0.90, target_rms_db=-14.4, drive_cap=2.8)
+
+    save_wav("weapons/awp.wav", make_gunshot(
+        1.08, 104, (920, 7400), (110, 1650), 82.0, 0.052, 0.195,
+        [(980, 6.0, 0.40), (2180, 7.5, 0.32), (3650, 8.0, 0.20)],
+        crack_gain=1.55, body_gain=1.48, thump_gain=1.35, tail_wet=0.52, mech_delay=0.032, mech_gain=0.28
+    ), peak=0.91, target_rms_db=-12.8, drive_cap=2.8)
+
     save_wav("weapons/ssg08.wav", make_gunshot(
-        0.74, 112, (1350, 8800), (185, 2200), 220, 44, 0.12, 0.145,
-        crack_gain=1.42, body_gain=1.32, sub_gain=1.05, tail_wet=0.46, tail_delay=0.115, mech_gain=0.40
-    ))
+        0.78, 112, (1380, 9200), (185, 2400), 118.0, 0.038, 0.125,
+        [(1420, 7.2, 0.42), (2880, 8.5, 0.30), (4450, 9.0, 0.20)],
+        crack_gain=1.50, body_gain=1.24, thump_gain=1.02, tail_wet=0.44, mech_delay=0.028, mech_gain=0.38
+    ), peak=0.90, target_rms_db=-13.8, drive_cap=2.8)
+
+    save_wav("weapons/nova.wav", make_gunshot(
+        0.68, 109, (840, 6600), (95, 1750), 90.0, 0.048, 0.150,
+        [(1120, 6.5, 0.42), (2350, 7.5, 0.28), (3800, 8.0, 0.18)],
+        crack_gain=1.30, body_gain=1.52, thump_gain=1.28, tail_wet=0.42, mech_delay=0.030, mech_gain=0.25
+    ), peak=0.91, target_rms_db=-13.2, drive_cap=2.8)
+
+    save_wav("weapons/desert_eagle.wav", make_gunshot(
+        0.60, 105, (1280, 8900), (165, 2300), 112.0, 0.042, 0.105,
+        [(1540, 7.5, 0.44), (3120, 9.0, 0.34), (4780, 9.5, 0.22)],
+        crack_gain=1.42, body_gain=1.38, thump_gain=1.18, tail_wet=0.38, mech_delay=0.024, mech_gain=0.46
+    ), peak=0.90, target_rms_db=-13.6, drive_cap=2.8)
+
+    # Pistols / SMGs: -16.5 to -14.5 dB RMS
+    save_wav("weapons/glock_18.wav", make_gunshot(
+        0.29, 106, (2300, 9800), (420, 3100), 195.0, 0.022, 0.040,
+        [(2150, 8.0, 0.45), (3920, 9.5, 0.32), (5600, 10.0, 0.18)],
+        crack_gain=1.18, body_gain=0.88, thump_gain=0.68, tail_wet=0.18, mech_delay=0.018, mech_gain=0.52
+    ), peak=0.88, target_rms_db=-15.4, drive_cap=2.8)
+
+    save_wav("weapons/mp9.wav", make_gunshot(
+        0.25, 108, (2400, 9600), (390, 3200), 210.0, 0.020, 0.036,
+        [(2280, 8.5, 0.42), (4150, 9.5, 0.30), (5950, 11.0, 0.18)],
+        crack_gain=1.12, body_gain=0.92, thump_gain=0.66, tail_wet=0.15, mech_delay=0.016, mech_gain=0.54
+    ), peak=0.88, target_rms_db=-15.6, drive_cap=2.8)
+
+    save_wav("weapons/p90.wav", make_gunshot(
+        0.22, 111, (2700, 10600), (480, 3600), 235.0, 0.018, 0.030,
+        [(2520, 8.5, 0.40), (4550, 10.0, 0.30), (6300, 11.0, 0.20)],
+        crack_gain=1.24, body_gain=0.85, thump_gain=0.58, tail_wet=0.13, mech_delay=0.015, mech_gain=0.58
+    ), peak=0.88, target_rms_db=-15.8, drive_cap=2.8)
+
+    # Suppressed: -18.5 to -16.5 dB RMS (authentic air-puff + crisp mechanical bolt snap)
+    save_wav("weapons/m4a1_s.wav", make_gunshot(
+        0.25, 103, (2800, 9200), (520, 3400), 165.0, 0.020, 0.034,
+        [(1820, 8.0, 0.55), (3420, 9.5, 0.40), (5120, 10.5, 0.26)],
+        crack_gain=0.85, body_gain=0.72, thump_gain=0.52, tail_wet=0.09, mech_delay=0.012, mech_gain=0.82, suppressed=True
+    ), peak=0.84, target_rms_db=-17.0, drive_cap=2.8)
+
+    save_wav("weapons/usp_s.wav", make_gunshot(
+        0.21, 107, (3200, 10200), (680, 3900), 210.0, 0.016, 0.024,
+        [(2450, 8.5, 0.56), (4320, 10.0, 0.42), (6100, 11.0, 0.28)],
+        crack_gain=0.80, body_gain=0.62, thump_gain=0.40, tail_wet=0.06, mech_delay=0.010, mech_gain=0.88, suppressed=True
+    ), peak=0.82, target_rms_db=-17.6, drive_cap=2.8)
+
     # Knife swing & hit
     k_swing = make_buf(0.22)
-    kn = bandpass(white_noise(0.22, 201), 650, 3200)
+    kn = bandpass(white_noise(0.22, 201), 650, 3400)
     for i in range(len(k_swing)):
         t = i / SR
         w = math.sin(math.pi * min(1.0, t / 0.19)) ** 1.8
         k_swing[i] = kn[i] * w
-    save_wav("weapons/knife_swing.wav", k_swing, 0.65)
-    k_hit = make_buf(0.18)
-    mix_into(k_hit, pitch_sweep(0.12, 160, 48, 0.04, 2.0), 1.0)
-    khn = bandpass(white_noise(0.12, 202), 1400, 5200)
-    khe = env_exp(len(khn), 0.001, 0.025)
-    mix_into(k_hit, [khn[i] * khe[i] for i in range(len(khn))], 0.85)
-    save_wav("weapons/knife_hit.wav", k_hit, 0.85)
+    save_wav("weapons/knife_swing.wav", k_swing, peak=0.65, target_rms_db=-19.0)
 
-    # --- Mechanical reload & bolt sounds ---
-    save_wav("weapons/mag_out.wav", make_metallic_click(0.16, 1200, 420, 301, 0.75), 0.78)
-    save_wav("weapons/mag_in.wav", make_metallic_click(0.14, 880, 310, 302, 0.65), 0.85)
-    bolt = make_buf(0.32)
-    mix_into(bolt, make_metallic_click(0.11, 2100, 920, 303, 0.85), 0.9, 0.0)
-    mix_into(bolt, make_metallic_click(0.13, 2500, 620, 304, 0.95), 1.0, 0.11)
-    save_wav("weapons/bolt_rack.wav", bolt, 0.86)
-    save_wav("weapons/dry_fire.wav", make_metallic_click(0.06, 3200, 1400, 305, 0.4), 0.65)
-    # AWP bolt cycle
-    awp_bolt = make_buf(0.55)
-    mix_into(awp_bolt, make_metallic_click(0.10, 1800, 740, 306, 0.7), 0.85, 0.02)
-    mix_into(awp_bolt, make_metallic_click(0.14, 2400, 980, 307, 0.9), 0.95, 0.16)
-    mix_into(awp_bolt, make_metallic_click(0.12, 1600, 560, 308, 0.8), 1.0, 0.34)
-    save_wav("weapons/awp_bolt.wav", awp_bolt, 0.84)
-    # Shotgun pump
-    pump = make_buf(0.38)
-    mix_into(pump, make_metallic_click(0.12, 1450, 520, 309, 0.95), 0.95, 0.0)
-    mix_into(pump, make_metallic_click(0.13, 1950, 610, 310, 1.0), 1.0, 0.16)
-    save_wav("weapons/shotgun_pump.wav", pump, 0.88)
+    k_hit = make_buf(0.18)
+    mix_into(k_hit, make_mech_transient(0.14, [(420, 3.0, 0.5), (1680, 6.0, 0.3)], (900, 4800), 26.0, 202, noise_gain=0.95, snap_gain=0.85), 1.0)
+    save_wav("weapons/knife_hit.wav", k_hit, peak=0.84, target_rms_db=-15.5)
+
+    # --- Weapon-family mechanical reload & handling foley (0ms start, crisp steel/polymer) ---
+    # 1. Rifle (AK-47 / M4 / FAMAS): heavy latch + magwell slide + two-stage bolt carrier rack
+    mag_out = make_buf(0.24)
+    mix_into(mag_out, make_mech_transient(0.065, [(1180, 7.0, 0.55), (2620, 9.0, 0.42), (4350, 10.0, 0.25)], (1600, 6800), 9.0, 301, 0.72, 0.85), 0.95, 0.0)
+    mix_into(mag_out, make_slide_friction(0.14, 900, 3400, 302, 0.35), 0.62, 0.025)
+    mix_into(mag_out, make_mech_transient(0.055, [(820, 5.5, 0.35), (1940, 7.5, 0.25)], (1200, 4500), 10.0, 303, 0.55, 0.45), 0.55, 0.145)
+    save_wav("weapons/mag_out.wav", mag_out, peak=0.78, target_rms_db=-18.5)
+
+    mag_in = make_buf(0.22)
+    mix_into(mag_in, make_slide_friction(0.095, 850, 3200, 304, 0.65), 0.58, 0.0)
+    mix_into(mag_in, make_mech_transient(0.08, [(540, 4.5, 0.68), (1460, 7.5, 0.50), (3180, 9.5, 0.35)], (1200, 6200), 12.0, 305, 0.80, 0.92), 1.0, 0.070)
+    mix_into(mag_in, make_mech_transient(0.045, [(2450, 10.0, 0.50), (4680, 11.0, 0.35)], (2200, 7800), 6.0, 306, 0.55, 0.72), 0.75, 0.105)
+    save_wav("weapons/mag_in.wav", mag_in, peak=0.84, target_rms_db=-17.5)
+
+    bolt_rack = make_buf(0.36)
+    mix_into(bolt_rack, make_mech_transient(0.06, [(1650, 8.0, 0.55), (3420, 9.5, 0.42)], (1900, 7600), 8.0, 307, 0.75, 0.88), 0.90, 0.0)
+    mix_into(bolt_rack, make_slide_friction(0.11, 1300, 4800, 308, 0.5), 0.72, 0.025)
+    mix_into(bolt_rack, make_mech_transient(0.095, [(740, 5.0, 0.65), (1880, 8.0, 0.58), (3760, 10.0, 0.42), (5600, 11.0, 0.22)], (1500, 8200), 13.0, 309, 0.92, 1.0), 1.05, 0.145)
+    mix_into(bolt_rack, make_slide_friction(0.07, 1500, 5200, 310, 0.3), 0.45, 0.165)
+    save_wav("weapons/bolt_rack.wav", bolt_rack, peak=0.86, target_rms_db=-17.0)
+
+    # 2. Pistol (Glock-18 / USP-S / Desert Eagle): crisp light mag release + compact snap + slide drop
+    p_out = make_buf(0.18)
+    mix_into(p_out, make_mech_transient(0.045, [(2450, 9.0, 0.52), (4420, 10.5, 0.38)], (2400, 8600), 6.0, 311, 0.68, 0.85), 0.92, 0.0)
+    mix_into(p_out, make_slide_friction(0.09, 1500, 5200, 312, 0.30), 0.56, 0.020)
+    save_wav("weapons/pistol_mag_out.wav", p_out, peak=0.74, target_rms_db=-19.2)
+
+    p_in = make_buf(0.17)
+    mix_into(p_in, make_slide_friction(0.07, 1400, 4800, 313, 0.72), 0.52, 0.0)
+    mix_into(p_in, make_mech_transient(0.06, [(920, 5.5, 0.55), (2280, 9.0, 0.48), (4650, 10.5, 0.34)], (1800, 8400), 8.5, 314, 0.78, 0.95), 0.96, 0.055)
+    save_wav("weapons/pistol_mag_in.wav", p_in, peak=0.80, target_rms_db=-18.0)
+
+    p_slide = make_buf(0.20)
+    mix_into(p_slide, make_mech_transient(0.05, [(2100, 8.5, 0.55), (3980, 10.0, 0.44), (6200, 11.0, 0.25)], (2200, 9200), 7.0, 315, 0.82, 0.95), 0.96, 0.0)
+    mix_into(p_slide, make_slide_friction(0.055, 1900, 6200, 316, 0.4), 0.48, 0.015)
+    mix_into(p_slide, make_mech_transient(0.065, [(1150, 6.0, 0.58), (2950, 9.5, 0.50), (5400, 11.0, 0.28)], (2000, 8800), 9.0, 317, 0.85, 0.92), 1.0, 0.065)
+    save_wav("weapons/pistol_slide.wav", p_slide, peak=0.82, target_rms_db=-17.5)
+
+    # 3. SMG (MP9 / P90): tight polymer/stamped-steel compact handling
+    smg_out = make_buf(0.20)
+    mix_into(smg_out, make_mech_transient(0.05, [(1680, 6.5, 0.50), (3280, 8.0, 0.36)], (1800, 6800), 7.5, 318, 0.72, 0.82), 0.90, 0.0)
+    mix_into(smg_out, make_slide_friction(0.11, 1100, 4200, 319, 0.40), 0.58, 0.018)
+    save_wav("weapons/smg_mag_out.wav", smg_out, peak=0.76, target_rms_db=-19.0)
+
+    smg_in = make_buf(0.19)
+    mix_into(smg_in, make_slide_friction(0.08, 1200, 4400, 320, 0.68), 0.55, 0.0)
+    mix_into(smg_in, make_mech_transient(0.07, [(690, 4.5, 0.58), (1950, 7.5, 0.46), (3840, 9.0, 0.32)], (1600, 7600), 10.0, 321, 0.80, 0.90), 0.98, 0.058)
+    save_wav("weapons/smg_mag_in.wav", smg_in, peak=0.82, target_rms_db=-18.0)
+
+    smg_bolt = make_buf(0.26)
+    mix_into(smg_bolt, make_mech_transient(0.05, [(1980, 8.0, 0.52), (3760, 9.5, 0.38)], (2100, 8000), 6.5, 322, 0.72, 0.88), 0.90, 0.0)
+    mix_into(smg_bolt, make_slide_friction(0.085, 1650, 5600, 323, 0.45), 0.66, 0.018)
+    mix_into(smg_bolt, make_mech_transient(0.075, [(1020, 5.5, 0.56), (2640, 9.0, 0.48), (4920, 10.5, 0.30)], (1850, 8600), 10.0, 324, 0.88, 0.96), 1.0, 0.105)
+    save_wav("weapons/smg_bolt.wav", smg_bolt, peak=0.84, target_rms_db=-17.4)
+
+    # 4. Sniper (AWP / SSG 08): heavy wide box-mag + 4-beat bolt-action cycle (0ms start!)
+    sn_out = make_buf(0.28)
+    mix_into(sn_out, make_mech_transient(0.075, [(780, 6.0, 0.62), (1780, 8.0, 0.48), (3240, 9.5, 0.28)], (1200, 5800), 12.0, 325, 0.78, 0.88), 0.96, 0.0)
+    mix_into(sn_out, make_slide_friction(0.16, 700, 2900, 326, 0.42), 0.66, 0.032)
+    save_wav("weapons/sniper_mag_out.wav", sn_out, peak=0.82, target_rms_db=-17.8)
+
+    sn_in = make_buf(0.26)
+    mix_into(sn_in, make_slide_friction(0.11, 720, 2800, 327, 0.70), 0.62, 0.0)
+    mix_into(sn_in, make_mech_transient(0.095, [(420, 4.5, 0.72), (1180, 7.0, 0.56), (2650, 9.0, 0.40)], (950, 5400), 15.0, 328, 0.85, 0.96), 1.04, 0.085)
+    mix_into(sn_in, make_mech_transient(0.055, [(2050, 10.0, 0.50), (3920, 11.0, 0.34)], (1900, 7000), 8.0, 329, 0.60, 0.72), 0.78, 0.130)
+    save_wav("weapons/sniper_mag_in.wav", sn_in, peak=0.86, target_rms_db=-17.0)
+
+    # 4-beat sniper bolt cycle: lift handle -> pull back -> push forward -> lock down (0ms start!)
+    awp_bolt = make_buf(0.54)
+    mix_into(awp_bolt, make_mech_transient(0.055, [(1520, 8.5, 0.52), (3180, 10.0, 0.36)], (1700, 6800), 8.0, 330, 0.72, 0.84), 0.86, 0.0)
+    mix_into(awp_bolt, make_slide_friction(0.11, 1150, 4200, 331, 0.50), 0.68, 0.048)
+    mix_into(awp_bolt, make_mech_transient(0.065, [(1080, 6.5, 0.56), (2420, 9.0, 0.42)], (1400, 6400), 10.0, 332, 0.80, 0.90), 0.95, 0.165)
+    mix_into(awp_bolt, make_slide_friction(0.105, 1300, 4600, 333, 0.45), 0.64, 0.245)
+    mix_into(awp_bolt, make_mech_transient(0.085, [(680, 5.0, 0.66), (1780, 8.0, 0.56), (3450, 10.0, 0.40)], (1400, 7400), 12.0, 334, 0.90, 1.0), 1.05, 0.355)
+    save_wav("weapons/awp_bolt.wav", awp_bolt, peak=0.86, target_rms_db=-16.8)
+
+    # 5. Shotgun (Nova): distinct plastic-hull shell insert + heavy double-stroke rack-clack pump
+    shell_in = make_buf(0.18)
+    mix_into(shell_in, make_slide_friction(0.065, 950, 3600, 335, 0.55), 0.52, 0.0)
+    mix_into(shell_in, make_mech_transient(0.05, [(640, 4.0, 0.55), (1760, 7.0, 0.38)], (1300, 5200), 7.5, 336, 0.70, 0.78), 0.86, 0.032)
+    mix_into(shell_in, make_mech_transient(0.045, [(2680, 9.5, 0.56), (4820, 11.0, 0.36)], (2300, 8200), 6.0, 337, 0.62, 0.88), 0.92, 0.082)
+    save_wav("weapons/shell_insert.wav", shell_in, peak=0.80, target_rms_db=-18.4)
+
+    pump = make_buf(0.40)
+    mix_into(pump, make_slide_friction(0.12, 850, 3500, 338, 0.45), 0.78, 0.0)
+    mix_into(pump, make_mech_transient(0.075, [(680, 4.8, 0.68), (1680, 7.5, 0.52), (3120, 9.0, 0.36)], (1200, 6200), 11.0, 339, 0.88, 0.96), 1.0, 0.090)
+    mix_into(pump, make_slide_friction(0.11, 980, 3800, 340, 0.50), 0.72, 0.185)
+    mix_into(pump, make_mech_transient(0.085, [(540, 4.5, 0.74), (1520, 7.5, 0.58), (3380, 9.5, 0.40)], (1150, 6800), 13.0, 341, 0.92, 1.02), 1.08, 0.275)
+    save_wav("weapons/shotgun_pump.wav", pump, peak=0.88, target_rms_db=-16.2)
+
+    # 6. Handling: draw, drop, scope zoom detent, crisp dry-fire pin
+    w_draw = make_buf(0.19)
+    mix_into(w_draw, make_slide_friction(0.12, 600, 2600, 342, 0.42), 0.58, 0.0)
+    mix_into(w_draw, make_mech_transient(0.05, [(1850, 8.0, 0.42), (3680, 9.5, 0.30)], (1800, 6800), 7.0, 343, 0.52, 0.68), 0.72, 0.085)
+    save_wav("weapons/weapon_draw.wav", w_draw, peak=0.72, target_rms_db=-20.0)
+
+    w_drop = make_buf(0.28)
+    mix_into(w_drop, make_mech_transient(0.09, [(480, 4.0, 0.70), (1290, 6.5, 0.48), (2750, 8.5, 0.28)], (850, 4800), 14.0, 344, 0.85, 0.90), 0.95, 0.0)
+    mix_into(w_drop, make_mech_transient(0.06, [(720, 5.0, 0.42), (1860, 7.5, 0.30)], (1100, 4600), 9.0, 345, 0.58, 0.58), 0.55, 0.115)
+    save_wav("weapons/weapon_drop.wav", w_drop, peak=0.78, target_rms_db=-18.8)
+
+    scope_zoom = make_buf(0.09)
+    mix_into(scope_zoom, make_mech_transient(0.035, [(2950, 11.0, 0.55), (5120, 12.0, 0.40)], (2600, 9400), 4.5, 346, 0.45, 0.78), 0.85, 0.0)
+    mix_into(scope_zoom, make_mech_transient(0.025, [(3820, 12.0, 0.36)], (3200, 9800), 3.5, 347, 0.32, 0.52), 0.55, 0.028)
+    save_wav("weapons/scope_zoom.wav", scope_zoom, peak=0.68, target_rms_db=-20.5)
+
+    dry = make_mech_transient(0.065, [(2880, 10.5, 0.62), (5180, 11.5, 0.42)], (2400, 9600), 5.0, 348, 0.48, 0.92)
+    save_wav("weapons/dry_fire.wav", dry, peak=0.68, target_rms_db=-20.2)
 
     # --- Combat Feedback ---
     # Iconic CS-style metallic helmet HEADSHOT DINK!

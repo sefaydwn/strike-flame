@@ -13,7 +13,7 @@ config/icon="res://assets/icons/brand_mark.svg"
 
 [audio]
 
-buses/default_bus_layout=""
+buses/default_bus_layout="res://assets/audio/default_bus_layout.tres"
 
 [autoload]
 
@@ -127,7 +127,9 @@ sensors/enable_gyroscope=true
 
 [physics]
 
+3d/physics_engine="Jolt Physics"
 3d/default_gravity=18.0
+common/max_physics_steps_per_frame=3
 
 [rendering]
 

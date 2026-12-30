@@ -247,7 +247,15 @@ func apply_graphics() -> void:
 	Engine.max_fps = fps_target
 
 func apply_audio() -> void:
-	var bus := AudioServer.get_bus_index("Master")
-	if bus >= 0:
-		AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(master_volume, 0.0001)))
-		AudioServer.set_bus_mute(bus, master_volume <= 0.005)
+	var master_bus: int = AudioServer.get_bus_index("Master")
+	if master_bus >= 0:
+		AudioServer.set_bus_volume_db(master_bus, linear_to_db(maxf(master_volume, 0.0001)))
+		AudioServer.set_bus_mute(master_bus, master_volume <= 0.005)
+	var sfx_bus: int = AudioServer.get_bus_index("SFX")
+	if sfx_bus >= 0:
+		AudioServer.set_bus_volume_db(sfx_bus, linear_to_db(maxf(sfx_volume, 0.0001)))
+		AudioServer.set_bus_mute(sfx_bus, sfx_volume <= 0.005)
+	var ui_bus: int = AudioServer.get_bus_index("UI")
+	if ui_bus >= 0:
+		AudioServer.set_bus_volume_db(ui_bus, linear_to_db(maxf(sfx_volume * 0.85, 0.0001)))
+		AudioServer.set_bus_mute(ui_bus, sfx_volume <= 0.005)

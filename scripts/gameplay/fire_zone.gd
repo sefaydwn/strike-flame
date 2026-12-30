@@ -5,6 +5,11 @@ class_name FireZone
 ## - Ramping DPS (18 -> 38/s) every 0.25s ignoring armor (0.25x friendly fire)
 ## - Instantly extinguishes with white steam & hiss SFX when hit by an active Smoke cloud!
 
+static var _shared_disc_mesh: PlaneMesh = null
+static var _shared_flame_quad: QuadMesh = null
+static var _shared_particle_mesh: BoxMesh = null
+static var _shared_particle_mat: StandardMaterial3D = null
+
 var owner_actor: Node = null
 var owner_team: int = 0
 var radius: float = 3.85
@@ -18,16 +23,37 @@ var _scorch_mat: StandardMaterial3D
 var _light: OmniLight3D
 var _particles: CPUParticles3D
 var _quads: Array[MeshInstance3D] = []
+var _quad_scales: Array[Vector2] = []
+
+static func _ensure_shared() -> void:
+	if _shared_disc_mesh == null:
+		_shared_disc_mesh = PlaneMesh.new()
+		_shared_disc_mesh.size = Vector2(1.0, 1.0)
+	if _shared_flame_quad == null:
+		_shared_flame_quad = QuadMesh.new()
+		_shared_flame_quad.size = Vector2(1.0, 1.15)
+	if _shared_particle_mesh == null:
+		_shared_particle_mesh = BoxMesh.new()
+		_shared_particle_mesh.size = Vector3(0.055, 0.09, 0.055)
+	if _shared_particle_mat == null:
+		_shared_particle_mat = StandardMaterial3D.new()
+		_shared_particle_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_shared_particle_mat.albedo_color = Color(1.0, 0.78, 0.28, 0.95)
+		_shared_particle_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 
 func _ready() -> void:
+	_ensure_shared()
+	var active_lights: int = 0
+	for existing in get_tree().get_nodes_in_group("fire_zones"):
+		if is_instance_valid(existing) and existing.get("_light") != null and is_instance_valid(existing.get("_light")):
+			active_lights += 1
 	add_to_group("fire_zones")
 	var puff_tex: ImageTexture = FXPool.get_soft_puff_texture()
 
 	# 1. Dark glowing ember scorch pool on ground
 	var disc := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(radius * 2.05, radius * 2.05)
-	disc.mesh = pm
+	disc.mesh = _shared_disc_mesh
+	disc.scale = Vector3(radius * 2.05, 1.0, radius * 2.05)
 	_scorch_mat = StandardMaterial3D.new()
 	_scorch_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_scorch_mat.albedo_texture = puff_tex
@@ -55,14 +81,14 @@ func _ready() -> void:
 		var rr: float = randf_range(0.0, radius * 0.68) if i > 0 else 0.0
 		var sz: float = randf_range(1.35, 2.25)
 		var q := MeshInstance3D.new()
-		var qm := QuadMesh.new()
-		qm.size = Vector2(sz, sz * 1.15)
-		q.mesh = qm
+		q.mesh = _shared_flame_quad
+		q.scale = Vector3(sz, sz, 1.0)
 		q.material_override = _flame_mat
 		q.position = Vector3(cos(ang) * rr, sz * 0.42, sin(ang) * rr)
 		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(q)
 		_quads.append(q)
+		_quad_scales.append(Vector2(sz, sz))
 
 	# 3. Rising glowing ember sparks
 	_particles = CPUParticles3D.new()
@@ -75,26 +101,22 @@ func _ready() -> void:
 	_particles.initial_velocity_min = 1.4
 	_particles.initial_velocity_max = 3.2
 	_particles.gravity = Vector3(0, 1.5, 0)
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.055, 0.09, 0.055)
-	_particles.mesh = bm
-	var pm_mat := StandardMaterial3D.new()
-	pm_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	pm_mat.albedo_color = Color(1.0, 0.78, 0.28, 0.95)
-	pm_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_particles.material_override = pm_mat
+	_particles.mesh = _shared_particle_mesh
+	_particles.material_override = _shared_particle_mat
 	_particles.position = Vector3(0.0, 0.25, 0.0)
 	_particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_particles)
 
-	# 4. Warm flickering glow light (no shadow cost)
-	_light = OmniLight3D.new()
-	_light.light_color = Color(1.0, 0.46, 0.12)
-	_light.light_energy = 2.6
-	_light.omni_range = 8.5
-	_light.shadow_enabled = false
-	_light.position = Vector3(0.0, 0.9, 0.0)
-	add_child(_light)
+	# 4. Warm flickering glow light (capped for mobile GL Compatibility shader budget)
+	var fx_lv: int = GameSettings.effect_detail if is_instance_valid(GameSettings) else 2
+	if active_lights < 2 and fx_lv >= 1:
+		_light = OmniLight3D.new()
+		_light.light_color = Color(1.0, 0.46, 0.12)
+		_light.light_energy = 2.6
+		_light.omni_range = 8.5
+		_light.shadow_enabled = false
+		_light.position = Vector3(0.0, 0.9, 0.0)
+		add_child(_light)
 
 	# Fast expansion bloom on shatter
 	scale = Vector3(0.2, 0.3, 0.2)
@@ -171,8 +193,9 @@ func _process(delta: float) -> void:
 	var t_ms: float = float(Time.get_ticks_msec()) * 0.015
 	for i in range(_quads.size()):
 		var q: MeshInstance3D = _quads[i]
+		var base_sz: Vector2 = _quad_scales[i]
 		var fl: float = 0.85 + 0.25 * sin(t_ms + float(i) * 1.9)
-		q.scale = Vector3(fl, 0.90 + 0.30 * absf(cos(t_ms * 1.3 + float(i))), 1.0)
+		q.scale = Vector3(base_sz.x * fl, base_sz.y * (0.90 + 0.30 * absf(cos(t_ms * 1.3 + float(i)))), 1.0)
 	if is_instance_valid(_light):
 		var fade_mult: float = clampf(rem / 1.2, 0.0, 1.0)
 		_light.light_energy = (2.1 + 0.9 * sin(t_ms * 1.7)) * fade_mult

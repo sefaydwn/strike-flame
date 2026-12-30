@@ -3,6 +3,20 @@ class_name GrenadeEntity
 ## Physical bouncing tactical grenade: HE, Flashbang, or CS2-style volumetric billboard Smoke
 ## (uses soft layered billboard quads for authentic dense smoke with minimal mobile GPU cost).
 
+const MAX_ACTIVE_SMOKES: int = 3
+const MAX_ACTIVE_FIRES: int = 2
+
+static var _shared_sphere_shape: SphereShape3D = null
+static var _shared_pm_std: PhysicsMaterial = null
+static var _shared_pm_molotov: PhysicsMaterial = null
+static var _shared_bottle_mesh: CylinderMesh = null
+static var _shared_bottle_mat: StandardMaterial3D = null
+static var _shared_wick_mesh: QuadMesh = null
+static var _shared_wick_mat: StandardMaterial3D = null
+static var _shared_nade_scene: PackedScene = null
+static var _shared_nade_mats: Dictionary = {}
+static var _shared_smoke_quad: QuadMesh = null
+
 @export var kind: String = "he_grenade" # "he_grenade", "flashbang", "smoke_grenade", "molotov"
 var owner_actor: Node = null
 var owner_team: int = 0
@@ -11,69 +25,91 @@ var _age: float = 0.0
 var _detonated: bool = false
 var _bounced_recently: float = 0.0
 
+static func _ensure_shared_resources() -> void:
+	if _shared_sphere_shape == null:
+		_shared_sphere_shape = SphereShape3D.new()
+		_shared_sphere_shape.radius = 0.09
+	if _shared_pm_std == null:
+		_shared_pm_std = PhysicsMaterial.new()
+		_shared_pm_std.bounce = 0.50
+		_shared_pm_std.friction = 0.65
+	if _shared_pm_molotov == null:
+		_shared_pm_molotov = PhysicsMaterial.new()
+		_shared_pm_molotov.bounce = 0.12
+		_shared_pm_molotov.friction = 0.65
+	if _shared_bottle_mesh == null:
+		_shared_bottle_mesh = CylinderMesh.new()
+		_shared_bottle_mesh.top_radius = 0.032
+		_shared_bottle_mesh.bottom_radius = 0.055
+		_shared_bottle_mesh.height = 0.24
+		_shared_bottle_mesh.radial_segments = 10
+	if _shared_bottle_mat == null:
+		_shared_bottle_mat = StandardMaterial3D.new()
+		_shared_bottle_mat.albedo_color = Color("#b85c18")
+		_shared_bottle_mat.roughness = 0.18
+		_shared_bottle_mat.metallic = 0.15
+		_shared_bottle_mat.emission_enabled = true
+		_shared_bottle_mat.emission = Color("#ff6a1a")
+		_shared_bottle_mat.emission_energy_multiplier = 0.55
+	if _shared_wick_mesh == null:
+		_shared_wick_mesh = QuadMesh.new()
+		_shared_wick_mesh.size = Vector2(0.18, 0.22)
+	if _shared_wick_mat == null:
+		_shared_wick_mat = StandardMaterial3D.new()
+		_shared_wick_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_shared_wick_mat.albedo_texture = FXPool.get_muzzle_flash_texture()
+		_shared_wick_mat.albedo_color = Color(1.0, 0.72, 0.18, 0.95)
+		_shared_wick_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_shared_wick_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_shared_wick_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	if _shared_smoke_quad == null:
+		_shared_smoke_quad = QuadMesh.new()
+		_shared_smoke_quad.size = Vector2(1.0, 1.0)
+	if _shared_nade_scene == null:
+		var path: String = "res://assets/weapons/grenade.glb"
+		if ResourceLoader.exists(path):
+			_shared_nade_scene = ResourceLoader.load(path) as PackedScene
+
 func _ready() -> void:
+	add_to_group("active_grenades")
+	_ensure_shared_resources()
 	mass = 0.45
 	continuous_cd = true
 	contact_monitor = true
 	max_contacts_reported = 2
 	body_entered.connect(_on_bounce)
-	var pm := PhysicsMaterial.new()
-	pm.bounce = 0.12 if kind == "molotov" else 0.50
-	pm.friction = 0.65
-	physics_material_override = pm
+	physics_material_override = _shared_pm_molotov if kind == "molotov" else _shared_pm_std
 
 	var col := CollisionShape3D.new()
-	var sph := SphereShape3D.new()
-	sph.radius = 0.09
-	col.shape = sph
+	col.shape = _shared_sphere_shape
 	add_child(col)
 
 	if kind == "molotov":
 		_fuse = 2.6 # Safety air-burst fuse if thrown sky-high
 		var bottle := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.032
-		cyl.bottom_radius = 0.055
-		cyl.height = 0.24
-		cyl.radial_segments = 10
-		bottle.mesh = cyl
-		var bmat := StandardMaterial3D.new()
-		bmat.albedo_color = Color("#b85c18")
-		bmat.roughness = 0.18
-		bmat.metallic = 0.15
-		bmat.emission_enabled = true
-		bmat.emission = Color("#ff6a1a")
-		bmat.emission_energy_multiplier = 0.55
-		bottle.material_override = bmat
+		bottle.mesh = _shared_bottle_mesh
+		bottle.material_override = _shared_bottle_mat
 		add_child(bottle)
 		var wick := MeshInstance3D.new()
-		var qm := QuadMesh.new()
-		qm.size = Vector2(0.18, 0.22)
-		wick.mesh = qm
-		var wmat := StandardMaterial3D.new()
-		wmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		wmat.albedo_texture = FXPool.get_muzzle_flash_texture()
-		wmat.albedo_color = Color(1.0, 0.72, 0.18, 0.95)
-		wmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		wmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		wmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-		wick.material_override = wmat
+		wick.mesh = _shared_wick_mesh
+		wick.material_override = _shared_wick_mat
 		wick.position = Vector3(0.0, 0.16, 0.0)
 		add_child(wick)
-	else:
-		var path: String = "res://assets/weapons/grenade.glb"
-		if ResourceLoader.exists(path):
-			var m := (ResourceLoader.load(path) as PackedScene).instantiate() as Node3D
-			if m:
-				m.scale = Vector3.ONE * 1.45
+	elif _shared_nade_scene != null:
+		var m: Node3D = _shared_nade_scene.instantiate() as Node3D
+		if m != null:
+			m.scale = Vector3.ONE * 1.45
+			if not _shared_nade_mats.has(kind):
 				var tint: Color = Color("#4f5e36") if kind == "he_grenade" else (Color("#d2d7dc") if kind == "flashbang" else Color("#4b7b8e"))
-				for mi in m.find_children("*", "MeshInstance3D", true, false):
-					var mat := StandardMaterial3D.new()
-					mat.albedo_color = tint
-					mat.roughness = 0.45
-					mat.metallic = 0.35
-					(mi as MeshInstance3D).material_override = mat
-				add_child(m)
+				var nm_mat := StandardMaterial3D.new()
+				nm_mat.albedo_color = tint
+				nm_mat.roughness = 0.45
+				nm_mat.metallic = 0.35
+				_shared_nade_mats[kind] = nm_mat
+			var shared_mat: StandardMaterial3D = _shared_nade_mats[kind] as StandardMaterial3D
+			for mi in m.find_children("*", "MeshInstance3D", true, false):
+				(mi as MeshInstance3D).material_override = shared_mat
+			add_child(m)
 
 func _physics_process(delta: float) -> void:
 	_bounced_recently = maxf(_bounced_recently - delta, 0.0)
@@ -165,6 +201,11 @@ func _detonate() -> void:
 			queue_free()
 
 		"molotov":
+			var existing_fires: Array[Node] = get_tree().get_nodes_in_group("fire_zones")
+			while existing_fires.size() >= MAX_ACTIVE_FIRES:
+				var oldest_f: Node = existing_fires.pop_front()
+				if is_instance_valid(oldest_f):
+					oldest_f.queue_free()
 			var fz := FireZone.new()
 			fz.owner_actor = owner_actor
 			fz.owner_team = owner_team
@@ -179,6 +220,12 @@ func _detonate() -> void:
 			queue_free()
 
 func _spawn_smoke_cloud(pos: Vector3) -> void:
+	_ensure_shared_resources()
+	var existing_smokes: Array[Node] = get_tree().get_nodes_in_group("smoke_clouds")
+	while existing_smokes.size() >= MAX_ACTIVE_SMOKES:
+		var oldest_s: Node = existing_smokes.pop_front()
+		if is_instance_valid(oldest_s):
+			oldest_s.queue_free()
 	var cloud := Node3D.new()
 	cloud.name = "ActiveSmokeCloud"
 	cloud.add_to_group("smoke_clouds")
@@ -219,10 +266,9 @@ func _spawn_smoke_cloud(pos: Vector3) -> void:
 		var ring_r: float = randf_range(0.0, 2.35) if i < int(puff_count * 0.7) else randf_range(0.4, 1.35)
 		var y_off: float = randf_range(-0.35, 1.15) if i < int(puff_count * 0.7) else randf_range(1.15, 2.15)
 		var sz: float = randf_range(3.6, 5.1) * sz_mult
-		var qm := QuadMesh.new()
-		qm.size = Vector2(sz, sz)
 		var m := MeshInstance3D.new()
-		m.mesh = qm
+		m.mesh = _shared_smoke_quad
+		m.scale = Vector3(sz, sz, 1.0)
 		m.material_override = upper_mat if y_off > 0.45 else lower_mat
 		m.position = Vector3(cos(angle) * ring_r, y_off, sin(angle) * ring_r)
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

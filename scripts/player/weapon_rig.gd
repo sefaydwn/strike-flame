@@ -231,12 +231,23 @@ func play_draw() -> void:
 	_anim_tween.parallel().tween_property(self, "_anim_offset_rot", Vector3.ZERO, 0.26)
 	_anim_tween.tween_callback(func(): _drawing = false)
 
+static func get_reload_sound_profile(w_id: String) -> Dictionary:
+	if w_id == "nova":
+		return {"style": "shell", "shell_in": "shell_insert", "rack": "shotgun_pump"}
+	if w_id in ["glock_18", "usp_s", "desert_eagle"]:
+		return {"style": "mag", "mag_out": "pistol_mag_out", "mag_in": "pistol_mag_in", "rack": "pistol_slide"}
+	if w_id in ["mp9", "p90"]:
+		return {"style": "mag", "mag_out": "smg_mag_out", "mag_in": "smg_mag_in", "rack": "smg_bolt"}
+	if w_id in ["awp", "ssg08"]:
+		return {"style": "mag", "mag_out": "sniper_mag_out", "mag_in": "sniper_mag_in", "rack": "awp_bolt"}
+	return {"style": "mag", "mag_out": "mag_out", "mag_in": "mag_in", "rack": "bolt_rack"}
+
 func play_inspect() -> void:
 	if _reloading or _drawing or _inspecting:
 		return
 	_cancel_anim()
 	_inspecting = true
-	AudioManager.play_2d("ui_switch", -10.0, 0.05)
+	AudioManager.play_2d("weapon_draw", -9.0, 0.04)
 	_anim_tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	_anim_tween.tween_property(self, "_anim_offset_pos", Vector3(-0.08, 0.04, 0.04), 0.42)
 	_anim_tween.parallel().tween_property(self, "_anim_offset_rot", Vector3(0.18, 0.62, -0.35), 0.42)
@@ -247,41 +258,50 @@ func play_inspect() -> void:
 	_anim_tween.parallel().tween_property(self, "_anim_offset_rot", Vector3.ZERO, 0.34)
 	_anim_tween.tween_callback(func(): _inspecting = false)
 
-func play_reload(duration: float, w_id: String) -> void:
+func play_reload(duration: float, w_id: String, missing_rounds: int = -1, was_empty: bool = true) -> void:
 	_cancel_anim()
 	_reloading = true
 	_inspecting = false
+	var prof: Dictionary = get_reload_sound_profile(w_id)
 	_anim_tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	if get_reload_style(w_id) == "shell":
+	if str(prof["style"]) == "shell":
 		# Nova is tube-fed: keep the weapon shouldered and insert shells individually.
 		_anim_tween.tween_property(self, "_anim_offset_pos", Vector3(-0.035, -0.105, 0.035), duration * 0.14)
 		_anim_tween.parallel().tween_property(self, "_anim_offset_rot", Vector3(-0.10, 0.12, 0.24), duration * 0.14)
-		var shell_count: int = clampi(roundi(duration / 0.42), 2, 8)
-		for shell_i in range(shell_count):
-			_anim_tween.tween_callback(func(): AudioManager.play_2d("mag_in", -5.0, 0.025))
-			_anim_tween.tween_property(self, "_anim_offset_pos", Vector3(-0.025, -0.075, 0.02), duration * 0.055)
-			_anim_tween.tween_property(self, "_anim_offset_pos", Vector3(-0.035, -0.105, 0.035), duration * 0.055)
-		_anim_tween.tween_callback(func(): AudioManager.play_2d("shotgun_pump", -3.5, 0.03))
+		var shell_count: int = clampi(missing_rounds if missing_rounds > 0 else roundi(duration / 0.42), 1, 8)
+		var shell_step: float = (duration * 0.56) / float(shell_count)
+		var shell_sfx: String = str(prof["shell_in"])
+		for _shell_i in range(shell_count):
+			_anim_tween.tween_callback(func(): AudioManager.play_2d(shell_sfx, -2.5, 0.03))
+			_anim_tween.tween_property(self, "_anim_offset_pos", Vector3(-0.025, -0.075, 0.02), shell_step * 0.5)
+			_anim_tween.tween_property(self, "_anim_offset_pos", Vector3(-0.035, -0.105, 0.035), shell_step * 0.5)
+		var pump_sfx: String = str(prof["rack"])
+		_anim_tween.tween_callback(func(): AudioManager.play_2d(pump_sfx, -2.0, 0.03))
 		if is_instance_valid(slide_node):
-			_anim_tween.tween_property(slide_node, "position", _slide_base + Vector3(0, 0, 0.065), duration * 0.08)
-			_anim_tween.tween_property(slide_node, "position", _slide_base, duration * 0.08)
+			_anim_tween.tween_property(slide_node, "position", _slide_base + Vector3(0, 0, 0.065), duration * 0.07)
+			_anim_tween.tween_property(slide_node, "position", _slide_base, duration * 0.07)
 		_anim_tween.tween_property(self, "_anim_offset_pos", Vector3.ZERO, duration * 0.16)
 		_anim_tween.parallel().tween_property(self, "_anim_offset_rot", Vector3.ZERO, duration * 0.16)
 	else:
-		# Magazine-fed weapons: remove, seat, then cycle the bolt.
-		_anim_tween.tween_callback(func(): AudioManager.play_2d("mag_out", -4.0, 0.04))
+		# Magazine-fed weapons: family-matched detach, seat, and empty bolt/slide vs tactical ready cue.
+		var out_sfx: String = str(prof["mag_out"])
+		var in_sfx: String = str(prof["mag_in"])
+		var rack_sfx: String = str(prof["rack"])
+		_anim_tween.tween_callback(func(): AudioManager.play_2d(out_sfx, -2.5, 0.035))
 		_anim_tween.tween_property(self, "_anim_offset_pos", Vector3(-0.05, -0.09, 0.04), duration * 0.22)
 		_anim_tween.parallel().tween_property(self, "_anim_offset_rot", Vector3(-0.18, 0.16, 0.34), duration * 0.22)
 		if is_instance_valid(mag_node):
 			_anim_tween.parallel().tween_property(mag_node, "position", _mag_base + Vector3(0, -0.26, 0.04), duration * 0.22)
 		_anim_tween.tween_interval(duration * 0.16)
-		_anim_tween.tween_callback(func(): AudioManager.play_2d("mag_in", -3.0, 0.04))
+		_anim_tween.tween_callback(func(): AudioManager.play_2d(in_sfx, -2.0, 0.035))
 		if is_instance_valid(mag_node):
 			_anim_tween.tween_property(mag_node, "position", _mag_base, duration * 0.18)
 		_anim_tween.tween_interval(duration * 0.12)
-		var rack_sfx: String = "awp_bolt" if w_id == "awp" else "bolt_rack"
-		_anim_tween.tween_callback(func(): AudioManager.play_2d(rack_sfx, -3.5, 0.03))
-		if is_instance_valid(slide_node):
+		if was_empty:
+			_anim_tween.tween_callback(func(): AudioManager.play_2d(rack_sfx, -2.0, 0.025))
+		else:
+			_anim_tween.tween_callback(func(): AudioManager.play_2d("weapon_draw", -7.0, 0.03))
+		if is_instance_valid(slide_node) and was_empty:
 			_anim_tween.tween_property(slide_node, "position", _slide_base + Vector3(0, 0, 0.065), duration * 0.09)
 			_anim_tween.tween_property(slide_node, "position", _slide_base, duration * 0.09)
 		_anim_tween.tween_property(self, "_anim_offset_pos", Vector3.ZERO, duration * 0.18)

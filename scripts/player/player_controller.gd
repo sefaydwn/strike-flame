@@ -113,9 +113,9 @@ func _ready() -> void:
 	# Longer snap and walkable slope keep capsules attached to stair ramps and treads.
 	floor_stop_on_slope = true
 	floor_constant_speed = true
-	floor_snap_length = 0.45
+	floor_snap_length = 0.12
 	floor_max_angle = deg_to_rad(55.0)
-	max_slides = 8
+	max_slides = 5
 	safe_margin = 0.015
 
 	col_shape = CollisionShape3D.new()
@@ -203,7 +203,7 @@ func drop_primary_weapon() -> bool:
 	weapon_rig.set_ads(false)
 	var fallback_slot: String = "secondary" if not str(owned_slots.get("secondary", "")).is_empty() else "knife"
 	_equip_slot(fallback_slot)
-	AudioManager.play_2d("dry_fire", -6.0, 0.06)
+	AudioManager.play_2d("weapon_drop", -4.5, 0.05)
 	return true
 
 func set_team(new_team: int) -> void:
@@ -298,7 +298,10 @@ func switch_to_slot(slot: String) -> void:
 	if str(owned_slots.get(slot, "")).is_empty():
 		return
 	_equip_slot(slot)
-	AudioManager.play_2d("ui_switch", -8.0, 0.05)
+	if slot == "knife":
+		AudioManager.play_2d("knife_swing", -9.0, 0.05)
+	else:
+		AudioManager.play_2d("weapon_draw", -5.0, 0.04)
 
 func quick_switch() -> bool:
 	if _spectating:
@@ -530,13 +533,13 @@ func toggle_scope() -> void:
 		_scope_level = (_scope_level + 1) % 3
 		_ads_active = false
 		weapon_rig.set_ads(false)
-		AudioManager.play_2d("ui_click", -5.0, 0.06)
+		AudioManager.play_2d("scope_zoom", -4.5, 0.03)
 		var a: Array = ammo_map.get(w_id, [0, 0])
 		weapon_state_changed.emit(w_id, int(a[0]), int(a[1]), _scope_level, _reloading)
 	else:
 		_ads_active = not _ads_active
 		weapon_rig.set_ads(_ads_active)
-		AudioManager.play_2d("ui_click", -7.0, 0.05)
+		AudioManager.play_2d("scope_zoom", -7.5, 0.03)
 
 func start_inspect() -> void:
 	if not _spectating and not _reloading:
@@ -568,7 +571,9 @@ func start_reload() -> void:
 	_reload_token += 1
 	var tok := _reload_token
 	var dur := _reload_duration
-	weapon_rig.play_reload(dur, w_id)
+	var missing_rounds: int = maxi(mag_size - int(a[0]), 1)
+	var was_empty: bool = int(a[0]) <= 0
+	weapon_rig.play_reload(dur, w_id, missing_rounds, was_empty)
 	weapon_state_changed.emit(w_id, int(a[0]), int(a[1]), 0, true)
 	await get_tree().create_timer(dur).timeout
 	if not is_inside_tree() or tok != _reload_token or not _reloading:
@@ -1001,18 +1006,21 @@ func _try_fire(heavy_knife: bool = false) -> void:
 	_shot_bloom = minf(_shot_bloom + 0.72, 2.2)
 	_bloom = maxf(_bloom, compute_crosshair_bloom(0.0, _shot_bloom))
 
-	# AWP & SSG 08 auto-unscope briefly to play satisfying bolt cycle
+	# AWP & SSG 08 auto-unscope briefly to play satisfying bolt cycle (skip when empty -> reload handles it)
+	var post_a: Array = ammo_map.get(w_id, [1, 0])
+	var has_round_left: bool = int(post_a[0]) > 0
 	if w_id == "awp" or w_id == "ssg08":
 		_scope_level = 0
-		var bolt_w: String = w_id
-		get_tree().create_timer(0.28).timeout.connect(func():
-			if is_instance_valid(self) and active_weapon_id() == bolt_w and is_alive():
-				AudioManager.play_2d("awp_bolt", -4.0, 0.03)
-		)
-	elif w_id == "nova":
+		if has_round_left:
+			var bolt_w: String = w_id
+			get_tree().create_timer(0.28).timeout.connect(func():
+				if is_instance_valid(self) and active_weapon_id() == bolt_w and is_alive() and not _reloading:
+					AudioManager.play_2d("awp_bolt", -2.5, 0.025)
+			)
+	elif w_id == "nova" and has_round_left:
 		get_tree().create_timer(0.22).timeout.connect(func():
-			if is_instance_valid(self) and active_weapon_id() == "nova" and is_alive():
-				AudioManager.play_2d("shotgun_pump", -4.0, 0.03)
+			if is_instance_valid(self) and active_weapon_id() == "nova" and is_alive() and not _reloading:
+				AudioManager.play_2d("shotgun_pump", -2.5, 0.025)
 		)
 
 	var updated: Array = ammo_map.get(w_id, [1, 0])

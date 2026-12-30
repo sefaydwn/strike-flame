@@ -104,9 +104,19 @@ var _cover_phase: int = COVER_APPROACH
 var _cover_phase_timer: float = 0.0
 var _cover_peek_goal: Vector3 = Vector3.ZERO
 var _cover_peek_goal_valid: bool = false
+var _last_floor_surface: String = "concrete"
+var _cached_scavenge_pos: Vector3 = Vector3.ZERO
+var _has_cached_scavenge: bool = false
+var _support_goal_timer: float = 0.0
+var _cached_support_goal: Vector3 = Vector3.ZERO
+var _has_cached_support: bool = false
+var _step_params: PhysicsTestMotionParameters3D = null
+var _step_result: PhysicsTestMotionResult3D = null
 
 static var _shared_char_cache: Dictionary = {}
 static var _shared_wpn_cache: Dictionary = {}
+static var _shared_muzzle_quad: QuadMesh = null
+static var _shared_muzzle_mat: StandardMaterial3D = null
 
 func _ready() -> void:
 	add_to_group("bots")
@@ -116,10 +126,14 @@ func _ready() -> void:
 	collision_mask = 1
 	floor_stop_on_slope = true
 	floor_constant_speed = true
-	floor_snap_length = 0.45
+	floor_snap_length = 0.0
 	floor_max_angle = deg_to_rad(55.0)
-	max_slides = 8
+	max_slides = 4
 	safe_margin = 0.015
+	_step_params = PhysicsTestMotionParameters3D.new()
+	_step_params.exclude_bodies = [get_rid()]
+	_step_params.margin = 0.015
+	_step_result = PhysicsTestMotionResult3D.new()
 
 	_col_shape = CollisionShape3D.new()
 	_cap_shape = CapsuleShape3D.new()
@@ -458,6 +472,9 @@ func reset_bot(spawn_pos: Vector3, yaw: float, new_weapon: String, buy_cfg: Dict
 	_nav_refresh_timer = 0.0
 	_nav_last_goal = Vector3(9999, 9999, 9999)
 	_nav_last_raw_goal = Vector3(9999, 9999, 9999)
+	_has_cached_scavenge = false
+	_support_goal_timer = 0.0
+	_has_cached_support = false
 	_retarget_timer = get_retarget_stagger(team, squad_slot)
 	_whisker_steer = Vector3.ZERO
 	_stuck_timer = 0.0
@@ -642,22 +659,26 @@ func _equip_weapon_visual(w_id: String) -> void:
 	_visual_root.add_child(inst)
 	_weapon_node = inst
 
-	_muzzle_flash = MeshInstance3D.new()
-	var qm := QuadMesh.new()
-	qm.size = Vector2(0.42, 0.42)
-	_muzzle_flash.mesh = qm
-	var fm := StandardMaterial3D.new()
-	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	fm.albedo_texture = FXPool.get_muzzle_flash_texture()
-	fm.albedo_color = Color(1.0, 0.92, 0.78, 0.98)
-	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	fm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	fm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	fm.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	_muzzle_flash.material_override = fm
+	if _shared_muzzle_quad == null:
+		_shared_muzzle_quad = QuadMesh.new()
+		_shared_muzzle_quad.size = Vector2(0.42, 0.42)
+	if _shared_muzzle_mat == null:
+		_shared_muzzle_mat = StandardMaterial3D.new()
+		_shared_muzzle_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_shared_muzzle_mat.albedo_texture = FXPool.get_muzzle_flash_texture()
+		_shared_muzzle_mat.albedo_color = Color(1.0, 0.92, 0.78, 0.98)
+		_shared_muzzle_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_shared_muzzle_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_shared_muzzle_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		_shared_muzzle_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	if not is_instance_valid(_muzzle_flash):
+		_muzzle_flash = MeshInstance3D.new()
+		_muzzle_flash.name = "BotMuzzleFlash"
+		_muzzle_flash.mesh = _shared_muzzle_quad
+		_muzzle_flash.material_override = _shared_muzzle_mat
+		_visual_root.add_child(_muzzle_flash)
 	_muzzle_flash.position = Vector3(0.05, 1.24, -0.92)
 	_muzzle_flash.visible = false
-	_visual_root.add_child(_muzzle_flash)
 
 func _process(delta: float) -> void:
 	_spotted_timer = maxf(_spotted_timer - delta, 0.0)
@@ -773,18 +794,12 @@ func _animate_skeleton(delta: float) -> void:
 		var head_pose: Quaternion = Quaternion(Vector3.UP, head_yaw) * Quaternion(Vector3.RIGHT, head_pitch)
 		_pose_bone("Head", head_pose)
 
-	# Audible 3D spatial surface-aware bot footsteps (lets player read pushes like real CS2!)
+	# Audible 3D spatial surface-aware bot footsteps (surface cached in _physics_process)
 	if is_on_floor() and hspd > 1.8:
 		_step_timer -= delta
 		if _step_timer <= 0.0:
 			_step_timer = clampf(0.50 - hspd * 0.025, 0.30, 0.48)
-			var surf: String = "concrete"
-			var qs := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.25, global_position + Vector3.DOWN * 0.5)
-			qs.collision_mask = 1
-			var hs: Dictionary = get_world_3d().direct_space_state.intersect_ray(qs)
-			if not hs.is_empty():
-				surf = FXPool.detect_surface(hs.get("collider") as Node)
-			AudioManager.play_footstep(global_position, false, false, surf)
+			AudioManager.play_footstep(global_position, false, false, _last_floor_surface)
 	else:
 		_step_timer = 0.16
 
@@ -1025,7 +1040,13 @@ func _move_and_step(delta: float, max_step_h: float = 0.48) -> float:
 	var start_xf: Transform3D = global_transform
 	var want_xz := Vector3(velocity.x, 0.0, velocity.z) * delta
 	var want_len: float = Vector2(want_xz.x, want_xz.z).length()
+	if was_on_floor:
+		velocity.y = minf(velocity.y, -0.5)
 	move_and_slide()
+	if is_on_floor():
+		var last_col: KinematicCollision3D = get_last_slide_collision()
+		if last_col != null and last_col.get_collision_count() > 0 and last_col.get_normal(0).y > 0.55:
+			_last_floor_surface = FXPool.detect_surface(last_col.get_collider(0) as Node)
 	if not was_on_floor or velocity.y > 0.25 or want_len < 0.002:
 		return 0.0
 	var slid_xz: float = Vector2(global_position.x - start_xf.origin.x, global_position.z - start_xf.origin.z).length()
@@ -1033,10 +1054,14 @@ func _move_and_step(delta: float, max_step_h: float = 0.48) -> float:
 		return 0.0
 
 	var rid: RID = get_rid()
-	var p := PhysicsTestMotionParameters3D.new()
-	var res := PhysicsTestMotionResult3D.new()
-	p.exclude_bodies = [rid]
-	p.margin = 0.015
+	if _step_params == null:
+		_step_params = PhysicsTestMotionParameters3D.new()
+		_step_params.exclude_bodies = [rid]
+		_step_params.margin = 0.015
+	if _step_result == null:
+		_step_result = PhysicsTestMotionResult3D.new()
+	var p: PhysicsTestMotionParameters3D = _step_params
+	var res: PhysicsTestMotionResult3D = _step_result
 
 	p.from = start_xf
 	p.motion = Vector3.UP * max_step_h
@@ -1213,9 +1238,15 @@ func _get_objective_pos(mm: MatchManager, delta: float = 0.0) -> Vector3:
 		if best_bot == self:
 			return mm.dropped_bomb_pos
 	if not (is_instance_valid(mm) and mm.bomb_carrier == self) and not _has_friendly_bomb_carrier(mm):
-		var dw_scav: DroppedWeapon = _find_upgrade_weapon()
-		if dw_scav != null:
-			return dw_scav.global_position
+		if _scavenge_check_timer <= 0.0:
+			var dw_scav: DroppedWeapon = _find_upgrade_weapon()
+			if dw_scav != null:
+				_cached_scavenge_pos = dw_scav.global_position
+				_has_cached_scavenge = true
+			else:
+				_has_cached_scavenge = false
+		if _has_cached_scavenge:
+			return _cached_scavenge_pos
 	if sites.is_empty():
 		return global_position
 	var sk: String = assigned_site if sites.has(assigned_site) else str(sites.keys()[0])
@@ -1228,20 +1259,25 @@ func _get_objective_pos(mm: MatchManager, delta: float = 0.0) -> Vector3:
 		var carrier: Node3D = mm.bomb_carrier as Node3D
 		var carrier_team: Variant = carrier.get("team")
 		if carrier_team != null and int(carrier_team) == team:
-			var carrier_site: String = ""
-			if carrier is CombatBot:
-				carrier_site = (carrier as CombatBot).assigned_site
-			else:
-				carrier_site = select_nearest_site(sites, carrier.global_position, sk)
-			var carrier_site_pt: Vector3 = sites.get(carrier_site, site_pt) as Vector3
-			var route_forward: Vector3 = carrier_site_pt - carrier.global_position
-			var support_goal: Vector3 = carrier.global_position + compute_carrier_support_offset(squad_slot, route_forward)
-			var nav_map: RID = get_world_3d().navigation_map
-			if nav_map.is_valid() and NavigationServer3D.map_get_iteration_id(nav_map) > 0:
-				var snapped_support: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, support_goal)
-				if support_goal.distance_to(snapped_support) <= 2.5 and absf(snapped_support.y - carrier.global_position.y) <= 1.8:
-					support_goal = snapped_support
-			return support_goal
+			_support_goal_timer -= delta
+			if _support_goal_timer <= 0.0 or not _has_cached_support:
+				_support_goal_timer = 0.35
+				var carrier_site: String = ""
+				if carrier is CombatBot:
+					carrier_site = (carrier as CombatBot).assigned_site
+				else:
+					carrier_site = select_nearest_site(sites, carrier.global_position, sk)
+				var carrier_site_pt: Vector3 = sites.get(carrier_site, site_pt) as Vector3
+				var route_forward: Vector3 = carrier_site_pt - carrier.global_position
+				var support_goal: Vector3 = carrier.global_position + compute_carrier_support_offset(squad_slot, route_forward)
+				var nav_map: RID = get_world_3d().navigation_map
+				if nav_map.is_valid() and NavigationServer3D.map_get_iteration_id(nav_map) > 0:
+					var snapped_support: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, support_goal)
+					if support_goal.distance_to(snapped_support) <= 2.5 and absf(snapped_support.y - carrier.global_position.y) <= 1.8:
+						support_goal = snapped_support
+				_cached_support_goal = support_goal
+				_has_cached_support = true
+			return _cached_support_goal
 	var offset := Vector3(cos(squad_slot * 1.4) * 2.0, 0.0, sin(squad_slot * 1.4) * 2.0)
 	return site_pt + offset
 
@@ -1283,7 +1319,7 @@ func _find_target() -> Node3D:
 		to_target.y = 0.0
 		var alignment: float = forward.dot(to_target.normalized()) if to_target.length_squared() > 0.001 else 1.0
 		var carries_bomb: bool = is_instance_valid(mm) and mm.bomb_carrier == candidate
-		var is_objective_actor: bool = carries_bomb or bool(candidate.get("_is_defusing")) or bool(candidate.get("_defusing")) or bool(candidate.get("_planting"))
+		var is_objective_actor: bool = carries_bomb or (candidate.get("_is_defusing") == true) or (candidate.get("_defusing") == true) or (candidate.get("_planting") == true)
 		var focus_count: int = 0
 		if is_instance_valid(mm):
 			for ally in mm.bots:
@@ -1309,8 +1345,8 @@ func _pick_combat_cover(enemy_pos: Vector3) -> void:
 	if away.length_squared() < 0.01:
 		return
 	away = away.normalized()
-	var angles: Array[float] = [0.0, -0.55, 0.55, -1.05, 1.05, -1.57, 1.57, PI]
-	var radii: Array[float] = [3.0, 4.5, 6.0]
+	var angles: Array[float] = [0.0, -0.65, 0.65, -1.25, 1.25, PI]
+	var radii: Array[float] = [3.2, 5.4]
 	var best_score: float = INF
 	var best_goal: Vector3 = Vector3.ZERO
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
@@ -1333,6 +1369,10 @@ func _pick_combat_cover(enemy_pos: Vector3) -> void:
 			if score < best_score:
 				best_score = score
 				best_goal = snapped
+			if travel_distance <= 4.0:
+				break
+		if best_score < INF and global_position.distance_to(best_goal) <= 4.0:
+			break
 	if best_score < INF:
 		_cover_goal = best_goal
 		_cover_goal_valid = true
@@ -1506,7 +1546,8 @@ func _fire_at_target(target: Node3D, dist: float, diff: int) -> void:
 	if weapon_id == "knife":
 		_shot_timer = 0.58 if diff == 0 else (0.46 if diff == 1 else 0.36)
 		if dist <= 2.45 and is_instance_valid(target) and target.has_method("apply_damage"):
-			AudioManager.play_3d("knife_slash", global_position + Vector3.UP * 1.2, -3.0, 0.08, 22.0)
+			AudioManager.play_3d("knife_swing", global_position + Vector3.UP * 1.2, -4.0, 0.08, 22.0)
+			AudioManager.play_3d("knife_hit", target.global_position + Vector3.UP * 1.1, -2.5, 0.06, 22.0)
 			target.apply_damage(55, team, self, false, "knife")
 		return
 	var w := WeaponDB.get_weapon(weapon_id)
@@ -1585,7 +1626,7 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, i
 		return
 	if hs_only_target and not is_headshot:
 		if is_inside_tree():
-			AudioManager.play_3d("ui_error", global_position + Vector3.UP * 1.1, -9.0, 0.05, 18.0)
+			AudioManager.play_3d("impact_metal", global_position + Vector3.UP * 1.1, -9.0, 0.05, 18.0)
 		return
 	_spotted_timer = 2.5
 	var fall_back: bool = true

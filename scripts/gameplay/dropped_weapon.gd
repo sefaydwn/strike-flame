@@ -85,7 +85,7 @@ func pickup(player: PlayerController) -> void:
 				dw_old.position = drop_base + Vector3(0.0, 0.03, 0.0)
 				get_tree().current_scene.add_child(dw_old)
 	player.grant_weapon(weapon_id)
-	AudioManager.play_2d("ui_buy", -4.0, 0.05)
+	AudioManager.play_2d("weapon_draw", -4.0, 0.05)
 	if is_instance_valid(mm):
 		var wn: String = str(w_data.get("name", weapon_id.to_upper()))
 		mm.round_banner.emit("SİLAH DEĞİŞTİRİLDİ" if swapped else "SİLAH ALINDI", wn, Color("#3de89a"))
@@ -109,6 +109,6 @@ func pickup_by_bot(bot: CombatBot) -> bool:
 		get_tree().current_scene.add_child(dw_old)
 	bot.equip_scavenged_weapon(weapon_id)
 	if is_inside_tree():
-		AudioManager.play_3d("ui_switch", global_position, -6.0, 0.05, 18.0)
+		AudioManager.play_3d("weapon_draw", global_position, -6.0, 0.05, 18.0)
 	queue_free()
 	return true

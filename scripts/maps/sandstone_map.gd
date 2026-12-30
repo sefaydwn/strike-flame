@@ -1,34 +1,35 @@
 extends MapBuilder
 class_name SandstoneMap
 ## SANDSTONE — User-provided full 3D desert map (`assets/maps/sandstone.glb`).
-## Screenshot-matched zones: T Spawn = Çarşı (SE), B = Uzun (NE),
-## CT Spawn = CT Üssü (NW), A = crate-and-stairs courtyard (SW).
+## Canonical Standoff 2 zones (GLB rotated 180 deg vs standard minimap):
+## CT Spawn = West terrace (elevated), T Spawn = East protruding courtyard,
+## Site A = SW courtyard (Apartments & Fountain), Site B = NW angled courtyard (Skull Crate).
 
 const GLB_PATH := "res://assets/maps/sandstone.glb"
 const RADAR_PATH := "res://assets/maps/sandstone_radar.json"
 
 func _ready() -> void:
 	map_id = "sandstone"
-	map_bounds = Rect2(-44.0, -42.0, 88.0, 84.0)
+	map_bounds = Rect2(-44.0, -42.0, 92.5, 85.0)
 	single_site = false
 	has_bombsites = true
-	site_a = Vector3(-22.5, 0.03, 22.5)
-	site_b = Vector3(28.0, -0.84, -16.0)
-	alpha_yaw = -2.53 # CT Üssü (NW), facing SE through Mid
-	bravo_yaw = 1.36 # T / Çarşı (SE), facing W/NW toward Mid and Long
+	site_a = Vector3(-22.5, 0.03, 23.0)
+	site_b = Vector3(-13.5, 0.07, -28.0)
+	alpha_yaw = -1.57 # CT Spawn (West terrace), facing East toward Mid Stairs / A / B
+	bravo_yaw = 1.57 # T Spawn (East courtyard), facing West toward exit doorway
 	alpha_spawns = [
-		Vector3(-10.0, 0.03, -22.0),
-		Vector3(-8.0, 0.03, -22.0),
-		Vector3(-7.0, 0.03, -24.2),
-		Vector3(-8.5, 0.03, -23.6),
-		Vector3(-11.4, 0.03, -24.2),
+		Vector3(-34.0, 2.07, 0.0),
+		Vector3(-36.0, 2.07, -2.0),
+		Vector3(-36.0, 2.07, 2.0),
+		Vector3(-38.0, 2.07, 0.5),
+		Vector3(-38.0, 2.07, 2.5),
 	]
 	bravo_spawns = [
-		Vector3(28.5, -0.84, 21.0),
-		Vector3(30.5, -0.84, 21.0),
-		Vector3(32.5, -0.84, 21.0),
-		Vector3(29.5, -0.84, 23.5),
-		Vector3(31.5, -0.84, 23.5),
+		Vector3(39.5, -0.87, -0.5),
+		Vector3(41.5, -0.87, -0.5),
+		Vector3(43.5, -0.87, -0.5),
+		Vector3(40.5, -0.87, -3.2),
+		Vector3(43.0, -0.87, -3.2),
 	]
 	setup_roots()
 	build_sky_and_sun(
@@ -47,19 +48,24 @@ func _ready() -> void:
 	bake_navigation()
 
 func get_callout_name(pos: Vector3) -> String:
-	# These labels mirror the four in-game reference screenshots.
-	if pos.x < -4.0 and pos.z < -18.0:
+	if pos.x <= -28.0 and pos.z >= -10.0 and pos.z <= 10.0:
 		return "CT ÜSSÜ"
-	if pos.x > 26.0 and pos.z > 14.0:
-		return "ÇARŞI"
-	if pos.x < -14.0 and pos.z > 16.0:
+	if pos.x >= 36.5 and pos.z >= -8.0 and pos.z <= 8.0:
+		return "T BAŞLANGIÇ"
+	if pos.x < -14.0 and pos.z > 15.0:
 		return "A BÖLGESİ"
-	if pos.x > 16.0 and pos.z < -10.0:
-		return "UZUN / B BÖLGESİ"
-	if pos.x < -15.0 and pos.z >= -16.0 and pos.z <= 16.0:
-		return "A MERDİVEN / BALKON"
-	if pos.x >= -14.0 and pos.x <= 12.0 and pos.z > 18.0:
+	if pos.x < -6.0 and pos.z < -19.0:
+		return "B BÖLGESİ"
+	if pos.x <= -20.0 and pos.z > 8.0 and pos.z <= 15.0:
+		return "A MERDİVEN"
+	if pos.x <= -16.0 and pos.z < -10.0 and pos.z >= -19.0:
+		return "B MERDİVEN"
+	if pos.x >= -14.0 and pos.x <= 18.0 and pos.z > 18.0:
 		return "ÇEŞME / DAİRELER"
-	if pos.x > 24.0 and pos.z >= -10.0 and pos.z <= 14.0:
-		return "B TÜNEL / KARANLIK"
+	if pos.x > 18.0 and pos.z > 8.0:
+		return "ZİGZAG / GEÇİT"
+	if pos.x > 18.0 and pos.z >= -16.0 and pos.z <= 8.0:
+		return "ÇARŞI / PAZAR"
+	if pos.x >= -6.0 and pos.z < -19.0:
+		return "B UZUN (LONG)"
 	return "ORTA (MID)"

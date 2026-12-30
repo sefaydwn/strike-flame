@@ -8,20 +8,32 @@ class_name FXPool
 const MAX_HOLES: int = 56
 const MAX_CASINGS: int = 16
 const MAX_TRACERS: int = 24
+const MAX_DUST_PUFFS: int = 24
 const MAX_ACTIVE_IMPACT_PARTICLES: int = 14
 
 static var _soft_tex: ImageTexture = null
 static var _ring_tex: ImageTexture = null
 static var _muzzle_tex: ImageTexture = null
 
+var _transient_root: Node3D
 var _holes: Array[MeshInstance3D] = []
 var _hole_idx: int = 0
 var _hole_mat: StandardMaterial3D
 var _hole_mesh: QuadMesh
 var _tracer_mat: StandardMaterial3D
 var _spark_mat: StandardMaterial3D
+var _wood_mat: StandardMaterial3D
 var _blood_mat: StandardMaterial3D
 var _dust_mat: StandardMaterial3D
+var _spark_mesh: BoxMesh
+var _wood_mesh: BoxMesh
+var _blood_mesh: BoxMesh
+var _exp_spark_mesh: BoxMesh
+var _dust_quad_mesh: QuadMesh
+var _flash_quad_mesh: QuadMesh
+var _ring_quad_mesh: QuadMesh
+var _dust_puffs: Array[Dictionary] = []
+var _dust_idx: int = 0
 var _casing_mesh: CylinderMesh
 var _casing_mat: StandardMaterial3D
 var _casings: Array[Dictionary] = []
@@ -126,6 +138,30 @@ func _ready() -> void:
 	_dust_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_dust_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 
+	_wood_mat = StandardMaterial3D.new()
+	_wood_mat.albedo_color = Color("#8f6236")
+	_wood_mat.roughness = 0.85
+
+	_spark_mesh = BoxMesh.new()
+	_spark_mesh.size = Vector3(0.032, 0.032, 0.095)
+	_wood_mesh = BoxMesh.new()
+	_wood_mesh.size = Vector3(0.04, 0.02, 0.11)
+	_blood_mesh = BoxMesh.new()
+	_blood_mesh.size = Vector3.ONE * 0.085
+	_exp_spark_mesh = BoxMesh.new()
+	_exp_spark_mesh.size = Vector3(0.06, 0.06, 0.22)
+	_dust_quad_mesh = QuadMesh.new()
+	_dust_quad_mesh.size = Vector2(0.32, 0.32)
+	_flash_quad_mesh = QuadMesh.new()
+	_flash_quad_mesh.size = Vector2(1.0, 1.0)
+	_ring_quad_mesh = QuadMesh.new()
+	_ring_quad_mesh.size = Vector2(1.0, 1.0)
+	_ring_quad_mesh.orientation = PlaneMesh.FACE_Y
+
+	_transient_root = Node3D.new()
+	_transient_root.name = "TransientFX"
+	add_child(_transient_root)
+
 	_casing_mesh = CylinderMesh.new()
 	_casing_mesh.top_radius = 0.0045
 	_casing_mesh.bottom_radius = 0.0048
@@ -153,6 +189,25 @@ func _ready() -> void:
 		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(c)
 		_casings.append({"node": c, "vel": Vector3.ZERO, "rot": Vector3.ZERO, "life": 0.0, "floor_y": 0.02})
+
+	for i in range(MAX_DUST_PUFFS):
+		var puff_node := MeshInstance3D.new()
+		puff_node.name = "PooledDust_%02d" % i
+		puff_node.mesh = _dust_quad_mesh
+		var dm := _dust_mat.duplicate() as StandardMaterial3D
+		puff_node.material_override = dm
+		puff_node.visible = false
+		puff_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(puff_node)
+		_dust_puffs.append({
+			"node": puff_node,
+			"mat": dm,
+			"vel": Vector3.ZERO,
+			"age": 0.0,
+			"duration": 0.36,
+			"base_alpha": 0.52,
+			"active": false,
+		})
 
 	# Build a fixed tracer pool once. Full-auto fire no longer creates a mesh
 	# and Tween for every bullet on the mobile render/physics hot path.
@@ -212,6 +267,30 @@ func _process(delta: float) -> void:
 			tracer_node.scale = Vector3(shrink, shrink, float(tracer["segment_scale"]) * lerpf(1.0, 0.55, t))
 			tracer["age"] = age
 		_tracers[i] = tracer
+
+	# Pooled wall dust puff movement; zero per-shot Mesh/Material/Tween allocations.
+	for i in range(_dust_puffs.size()):
+		var dp: Dictionary = _dust_puffs[i]
+		if not bool(dp["active"]):
+			continue
+		var d_age: float = float(dp["age"]) + delta
+		var d_dur: float = maxf(float(dp["duration"]), 0.001)
+		var d_node: MeshInstance3D = dp["node"] as MeshInstance3D
+		if d_age >= d_dur:
+			d_node.visible = false
+			dp["active"] = false
+		else:
+			var dt: float = d_age / d_dur
+			var ease_t: float = 1.0 - (1.0 - dt) * (1.0 - dt)
+			var vel: Vector3 = dp["vel"] as Vector3
+			d_node.global_position += vel * delta
+			d_node.scale = Vector3.ONE * lerpf(1.0, 2.1, ease_t)
+			var dm: StandardMaterial3D = dp["mat"] as StandardMaterial3D
+			var c: Color = dm.albedo_color
+			c.a = float(dp["base_alpha"]) * (1.0 - dt)
+			dm.albedo_color = c
+			dp["age"] = d_age
+		_dust_puffs[i] = dp
 
 func spawn_tracer(from_pos: Vector3, to_pos: Vector3) -> void:
 	var dist: float = from_pos.distance_to(to_pos)
@@ -283,61 +362,59 @@ func spawn_impact_sparks(pos: Vector3, normal: Vector3, is_flesh: bool = false, 
 	var n: Vector3 = normal.normalized()
 	var is_metal: bool = (not is_flesh and surface == "metal")
 	var is_wood: bool = (not is_flesh and surface == "wood")
-	if _active_impact_particles >= MAX_ACTIVE_IMPACT_PARTICLES:
-		return
-	var p := CPUParticles3D.new()
-	_active_impact_particles += 1
-	p.one_shot = true
-	p.explosiveness = 1.0
-	var base_amt: int = 14 if is_headshot else (12 if is_metal else (8 if is_flesh else 7))
-	var mult: float = 0.45 if lv == 0 else (0.75 if lv == 1 else 1.0)
-	p.amount = maxi(int(round(float(base_amt) * mult)), 3)
-	p.lifetime = 0.30 if (is_headshot or is_metal) else 0.22
-	p.direction = n
-	p.spread = 58.0 if (is_headshot or is_metal) else 44.0
-	p.initial_velocity_min = 3.2 if (is_headshot or is_metal) else 2.2
-	p.initial_velocity_max = 8.4 if (is_headshot or is_metal) else 5.2
-	p.gravity = Vector3(0, -14.0, 0)
-	var m := BoxMesh.new()
-	m.size = Vector3(0.032, 0.032, 0.095) if (not is_flesh and not is_wood) else (Vector3(0.04, 0.02, 0.11) if is_wood else Vector3.ONE * 0.085)
-	p.mesh = m
-	if is_headshot or is_metal or (not is_flesh and not is_wood):
-		p.material_override = _spark_mat
-	elif is_wood:
-		var wm := StandardMaterial3D.new()
-		wm.albedo_color = Color("#8f6236")
-		wm.roughness = 0.85
-		p.material_override = wm
-	else:
-		p.material_override = _blood_mat
-	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(p)
-	p.global_position = pos
-	p.finished.connect(_on_impact_particles_finished.bind(p))
-	p.emitting = true
-
-	# Soft wall dust puff (CS2 feel, skipped on Low effect_detail)
-	if not is_flesh and lv >= 1:
-		var puff := MeshInstance3D.new()
-		var qm := QuadMesh.new()
-		qm.size = Vector2(0.32, 0.32)
-		puff.mesh = qm
-		var dm := _dust_mat.duplicate() as StandardMaterial3D
-		if surface == "sand":
-			dm.albedo_color = Color(0.84, 0.72, 0.50, 0.58)
+	if _active_impact_particles < MAX_ACTIVE_IMPACT_PARTICLES:
+		var p := CPUParticles3D.new()
+		_active_impact_particles += 1
+		p.one_shot = true
+		p.explosiveness = 1.0
+		var base_amt: int = 14 if is_headshot else (12 if is_metal else (8 if is_flesh else 7))
+		var mult: float = 0.45 if lv == 0 else (0.75 if lv == 1 else 1.0)
+		p.amount = maxi(int(round(float(base_amt) * mult)), 3)
+		p.lifetime = 0.30 if (is_headshot or is_metal) else 0.22
+		p.direction = n
+		p.spread = 58.0 if (is_headshot or is_metal) else 44.0
+		p.initial_velocity_min = 3.2 if (is_headshot or is_metal) else 2.2
+		p.initial_velocity_max = 8.4 if (is_headshot or is_metal) else 5.2
+		p.gravity = Vector3(0, -14.0, 0)
+		if is_headshot or is_metal or (not is_flesh and not is_wood):
+			p.mesh = _spark_mesh
+			p.material_override = _spark_mat
 		elif is_wood:
-			dm.albedo_color = Color(0.68, 0.52, 0.34, 0.48)
+			p.mesh = _wood_mesh
+			p.material_override = _wood_mat
+		else:
+			p.mesh = _blood_mesh
+			p.material_override = _blood_mat
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var host: Node3D = _transient_root if is_instance_valid(_transient_root) else self
+		host.add_child(p)
+		p.global_position = pos
+		p.finished.connect(_on_impact_particles_finished.bind(p))
+		p.emitting = true
+
+	# Soft pooled wall dust puff (CS2 feel, skipped on Low effect_detail)
+	if not is_flesh and lv >= 1 and not _dust_puffs.is_empty():
+		var dp: Dictionary = _dust_puffs[_dust_idx]
+		var puff: MeshInstance3D = dp["node"] as MeshInstance3D
+		var dm: StandardMaterial3D = dp["mat"] as StandardMaterial3D
+		var col := Color(0.76, 0.72, 0.64, 0.52)
+		if surface == "sand":
+			col = Color(0.84, 0.72, 0.50, 0.58)
+		elif is_wood:
+			col = Color(0.68, 0.52, 0.34, 0.48)
 		elif is_metal:
-			dm.albedo_color = Color(0.85, 0.88, 0.92, 0.32)
-		puff.material_override = dm
-		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(puff)
+			col = Color(0.85, 0.88, 0.92, 0.32)
+		dm.albedo_color = col
 		puff.global_position = pos + n * 0.08
-		var tw: Tween = create_tween().set_parallel(true)
-		tw.tween_property(puff, "scale", Vector3.ONE * 2.1, 0.36).set_ease(Tween.EASE_OUT)
-		tw.tween_property(puff, "global_position", puff.global_position + n * 0.28 + Vector3.UP * 0.14, 0.36)
-		tw.tween_property(dm, "albedo_color:a", 0.0, 0.36)
-		tw.chain().tween_callback(puff.queue_free)
+		puff.scale = Vector3.ONE
+		puff.visible = true
+		dp["vel"] = (n * 0.28 + Vector3.UP * 0.14) / 0.36
+		dp["age"] = 0.0
+		dp["duration"] = 0.36
+		dp["base_alpha"] = col.a
+		dp["active"] = true
+		_dust_puffs[_dust_idx] = dp
+		_dust_idx = (_dust_idx + 1) % _dust_puffs.size()
 
 func spawn_shell_casing(world_pos: Vector3, right_dir: Vector3, up_dir: Vector3, floor_y: float = -999.0) -> void:
 	if _fx_level() == 0:
@@ -357,12 +434,13 @@ func spawn_shell_casing(world_pos: Vector3, right_dir: Vector3, up_dir: Vector3,
 func spawn_explosion(pos: Vector3, radius: float = 4.5, is_flash: bool = false) -> void:
 	var lv: int = _fx_level()
 	var puff_tex: ImageTexture = get_soft_puff_texture()
+	var host: Node3D = _transient_root if is_instance_valid(_transient_root) else self
 
 	# 1. Core bright flash billboard
 	var flash := MeshInstance3D.new()
-	var fq := QuadMesh.new()
-	fq.size = Vector2(radius * 0.9, radius * 0.9)
-	flash.mesh = fq
+	var f_sz: float = radius * 0.9
+	flash.mesh = _flash_quad_mesh
+	flash.scale = Vector3(f_sz, f_sz, 1.0)
 	var fm := StandardMaterial3D.new()
 	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	fm.albedo_texture = puff_tex
@@ -372,10 +450,10 @@ func spawn_explosion(pos: Vector3, radius: float = 4.5, is_flash: bool = false) 
 	fm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	flash.material_override = fm
 	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(flash)
+	host.add_child(flash)
 	flash.global_position = pos + Vector3.UP * 0.45
-	var ftw: Tween = create_tween().set_parallel(true)
-	ftw.tween_property(flash, "scale", Vector3.ONE * (1.8 if is_flash else 2.2), 0.16).set_ease(Tween.EASE_OUT)
+	var ftw: Tween = flash.create_tween().set_parallel(true)
+	ftw.tween_property(flash, "scale", Vector3.ONE * f_sz * (1.8 if is_flash else 2.2), 0.16).set_ease(Tween.EASE_OUT)
 	ftw.tween_property(fm, "albedo_color:a", 0.0, 0.26)
 	ftw.chain().tween_callback(flash.queue_free)
 
@@ -384,10 +462,9 @@ func spawn_explosion(pos: Vector3, radius: float = 4.5, is_flash: bool = false) 
 
 	# 2. Ground shockwave ring
 	var ring := MeshInstance3D.new()
-	var rq := QuadMesh.new()
-	rq.size = Vector2(radius * 0.9, radius * 0.9)
-	rq.orientation = PlaneMesh.FACE_Y
-	ring.mesh = rq
+	var r_sz: float = radius * 0.9
+	ring.mesh = _ring_quad_mesh
+	ring.scale = Vector3(r_sz, 1.0, r_sz)
 	var rm := StandardMaterial3D.new()
 	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	rm.albedo_texture = get_ring_texture()
@@ -397,10 +474,10 @@ func spawn_explosion(pos: Vector3, radius: float = 4.5, is_flash: bool = false) 
 	rm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	ring.material_override = rm
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(ring)
+	host.add_child(ring)
 	ring.global_position = Vector3(pos.x, maxf(pos.y, 0.06), pos.z)
-	var rtw: Tween = create_tween().set_parallel(true)
-	rtw.tween_property(ring, "scale", Vector3.ONE * 2.5, 0.34).set_ease(Tween.EASE_OUT)
+	var rtw: Tween = ring.create_tween().set_parallel(true)
+	rtw.tween_property(ring, "scale", Vector3.ONE * r_sz * 2.5, 0.34).set_ease(Tween.EASE_OUT)
 	rtw.tween_property(rm, "albedo_color:a", 0.0, 0.36)
 	rtw.chain().tween_callback(ring.queue_free)
 
@@ -408,10 +485,9 @@ func spawn_explosion(pos: Vector3, radius: float = 4.5, is_flash: bool = false) 
 	var puff_n: int = 3 if lv == 0 else (4 if lv == 1 else 6)
 	for i in range(puff_n):
 		var s := MeshInstance3D.new()
-		var sq := QuadMesh.new()
 		var base_sz: float = randf_range(1.5, 2.4)
-		sq.size = Vector2(base_sz, base_sz)
-		s.mesh = sq
+		s.mesh = _flash_quad_mesh
+		s.scale = Vector3(base_sz, base_sz, 1.0)
 		var sm := StandardMaterial3D.new()
 		sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		sm.albedo_texture = puff_tex
@@ -421,12 +497,12 @@ func spawn_explosion(pos: Vector3, radius: float = 4.5, is_flash: bool = false) 
 		sm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 		s.material_override = sm
 		s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(s)
+		host.add_child(s)
 		var off := Vector3(randf_range(-0.9, 0.9), randf_range(0.2, 0.9), randf_range(-0.9, 0.9))
 		s.global_position = pos + off
 		var dur: float = randf_range(0.42, 0.62) if is_fire else randf_range(1.05, 1.55)
-		var stw: Tween = create_tween().set_parallel(true)
-		stw.tween_property(s, "scale", Vector3.ONE * randf_range(1.9, 2.8), dur).set_ease(Tween.EASE_OUT)
+		var stw: Tween = s.create_tween().set_parallel(true)
+		stw.tween_property(s, "scale", Vector3.ONE * base_sz * randf_range(1.9, 2.8), dur).set_ease(Tween.EASE_OUT)
 		stw.tween_property(s, "global_position", s.global_position + Vector3(off.x * 0.9, randf_range(1.2, 2.6), off.z * 0.9), dur)
 		stw.tween_property(sm, "albedo_color:a", 0.0, dur)
 		stw.chain().tween_callback(s.queue_free)
@@ -441,15 +517,16 @@ func spawn_explosion(pos: Vector3, radius: float = 4.5, is_flash: bool = false) 
 	p.initial_velocity_min = 4.5
 	p.initial_velocity_max = 12.5
 	p.gravity = Vector3(0, -14, 0)
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.06, 0.06, 0.22)
-	p.mesh = bm
+	p.mesh = _exp_spark_mesh
 	p.material_override = _spark_mat
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(p)
+	host.add_child(p)
 	p.global_position = pos + Vector3.UP * 0.35
+	p.finished.connect(func():
+		if is_instance_valid(p):
+			p.queue_free()
+	)
 	p.emitting = true
-	get_tree().create_timer(0.9).timeout.connect(p.queue_free)
 
 func clear_holes() -> void:
 	for h in _holes:
@@ -464,3 +541,14 @@ func clear_holes() -> void:
 		var tracer_node: MeshInstance3D = tracer["node"]
 		if is_instance_valid(tracer_node):
 			tracer_node.visible = false
+	for i in range(_dust_puffs.size()):
+		var dp: Dictionary = _dust_puffs[i]
+		dp["active"] = false
+		var dn: MeshInstance3D = dp["node"] as MeshInstance3D
+		if is_instance_valid(dn):
+			dn.visible = false
+		_dust_puffs[i] = dp
+	if is_instance_valid(_transient_root):
+		for child in _transient_root.get_children():
+			child.queue_free()
+	_active_impact_particles = 0

@@ -64,6 +64,7 @@ var _round_kills: Dictionary = {} # actor_name -> int
 var _round_assists: Dictionary = {} # actor_name -> int
 var _round_planter_name: String = ""
 var _round_defuser_name: String = ""
+var _round_generation: int = 0
 var last_round_mvp: Dictionary = {} # {name, reason, team}
 
 const ARMS_RACE_LADDER: Array[String] = ["mp9", "p90", "nova", "famas", "m4a4", "m4a1_s", "ak47", "ssg08", "awp", "desert_eagle", "usp_s", "glock_18", "knife"]
@@ -312,6 +313,7 @@ func get_player_damage_report() -> Dictionary:
 	return {"given": given, "taken": taken}
 
 func start_match(selected_mode: String, selected_map: String) -> void:
+	_round_generation += 1
 	overtime_level = 0
 	_team_loss_streak = [0, 0]
 	mode = selected_mode if selected_mode in ["5v5", "2v2", "tdm", "arms_race", "training"] else "5v5"
@@ -337,6 +339,12 @@ func start_match(selected_mode: String, selected_map: String) -> void:
 	fx_pool = FXPool.new()
 	get_parent().add_child(fx_pool)
 
+	var prev_nav_iter: int = 0
+	if get_parent() != null and get_parent().get_world_3d() != null:
+		var pre_map: RID = get_parent().get_world_3d().navigation_map
+		if pre_map.is_valid():
+			prev_nav_iter = NavigationServer3D.map_get_iteration_id(pre_map)
+
 	# Build selected user-provided GLB map
 	if map_id == "sandstone":
 		map_node = SandstoneMap.new()
@@ -352,12 +360,16 @@ func start_match(selected_mode: String, selected_map: String) -> void:
 
 	await get_tree().process_frame
 	# Navigation baking is synchronized by the physics server; wait until the
-	# baked region is visible on the map before spawning players or bots.
+	# baked region advances past prev_nav_iter before spawning players or bots.
 	var nav_map: RID = map_node.get_world_3d().navigation_map if (is_instance_valid(map_node) and map_node.get_world_3d() != null) else RID()
-	for _sync_i in range(8):
+	var center_pt := Vector3(map_node.map_bounds.get_center().x, 0.0, map_node.map_bounds.get_center().y) if is_instance_valid(map_node) else Vector3.ZERO
+	var target_region: RID = map_node.nav_region.get_rid() if (is_instance_valid(map_node) and map_node.nav_region != null) else RID()
+	for _sync_i in range(16):
 		await get_tree().physics_frame
-		if nav_map.is_valid() and NavigationServer3D.map_get_iteration_id(nav_map) > 0 and NavigationServer3D.map_get_closest_point_owner(nav_map, Vector3.ZERO).is_valid():
-			break
+		if nav_map.is_valid() and NavigationServer3D.map_get_iteration_id(nav_map) > prev_nav_iter:
+			var owner_rid: RID = NavigationServer3D.map_get_closest_point_owner(nav_map, center_pt)
+			if owner_rid.is_valid() and (not target_region.is_valid() or owner_rid == target_region):
+				break
 
 	if mode == "training":
 		_initial_team_picked = true
@@ -367,7 +379,8 @@ func start_match(selected_mode: String, selected_map: String) -> void:
 	else:
 		state = "TEAM_SELECT"
 		var preview_spawns: Array[Vector3] = map_node.get_spawns(0, 1)
-		player.reset_for_round(preview_spawns[0], map_node.alpha_yaw, false, "usp_s", "")
+		var preview_pos: Vector3 = preview_spawns[0] if not preview_spawns.is_empty() else Vector3.ZERO
+		player.reset_for_round(preview_pos, map_node.alpha_yaw, false, "usp_s", "")
 		_emit_hud()
 
 func select_player_team(chosen_team: int) -> void:
@@ -523,6 +536,7 @@ func snap_to_floor(pos: Vector3) -> Vector3:
 	return pos
 
 func _begin_round(first: bool = false, is_halftime: bool = false) -> void:
+	_round_generation += 1
 	_round_player_kills = 0
 	last_killer_info.clear()
 	if first:
@@ -552,6 +566,8 @@ func _begin_round(first: bool = false, is_halftime: bool = false) -> void:
 	defuse_progress = 0.0
 	if is_instance_valid(fx_pool):
 		fx_pool.clear_holes()
+	for gr in get_tree().get_nodes_in_group("active_grenades"):
+		gr.queue_free()
 	for sc in get_tree().get_nodes_in_group("smoke_clouds"):
 		sc.queue_free()
 	for fz in get_tree().get_nodes_in_group("fire_zones"):
@@ -583,8 +599,9 @@ func _begin_round(first: bool = false, is_halftime: bool = false) -> void:
 	else:
 		starter_gun = "glock_18" if p_is_atk else "usp_s"
 
+	var p_spawn_pos: Vector3 = p_spawns[0] if not p_spawns.is_empty() else Vector3.ZERO
 	player.reset_for_round(
-		p_spawns[0],
+		p_spawn_pos,
 		p_yaw,
 		not first and not is_pistol_round and not is_halftime,
 		starter_gun,
@@ -617,13 +634,14 @@ func _begin_round(first: bool = false, is_halftime: bool = false) -> void:
 			continue
 		var b_spawn_side: int = (1 if b.team == attacking_team else 0) if is_defuse else b.team
 		var pool_spawns: Array[Vector3] = bravo_spawns if b_spawn_side == 1 else alpha_spawns
-		var pos: Vector3
-		if b_spawn_side == p_spawn_side:
-			pos = pool_spawns[p_idx % pool_spawns.size()]
-			p_idx += 1
-		else:
-			pos = pool_spawns[e_idx % pool_spawns.size()]
-			e_idx += 1
+		var pos: Vector3 = Vector3.ZERO
+		if not pool_spawns.is_empty():
+			if b_spawn_side == p_spawn_side:
+				pos = pool_spawns[p_idx % pool_spawns.size()]
+				p_idx += 1
+			else:
+				pos = pool_spawns[e_idx % pool_spawns.size()]
+				e_idx += 1
 		var yaw: float = map_node.bravo_yaw if b_spawn_side == 1 else map_node.alpha_yaw
 		if is_defuse:
 			var t_avg: int = avg_cash_0 if b.team == 0 else avg_cash_1
@@ -637,6 +655,10 @@ func _begin_round(first: bool = false, is_halftime: bool = false) -> void:
 			var ar_w0: String = get_arms_race_weapon(0)
 			var cfg_ar: Dictionary = {"weapon": ar_w0, "armor": 100, "has_helmet": true, "has_defuse_kit": false, "has_nade": false}
 			b.reset_bot(pos, yaw, ar_w0, cfg_ar)
+		elif mode == "tdm":
+			var bot_gun: String = _pick_bot_weapon(b.team, is_pistol_round)
+			var cfg_tdm: Dictionary = {"weapon": bot_gun, "armor": 100, "has_helmet": true, "has_defuse_kit": false, "has_nade": randf() < 0.20}
+			b.reset_bot(pos, yaw, bot_gun, cfg_tdm)
 		else:
 			var bot_gun: String = _pick_bot_weapon(b.team, is_pistol_round)
 			b.reset_bot(pos, yaw, bot_gun)
@@ -1114,17 +1136,24 @@ func on_elimination(attacker: Node, victim: Node, is_hs: bool, w_id: String) -> 
 			var won_tdm: bool = (score_alpha >= score_bravo) if player.team == 0 else (score_bravo >= score_alpha)
 			_finish_match(won_tdm)
 			return
+		var tdm_gen: int = _round_generation
 		get_tree().create_timer(2.2).timeout.connect(func():
-			if state != "LIVE" or not is_instance_valid(map_node):
+			if tdm_gen != _round_generation or state != "LIVE" or not is_instance_valid(map_node):
 				return
 			if victim == player and is_instance_valid(player):
 				var sp: Array[Vector3] = map_node.get_spawns(player.team, 5)
+				if sp.is_empty():
+					return
 				var py: float = map_node.alpha_yaw if player.team == 0 else map_node.bravo_yaw
 				player.reset_for_round(sp[randi() % sp.size()], py, false, "usp_s" if player.team == 0 else "glock_18", "m4a1_s" if player.team == 0 else "ak47")
-			elif victim is CombatBot:
+			elif victim is CombatBot and is_instance_valid(victim):
 				var bot := victim as CombatBot
 				var sp: Array[Vector3] = map_node.get_spawns(bot.team, 5)
-				bot.reset_bot(sp[randi() % sp.size()], map_node.alpha_yaw if bot.team == 0 else map_node.bravo_yaw, _pick_bot_weapon(bot.team, false))
+				if sp.is_empty():
+					return
+				var w_tdm: String = _pick_bot_weapon(bot.team, false)
+				var cfg_tdm: Dictionary = {"weapon": w_tdm, "armor": 100, "has_helmet": true, "has_defuse_kit": false, "has_nade": randf() < 0.20}
+				bot.reset_bot(sp[randi() % sp.size()], map_node.alpha_yaw if bot.team == 0 else map_node.bravo_yaw, w_tdm, cfg_tdm)
 		)
 		return
 
@@ -1170,12 +1199,15 @@ func on_elimination(attacker: Node, victim: Node, is_hs: bool, w_id: String) -> 
 		_sync_arms_race_scores()
 		_emit_hud()
 		if is_inside_tree():
+			var ar_gen: int = _round_generation
 			get_tree().create_timer(2.0).timeout.connect(func():
-				if state != "LIVE" or not is_instance_valid(map_node):
+				if ar_gen != _round_generation or state != "LIVE" or not is_instance_valid(map_node):
 					return
 				var v_w: String = get_arms_race_weapon(int(_arms_race_lvl.get(v_name, 0)))
 				if victim == player and is_instance_valid(player):
 					var sp_a: Array[Vector3] = map_node.get_spawns(player.team, 5)
+					if sp_a.is_empty():
+						return
 					var py_a: float = map_node.alpha_yaw if player.team == 0 else map_node.bravo_yaw
 					player.reset_for_round(sp_a[randi() % sp_a.size()], py_a, false, "usp_s", "")
 					player.grant_gear("vesthelm")
@@ -1183,6 +1215,8 @@ func on_elimination(attacker: Node, victim: Node, is_hs: bool, w_id: String) -> 
 				elif victim is CombatBot and is_instance_valid(victim):
 					var bot_a := victim as CombatBot
 					var sp_b: Array[Vector3] = map_node.get_spawns(bot_a.team, 5)
+					if sp_b.is_empty():
+						return
 					var cfg_a: Dictionary = {"weapon": v_w, "armor": 100, "has_helmet": true, "has_defuse_kit": false, "has_nade": false}
 					bot_a.reset_bot(sp_b[randi() % sp_b.size()], map_node.alpha_yaw if bot_a.team == 0 else map_node.bravo_yaw, v_w, cfg_a)
 			)

@@ -256,12 +256,32 @@ func _check_map_spawn_points(m: Node3D, label: String) -> void:
 	if mid == "sandstone" and sites.size() == 2:
 		var sa: Vector3 = sites["A"] as Vector3
 		var sb: Vector3 = sites["B"] as Vector3
-		_check(sa.x < -14.0 and sa.z > 16.0, "sandstone site A in crate-and-stairs courtyard")
-		_check(sb.x > 16.0 and sb.z < -10.0, "sandstone site B in Long courtyard")
+		var ct0_ss: Vector3 = alpha_raw[0] as Vector3
+		var t0_ss: Vector3 = bravo_raw[0] as Vector3
+		_check(ct0_ss.x < -30.0 and ct0_ss.y > 1.5, "sandstone CT spawn on elevated West terrace")
+		_check(t0_ss.x > 36.0 and absf(t0_ss.z) < 8.0, "sandstone T spawn in East protruding courtyard")
+		_check(sa.x < -14.0 and sa.z > 16.0, "sandstone site A in SW Apartments/Fountain courtyard")
+		_check(sb.x < -6.0 and sb.z < -20.0, "sandstone site B in NW Skull Crate courtyard")
 		_check(str(m.call("get_callout_name", sa)) == "A BÖLGESİ", "sandstone site A callout")
-		_check(str(m.call("get_callout_name", sb)) == "UZUN / B BÖLGESİ", "sandstone site B callout")
-		_check(str(m.call("get_callout_name", alpha_raw[0] as Vector3)) == "CT ÜSSÜ", "sandstone CT callout")
-		_check(str(m.call("get_callout_name", bravo_raw[0] as Vector3)) == "ÇARŞI", "sandstone T callout")
+		_check(str(m.call("get_callout_name", sb)) == "B BÖLGESİ", "sandstone site B callout")
+		_check(str(m.call("get_callout_name", ct0_ss)) == "CT ÜSSÜ", "sandstone CT callout")
+		_check(str(m.call("get_callout_name", t0_ss)) == "T BAŞLANGIÇ", "sandstone T callout")
+		if nav_map.is_valid() and NavigationServer3D.map_get_iteration_id(nav_map) > 0:
+			var ct_n: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, ct0_ss + Vector3.UP * 0.35)
+			var t_n: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, t0_ss + Vector3.UP * 0.35)
+			var a_n: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, sa + Vector3.UP * 0.35)
+			var b_n: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, sb + Vector3.UP * 0.35)
+			var len_fn := func(pts: PackedVector3Array) -> float:
+				var acc: float = 0.0
+				for pi in range(1, pts.size()):
+					acc += pts[pi - 1].distance_to(pts[pi])
+				return acc
+			var ct_a_d: float = float(len_fn.call(NavigationServer3D.map_get_path(nav_map, ct_n, a_n, true)))
+			var t_a_d: float = float(len_fn.call(NavigationServer3D.map_get_path(nav_map, t_n, a_n, true)))
+			var ct_b_d: float = float(len_fn.call(NavigationServer3D.map_get_path(nav_map, ct_n, b_n, true)))
+			var t_b_d: float = float(len_fn.call(NavigationServer3D.map_get_path(nav_map, t_n, b_n, true)))
+			_check(ct_a_d > 0.0 and ct_a_d < t_a_d, "sandstone CT reaches Site A before T (%.1f < %.1f)" % [ct_a_d, t_a_d])
+			_check(ct_b_d > 0.0 and ct_b_d < t_b_d, "sandstone CT reaches Site B before T (%.1f < %.1f)" % [ct_b_d, t_b_d])
 	elif mid == "sakura" and sites.size() == 2:
 		var sa_sk: Vector3 = sites["A"] as Vector3
 		var sb_sk: Vector3 = sites["B"] as Vector3
@@ -614,7 +634,7 @@ func _run() -> void:
 			_check(str(player.call("active_weapon_id")) == "glock_18", "T pistol round equips glock_18")
 			_check(mm.get("bomb_carrier") == player, "Player carries C4 as T")
 			var ppos: Vector3 = (player as Node3D).global_position
-			_check(ppos.x > 25.0 and ppos.z > 12.0, "T spawns at Sandstone Çarşı courtyard (got %s)" % str(ppos))
+			_check(ppos.x > 36.0 and absf(ppos.z) < 8.0, "T spawns at Sandstone East courtyard (got %s)" % str(ppos))
 
 			# Bomb plant snaps to floor
 			mm.set("state", "LIVE")
@@ -1252,6 +1272,107 @@ func _run() -> void:
 	pm_v18.call("_switch_tab", "av")
 	_check(str(pm_v18.get("_active_tab")) == "av", "PauseMenu switches cleanly across settings tabs")
 	pm_v18.queue_free()
+	await process_frame
+
+	# Audio overhaul integrity checks: buses, limiter, weapon/reload mappings, and files
+	var master_idx: int = AudioServer.get_bus_index("Master")
+	var sfx_idx: int = AudioServer.get_bus_index("SFX")
+	var ui_idx: int = AudioServer.get_bus_index("UI")
+	_check(master_idx >= 0 and sfx_idx >= 0 and ui_idx >= 0, "Audio buses Master, SFX, and UI exist")
+	var has_limiter: bool = false
+	if master_idx >= 0:
+		for ei in range(AudioServer.get_bus_effect_count(master_idx)):
+			if AudioServer.get_bus_effect(master_idx, ei) is AudioEffectLimiter:
+				has_limiter = true
+				break
+	_check(has_limiter, "Master bus includes AudioEffectLimiter")
+
+	var am_node: Node = root.get_node_or_null("AudioManager")
+	_check(am_node != null, "AudioManager autoload accessible")
+	if am_node != null:
+		var sp_dict: Dictionary = am_node.get("SOUND_PATHS") as Dictionary
+		var missing_files: int = 0
+		for skey in sp_dict:
+			var spath: String = str(sp_dict[skey])
+			if not ResourceLoader.exists(spath):
+				missing_files += 1
+				push_error("Missing audio resource: %s -> %s" % [str(skey), spath])
+		_check(missing_files == 0, "All AudioManager.SOUND_PATHS exist on disk (%d keys)" % sp_dict.size())
+		var required_keys: Array[String] = [
+			"knife_swing", "knife_hit", "weapon_draw", "weapon_drop", "scope_zoom",
+			"shell_insert", "shotgun_pump", "awp_bolt", "bolt_rack",
+			"pistol_mag_out", "pistol_mag_in", "pistol_slide",
+			"smg_mag_out", "smg_mag_in", "smg_bolt",
+			"sniper_mag_out", "sniper_mag_in",
+		]
+		var missing_req: int = 0
+		for rk in required_keys:
+			if not sp_dict.has(rk):
+				missing_req += 1
+		_check(missing_req == 0, "Required weapon/reload/handling audio keys present")
+		var wr_cls: GDScript = load("res://scripts/player/weapon_rig.gd") as GDScript
+		var bad_prof: int = 0
+		for wid in weapons:
+			var w_s: String = str(wid)
+			var wdata: Dictionary = wdb_s.call("get_weapon", w_s) as Dictionary
+			var wsfx: String = str(wdata.get("sfx", ""))
+			if wsfx.is_empty() or not sp_dict.has(wsfx):
+				bad_prof += 1
+			var prof: Dictionary = wr_cls.call("get_reload_sound_profile", w_s) as Dictionary
+			for pk in ["mag_out", "mag_in", "shell_in", "rack"]:
+				if prof.has(pk) and not sp_dict.has(str(prof[pk])):
+					bad_prof += 1
+		_check(bad_prof == 0, "All WeaponDB sfx and reload sound profile keys exist in AudioManager")
+		var ssg_prof: Dictionary = wr_cls.call("get_reload_sound_profile", "ssg08") as Dictionary
+		_check(str(ssg_prof.get("rack", "")) == "awp_bolt", "SSG 08 uses sniper bolt-action cycle")
+		var nova_prof: Dictionary = wr_cls.call("get_reload_sound_profile", "nova") as Dictionary
+		_check(str(nova_prof.get("style", "")) == "shell" and str(nova_prof.get("shell_in", "")) == "shell_insert", "Nova uses tube shell_insert reload")
+
+	# Multi-round & TDM stability regression checks
+	var bot_leak_test: Node3D = cb_script.new() as Node3D
+	bot_leak_test.set("team", 0)
+	bot_leak_test.set("weapon_id", "ak47")
+	root.add_child(bot_leak_test)
+	await process_frame
+	var vroot: Node3D = bot_leak_test.get("_visual_root") as Node3D
+	var mf_before: Node = bot_leak_test.get("_muzzle_flash") as Node
+	var count_before: int = vroot.get_child_count() if is_instance_valid(vroot) else 0
+	for _r in range(6):
+		bot_leak_test.call("reset_bot", Vector3.ZERO, 0.0, "m4a4")
+		bot_leak_test.call("reset_bot", Vector3.ZERO, 0.0, "ak47")
+	await process_frame
+	var mf_after: Node = bot_leak_test.get("_muzzle_flash") as Node
+	var count_after: int = vroot.get_child_count() if is_instance_valid(vroot) else 0
+	_check(is_instance_valid(mf_before) and mf_after == mf_before and count_before > 0 and count_after == count_before, "CombatBot _muzzle_flash reused across resets (%d == %d)" % [count_after, count_before])
+	bot_leak_test.queue_free()
+
+	var fx_cls: GDScript = load("res://scripts/gameplay/fx_pool.gd") as GDScript
+	var fx_t: Node3D = fx_cls.new() as Node3D
+	root.add_child(fx_t)
+	await process_frame
+	fx_t.call("spawn_impact_sparks", Vector3.ZERO, Vector3.UP, false, false, "sand")
+	fx_t.call("spawn_explosion", Vector3(2.0, 0.0, 2.0), 4.0, false)
+	fx_t.call("clear_holes")
+	await process_frame
+	var t_root: Node3D = fx_t.get("_transient_root") as Node3D
+	_check(int(fx_t.get("_active_impact_particles")) == 0 and is_instance_valid(t_root) and t_root.get_child_count() == 0, "FXPool.clear_holes() clears transients and resets particle counter")
+	fx_t.queue_free()
+
+	var ss_nav: RID = root.get_world_3d().navigation_map if root.get_world_3d() != null else RID()
+	var ss_pre_iter: int = NavigationServer3D.map_get_iteration_id(ss_nav) if ss_nav.is_valid() else 0
+	var ss_cache_m: Node3D = (load("res://scripts/maps/sandstone_map.gd") as GDScript).new() as Node3D
+	root.add_child(ss_cache_m)
+	var ss_nr: NavigationRegion3D = ss_cache_m.get("nav_region") as NavigationRegion3D
+	for _i in range(16):
+		await physics_frame
+		if ss_nav.is_valid() and ss_nr != null and NavigationServer3D.map_get_iteration_id(ss_nav) > ss_pre_iter:
+			if NavigationServer3D.map_get_closest_point_owner(ss_nav, Vector3.ZERO) == ss_nr.get_rid():
+				break
+	var sp_a5: Array = ss_cache_m.call("get_spawns", 0, 5) as Array
+	var sp_b6: Array = ss_cache_m.call("get_spawns", 1, 6) as Array
+	var sp_b5: Array = ss_cache_m.call("get_spawns", 1, 5) as Array
+	_check(sp_a5.size() == 5 and sp_b6.size() == 6 and sp_b5.size() == 5, "MapBuilder.get_spawns() returns valid slices across counts (0:5, 1:6, 1:5)")
+	ss_cache_m.queue_free()
 	await process_frame
 
 	_done = true
