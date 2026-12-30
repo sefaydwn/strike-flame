@@ -20,6 +20,7 @@ var squad_slot := 0
 var assigned_site := "A"
 var stationary_target := false
 var passive_target: bool = false
+var hs_only_target: bool = false
 var bot_money: int = 800
 var survived_last_round: bool = false
 var _relay_cooldown: float = 0.0
@@ -204,6 +205,9 @@ func _pick_designated_defuser(mm: MatchManager) -> CombatBot:
 
 func _find_upgrade_weapon() -> DroppedWeapon:
 	if _is_defusing or _plant_timer > 0.0 or passive_target or stationary_target or not is_inside_tree():
+		return null
+	var mm_scav := get_tree().get_first_node_in_group("match_manager") as MatchManager
+	if is_instance_valid(mm_scav) and mm_scav.mode == "arms_race":
 		return null
 	var cur_tier: int = WeaponDB.get_weapon_tier(weapon_id)
 	var max_r: float = 11.0 if cur_tier < 5 else 4.5
@@ -624,7 +628,10 @@ func _physics_process(delta: float) -> void:
 					_crouch_timer = randf_range(1.3, 2.4)
 			else:
 				_combat_crouch = false
-			if _combat_crouch:
+			if weapon_id == "knife" and enemy_dist > 1.8:
+				_combat_crouch = false
+				_move_toward_point(tpos, 5.6, delta)
+			elif _combat_crouch:
 				velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
 				velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
 			elif enemy_dist < 24.0:
@@ -962,6 +969,12 @@ func _throw_tactical_grenade(target_pos: Vector3) -> void:
 	AudioManager.play_3d("grenade_pin", start_p, -6.0, 0.06, 26.0)
 
 func _fire_at_target(target: Node3D, dist: float, diff: int) -> void:
+	if weapon_id == "knife":
+		_shot_timer = 0.58 if diff == 0 else (0.46 if diff == 1 else 0.36)
+		if dist <= 2.45 and is_instance_valid(target) and target.has_method("apply_damage"):
+			AudioManager.play_3d("knife_slash", global_position + Vector3.UP * 1.2, -3.0, 0.08, 22.0)
+			target.apply_damage(55, team, self, false, "knife")
+		return
 	var w := WeaponDB.get_weapon(weapon_id)
 	var base_int := float(w.get("fire_rate", 0.14))
 	_shot_timer = maxf(base_int * (2.6 if diff == 0 else (1.75 if diff == 1 else 1.25)), 0.14)
@@ -1027,6 +1040,10 @@ func _fire_at_target(target: Node3D, dist: float, diff: int) -> void:
 
 func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, is_headshot: bool = false, w_id: String = "ak47") -> void:
 	if amount <= 0 or not _alive or attacker_team == team:
+		return
+	if hs_only_target and not is_headshot:
+		if is_inside_tree():
+			AudioManager.play_3d("ui_error", global_position + Vector3.UP * 1.1, -9.0, 0.05, 18.0)
 		return
 	_spotted_timer = 2.5
 	var fall_back: bool = true

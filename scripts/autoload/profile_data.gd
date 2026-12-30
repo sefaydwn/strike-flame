@@ -21,12 +21,16 @@ const MODE_MAPS := {
 	"5v5": ["sandstone", "sakura", "nuke", "office"],
 	"2v2": ["dust2_short", "stornig"],
 	"tdm": ["sandstone", "sakura", "office", "dust2_short", "stornig"],
+	"arms_race": ["sandstone", "sakura", "office", "dust2_short", "stornig"],
 	"training": ["polygon"],
 }
 
-var selected_mode: String = "5v5" # "5v5", "2v2", "tdm", "training"
+var selected_mode: String = "5v5" # "5v5", "2v2", "tdm", "arms_race", "training"
 var selected_map: String = "sandstone" # category-filtered 3D GLB maps
 var showcase_weapon: String = "ak47"
+var training_best_30s: int = 0
+var training_best_60s: int = 0
+var training_best_hs: int = 0
 
 # Unlocked skin IDs (starts with default + desert_camo + carbon + cyber_ice unlocked)
 var unlocked_skins: Array[String] = ["default", "desert_camo", "carbon", "cyber_ice"]
@@ -86,6 +90,36 @@ func ensure_valid_selection() -> void:
 	if not allowed.has(selected_map):
 		selected_map = allowed[0]
 
+func get_training_best(drill_id: String) -> int:
+	match drill_id:
+		"timed_30":
+			return training_best_30s
+		"timed_60":
+			return training_best_60s
+		"hs_only":
+			return training_best_hs
+		_:
+			return 0
+
+func record_training_score(drill_id: String, score: int, save_now: bool = true) -> bool:
+	var updated: bool = false
+	match drill_id:
+		"timed_30":
+			if score > training_best_30s:
+				training_best_30s = score
+				updated = true
+		"timed_60":
+			if score > training_best_60s:
+				training_best_60s = score
+				updated = true
+		"hs_only":
+			if score > training_best_hs:
+				training_best_hs = score
+				updated = true
+	if updated and save_now:
+		save_profile()
+	return updated
+
 func load_profile() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) != OK:
@@ -103,6 +137,9 @@ func load_profile() -> void:
 	selected_map = str(cfg.get_value("selection", "map", selected_map))
 	ensure_valid_selection()
 	showcase_weapon = str(cfg.get_value("selection", "showcase_weapon", showcase_weapon))
+	training_best_30s = int(cfg.get_value("training", "best_30s", training_best_30s))
+	training_best_60s = int(cfg.get_value("training", "best_60s", training_best_60s))
+	training_best_hs = int(cfg.get_value("training", "best_hs", training_best_hs))
 	var saved_claimed: Variant = cfg.get_value("missions", "claimed", claimed_missions)
 	if saved_claimed is Array:
 		claimed_missions.clear()
@@ -133,6 +170,9 @@ func save_profile() -> void:
 	cfg.set_value("selection", "mode", selected_mode)
 	cfg.set_value("selection", "map", selected_map)
 	cfg.set_value("selection", "showcase_weapon", showcase_weapon)
+	cfg.set_value("training", "best_30s", training_best_30s)
+	cfg.set_value("training", "best_60s", training_best_60s)
+	cfg.set_value("training", "best_hs", training_best_hs)
 	cfg.set_value("skins", "unlocked", unlocked_skins)
 	cfg.set_value("skins", "equipped", equipped_skins)
 	cfg.save(SAVE_PATH)

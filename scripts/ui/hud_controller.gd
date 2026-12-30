@@ -104,6 +104,11 @@ var _last_spectating_state: bool = false
 var _hud_editor: HudEditorOverlay
 var _bottom_left_panel: PanelContainer
 var _bottom_right_panel: PanelContainer
+var _money_panel: PanelContainer
+var _train_bar: PanelContainer
+var _train_btns: Dictionary = {}
+var _train_move_btn: Button
+var _train_stat_lbl: Label
 var _slot_strip: HBoxContainer
 var _drop_btn: Button
 var _dmg_report_panel: PanelContainer
@@ -144,6 +149,7 @@ func _ready() -> void:
 
 	_build_radar_bg()
 	_build_top_bar()
+	_build_training_bar()
 	_build_bottom_left()
 	_build_bottom_right()
 	_build_killfeed()
@@ -274,10 +280,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			player.toggle_spectator_pov()
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		if _buy_overlay.visible:
-			_buy_overlay.visible = false
-			_sync_modal_block()
-			if not OS.has_feature("mobile"):
-				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			_close_buy()
 		elif _score_overlay.visible:
 			_score_overlay.visible = false
 			_sync_modal_block()
@@ -336,6 +339,51 @@ func _build_top_bar() -> void:
 	b_box.add_child(_score_b_lbl)
 	h.add_child(b_box)
 
+func _build_training_bar() -> void:
+	_train_bar = PanelContainer.new()
+	_train_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_train_bar.offset_left = -316.0
+	_train_bar.offset_right = 316.0
+	_train_bar.offset_top = 72.0
+	_train_bar.offset_bottom = 108.0
+	_train_bar.visible = false
+	UITheme.apply_lite_glass(_train_bar, UITheme.SO2_PANEL, UITheme.SO2_ACCENT, 3, 1, 5)
+	add_child(_train_bar)
+
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 6)
+	_train_bar.add_child(h)
+
+	for dd in [["free", "SERBEST"], ["timed_30", "30s"], ["timed_60", "60s"], ["hs_only", "KAFA"]]:
+		var did: String = str(dd[0])
+		var db := Button.new()
+		db.text = str(dd[1])
+		db.custom_minimum_size = Vector2(68, 24)
+		UITheme.style_button(db, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, UITheme.SO2_CARD, 2, 10, UITheme.TEXT_MID)
+		db.pressed.connect(func():
+			AudioManager.play_ui("ui_click")
+			if is_instance_valid(mm):
+				mm.start_training_drill(did)
+		)
+		h.add_child(db)
+		_train_btns[did] = db
+
+	_train_move_btn = Button.new()
+	_train_move_btn.text = "HAREKETLİ"
+	_train_move_btn.custom_minimum_size = Vector2(88, 24)
+	UITheme.style_button(_train_move_btn, Color(0.10, 0.24, 0.19, 0.92), Color("#3de89a"), UITheme.SO2_CARD, 2, 10, Color("#d8ffec"))
+	_train_move_btn.pressed.connect(func():
+		AudioManager.play_ui("ui_click")
+		if is_instance_valid(mm):
+			mm.set_training_moving(not mm.training_moving_targets)
+	)
+	h.add_child(_train_move_btn)
+
+	_train_stat_lbl = UITheme.make_label("SKOR: 0 • HS: %0 • REKOR: 0", 11, UITheme.SO2_GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+	_train_stat_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(_train_stat_lbl)
+
 func _build_bottom_left() -> void:
 	var box := PanelContainer.new()
 	_bottom_left_panel = box
@@ -373,6 +421,7 @@ func _build_bottom_left() -> void:
 
 	# Round tactical buy cash pill beside radar
 	var mp := PanelContainer.new()
+	_money_panel = mp
 	mp.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	mp.offset_left = 166.0
 	mp.offset_right = 274.0
@@ -814,7 +863,10 @@ func _build_buy_panel() -> void:
 	close.text = "KAPAT ✕"
 	close.custom_minimum_size = Vector2(106, 38)
 	UITheme.style_button(close, Color(0.24, 0.09, 0.12, 0.80), Color(0.95, 0.34, 0.30, 0.50), Color(0.36, 0.13, 0.16, 0.94), 2, 13, Color("#ffd9d4"))
-	close.pressed.connect(_toggle_buy)
+	close.pressed.connect(func():
+		_close_buy()
+		AudioManager.play_ui("ui_click")
+	)
 	hdr.add_child(close)
 
 	var tabs := HBoxContainer.new()
@@ -1340,17 +1392,29 @@ func _build_flash() -> void:
 	_flash_rect.z_index = 90
 	add_child(_flash_rect)
 
+func _close_buy() -> void:
+	if is_instance_valid(_buy_overlay):
+		_buy_overlay.visible = false
+	_sync_modal_block()
+	if not OS.has_feature("mobile"):
+		var any_modal: bool = _score_overlay.visible or _end_overlay.visible or (is_instance_valid(_team_overlay) and _team_overlay.visible) or (is_instance_valid(_pause_menu) and _pause_menu.visible) or (is_instance_valid(_hud_editor) and _hud_editor.visible)
+		if not any_modal:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
 func _toggle_buy() -> void:
+	if is_instance_valid(_buy_overlay) and _buy_overlay.visible:
+		_close_buy()
+		AudioManager.play_ui("ui_click")
+		return
 	if not is_instance_valid(mm) or not mm.can_buy_now():
 		return
-	_buy_overlay.visible = not _buy_overlay.visible
+	_buy_overlay.visible = true
 	_sync_modal_block()
 	AudioManager.play_ui("ui_click")
 	if not OS.has_feature("mobile"):
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _buy_overlay.visible else Input.MOUSE_MODE_CAPTURED
-	if _buy_overlay.visible:
-		_refresh_buy_tabs()
-		_rebuild_buy_grid()
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_refresh_buy_tabs()
+	_rebuild_buy_grid()
 
 func _toggle_scoreboard() -> void:
 	_score_overlay.visible = not _score_overlay.visible
@@ -1379,33 +1443,79 @@ func _on_hud_updated(st: Dictionary) -> void:
 		var want_team: bool = (state_str == "TEAM_SELECT")
 		if _team_overlay.visible != want_team:
 			_show_team_select(want_team)
+	var drill_active: bool = bool(st.get("training_drill_active", false))
 	if md == "training":
-		_timer_lbl.text = "∞"
+		if drill_active:
+			var dt: int = int(ceil(maxf(float(st.get("training_drill_timer", 0.0)), 0.0)))
+			_timer_lbl.text = "%d:%02d" % [dt / 60, dt % 60]
+			_timer_lbl.add_theme_color_override("font_color", UITheme.RED if dt <= 5 else UITheme.SO2_GOLD)
+		else:
+			_timer_lbl.text = "∞"
+			_timer_lbl.add_theme_color_override("font_color", Color.WHITE)
 	else:
 		var t: int = int(ceil(maxf(float(st["timer"]), 0.0)))
 		_timer_lbl.text = "%d:%02d" % [t / 60, t % 60]
-	_timer_lbl.add_theme_color_override("font_color", UITheme.RED if _bomb_planted else (UITheme.SO2_GOLD if state_str == "BUY" else Color.WHITE))
+		_timer_lbl.add_theme_color_override("font_color", UITheme.RED if _bomb_planted else (UITheme.SO2_GOLD if state_str == "BUY" else Color.WHITE))
 	if is_instance_valid(_round_lbl):
 		var ot_lv: int = int(st.get("overtime_level", 0))
 		var p_site: String = str(st.get("planted_site", ""))
 		if md == "training":
 			_round_lbl.text = "POLİGON"
+			_round_lbl.add_theme_color_override("font_color", UITheme.SO2_ACCENT)
 		elif md == "tdm":
 			_round_lbl.text = "TDM"
+			_round_lbl.add_theme_color_override("font_color", UITheme.SO2_ACCENT)
+		elif md == "arms_race":
+			var ar_lvl: int = int(st.get("arms_race_lvl", 0))
+			var ar_max: int = int(st.get("arms_race_max", 13))
+			var ar_sub: int = int(st.get("arms_race_sub", 0))
+			var ar_need: int = int(st.get("arms_race_need", 2))
+			_round_lbl.text = "SVY %d/%d • %d/%d" % [mini(ar_lvl + 1, ar_max), ar_max, ar_sub, ar_need]
+			_round_lbl.add_theme_color_override("font_color", UITheme.RED if ar_lvl >= ar_max - 1 else UITheme.SO2_GOLD)
 		elif state_str == "TEAM_SELECT":
 			_round_lbl.text = "TAKIM SEÇ"
+			_round_lbl.add_theme_color_override("font_color", UITheme.SO2_ACCENT)
 		elif _bomb_planted:
 			_round_lbl.text = ("C4 • %s BÖLGESİ" % p_site) if not p_site.is_empty() else "C4 KURULU"
+			_round_lbl.add_theme_color_override("font_color", UITheme.RED)
 		elif ot_lv > 0:
 			_round_lbl.text = "UZATMA %d • R%d" % [ot_lv, int(st.get("round", 1))]
+			_round_lbl.add_theme_color_override("font_color", UITheme.SO2_GOLD)
 		else:
 			_round_lbl.text = "RAUND %d" % int(st.get("round", 1))
-		_round_lbl.add_theme_color_override("font_color", UITheme.RED if _bomb_planted else (UITheme.SO2_GOLD if ot_lv > 0 else UITheme.SO2_ACCENT))
+			_round_lbl.add_theme_color_override("font_color", UITheme.SO2_ACCENT)
+	if is_instance_valid(_train_bar):
+		var show_tr: bool = (md == "training" and not _end_overlay.visible)
+		_train_bar.visible = show_tr
+		if is_instance_valid(_banner_panel):
+			_banner_panel.offset_top = 116.0 if show_tr else 74.0
+			_banner_panel.offset_bottom = 188.0 if show_tr else 148.0
+		if show_tr:
+			var cur_d: String = str(st.get("training_drill", "free"))
+			for dk in _train_btns:
+				var db: Button = _train_btns[dk] as Button
+				var act: bool = (str(dk) == cur_d)
+				UITheme.style_button(db, Color(0.11, 0.24, 0.34, 0.94) if act else UITheme.SO2_DARK_OPT, UITheme.SO2_ACCENT if act else UITheme.SO2_LINE, UITheme.SO2_CARD, 2, 10, Color.WHITE if act else UITheme.TEXT_MID)
+			if is_instance_valid(_train_move_btn):
+				var mov: bool = bool(st.get("training_moving", true))
+				_train_move_btn.text = "HAREKETLİ" if mov else "SABİT"
+				UITheme.style_button(_train_move_btn, Color(0.10, 0.24, 0.19, 0.92) if mov else UITheme.SO2_DARK_OPT, Color("#3de89a") if mov else UITheme.SO2_LINE, UITheme.SO2_CARD, 2, 10, Color("#d8ffec") if mov else UITheme.TEXT_MID)
+			if is_instance_valid(_train_stat_lbl):
+				var tk: int = int(st.get("training_drill_kills", 0))
+				var ths: int = int(st.get("training_drill_hs", 0))
+				var hpct: int = int(round(float(ths) * 100.0 / maxf(float(tk), 1.0))) if tk > 0 else 0
+				var best_v: int = ProfileData.get_training_best(cur_d) if is_instance_valid(ProfileData) else 0
+				_train_stat_lbl.text = "SKOR: %d • HS: %%%d • REKOR: %d" % [tk, hpct, best_v]
+	if is_instance_valid(_money_panel):
+		_money_panel.visible = (md != "arms_race")
 	_cur_money = int(st["money"])
 	_money_lbl.text = "$%d" % _cur_money
 	if is_instance_valid(_buy_money_lbl):
 		_buy_money_lbl.text = "$%d" % _cur_money
-	_buy_btn.visible = bool(st["can_buy"])
+	var can_buy_now_flag: bool = bool(st["can_buy"])
+	_buy_btn.visible = can_buy_now_flag
+	if not can_buy_now_flag and is_instance_valid(_buy_overlay) and _buy_overlay.visible:
+		_close_buy()
 	_alive_a = st["a_alive"]
 	_alive_b = st["b_alive"]
 	var planting_now: bool = bool(st.get("planting", false))

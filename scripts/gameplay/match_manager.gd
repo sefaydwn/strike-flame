@@ -66,8 +66,98 @@ var _round_planter_name: String = ""
 var _round_defuser_name: String = ""
 var last_round_mvp: Dictionary = {} # {name, reason, team}
 
+const ARMS_RACE_LADDER: Array[String] = ["mp9", "p90", "nova", "famas", "m4a4", "m4a1_s", "ak47", "ssg08", "awp", "desert_eagle", "usp_s", "glock_18", "knife"]
+var training_drill: String = "free" # "free", "timed_30", "timed_60", "hs_only"
+var training_drill_active: bool = false
+var training_drill_timer: float = 0.0
+var training_drill_kills: int = 0
+var training_drill_hs: int = 0
+var training_moving_targets: bool = true
+var _arms_race_lvl: Dictionary = {} # actor_name -> tier index (0..12)
+var _arms_race_sub: Dictionary = {} # actor_name -> kills on current tier
+
 func _ready() -> void:
 	add_to_group("match_manager")
+
+func start_training_drill(drill_id: String) -> void:
+	if mode != "training":
+		return
+	var chosen: String = drill_id if drill_id in ["free", "timed_30", "timed_60", "hs_only"] else "free"
+	training_drill = chosen
+	training_drill_kills = 0
+	training_drill_hs = 0
+	training_drill_timer = 30.0 if (chosen == "timed_30" or chosen == "hs_only") else (60.0 if chosen == "timed_60" else 0.0)
+	training_drill_active = (chosen != "free")
+	var tsp: Array[Vector3] = []
+	if is_instance_valid(map_node):
+		tsp = map_node.get_spawns(1, 6)
+	for b in bots:
+		if not is_instance_valid(b):
+			continue
+		b.hs_only_target = (chosen == "hs_only")
+		b.stationary_target = not training_moving_targets
+		if not tsp.is_empty():
+			b.reset_bot(tsp[b.squad_slot % tsp.size()], map_node.bravo_yaw, "usp_s")
+	var title: String = "SERBEST POLİGON"
+	var sub: String = "Hedefleri dilediğin gibi çalış"
+	var col: Color = Color("#3cd3e6")
+	match chosen:
+		"timed_30":
+			title = "30s HIZLI HEDEF EGZERSİZİ"
+			sub = "30 saniyede en fazla hedefi vur!"
+			col = Color("#ffcf56")
+		"timed_60":
+			title = "60s DAYANIKLILIK EGZERSİZİ"
+			sub = "60 saniye boyunca temponu koru!"
+			col = Color("#3de89a")
+		"hs_only":
+			title = "SADECE KAFA VURUŞU (30s)"
+			sub = "Gövde atışları sayılmaz • HS çalış!"
+			col = Color("#ff6b57")
+	round_banner.emit(title, sub, col)
+	_emit_hud()
+
+func set_training_moving(moving: bool) -> void:
+	training_moving_targets = moving
+	for b in bots:
+		if is_instance_valid(b):
+			b.stationary_target = not moving
+	_emit_hud()
+
+func get_arms_race_weapon(lvl: int) -> String:
+	return ARMS_RACE_LADDER[clampi(lvl, 0, ARMS_RACE_LADDER.size() - 1)]
+
+func get_arms_race_kills_needed(lvl: int) -> int:
+	return 1 if lvl >= ARMS_RACE_LADDER.size() - 1 else 2
+
+func _init_arms_race_roster() -> void:
+	_arms_race_lvl.clear()
+	_arms_race_sub.clear()
+	_arms_race_lvl["SEN"] = 0
+	_arms_race_sub["SEN"] = 0
+	for b in bots:
+		if is_instance_valid(b):
+			_arms_race_lvl[b.bot_name] = 0
+			_arms_race_sub[b.bot_name] = 0
+
+func _sync_arms_race_scores() -> void:
+	var max_a: int = 0
+	var max_b: int = 0
+	if is_instance_valid(player):
+		var pl_l: int = int(_arms_race_lvl.get("SEN", 0))
+		if player.team == 0:
+			max_a = maxi(max_a, pl_l)
+		else:
+			max_b = maxi(max_b, pl_l)
+	for b in bots:
+		if is_instance_valid(b):
+			var bl: int = int(_arms_race_lvl.get(b.bot_name, 0))
+			if b.team == 0:
+				max_a = maxi(max_a, bl)
+			else:
+				max_b = maxi(max_b, bl)
+	score_alpha = mini(max_a, ARMS_RACE_LADDER.size())
+	score_bravo = mini(max_b, ARMS_RACE_LADDER.size())
 
 func broadcast_sound(pos: Vector3, radius: float, source_team: int, source: Node3D = null) -> void:
 	for b in bots:
@@ -224,7 +314,15 @@ func get_player_damage_report() -> Dictionary:
 func start_match(selected_mode: String, selected_map: String) -> void:
 	overtime_level = 0
 	_team_loss_streak = [0, 0]
-	mode = selected_mode if selected_mode in ["5v5", "2v2", "tdm", "training"] else "5v5"
+	mode = selected_mode if selected_mode in ["5v5", "2v2", "tdm", "arms_race", "training"] else "5v5"
+	training_drill = "free"
+	training_drill_active = false
+	training_drill_timer = 0.0
+	training_drill_kills = 0
+	training_drill_hs = 0
+	training_moving_targets = true
+	_arms_race_lvl.clear()
+	_arms_race_sub.clear()
 	var allowed_maps: Array[String] = ProfileData.get_maps_for_mode(mode)
 	map_id = selected_map if allowed_maps.has(selected_map) else allowed_maps[0]
 	per_team_size = 2 if mode == "2v2" else 5
@@ -356,7 +454,9 @@ func is_buy_frozen() -> bool:
 	return is_combat_locked()
 
 func can_buy_now() -> bool:
-	if state == "TEAM_SELECT":
+	if state == "TEAM_SELECT" or mode == "arms_race":
+		return false
+	if is_instance_valid(player) and not player.is_alive():
 		return false
 	if mode == "tdm" or mode == "training":
 		return state == "LIVE"
@@ -477,6 +577,9 @@ func _begin_round(first: bool = false, is_halftime: bool = false) -> void:
 	elif mode == "tdm":
 		starter_gun = "usp_s" if player.team == 0 else "glock_18"
 		grant_rifle = "m4a1_s" if player.team == 0 else "ak47"
+	elif mode == "arms_race":
+		_init_arms_race_roster()
+		starter_gun = "usp_s" if player.team == 0 else "glock_18"
 	else:
 		starter_gun = "glock_18" if p_is_atk else "usp_s"
 
@@ -489,6 +592,9 @@ func _begin_round(first: bool = false, is_halftime: bool = false) -> void:
 	)
 	if mode == "training":
 		player.grant_gear("vesthelm")
+	elif mode == "arms_race":
+		player.grant_gear("vesthelm")
+		player.equip_arms_race_weapon(get_arms_race_weapon(0))
 
 	if is_defuse:
 		for b in bots:
@@ -527,6 +633,10 @@ func _begin_round(first: bool = false, is_halftime: bool = false) -> void:
 			if chosen_w == "awp":
 				awp_bought[b.team] = true
 			b.reset_bot(pos, yaw, chosen_w, cfg)
+		elif mode == "arms_race":
+			var ar_w0: String = get_arms_race_weapon(0)
+			var cfg_ar: Dictionary = {"weapon": ar_w0, "armor": 100, "has_helmet": true, "has_defuse_kit": false, "has_nade": false}
+			b.reset_bot(pos, yaw, ar_w0, cfg_ar)
 		else:
 			var bot_gun: String = _pick_bot_weapon(b.team, is_pistol_round)
 			b.reset_bot(pos, yaw, bot_gun)
@@ -547,6 +657,10 @@ func _begin_round(first: bool = false, is_halftime: bool = false) -> void:
 		state = "LIVE"
 		timer = 300.0
 		round_banner.emit("TAKIM ÖLÜM MAÇI", "İlk 30 skora ulaşan takım kazanır!", Color("#ffab38"))
+	elif mode == "arms_race":
+		state = "LIVE"
+		timer = 360.0
+		round_banner.emit("SİLAH YARIŞI", "Her 2 öldürmede yeni silah • Bıçakla bitiren kazanır!", Color("#ffcf56"))
 	else:
 		state = "BUY"
 		timer = 7.0
@@ -614,6 +728,8 @@ func _ot_half() -> int:
 func _win_score() -> int:
 	if mode == "tdm":
 		return 30
+	if mode == "arms_race":
+		return ARMS_RACE_LADDER.size()
 	# First to 13 wins MR12; first to 5 wins MR8; overtime extends win target.
 	return (_half_round() + 1) + overtime_level * _ot_half()
 
@@ -621,6 +737,22 @@ func _process(delta: float) -> void:
 	if state == "MATCH_END":
 		return
 	if state == "TEAM_SELECT" or mode == "training":
+		if mode == "training" and training_drill_active:
+			training_drill_timer -= delta
+			if training_drill_timer <= 0.0:
+				training_drill_timer = 0.0
+				training_drill_active = false
+				var hs_pct: int = int(round(float(training_drill_hs) * 100.0 / maxf(float(training_drill_kills), 1.0))) if training_drill_kills > 0 else 0
+				var is_rec: bool = ProfileData.record_training_score(training_drill, training_drill_kills)
+				var best_sc: int = ProfileData.get_training_best(training_drill)
+				AudioManager.play_2d("round_win" if is_rec else "ui_confirm", -2.5, 0.0)
+				round_banner.emit(
+					"YENİ REKOR!" if is_rec else "EGZERSİZ BİTTİ!",
+					"Skor: %d • HS: %%%d • Rekor: %d" % [training_drill_kills, hs_pct, best_sc],
+					Color("#ffcf56") if is_rec else Color("#3cd3e6")
+				)
+				_emit_hud()
+				return
 		_hud_emit_timer += delta
 		if _hud_emit_timer >= 0.15:
 			_hud_emit_timer = 0.0
@@ -682,6 +814,12 @@ func _process(delta: float) -> void:
 			if timer <= 0.0:
 				var won_tdm: bool = (score_alpha >= score_bravo) if player.team == 0 else (score_bravo >= score_alpha)
 				_finish_match(won_tdm)
+				return
+		elif mode == "arms_race":
+			timer -= delta
+			if timer <= 0.0:
+				var won_ar: bool = (score_alpha >= score_bravo) if player.team == 0 else (score_bravo >= score_alpha)
+				_finish_match(won_ar)
 				return
 	elif state == "ROUND_END":
 		timer -= delta
@@ -945,12 +1083,19 @@ func on_elimination(attacker: Node, victim: Node, is_hs: bool, w_id: String) -> 
 	killfeed_event.emit(feed_k, k_team, v_name, v_team, w_id, is_hs)
 
 	if mode == "training":
+		if attacker == player:
+			training_drill_kills += 1
+			if is_hs:
+				training_drill_hs += 1
 		if victim is CombatBot:
 			var tbot := victim as CombatBot
-			get_tree().create_timer(1.3).timeout.connect(func():
+			var respawn_t: float = 0.65 if training_drill_active else 1.15
+			get_tree().create_timer(respawn_t).timeout.connect(func():
 				if not is_instance_valid(tbot) or not is_instance_valid(map_node):
 					return
 				var tsp: Array[Vector3] = map_node.get_spawns(1, 6)
+				tbot.hs_only_target = (training_drill == "hs_only")
+				tbot.stationary_target = not training_moving_targets
 				tbot.reset_bot(tsp[tbot.squad_slot % tsp.size()], map_node.bravo_yaw, "usp_s")
 			)
 		_emit_hud()
@@ -981,6 +1126,66 @@ func on_elimination(attacker: Node, victim: Node, is_hs: bool, w_id: String) -> 
 				var sp: Array[Vector3] = map_node.get_spawns(bot.team, 5)
 				bot.reset_bot(sp[randi() % sp.size()], map_node.alpha_yaw if bot.team == 0 else map_node.bravo_yaw, _pick_bot_weapon(bot.team, false))
 		)
+		return
+
+	if mode == "arms_race":
+		# Knife kill demotes victim one tier on the ladder
+		if w_id == "knife" and not v_name.is_empty() and k_name != v_name:
+			_arms_race_lvl[v_name] = maxi(int(_arms_race_lvl.get(v_name, 0)) - 1, 0)
+			_arms_race_sub[v_name] = 0
+			if victim == player:
+				round_banner.emit("BIÇAKLANDIN!", "1 silah seviyesi düştün!", Color("#ff5040"))
+		# Attacker ladder progression (2 kills per gun, 1 knife kill to win)
+		if not k_name.is_empty() and k_team != v_team:
+			var cur_l: int = int(_arms_race_lvl.get(k_name, 0))
+			var need: int = get_arms_race_kills_needed(cur_l)
+			var cur_s: int = int(_arms_race_sub.get(k_name, 0)) + 1
+			if cur_s >= need:
+				cur_l += 1
+				_arms_race_lvl[k_name] = cur_l
+				_arms_race_sub[k_name] = 0
+				_sync_arms_race_scores()
+				if cur_l >= ARMS_RACE_LADDER.size():
+					_emit_hud()
+					_finish_match(k_team == player.team)
+					return
+				var next_w: String = get_arms_race_weapon(cur_l)
+				if attacker == player and is_instance_valid(player) and player.is_alive():
+					player.equip_arms_race_weapon(next_w)
+					player.health = mini(player.health + 25, 100)
+					player.health_changed.emit(player.health, player.armor, player.has_helmet)
+					AudioManager.play_2d("round_win", -4.0, 0.05)
+					var nw_name: String = str(WeaponDB.get_weapon(next_w).get("name", next_w.to_upper()))
+					round_banner.emit(
+						"SEVİYE %d/%d — %s" % [cur_l + 1, ARMS_RACE_LADDER.size(), nw_name],
+						"Son aşama: Bıçakla kazan!" if next_w == "knife" else "Yeni silaha geçtin! (+25 HP)",
+						Color("#ffcf56") if next_w == "knife" else Color("#3de89a")
+					)
+				elif attacker is CombatBot and is_instance_valid(attacker) and (attacker as CombatBot).is_alive():
+					var ab := attacker as CombatBot
+					ab.equip_scavenged_weapon(next_w)
+					ab.health = mini(ab.health + 25, 100)
+			else:
+				_arms_race_sub[k_name] = cur_s
+		_sync_arms_race_scores()
+		_emit_hud()
+		if is_inside_tree():
+			get_tree().create_timer(2.0).timeout.connect(func():
+				if state != "LIVE" or not is_instance_valid(map_node):
+					return
+				var v_w: String = get_arms_race_weapon(int(_arms_race_lvl.get(v_name, 0)))
+				if victim == player and is_instance_valid(player):
+					var sp_a: Array[Vector3] = map_node.get_spawns(player.team, 5)
+					var py_a: float = map_node.alpha_yaw if player.team == 0 else map_node.bravo_yaw
+					player.reset_for_round(sp_a[randi() % sp_a.size()], py_a, false, "usp_s", "")
+					player.grant_gear("vesthelm")
+					player.equip_arms_race_weapon(v_w)
+				elif victim is CombatBot and is_instance_valid(victim):
+					var bot_a := victim as CombatBot
+					var sp_b: Array[Vector3] = map_node.get_spawns(bot_a.team, 5)
+					var cfg_a: Dictionary = {"weapon": v_w, "armor": 100, "has_helmet": true, "has_defuse_kit": false, "has_nade": false}
+					bot_a.reset_bot(sp_b[randi() % sp_b.size()], map_node.alpha_yaw if bot_a.team == 0 else map_node.bravo_yaw, v_w, cfg_a)
+			)
 		return
 
 	if state == "LIVE":
@@ -1156,4 +1361,15 @@ func _emit_hud() -> void:
 		"player_team": player.team if is_instance_valid(player) else 0,
 		"attacking_team": attacking_team,
 		"per_team": per_team_size,
+		"training_drill": training_drill,
+		"training_drill_active": training_drill_active,
+		"training_drill_timer": training_drill_timer,
+		"training_drill_kills": training_drill_kills,
+		"training_drill_hs": training_drill_hs,
+		"training_moving": training_moving_targets,
+		"arms_race_lvl": int(_arms_race_lvl.get("SEN", 0)),
+		"arms_race_max": ARMS_RACE_LADDER.size(),
+		"arms_race_sub": int(_arms_race_sub.get("SEN", 0)),
+		"arms_race_need": get_arms_race_kills_needed(int(_arms_race_lvl.get("SEN", 0))),
+		"arms_race_wpn": get_arms_race_weapon(int(_arms_race_lvl.get("SEN", 0))),
 	})

@@ -406,6 +406,31 @@ func grant_weapon(w_id: String) -> void:
 	_init_ammo(w_id)
 	_equip_slot(slot)
 
+func equip_arms_race_weapon(w_id: String) -> void:
+	_cancel_reload()
+	_scope_level = 0
+	_ads_active = false
+	owned_slots["knife"] = "knife"
+	if w_id == "knife":
+		owned_slots["primary"] = ""
+		owned_slots["secondary"] = ""
+		_equip_slot("knife")
+		return
+	var w: Dictionary = WeaponDB.get_weapon(w_id)
+	if w.is_empty():
+		return
+	var slot: String = str(w.get("slot", "primary"))
+	if slot == "secondary":
+		owned_slots["primary"] = ""
+		owned_slots["secondary"] = w_id
+		_init_ammo(w_id)
+		_equip_slot("secondary")
+	else:
+		owned_slots["primary"] = w_id
+		owned_slots["secondary"] = ""
+		_init_ammo(w_id)
+		_equip_slot("primary")
+
 func grant_gear(gear_id: String) -> bool:
 	match gear_id:
 		"kevlar":

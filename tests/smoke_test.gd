@@ -989,6 +989,104 @@ func _run() -> void:
 	pm_h.queue_free()
 	await process_frame
 
+	# v0.17.0: Buy menu close fix, Poligon aim drills, and Arms Race mode
+	var hud_b: Control = (load("res://scripts/ui/hud_controller.gd") as GDScript).new() as Control
+	var mm_b: Node = (load("res://scripts/gameplay/match_manager.gd") as GDScript).new() as Node
+	var pl_b: Node3D = (load("res://scripts/player/player_controller.gd") as GDScript).new() as Node3D
+	var pm_b: Control = (load("res://scripts/ui/pause_menu.gd") as GDScript).new() as Control
+	root.add_child(mm_b)
+	root.add_child(pl_b)
+	root.add_child(hud_b)
+	root.add_child(pm_b)
+	pl_b.set("team", 0)
+	pl_b.set("health", 100)
+	pl_b.set("_spectating", false)
+	mm_b.set("mode", "5v5")
+	mm_b.set("state", "BUY")
+	mm_b.set("attacking_team", 1)
+	mm_b.set("player", pl_b)
+	mm_b.set("stats", {"SEN": {"team": 0, "kills": 0, "deaths": 0, "hs": 0, "assists": 0, "mvp": 0}, "KOBRA": {"team": 1, "kills": 0, "deaths": 0, "hs": 0, "assists": 0, "mvp": 0}})
+	hud_b.call("bind_match", mm_b, pl_b, pm_b)
+	_check(is_instance_valid(hud_b.get("_train_bar") as Node) and is_instance_valid(hud_b.get("_money_panel") as Node), "HUDController builds _train_bar & _money_panel")
+
+	var buy_ov: Control = hud_b.get("_buy_overlay") as Control
+	hud_b.call("_toggle_buy")
+	_check(buy_ov.visible, "Buy menu opens while BUY phase is active")
+	mm_b.set("state", "LIVE")
+	_check(not bool(mm_b.call("can_buy_now")), "5v5 can_buy_now() becomes false in LIVE")
+	mm_b.call("_emit_hud")
+	_check(not buy_ov.visible, "Buy menu auto-closes when buy timer expires")
+	buy_ov.visible = true
+	hud_b.call("_toggle_buy")
+	_check(not buy_ov.visible, "Buy menu always closes manually even after buy phase ends")
+
+	# Poligon drills & headshot-only target
+	mm_b.set("mode", "training")
+	mm_b.set("state", "LIVE")
+	var t_bot: Node3D = (load("res://scripts/ai/combat_bot.gd") as GDScript).new() as Node3D
+	root.add_child(t_bot)
+	t_bot.set("team", 1)
+	t_bot.set("bot_name", "HEDEF 1")
+	t_bot.set("health", 100)
+	t_bot.set("armor", 0)
+	t_bot.set("_alive", true)
+	t_bot.set("passive_target", true)
+	var b_arr: Array = mm_b.get("bots") as Array
+	b_arr.clear()
+	b_arr.append(t_bot)
+	mm_b.call("start_training_drill", "timed_30")
+	_check(bool(mm_b.get("training_drill_active")) and is_equal_approx(float(mm_b.get("training_drill_timer")), 30.0) and not bool(t_bot.get("hs_only_target")), "start_training_drill(timed_30) activates 30s drill")
+	mm_b.call("set_training_moving", false)
+	_check(bool(t_bot.get("stationary_target")), "set_training_moving(false) freezes range bots")
+	mm_b.call("start_training_drill", "hs_only")
+	_check(bool(t_bot.get("hs_only_target")), "hs_only drill marks targets as headshot-only")
+	t_bot.call("apply_damage", 40, 0, pl_b, false, "ak47")
+	_check(int(t_bot.get("health")) == 100, "hs_only target ignores non-headshot body damage")
+	t_bot.call("apply_damage", 100, 0, pl_b, true, "ak47")
+	_check(int(t_bot.get("health")) == 0, "hs_only target takes lethal headshot damage")
+	b_arr.clear()
+
+	var pd_v17: Node = root.get_node_or_null("ProfileData")
+	_check(pd_v17 != null, "ProfileData autoload accessible for v0.17.0 tests")
+	if pd_v17 != null:
+		var prev_b30: int = int(pd_v17.get("training_best_30s"))
+		var rec_ok: bool = bool(pd_v17.call("record_training_score", "timed_30", prev_b30 + 5, false))
+		_check(rec_ok and int(pd_v17.call("get_training_best", "timed_30")) == prev_b30 + 5, "ProfileData records new training personal best")
+		pd_v17.set("training_best_30s", prev_b30)
+		_check((pd_v17.call("get_maps_for_mode", "arms_race") as Array).size() == 5, "arms_race supports 5 maps")
+
+	# Arms Race mode: ladder promotion, +25 HP boost, and knife demotion
+	mm_b.set("mode", "arms_race")
+	mm_b.set("state", "LIVE")
+	_check(not bool(mm_b.call("can_buy_now")) and int(mm_b.call("_win_score")) == 13, "Arms Race disables buy menu and targets 13 tiers")
+	var ar_bot: Node3D = (load("res://scripts/ai/combat_bot.gd") as GDScript).new() as Node3D
+	root.add_child(ar_bot)
+	ar_bot.set("team", 1)
+	ar_bot.set("bot_name", "KOBRA")
+	ar_bot.set("weapon_id", "mp9")
+	ar_bot.set("_alive", true)
+	ar_bot.set("health", 100)
+	b_arr.append(ar_bot)
+	mm_b.call("_init_arms_race_roster")
+	pl_b.set("health", 80)
+	pl_b.set("_spectating", false)
+	mm_b.call("on_elimination", pl_b, ar_bot, false, "mp9")
+	mm_b.call("on_elimination", pl_b, ar_bot, false, "mp9")
+	var ar_lvls: Dictionary = mm_b.get("_arms_race_lvl") as Dictionary
+	var pl_slots: Dictionary = pl_b.get("owned_slots") as Dictionary
+	_check(int(ar_lvls.get("SEN", -1)) == 1 and str(pl_slots.get("primary", "")) == "p90" and int(pl_b.get("health")) == 100, "Arms Race promotes player to p90 after 2 kills with +25 HP boost")
+	mm_b.call("on_elimination", ar_bot, pl_b, false, "knife")
+	_check(int(ar_lvls.get("SEN", -1)) == 0, "Arms Race knife kill demotes victim by 1 tier")
+	b_arr.clear()
+
+	ar_bot.queue_free()
+	t_bot.queue_free()
+	pm_b.queue_free()
+	hud_b.queue_free()
+	pl_b.queue_free()
+	mm_b.queue_free()
+	await process_frame
+
 	_done = true
 	if _fails > 0:
 		push_error("Smoke tests finished with %d failure(s) out of %d checks." % [_fails, _checks])

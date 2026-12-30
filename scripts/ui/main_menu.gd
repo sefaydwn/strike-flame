@@ -38,10 +38,11 @@ const NAV_ICONS := {
 	"chat": "nav_chat",
 }
 const MODE_META := {
-	"5v5": {"title": "5v5 REKABETÇİ", "sub": "C4 İmha • İlk 7 Raunt"},
+	"5v5": {"title": "5v5 REKABETÇİ", "sub": "C4 İmha • İlk 13 Raunt"},
 	"2v2": {"title": "2v2 YOLDAŞ", "sub": "Tek Bölge • İlk 5 Raunt"},
 	"tdm": {"title": "ÖLÜM MAÇI", "sub": "Hızlı Doğuş • 30 Skor"},
-	"training": {"title": "ANTRENMAN", "sub": "Poligon • Sınırsız Silah"},
+	"arms_race": {"title": "SİLAH YARIŞI", "sub": "13 Silah • Bıçak Finali"},
+	"training": {"title": "ANTRENMAN", "sub": "Poligon • Egzersiz & Silah"},
 }
 const MAP_META := {
 	"sandstone": {"title": "SANDSTONE", "sub": "3D Orijinal • Çeşme / Balkon"},
@@ -525,7 +526,7 @@ func _build_sidebar() -> void:
 	gap2.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(gap2)
 
-	var ver: Label = UITheme.make_label("v0.16.0", 11, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, false)
+	var ver: Label = UITheme.make_label("v0.17.0", 11, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, false)
 	ver.custom_minimum_size = Vector2(0, 26)
 	col.add_child(ver)
 
@@ -2045,13 +2046,13 @@ func _rebuild_chat_view() -> void:
 		UITheme.apply_lite_glass(item, UITheme.SO2_CARD, UITheme.SO2_ACCENT, 2, 1, 10)
 		var iv := VBoxContainer.new()
 		iv.add_theme_constant_override("separation", 3)
-		iv.add_child(UITheme.make_label("STRIKE FLAME v0.16.0", 14, Color.WHITE))
-		iv.add_child(UITheme.make_label("Özel mobil HUD düzenleyici ve gelişmiş izleyici kartı", 11, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_LEFT, false))
+		iv.add_child(UITheme.make_label("STRIKE FLAME v0.17.0", 14, Color.WHITE))
+		iv.add_child(UITheme.make_label("Poligon egzersizleri, Silah Yarışı modu ve market düzeltmesi", 11, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_LEFT, false))
 		item.add_child(iv)
 		_chat_list_host.add_child(item)
 
 		_chat_detail_host.alignment = BoxContainer.ALIGNMENT_BEGIN
-		_chat_detail_host.add_child(UITheme.make_label("SİSTEM BİLDİRİMİ  •  v0.16.0", 20, UITheme.SO2_ACCENT))
+		_chat_detail_host.add_child(UITheme.make_label("SİSTEM BİLDİRİMİ  •  v0.17.0", 20, UITheme.SO2_ACCENT))
 		_chat_detail_host.add_child(_make_divider())
 		var note: Label = UITheme.make_label(
 			"• Gerçekçi PBR dokulu ve iskelet animasyonlu operatör modelleri (Alpha & Bravo) eklendi.\n" +
@@ -2122,14 +2123,15 @@ func _build_mode_overlay() -> void:
 	v.add_child(hdr)
 
 	var mrow := HBoxContainer.new()
-	mrow.add_theme_constant_override("separation", 12)
+	mrow.add_theme_constant_override("separation", 8)
 	v.add_child(mrow)
-	for mid in ["5v5", "2v2", "tdm", "training"]:
+	for mid in ["5v5", "2v2", "tdm", "arms_race", "training"]:
 		var md: Dictionary = MODE_META[mid]
 		var mb := Button.new()
 		mb.text = "%s\n%s" % [md["title"], md["sub"]]
 		mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mb.custom_minimum_size = Vector2(0, 74)
+		mb.add_theme_font_size_override("font_size", 11)
 		var m_copy: String = mid
 		mb.pressed.connect(func():
 			AudioManager.play_ui("ui_click")
