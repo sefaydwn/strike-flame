@@ -1269,16 +1269,15 @@ func _has_los(target: Node3D) -> bool:
 
 func _throw_tactical_grenade(target_pos: Vector3) -> void:
 	var g := GrenadeEntity.new()
-	var roll: float = randf()
-	g.kind = "smoke_grenade" if roll < 0.28 else ("flashbang" if roll < 0.56 else ("molotov" if roll < 0.78 else "he_grenade"))
-	g.owner_actor = self
-	g.owner_team = team
-	get_tree().current_scene.add_child(g)
 	var start_p: Vector3 = global_position + Vector3.UP * 1.45 - global_basis.z * 0.5
 	var to_t: Vector3 = target_pos - start_p
 	var target_distance: float = Vector2(to_t.x, to_t.z).length()
 	var d: float = clampf(to_t.length(), 8.0, 22.0)
+	# Set grenade kind before add_child so GrenadeEntity._ready sees the selected tactic.
 	g.kind = choose_tactical_grenade(target_distance)
+	g.owner_actor = self
+	g.owner_team = team
+	get_tree().current_scene.add_child(g)
 	g.global_position = start_p
 	g.linear_velocity = to_t.normalized() * (d * 0.72) + Vector3.UP * 4.2
 	AudioManager.play_3d("grenade_pin", start_p, -6.0, 0.06, 26.0)
