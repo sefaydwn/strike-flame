@@ -2203,7 +2203,7 @@ func _build_mode_overlay() -> void:
 		AudioManager.play_ui("ui_confirm")
 		ProfileData.ensure_valid_selection()
 		ProfileData.save_profile()
-		get_tree().change_scene_to_file("res://scenes/match.tscn")
+		get_tree().change_scene_to_file("res://scenes/loading.tscn")
 	)
 	frow.add_child(go_b)
 
