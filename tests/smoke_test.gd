@@ -468,9 +468,11 @@ func _run() -> void:
 	var assist_near: Vector2 = _pc_scr.call("compute_aim_assist_factor", 0.997, 12.0) as Vector2
 	var assist_edge: Vector2 = _pc_scr.call("compute_aim_assist_factor", 0.980, 18.0) as Vector2
 	var assist_outside: Vector2 = _pc_scr.call("compute_aim_assist_factor", 0.90, 12.0) as Vector2
+	var assist_blocked: Vector2 = _pc_scr.call("compute_aim_assist_factor", 0.997, 12.0, false) as Vector2
 	_check(assist_near.x < 1.0 and assist_near.y > 0.0, "Aim assist magnetism only activates inside the tight target cone")
 	_check(assist_edge.x < 1.0 and assist_edge.y == 0.0, "Aim assist slowdown works without pulling at the cone edge")
 	_check(assist_outside == Vector2.ONE, "Aim assist does not affect targets outside its cone")
+	_check(assist_blocked == Vector2.ONE, "Aim assist never slows or pulls toward enemies hidden behind world geometry")
 	_check(bool(_cb_scr.call("should_investigate_alert", 1.0, 6.0)) and not bool(_cb_scr.call("should_investigate_alert", 1.0, 1.5)), "Bots investigate recent enemy callouts then stop at the last-known position")
 	var normal_target_score: float = float(_cb_scr.call("compute_target_score", 10.0, 0.98, false, false))
 	var objective_target_score: float = float(_cb_scr.call("compute_target_score", 14.0, 0.96, false, true))

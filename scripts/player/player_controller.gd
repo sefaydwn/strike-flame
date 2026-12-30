@@ -630,8 +630,8 @@ static func compute_gyro_look_delta(ang_vel: Vector3, sensitivity: float, scoped
 	var scale: float = maxf(sensitivity, 0.0) * (0.55 if scoped else 1.0)
 	return Vector2(ang_vel.y * scale, ang_vel.x * scale)
 
-static func compute_aim_assist_factor(dot: float, distance: float) -> Vector2:
-	if distance < 1.0 or distance > 42.0 or dot < 0.965:
+static func compute_aim_assist_factor(dot: float, distance: float, has_line_of_sight: bool = true) -> Vector2:
+	if not has_line_of_sight or distance < 1.0 or distance > 42.0 or dot < 0.965:
 		return Vector2.ONE
 	return Vector2(0.76 if dot > 0.975 else 0.88, 0.14 if dot > 0.991 else 0.0)
 
@@ -640,26 +640,7 @@ func _find_aim_assist_factor() -> Vector2:
 	var fwd := -camera.global_basis.z
 	var best_dot: float = 0.0
 	var best_dist: float = 9999.0
-	for b in get_tree().get_nodes_in_group("bots"):
-		if not is_instance_valid(b) or not b.has_method("is_alive") or not b.is_alive() or b.team == team:
-			continue
-		var to_t: Vector3 = b.global_position + Vector3.UP * 1.25 - cam_pos
-		var d: float = to_t.length()
-		if d < 0.001:
-			continue
-		var dot: float = fwd.dot(to_t / d)
-		if dot > best_dot:
-			best_dot = dot
-			best_dist = d
-	return compute_aim_assist_factor(best_dot, best_dist)
-
-func _apply_gentle_magnet(strength: float) -> void:
-	if strength <= 0.0 or _spectating:
-		return
-	var cam_pos: Vector3 = camera.global_position
-	var fwd: Vector3 = -camera.global_basis.z
-	var best: Node3D = null
-	var best_dot: float = 0.991
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
 	for b in get_tree().get_nodes_in_group("bots"):
 		if not is_instance_valid(b) or not b.has_method("is_alive") or not b.is_alive() or b.team == team:
 			continue
@@ -668,9 +649,43 @@ func _apply_gentle_magnet(strength: float) -> void:
 		if d < 1.0 or d > 42.0:
 			continue
 		var dot: float = fwd.dot(to_t / d)
-		if dot > best_dot:
-			best_dot = dot
-			best = b as Node3D
+		if dot <= maxf(best_dot, 0.965):
+			continue
+		var q := PhysicsRayQueryParameters3D.create(cam_pos, b.global_position + Vector3.UP * 1.25)
+		q.collision_mask = 1
+		q.exclude = [get_rid()]
+		if not space.intersect_ray(q).is_empty():
+			continue
+		best_dot = dot
+		best_dist = d
+	return compute_aim_assist_factor(best_dot, best_dist, best_dot > 0.0)
+
+func _apply_gentle_magnet(strength: float) -> void:
+	if strength <= 0.0 or _spectating or get_world_3d() == null:
+		return
+	var cam_pos: Vector3 = camera.global_position
+	var fwd: Vector3 = -camera.global_basis.z
+	var best: Node3D = null
+	var best_dot: float = 0.991
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	for b in get_tree().get_nodes_in_group("bots"):
+		if not is_instance_valid(b) or not b.has_method("is_alive") or not b.is_alive() or b.team == team:
+			continue
+		var target_pos: Vector3 = b.global_position + Vector3.UP * 1.25
+		var to_t: Vector3 = target_pos - cam_pos
+		var d: float = to_t.length()
+		if d < 1.0 or d > 42.0:
+			continue
+		var dot: float = fwd.dot(to_t / d)
+		if dot <= best_dot:
+			continue
+		var q := PhysicsRayQueryParameters3D.create(cam_pos, target_pos)
+		q.collision_mask = 1
+		q.exclude = [get_rid()]
+		if not space.intersect_ray(q).is_empty():
+			continue
+		best_dot = dot
+		best = b as Node3D
 	if not is_instance_valid(best):
 		return
 	var local_dir: Vector3 = global_basis.inverse() * (best.global_position + Vector3.UP * 1.25 - cam_pos).normalized()
