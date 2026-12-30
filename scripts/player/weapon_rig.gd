@@ -46,6 +46,10 @@ static func compute_sprint_factor(horiz_speed: float, scoped: bool, ads_active: 
 		return 0.0
 	return clampf((horiz_speed - 3.45) / 1.35, 0.0, 1.0)
 
+static func compute_recoil_kick_scale(kick_pitch: float, suppressed: bool = false) -> float:
+	var scale: float = clampf(0.82 + maxf(kick_pitch, 0.0) * 0.12, 0.82, 1.42)
+	return scale * (0.88 if suppressed else 1.0)
+
 func equip(new_weapon_id: String, new_skin_id: String = "") -> void:
 	weapon_id = new_weapon_id
 	if new_skin_id.is_empty():
@@ -194,7 +198,10 @@ func play_fire(suppressed: bool = false, is_knife: bool = false) -> void:
 	if is_knife:
 		_play_knife_slash()
 		return
-	_recoil_kick = minf(_recoil_kick + (0.042 if suppressed else 0.062), 0.11)
+	var weapon_data: Dictionary = WeaponDB.get_weapon(weapon_id)
+	var pitch_kick: float = float(weapon_data.get("kick_pitch", 1.5))
+	var recoil_scale: float = compute_recoil_kick_scale(pitch_kick, suppressed)
+	_recoil_kick = minf(_recoil_kick + (0.042 if suppressed else 0.062) * recoil_scale, 0.13)
 	_recoil_roll = randf_range(-0.045, 0.045)
 	_slide_kick = 0.055
 	if not suppressed and is_instance_valid(flash_root):

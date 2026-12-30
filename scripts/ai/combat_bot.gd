@@ -241,6 +241,15 @@ static func compute_bot_shot_spread(difficulty: int, distance: float, move_speed
 static func should_seek_combat_cover(current_health: int, enemy_distance: float, carrying_objective: bool, defusing: bool) -> bool:
 	return current_health <= 42 and enemy_distance >= 4.0 and enemy_distance <= 22.0 and not carrying_objective and not defusing
 
+static func choose_tactical_grenade(enemy_distance: float) -> String:
+	if enemy_distance <= 9.0:
+		return "molotov"
+	if enemy_distance <= 14.0:
+		return "he_grenade"
+	if enemy_distance <= 21.0:
+		return "flashbang"
+	return "smoke_grenade"
+
 func _build_post_plant_goal(bomb_p: Vector3, is_attacker: bool) -> Vector3:
 	for attempt in range(8):
 		var candidate_phase: int = _post_plant_phase + attempt
@@ -1267,7 +1276,9 @@ func _throw_tactical_grenade(target_pos: Vector3) -> void:
 	get_tree().current_scene.add_child(g)
 	var start_p: Vector3 = global_position + Vector3.UP * 1.45 - global_basis.z * 0.5
 	var to_t: Vector3 = target_pos - start_p
+	var target_distance: float = Vector2(to_t.x, to_t.z).length()
 	var d: float = clampf(to_t.length(), 8.0, 22.0)
+	g.kind = choose_tactical_grenade(target_distance)
 	g.global_position = start_p
 	g.linear_velocity = to_t.normalized() * (d * 0.72) + Vector3.UP * 4.2
 	AudioManager.play_3d("grenade_pin", start_p, -6.0, 0.06, 26.0)
@@ -1287,7 +1298,8 @@ func _fire_at_target(target: Node3D, dist: float, diff: int) -> void:
 		_shot_timer += (0.55 if diff == 0 else (0.32 if diff == 1 else 0.18))
 	_burst_left -= 1
 
-	if _has_nade and diff >= 1 and dist > 12.0 and dist < 26.0 and randf() < 0.08:
+	var grenade_chance: float = 0.055 if diff == 1 else 0.085
+	if _has_nade and diff >= 1 and dist > 7.0 and dist < 26.0 and randf() < grenade_chance:
 		_has_nade = false
 		_throw_tactical_grenade(target.global_position)
 		_shot_timer = 0.85
