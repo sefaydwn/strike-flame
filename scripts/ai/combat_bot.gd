@@ -92,6 +92,7 @@ var _cover_goal_valid: bool = false
 var _cover_arrived: bool = false
 var _cover_retry_timer: float = 0.0
 var _cover_hold_timer: float = 0.0
+var _cover_travel_timer: float = 0.0
 
 static var _shared_char_cache: Dictionary = {}
 static var _shared_wpn_cache: Dictionary = {}
@@ -392,6 +393,7 @@ func reset_bot(spawn_pos: Vector3, yaw: float, new_weapon: String, buy_cfg: Dict
 	_cover_arrived = false
 	_cover_retry_timer = 0.0
 	_cover_hold_timer = 0.0
+	_cover_travel_timer = 0.0
 	_post_plant_bomb_pos = Vector3.ZERO
 	_post_plant_is_attacker = false
 	_post_plant_goal = Vector3.ZERO
@@ -734,6 +736,14 @@ func _physics_process(delta: float) -> void:
 	if _alert_timer <= 0.0:
 		_alert_target = null
 	_cover_retry_timer = maxf(_cover_retry_timer - delta, 0.0)
+	if _cover_goal_valid and not _cover_arrived:
+		_cover_travel_timer += delta
+		if _cover_travel_timer >= 7.0:
+			_cover_goal_valid = false
+			_cover_travel_timer = 0.0
+			_cover_retry_timer = 0.0
+	else:
+		_cover_travel_timer = 0.0
 	if _cover_arrived:
 		_cover_hold_timer = maxf(_cover_hold_timer - delta, 0.0)
 		if _cover_hold_timer <= 0.0:
@@ -773,6 +783,8 @@ func _physics_process(delta: float) -> void:
 
 	# Reliable C4 planting on site even if a far enemy peeks (>13m)!
 	if on_plant_site and (not has_enemy_los or enemy_dist > 13.0):
+		_cover_goal_valid = false
+		_cover_arrived = false
 		_last_seen_target = null
 		_last_seen_target_valid = false
 		_combat_crouch = true
@@ -827,11 +839,14 @@ func _physics_process(delta: float) -> void:
 				else:
 					if not _cover_arrived:
 						_cover_arrived = true
+						_cover_travel_timer = 0.0
 						_cover_hold_timer = randf_range(2.4, 3.8)
 					_combat_crouch = true
 					velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
 					velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
 			elif weapon_id == "knife" and enemy_dist > 1.8:
+				_cover_goal_valid = false
+				_cover_arrived = false
 				_combat_crouch = false
 				_move_toward_point(tpos, 5.6, delta)
 			elif _combat_crouch:
@@ -859,6 +874,8 @@ func _physics_process(delta: float) -> void:
 			velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
 			velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
 	elif _is_defusing:
+		_cover_goal_valid = false
+		_cover_arrived = false
 		_last_seen_target = null
 		_last_seen_target_valid = false
 		_plant_timer = 0.0
@@ -886,6 +903,7 @@ func _physics_process(delta: float) -> void:
 			else:
 				if not _cover_arrived:
 					_cover_arrived = true
+					_cover_travel_timer = 0.0
 					_cover_hold_timer = randf_range(2.4, 3.8)
 				_combat_crouch = true
 				velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
@@ -1218,6 +1236,7 @@ func _pick_combat_cover(enemy_pos: Vector3) -> void:
 		_cover_goal = best_goal
 		_cover_goal_valid = true
 		_cover_hold_timer = 0.0
+		_cover_travel_timer = 0.0
 
 func _has_los(target: Node3D) -> bool:
 	var from_p := global_position + Vector3.UP * 1.45
