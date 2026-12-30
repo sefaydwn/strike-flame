@@ -437,8 +437,8 @@ func _run() -> void:
 	_check(_be_scr != null and _im_scr != null and _mm_scr != null and _pc_scr != null and _cb_scr != null and _tc_scr != null and _mb_scr != null, "Core gameplay scripts load cleanly")
 	var loading_script: GDScript = load("res://scripts/ui/loading_screen.gd") as GDScript
 	_check(loading_script != null and ResourceLoader.exists("res://scenes/loading.tscn"), "Custom match loading screen scene and script exist")
-	_check(ResourceLoader.exists("res://assets/icons/boot_splash.png"), "Custom STRIKE FLAME boot splash asset exists")
-	_check(str(ProjectSettings.get_setting("application/boot_splash/image", "")) == "res://assets/icons/boot_splash.png", "Godot boot splash uses the STRIKE FLAME branding")
+	_check(ResourceLoader.exists("res://assets/icons/boot_splash.svg"), "Custom STRIKE FLAME boot splash asset exists")
+	_check(str(ProjectSettings.get_setting("application/boot_splash/image", "")) == "res://assets/icons/boot_splash.svg", "Godot boot splash uses the STRIKE FLAME branding")
 
 	# Match rules and combat-state regression checks.
 	var rules_probe: Node = _mm_scr.new() as Node
