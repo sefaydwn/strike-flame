@@ -1,0 +1,58 @@
+# Godot engine cache & build outputs
+.godot/
+build/
+.export/
+*.tmp
+*.log
+
+# Python bytecode cache (tools/)
+__pycache__/
+*.pyc
+
+# Auto-generated Godot metadata (396 .import files ~365 KB + 26 .uid files)
+*.import
+*.uid
+
+# Non-code asset directories (~68 MB binaries + generated SVG icons & radar JSON)
+# Note: assets/shaders/ is intentionally NOT listed here so .gdshader files stay indexed.
+assets/audio/
+assets/characters/
+assets/fonts/
+assets/icons/
+assets/maps/
+assets/props/
+assets/textures/
+assets/ui/
+assets/weapons/
+
+# Binary & generated asset extensions (safety net across the repo)
+*.glb
+*.gltf
+*.bin
+*.usdz
+*.usd
+*.blend
+*.blend1
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.tga
+*.bmp
+*.hdr
+*.exr
+*.wav
+*.ogg
+*.mp3
+*.ttf
+*.otf
+*.woff
+*.woff2
+*.scn
+*.res
+*.apk
+*.aab
+*.keystore
+*.jks
+assets/maps/*_radar.json
+assets/icons/*.svg
