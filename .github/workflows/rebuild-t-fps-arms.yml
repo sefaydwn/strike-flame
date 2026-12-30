@@ -1,0 +1,51 @@
+name: Rebuild Phoenix first-person arms
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/extract_fps_arms.py"
+      - "assets/characters/bravo_soldier.glb"
+      - ".github/workflows/rebuild-t-fps-arms.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rebuild-phoenix-fps-arms
+  cancel-in-progress: false
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Download Blender 4.0.2
+        run: |
+          mkdir -p "$RUNNER_TEMP/blender"
+          wget -q https://download.blender.org/release/Blender4.0/blender-4.0.2-linux-x64.tar.xz -O "$RUNNER_TEMP/blender.tar.xz"
+          tar -xf "$RUNNER_TEMP/blender.tar.xz" --strip-components=1 -C "$RUNNER_TEMP/blender"
+          "$RUNNER_TEMP/blender/blender" --background --version
+
+      - name: Rebuild Phoenix arms from the original T character
+        run: |
+          "$RUNNER_TEMP/blender/blender" --background --python tools/extract_fps_arms.py -- --team t
+          test -s assets/characters/fps_arms_t.glb
+          git diff --stat -- assets/characters/fps_arms_t.glb
+
+      - name: Commit regenerated arm model
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/characters/fps_arms_t.glb
+          if git diff --cached --quiet; then
+            echo "Phoenix arm model is already up to date."
+            exit 0
+          fi
+          git commit -m "Rebuild Phoenix first-person arm model"
+          git push origin HEAD:main

@@ -109,6 +109,9 @@ func _check_tactical_arms(path: String) -> void:
 	var sleeves_found: bool = false
 	var gloves_found: bool = false
 	var skeleton: Skeleton3D = null
+	var sleeves_surfaces: int = 0
+	var textured_sleeve_surfaces: int = 0
+	var sleeve_vertices: int = 0
 	for child in meshes:
 		var mesh_instance: MeshInstance3D = child as MeshInstance3D
 		if mesh_instance == null or mesh_instance.mesh == null:
@@ -116,11 +119,22 @@ func _check_tactical_arms(path: String) -> void:
 		var mesh_name: String = mesh_instance.name.to_lower()
 		sleeves_found = sleeves_found or mesh_name.contains("phoenixtacticalsleeves")
 		gloves_found = gloves_found or mesh_name.contains("phoenixtacticalgloves")
+		if mesh_name.contains("phoenixtacticalsleeves"):
+			sleeves_surfaces = mesh_instance.mesh.get_surface_count()
+			for surface_index in range(sleeves_surfaces):
+				var surface_arrays: Array = mesh_instance.mesh.surface_get_arrays(surface_index)
+				if surface_arrays.size() > Mesh.ARRAY_VERTEX:
+					var surface_vertices: PackedVector3Array = surface_arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array
+					sleeve_vertices += surface_vertices.size()
+				var surface_material: Material = mesh_instance.mesh.surface_get_material(surface_index)
+				if surface_material is StandardMaterial3D and (surface_material as StandardMaterial3D).albedo_texture != null:
+					textured_sleeve_surfaces += 1
 	for child in inst.find_children("*", "Skeleton3D", true, false):
 		skeleton = child as Skeleton3D
 		break
 	_check(meshes.size() == 2, "Tactical first-person rig contains only sleeve and glove meshes (got %d)" % meshes.size())
 	_check(sleeves_found and gloves_found, "Tactical first-person rig keeps named sleeves and gloves")
+	_check(sleeves_surfaces >= 2 and textured_sleeve_surfaces >= 2 and sleeve_vertices > 525, "Phoenix viewmodel uses real textured sleeves and forearm geometry (surfaces=%d, textured=%d, verts=%d)" % [sleeves_surfaces, textured_sleeve_surfaces, sleeve_vertices])
 	_check(skeleton != null and skeleton.find_bone("LeftArm") >= 0 and skeleton.find_bone("RightArm") >= 0 and skeleton.find_bone("LeftHand") >= 0 and skeleton.find_bone("RightHand") >= 0, "Tactical first-person rig preserves both arm and hand bones")
 	inst.free()
 
