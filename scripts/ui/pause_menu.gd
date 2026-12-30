@@ -9,12 +9,27 @@ var _active_tab: String = "menu"
 var _tab_btns: Dictionary = {}
 var _content_box: VBoxContainer
 var _footer_resume: Button
+var _exit_dialog: ConfirmationDialog
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	visible = false
 	z_index = 80
+
+	_exit_dialog = ConfirmationDialog.new()
+	_exit_dialog.title = "OYUNDAN ÇIK"
+	_exit_dialog.dialog_text = "Ana menüye dönmek veya oyunu kapatmak istiyor musun?"
+	_exit_dialog.ok_button_text = "OYUNU KAPAT"
+	_exit_dialog.cancel_button_text = "VAZGEÇ"
+	_exit_dialog.process_mode = Node.PROCESS_MODE_ALWAYS
+	_exit_dialog.confirmed.connect(func():
+		AudioManager.stop_all_3d()
+		get_tree().paused = false
+		get_tree().quit()
+	)
+	add_child(_exit_dialog)
 
 	var dim: ColorRect = UITheme.make_fullscreen_blur(Color(0.05, 0.06, 0.12, 0.74), 1.6)
 	add_child(dim)
@@ -86,6 +101,10 @@ func _resume_match() -> void:
 	get_tree().paused = false
 	if not OS.has_feature("mobile"):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func request_exit_confirmation() -> void:
+	if is_instance_valid(_exit_dialog):
+		_exit_dialog.popup_centered(Vector2i(440, 190))
 
 func _switch_tab(tab_id: String) -> void:
 	_active_tab = tab_id

@@ -313,14 +313,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		var any_modal: bool = _buy_overlay.visible or _score_overlay.visible or _end_overlay.visible or (is_instance_valid(_pause_menu) and _pause_menu.visible)
 		if not any_modal and is_instance_valid(player) and player._spectating:
 			player.toggle_spectator_pov()
-	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+	elif event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE):
 		if _buy_overlay.visible:
 			_close_buy()
 		elif _score_overlay.visible:
 			_score_overlay.visible = false
 			_sync_modal_block()
+		elif is_instance_valid(_pause_menu) and _pause_menu.visible:
+			if _pause_menu.has_method("request_exit_confirmation"):
+				_pause_menu.call("request_exit_confirmation")
+			else:
+				_toggle_pause()
 		else:
 			_toggle_pause()
+		get_viewport().set_input_as_handled()
 
 func _sync_modal_block() -> void:
 	if is_instance_valid(touch_controls):

@@ -1166,6 +1166,10 @@ func _run() -> void:
 	_check(is_instance_valid(hud_h.get("_spec_bar") as Node) and is_instance_valid(hud_h.get("_spec_hp_bar") as Node) and is_instance_valid(hud_h.get("_spec_pov_btn") as Node) and is_instance_valid(hud_h.get("_hud_editor") as Node), "HUDController builds upgraded spectator card & HudEditorOverlay")
 	_check(is_instance_valid(sw_tex) and sw_tex.expand_mode == TextureRect.EXPAND_IGNORE_SIZE, "Spectator weapon card TextureRect uses EXPAND_IGNORE_SIZE")
 	_check(pm_h.has_signal("hud_editor_requested"), "PauseMenu exposes hud_editor_requested signal")
+	_check(is_instance_valid(pm_h.get("_exit_dialog") as ConfirmationDialog), "PauseMenu builds a native exit confirmation dialog")
+	pm_h.call("request_exit_confirmation")
+	_check(bool((pm_h.get("_exit_dialog") as ConfirmationDialog).visible), "Second back request opens exit confirmation instead of quitting")
+	(pm_h.get("_exit_dialog") as ConfirmationDialog).hide()
 	hud_h.queue_free()
 	pm_h.queue_free()
 	await process_frame
