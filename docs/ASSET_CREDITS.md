@@ -43,9 +43,16 @@ All bundled third-party assets in **STRIKE FLAME** are verified **CC0 1.0 Public
   - Source: `https://kenney.nl/assets/interface-sounds` (via `https://github.com/Calinou/kenney-interface-sounds`)
   - License: CC0 1.0 Universal
 
+## CC0 Weapon Fire Audio
+- **Optimized weapon-fire samples** (`assets/audio/weapons/cc0/*.mp3`) — extracted from the project-owner-provided `military_sfx_pack_v0.4.zip`; the included curated manifest and `SOURCES_CC0.txt` record the original source URLs and CC0 status.
+  - License: CC0 1.0 Universal.
+  - Mobile encoding: mono MP3, 22.05 kHz, 24 kbps, maximum 1 second per sample.
+  - Event mapping: AK-47 family (AK-47/M4A4/M4A1-S/FAMAS), AWP family (AWP/SSG08), pistol (Desert Eagle/Glock 18), USP-S, SMG family (MP9/P90), and Nova.
+  - The source notice is retained at `assets/audio/weapons/cc0/CC0_SOURCE.txt`.
+
 ## Original Repository Assets
 - **Weapon & Equipment GLBs (`assets/weapons/*.glb`)**: Generated with Blender 4.0 via `tools/generate_weapons.py`.
 - **3D UI Weapon & Crate Cards (`assets/ui/cards/*.png`)**: Rendered in Blender 4.0 Cycles CPU via `tools/render_ui_cards.py`.
 - **Lobby Backdrop, Grain & Pass Banner (`assets/ui/lobby_bg.jpg`, `panel_grain.png`, `banner_pass.jpg`)**: Generated procedurally via `tools/generate_ui_textures.py`.
-- **Weapon, Combat & Foley WAVs (`assets/audio/weapons/*.wav`, `assets/audio/combat/*.wav`)**: Synthesized via `tools/generate_sfx.py`.
+- **Remaining Weapon, Combat & Foley WAVs** (`assets/audio/weapons/*.wav`, `assets/audio/combat/*.wav`): Synthesized via `tools/generate_sfx.py`; the six weapon-fire event groups listed above use the separate CC0 MP3 samples.
 - **HUD, Navigation & Weapon Silhouette Icons (`assets/icons/*.svg`)**: Generated via `tools/generate_icons.py`.
