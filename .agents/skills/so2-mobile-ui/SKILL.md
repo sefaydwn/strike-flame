@@ -22,6 +22,7 @@ Domain runbook for Strike Flame's lobby (`main_menu.gd`), HUD (`hud_controller.g
 - **Active HUD widgets** (top bar, HP/armor, slot strip, killfeed, touch buttons): Always use zero-shader-cost `UITheme.apply_lite_glass()`.
 - **Hidden modal overlays only** (`_buy_overlay`, `_score_overlay`, `_end_overlay`, mode/missions modals): Use `UITheme.make_fullscreen_blur()` and toggle touch blocking via `_sync_modal_block()`.
 - **Avoid stacking** multiple live `ShaderMaterial` blur passes simultaneously on Android `gl_compatibility`.
+- **Shader warm-up:** Render the fullscreen blur once at startup in a tiny off-screen `SubViewport`, release it after two frames, and skip the GPU step in headless runs.
 
 ## 3. Zero Minimum-Size Inflation (CRITICAL for 3D Weapon Cards)
 `assets/ui/cards/*.png` are `420×240` Cycles renders. Assigning them to `Button.icon` inflates row heights and breaks `1280×720` layout.
