@@ -734,10 +734,11 @@ func _physics_process(delta: float) -> void:
 	if _alert_timer <= 0.0:
 		_alert_target = null
 	_cover_retry_timer = maxf(_cover_retry_timer - delta, 0.0)
-	_cover_hold_timer = maxf(_cover_hold_timer - delta, 0.0)
-	if _cover_goal_valid and _cover_arrived and _cover_hold_timer <= 0.0:
-		_cover_goal_valid = false
-		_cover_arrived = false
+	if _cover_arrived:
+		_cover_hold_timer = maxf(_cover_hold_timer - delta, 0.0)
+		if _cover_hold_timer <= 0.0:
+			_cover_goal_valid = false
+			_cover_arrived = false
 	_relay_cooldown = maxf(_relay_cooldown - delta, 0.0)
 	_scavenge_check_timer = maxf(_scavenge_check_timer - delta, 0.0)
 
@@ -824,7 +825,9 @@ func _physics_process(delta: float) -> void:
 					_combat_crouch = false
 					_move_toward_point(_cover_goal, move_spd * 0.92, delta)
 				else:
-					_cover_arrived = true
+					if not _cover_arrived:
+						_cover_arrived = true
+						_cover_hold_timer = randf_range(2.4, 3.8)
 					_combat_crouch = true
 					velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
 					velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
@@ -881,7 +884,9 @@ func _physics_process(delta: float) -> void:
 			if cover_distance > 1.45:
 				goal = _cover_goal
 			else:
-				_cover_arrived = true
+				if not _cover_arrived:
+					_cover_arrived = true
+					_cover_hold_timer = randf_range(2.4, 3.8)
 				_combat_crouch = true
 				velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
 				velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
@@ -1178,7 +1183,7 @@ func _pick_combat_cover(enemy_pos: Vector3) -> void:
 	if not is_inside_tree() or get_world_3d() == null:
 		return
 	var nav_map: RID = get_world_3d().navigation_map
-	if not nav_map.is_valid():
+	if not nav_map.is_valid() or NavigationServer3D.map_get_iteration_id(nav_map) <= 0:
 		return
 	var away: Vector3 = global_position - enemy_pos
 	away.y = 0.0
@@ -1212,7 +1217,7 @@ func _pick_combat_cover(enemy_pos: Vector3) -> void:
 	if best_score < INF:
 		_cover_goal = best_goal
 		_cover_goal_valid = true
-		_cover_hold_timer = randf_range(2.4, 3.8)
+		_cover_hold_timer = 0.0
 
 func _has_los(target: Node3D) -> bool:
 	var from_p := global_position + Vector3.UP * 1.45
