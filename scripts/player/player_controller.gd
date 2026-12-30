@@ -144,6 +144,7 @@ func _ready() -> void:
 	weapon_rig = WeaponRig.new()
 	weapon_rig.name = "WeaponRig"
 	camera.add_child(weapon_rig)
+	weapon_rig.set_team(team)
 
 	_init_ammo("usp_s")
 	_init_ammo("glock_18")
@@ -215,6 +216,8 @@ func set_team(new_team: int) -> void:
 	if is_in_group("team_bravo"):
 		remove_from_group("team_bravo")
 	add_to_group("team_alpha" if team == 0 else "team_bravo")
+	if is_instance_valid(weapon_rig):
+		weapon_rig.set_team(team)
 
 func reset_for_round(spawn_pos: Vector3, yaw: float, keep_gear: bool, starter_pistol: String = "usp_s", grant_rifle: String = "") -> void:
 	_cancel_reload()
@@ -1028,7 +1031,7 @@ func _try_fire(heavy_knife: bool = false) -> void:
 	var fx := get_tree().get_first_node_in_group("fx_pool") as FXPool
 	var muzzle_pos := weapon_rig.get_muzzle_world_pos()
 	if not is_knife and is_instance_valid(fx):
-		fx.spawn_shell_casing(muzzle_pos - camera.global_basis.z * -0.45 + camera.global_basis.x * 0.12, camera.global_basis.x, camera.global_basis.y, global_position.y + 0.02)
+		fx.spawn_shell_casing(weapon_rig.get_ejection_world_pos(), camera.global_basis.x, camera.global_basis.y, global_position.y + 0.02, w_id == "nova")
 
 	for _p in range(pellets):
 		_fire_ray(w_id, w, spray, spread, muzzle_pos, fx, is_knife, heavy_knife)
@@ -1049,6 +1052,8 @@ func _try_fire(heavy_knife: bool = false) -> void:
 			get_tree().create_timer(0.28).timeout.connect(func():
 				if is_instance_valid(self) and active_weapon_id() == bolt_w and is_alive() and not _reloading:
 					AudioManager.play_2d("awp_bolt", -2.5, 0.025)
+					if is_instance_valid(weapon_rig):
+						weapon_rig.play_bolt_cycle(0.42)
 			)
 	elif w_id == "nova" and has_round_left:
 		get_tree().create_timer(0.22).timeout.connect(func():

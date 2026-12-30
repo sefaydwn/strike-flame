@@ -205,6 +205,7 @@ func _detonate() -> void:
 			while existing_fires.size() >= MAX_ACTIVE_FIRES:
 				var oldest_f: Node = existing_fires.pop_front()
 				if is_instance_valid(oldest_f):
+					oldest_f.remove_from_group("fire_zones")
 					oldest_f.queue_free()
 			var fz := FireZone.new()
 			fz.owner_actor = owner_actor
@@ -225,6 +226,7 @@ func _spawn_smoke_cloud(pos: Vector3) -> void:
 	while existing_smokes.size() >= MAX_ACTIVE_SMOKES:
 		var oldest_s: Node = existing_smokes.pop_front()
 		if is_instance_valid(oldest_s):
+			oldest_s.remove_from_group("smoke_clouds")
 			oldest_s.queue_free()
 	var cloud := Node3D.new()
 	cloud.name = "ActiveSmokeCloud"

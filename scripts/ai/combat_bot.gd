@@ -113,6 +113,24 @@ var _cached_support_goal: Vector3 = Vector3.ZERO
 var _has_cached_support: bool = false
 var _step_params: PhysicsTestMotionParameters3D = null
 var _step_result: PhysicsTestMotionResult3D = null
+var _aim_blend: float = 0.0
+var _breath_phase: float = 0.0
+var _hip_yaw_cur: float = 0.0
+var _flinch_impulse: float = 0.0
+var _flinch_dir_x: float = 0.0
+var _hips_rest_pos: Vector3 = Vector3.ZERO
+var _w_r_grip_node: Node3D = null
+var _w_l_grip_node: Node3D = null
+var _w_muzzle_node: Node3D = null
+var _arm_lengths: Dictionary = {}
+var _bot_fingers_l: Array[int] = []
+var _bot_fingers_r: Array[int] = []
+var _bot_frest_l: Array[Quaternion] = []
+var _bot_frest_r: Array[Quaternion] = []
+var _arm_parent_ids: Dictionary = {}
+var _arm_child_dirs: Dictionary = {}
+var _anim_lod_accum: float = 0.0
+var _anim_frame_idx: int = 0
 
 static var _shared_char_cache: Dictionary = {}
 static var _shared_wpn_cache: Dictionary = {}
@@ -489,6 +507,10 @@ func reset_bot(spawn_pos: Vector3, yaw: float, new_weapon: String, buy_cfg: Dict
 	_last_seen_target_pos = Vector3.ZERO
 	_last_seen_target_valid = false
 	_shot_recoil = 0.0
+	_aim_blend = 0.0
+	_hip_yaw_cur = 0.0
+	_flinch_impulse = 0.0
+	_flinch_dir_x = 0.0
 	_cover_goal = Vector3.ZERO
 	_cover_goal_valid = false
 	_cover_arrived = false
@@ -528,9 +550,15 @@ func reset_bot(spawn_pos: Vector3, yaw: float, new_weapon: String, buy_cfg: Dict
 	if is_instance_valid(_visual_root):
 		_visual_root.rotation = Vector3.ZERO
 		_visual_root.position.y = 0.0
+	_anim_lod_accum = 0.0
+	_anim_frame_idx = 0
 	if is_instance_valid(_skeleton):
 		_skeleton.reset_bone_poses()
+		if _bone_ids.has("Hips"):
+			_skeleton.set_bone_pose_position(int(_bone_ids["Hips"]), _hips_rest_pos)
+		_apply_bot_finger_grip()
 	_equip_weapon_visual(weapon_id)
+	_animate_skeleton(0.0)
 
 func _build_character_visual() -> void:
 	var model_path: String = "res://assets/characters/alpha_swat.glb" if team == 0 else "res://assets/characters/bravo_soldier.glb"
@@ -610,21 +638,79 @@ func _build_character_visual() -> void:
 		_skeleton = child as Skeleton3D
 		break
 	if is_instance_valid(_skeleton):
-		for bname in ["Hips", "Spine02", "Spine01", "Spine", "neck", "Head", "RightArm", "RightForeArm", "RightHand", "LeftArm", "LeftForeArm", "LeftHand", "LeftUpLeg", "LeftLeg", "LeftFoot", "RightUpLeg", "RightLeg", "RightFoot"]:
+		for bname in [
+			"Hips", "Spine02", "Spine01", "Spine03", "Spine", "neck", "Head",
+			"LeftShoulder", "RightShoulder",
+			"RightArm", "RightForeArm", "RightHand",
+			"LeftArm", "LeftForeArm", "LeftHand",
+			"LeftUpLeg", "LeftLeg", "LeftFoot", "LeftToeBase",
+			"RightUpLeg", "RightLeg", "RightFoot", "RightToeBase"
+		]:
 			var idx: int = _skeleton.find_bone(bname)
 			if idx >= 0:
 				_bone_ids[bname] = idx
 				_bone_rest_rots[bname] = _skeleton.get_bone_rest(idx).basis.get_rotation_quaternion()
 				_bone_global_rest_rots[bname] = _skeleton.get_bone_global_rest(idx).basis.get_rotation_quaternion()
+		if _bone_ids.has("Hips"):
+			_hips_rest_pos = _skeleton.get_bone_rest(int(_bone_ids["Hips"])).origin
 		_cache_arm_dir("RightArm", "RightForeArm")
 		_cache_arm_dir("RightForeArm", "RightHand")
 		_cache_arm_dir("LeftArm", "LeftForeArm")
 		_cache_arm_dir("LeftForeArm", "LeftHand")
 		_cache_arm_dir("LeftUpLeg", "LeftLeg")
 		_cache_arm_dir("LeftLeg", "LeftFoot")
+		_cache_arm_dir("LeftFoot", "LeftToeBase")
 		_cache_arm_dir("RightUpLeg", "RightLeg")
 		_cache_arm_dir("RightLeg", "RightFoot")
+		_cache_arm_dir("RightFoot", "RightToeBase")
+		for pair in [["L1", "LeftArm", "LeftForeArm"], ["L2", "LeftForeArm", "LeftHand"], ["R1", "RightArm", "RightForeArm"], ["R2", "RightForeArm", "RightHand"]]:
+			var pk: String = str(pair[0])
+			var bb: String = str(pair[2])
+			if _bone_ids.has(str(pair[1])) and _bone_ids.has(bb):
+				_arm_lengths[pk] = maxf(_skeleton.get_bone_rest(int(_bone_ids[bb])).origin.length(), 0.08)
+		_arm_parent_ids.clear()
+		_arm_child_dirs.clear()
+		for arm_b in ["RightArm", "LeftArm"]:
+			if _bone_ids.has(arm_b):
+				_arm_parent_ids[arm_b] = _skeleton.get_bone_parent(int(_bone_ids[arm_b]))
+		for c_pair in [["RightArm", "RightForeArm"], ["RightForeArm", "RightHand"], ["LeftArm", "LeftForeArm"], ["LeftForeArm", "LeftHand"]]:
+			var ca: String = str(c_pair[0])
+			var cb: String = str(c_pair[1])
+			if _bone_ids.has(ca) and _bone_ids.has(cb):
+				_arm_child_dirs[ca] = _skeleton.get_bone_rest(int(_bone_ids[cb])).origin.normalized()
+		_bot_fingers_l.clear()
+		_bot_fingers_r.clear()
+		_bot_frest_l.clear()
+		_bot_frest_r.clear()
+		if _bone_ids.has("LeftHand"):
+			_collect_bot_fingers(int(_bone_ids["LeftHand"]), _bot_fingers_l, _bot_frest_l)
+		if _bone_ids.has("RightHand"):
+			_collect_bot_fingers(int(_bone_ids["RightHand"]), _bot_fingers_r, _bot_frest_r)
+		_apply_bot_finger_grip()
 		_animate_skeleton(0.0)
+
+func _apply_bot_finger_grip() -> void:
+	if not is_instance_valid(_skeleton):
+		return
+	var grip_q_r := Quaternion(Vector3.BACK, deg_to_rad(-30.0))
+	var grip_q_l := Quaternion(Vector3.BACK, deg_to_rad(30.0))
+	for fi in range(_bot_fingers_r.size()):
+		_skeleton.set_bone_pose_rotation(_bot_fingers_r[fi], ((_bot_frest_r[fi] as Quaternion) * grip_q_r).normalized())
+	for fi in range(_bot_fingers_l.size()):
+		_skeleton.set_bone_pose_rotation(_bot_fingers_l[fi], ((_bot_frest_l[fi] as Quaternion) * grip_q_l).normalized())
+
+func _collect_bot_fingers(hand_idx: int, out_ids: Array[int], out_rests: Array[Quaternion]) -> void:
+	var stack: Array[int] = []
+	for c in _skeleton.get_bone_children(hand_idx):
+		stack.append(c)
+	while not stack.is_empty():
+		var cur: int = stack.pop_back()
+		var children: PackedInt32Array = _skeleton.get_bone_children(cur)
+		if children.size() > 0:
+			out_ids.append(cur)
+			out_rests.append(_skeleton.get_bone_rest(cur).basis.get_rotation_quaternion())
+		for c in children:
+			stack.append(c)
 
 func _cache_arm_dir(bone_a: String, bone_b: String) -> void:
 	if not _bone_ids.has(bone_a) or not _bone_ids.has(bone_b):
@@ -639,6 +725,9 @@ func _equip_weapon_visual(w_id: String) -> void:
 	if is_instance_valid(_weapon_node):
 		_weapon_node.queue_free()
 		_weapon_node = null
+	_w_r_grip_node = null
+	_w_l_grip_node = null
+	_w_muzzle_node = null
 	var w := WeaponDB.get_weapon(w_id)
 	var path: String = str(w.get("model", ""))
 	if path.is_empty() or not ResourceLoader.exists(path):
@@ -650,25 +739,52 @@ func _equip_weapon_visual(w_id: String) -> void:
 		return
 	var inst := packed.instantiate() as Node3D
 	inst.name = "BotWeapon"
-	# Hide FPS gloved hands & sleeves on third-person bot weapon (keep handguard!)
-	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+	# Hide any legacy FPS gloved hands while preserving handle/handguard parts; bind shared PBR maps
+	for mi_raw in inst.find_children("*", "MeshInstance3D", true, false):
+		var mi := mi_raw as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
 		var n: String = mi.name.to_lower()
-		if (not n.contains("handguard")) and (n.contains("hand") or n.contains("finger") or n.contains("wrist") or n.contains("forearm") or n.contains("thumb") or n.contains("glove") or n.contains("sleeve") or n.contains("knuckle") or n.contains("cuff")):
+		if (not n.contains("handguard")) and (not n.contains("handle")) and (n.contains("hand") or n.contains("finger") or n.contains("wrist") or n.contains("forearm") or n.contains("thumb") or n.contains("glove") or n.contains("sleeve") or n.contains("knuckle") or n.contains("cuff")):
 			mi.visible = false
+			continue
+		for si in range(mi.mesh.get_surface_count()):
+			var src: Material = mi.mesh.surface_get_material(si)
+			if src is StandardMaterial3D:
+				var mn: String = (src as StandardMaterial3D).resource_name.to_lower()
+				if mn.contains("reddot") or mn.contains("tritium") or mn.contains("lens") or mn.contains("bore") or mn.contains("amber"):
+					continue
+				var mat: StandardMaterial3D = (src as StandardMaterial3D).duplicate() as StandardMaterial3D
+				if mn.contains("walnut"):
+					SkinVisuals.apply_surface_detail(mat, "wood", 2.6, Color(0.68, 0.56, 0.48) if mn.contains("dark") else Color.WHITE)
+				elif mn.contains("olive"):
+					SkinVisuals.apply_surface_detail(mat, "olive", 2.8, Color.WHITE)
+				elif mn.contains("chrome") or mn.contains("blade"):
+					SkinVisuals.apply_surface_detail(mat, "chrome", 3.4, Color.WHITE)
+				elif mn.contains("darksteel"):
+					SkinVisuals.apply_surface_detail(mat, "dark_steel", 3.0, Color.WHITE)
+				elif mn.contains("steel"):
+					SkinVisuals.apply_surface_detail(mat, "gunmetal", 3.0, Color.WHITE)
+				elif mn.contains("grip") or mn.contains("polymer"):
+					SkinVisuals.apply_surface_detail(mat, "polymer", 4.4, Color(0.76, 0.78, 0.82) if mn.contains("grip") else Color.WHITE)
+				mi.set_surface_override_material(si, mat)
 	inst.position = Vector3(0.08, 1.23, -0.28)
 	inst.rotation_degrees = Vector3(0.0, 4.0, 0.0)
 	inst.scale = Vector3.ONE * 0.90
 	_visual_root.add_child(inst)
 	_weapon_node = inst
+	_w_r_grip_node = inst.find_child("RightGripPoint", true, false) as Node3D
+	_w_l_grip_node = inst.find_child("LeftGripPoint", true, false) as Node3D
+	_w_muzzle_node = inst.find_child("MuzzlePoint", true, false) as Node3D
 
 	if _shared_muzzle_quad == null:
 		_shared_muzzle_quad = QuadMesh.new()
-		_shared_muzzle_quad.size = Vector2(0.42, 0.42)
+		_shared_muzzle_quad.size = Vector2(0.46, 0.46)
 	if _shared_muzzle_mat == null:
 		_shared_muzzle_mat = StandardMaterial3D.new()
 		_shared_muzzle_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_shared_muzzle_mat.albedo_texture = FXPool.get_muzzle_flash_texture()
-		_shared_muzzle_mat.albedo_color = Color(1.0, 0.92, 0.78, 0.98)
+		_shared_muzzle_mat.albedo_color = Color(1.0, 0.94, 0.82, 0.98)
 		_shared_muzzle_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_shared_muzzle_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		_shared_muzzle_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
@@ -690,36 +806,164 @@ func _process(delta: float) -> void:
 			_muzzle_flash.visible = false
 	if not _alive:
 		return
-	_animate_skeleton(delta)
+	# Audible 3D spatial surface-aware bot footsteps (surface cached in _physics_process, unaffected by animation LOD)
+	var hspd_step: float = Vector2(velocity.x, velocity.z).length()
+	if is_on_floor() and hspd_step > 1.8:
+		_step_timer -= delta
+		if _step_timer <= 0.0:
+			_step_timer = clampf(0.50 - hspd_step * 0.025, 0.30, 0.48)
+			AudioManager.play_footstep(global_position, false, false, _last_floor_surface)
+	else:
+		_step_timer = 0.16
+	var lod_stride: int = 1
+	var vp: Viewport = get_viewport()
+	var cam: Camera3D = vp.get_camera_3d() if vp != null else null
+	if is_instance_valid(cam):
+		var d_sq: float = cam.global_position.distance_squared_to(global_position)
+		var behind: bool = cam.is_position_behind(global_position + Vector3.UP * 1.1)
+		if behind and d_sq > 144.0:
+			lod_stride = 4
+		elif behind or d_sq > 484.0:
+			lod_stride = 2
+	_anim_lod_accum += delta
+	_anim_frame_idx += 1
+	if lod_stride == 1 or ((_anim_frame_idx + squad_slot) % lod_stride == 0):
+		_animate_skeleton(_anim_lod_accum)
+		_anim_lod_accum = 0.0
+
+static func _safe_quat_between(a: Vector3, b: Vector3) -> Quaternion:
+	var na: Vector3 = a.normalized()
+	var nb: Vector3 = b.normalized()
+	var d: float = clampf(na.dot(nb), -1.0, 1.0)
+	if d > 0.9999:
+		return Quaternion.IDENTITY
+	if d < -0.9999:
+		var ortho: Vector3 = na.cross(Vector3.UP)
+		if ortho.length_squared() < 0.001:
+			ortho = na.cross(Vector3.RIGHT)
+		return Quaternion(ortho.normalized(), PI)
+	return Quaternion(na, nb)
 
 func _pose_bone(bname: String, world_delta_q: Quaternion) -> void:
 	if not _bone_ids.has(bname):
 		return
 	var idx: int = int(_bone_ids[bname])
-	var rest_q: Quaternion = _bone_rest_rots[bname]
-	var g_rest_q: Quaternion = _bone_global_rest_rots[bname]
+	var rest_q: Quaternion = _bone_rest_rots[bname] as Quaternion
+	var g_rest_q: Quaternion = _bone_global_rest_rots[bname] as Quaternion
 	var local_q: Quaternion = g_rest_q.inverse() * world_delta_q * g_rest_q
-	_skeleton.set_bone_pose_rotation(idx, rest_q * local_q)
+	_skeleton.set_bone_pose_rotation(idx, (rest_q * local_q).normalized())
 
 func _aim_arm_chain(upper_b: String, fore_b: String, upper_target: Vector3, fore_target: Vector3) -> void:
 	if not _arm_rest_dirs.has(upper_b) or not _arm_rest_dirs.has(fore_b):
 		return
-	var u_rest_dir: Vector3 = _arm_rest_dirs[upper_b]
-	var f_rest_dir: Vector3 = _arm_rest_dirs[fore_b]
-	var u_delta := Quaternion(u_rest_dir, upper_target.normalized())
-	var f_delta := Quaternion(f_rest_dir, fore_target.normalized())
+	var u_rest_dir: Vector3 = _arm_rest_dirs[upper_b] as Vector3
+	var f_rest_dir: Vector3 = _arm_rest_dirs[fore_b] as Vector3
+	var u_delta: Quaternion = _safe_quat_between(u_rest_dir, upper_target)
+	var f_delta: Quaternion = _safe_quat_between(f_rest_dir, fore_target)
 	var f_local_delta: Quaternion = u_delta.inverse() * f_delta
 	_pose_bone(upper_b, u_delta)
 	_pose_bone(fore_b, f_local_delta)
 
+func _solve_bot_arm_ik(upper_b: String, fore_b: String, l1_key: String, l2_key: String, parent_g_rot: Quaternion, shoulder_pos: Vector3, target_skel: Vector3, pole_hint: Vector3) -> void:
+	if not (_bone_ids.has(upper_b) and _bone_ids.has(fore_b) and _arm_child_dirs.has(upper_b) and _arm_child_dirs.has(fore_b)):
+		return
+	var u_idx: int = int(_bone_ids[upper_b])
+	var f_idx: int = int(_bone_ids[fore_b])
+	var l1: float = float(_arm_lengths.get(l1_key, 0.29))
+	var l2: float = float(_arm_lengths.get(l2_key, 0.29))
+	var to_t: Vector3 = target_skel - shoulder_pos
+	var d_raw: float = to_t.length()
+	if d_raw < 0.0005 or not is_finite(d_raw):
+		return
+	var d: float = clampf(d_raw, absf(l1 - l2) + 0.03, (l1 + l2) * 0.98)
+	var dir: Vector3 = to_t / d_raw
+	var bend: Vector3 = pole_hint - dir * pole_hint.dot(dir)
+	if bend.length_squared() < 0.0001:
+		bend = Vector3.DOWN - dir * Vector3.DOWN.dot(dir)
+	bend = bend.normalized()
+	var x: float = (l1 * l1 - l2 * l2 + d * d) / (2.0 * d)
+	var y: float = sqrt(maxf(l1 * l1 - x * x, 0.0))
+	var elbow_pos: Vector3 = shoulder_pos + dir * x + bend * y
+	var wrist_pos: Vector3 = shoulder_pos + dir * d
+
+	var u_rest_rot: Quaternion = _bone_rest_rots[upper_b] as Quaternion
+	var u_bind_g_rot: Quaternion = (parent_g_rot * u_rest_rot).normalized()
+	var u_child_dir: Vector3 = _arm_child_dirs[upper_b] as Vector3
+	var u_bind_dir: Vector3 = (u_bind_g_rot * u_child_dir).normalized()
+	var new_u_g_rot: Quaternion = (_safe_quat_between(u_bind_dir, (elbow_pos - shoulder_pos).normalized()) * u_bind_g_rot).normalized()
+	var new_u_pose: Quaternion = (parent_g_rot.inverse() * new_u_g_rot).normalized()
+	if new_u_pose.is_finite():
+		_skeleton.set_bone_pose_rotation(u_idx, new_u_pose)
+
+	var f_rest_rot: Quaternion = _bone_rest_rots[fore_b] as Quaternion
+	var f_bind_g_rot: Quaternion = (new_u_g_rot * f_rest_rot).normalized()
+	var f_child_dir: Vector3 = _arm_child_dirs[fore_b] as Vector3
+	var f_bind_dir: Vector3 = (f_bind_g_rot * f_child_dir).normalized()
+	var new_f_g_rot: Quaternion = (_safe_quat_between(f_bind_dir, (wrist_pos - elbow_pos).normalized()) * f_bind_g_rot).normalized()
+	var new_f_pose: Quaternion = (new_u_g_rot.inverse() * new_f_g_rot).normalized()
+	if new_f_pose.is_finite():
+		_skeleton.set_bone_pose_rotation(f_idx, new_f_pose)
+
+func _pose_stride_leg(up_b: String, low_b: String, foot_b: String, phase: float, sx: float, stride_amp: float) -> void:
+	var s: float = sin(phase)
+	var c: float = cos(phase)
+	var lift: float = maxf(c, 0.0)
+	# Expressive athletic stride: +44 deg forward swing, -28 deg back, 72 deg knee flexion
+	var thigh_fwd: float = (maxf(s, 0.0) * 0.72 + minf(s, 0.0) * 0.48 + lift * 0.24) * stride_amp
+	var knee_flex: float = (lift * 0.88 + maxf(-s, 0.0) * 0.34 + 0.08) * stride_amp
+	var thigh := Vector3(0.045 * sx, -1.0, thigh_fwd)
+	var shin := Vector3(0.03 * sx, -1.0, thigh_fwd - knee_flex)
+	_aim_arm_chain(up_b, low_b, thigh, shin)
+	# Ankle articulation: heel strike (+toes up = -X) -> flat -> toe-off (+toes down = +X)
+	var ankle_pitch: float = (-c * deg_to_rad(16.0) + maxf(-s, 0.0) * deg_to_rad(26.0)) * stride_amp
+	_pose_bone(foot_b, Quaternion(Vector3.RIGHT, ankle_pitch))
+
+func _pose_idle_leg(up_b: String, low_b: String, foot_b: String, sx: float) -> void:
+	var thigh: Vector3 = Vector3(0.045 * sx, -1.0, 0.14).lerp(Vector3(0.11 * sx, -0.50, 0.86), _crouch_blend)
+	var shin: Vector3 = Vector3(0.03 * sx, -1.0, -0.18).lerp(Vector3(0.04 * sx, -0.86, -0.52), _crouch_blend)
+	_aim_arm_chain(up_b, low_b, thigh, shin)
+	_pose_bone(foot_b, Quaternion(Vector3.RIGHT, deg_to_rad(-4.0) - deg_to_rad(14.0) * _crouch_blend))
+
+func _wpn_child_to_skel(child: Node3D) -> Vector3:
+	if not is_instance_valid(child) or not is_instance_valid(_weapon_node) or not is_instance_valid(_skeleton):
+		return Vector3.ZERO
+	# Convert child local -> _visual_root -> skeleton local (scale 0.90 + Ry(180))
+	var p_vis: Vector3 = _weapon_node.transform * child.position
+	return Vector3(-p_vis.x / 0.90, p_vis.y / 0.90, -p_vis.z / 0.90)
+
 func _animate_skeleton(delta: float) -> void:
 	if not is_instance_valid(_skeleton):
 		return
+	var local_vel: Vector3 = global_basis.inverse() * velocity
 	var hspd: float = Vector2(velocity.x, velocity.z).length()
-	_shot_recoil = maxf(_shot_recoil - delta * 6.5, 0.0)
+	var run_factor: float = clampf(hspd / 4.6, 0.0, 1.0)
+	_breath_phase += delta * 1.9
+	_shot_recoil = maxf(_shot_recoil - delta * 6.8, 0.0)
+	_flinch_impulse = maxf(_flinch_impulse - delta * 5.2, 0.0)
 	var want_crouch: bool = _is_defusing or (_combat_crouch and hspd < 1.2)
-	_crouch_blend = lerpf(_crouch_blend, 1.0 if want_crouch else 0.0, 1.0 - exp(-10.0 * delta))
+	_crouch_blend = lerpf(_crouch_blend, 1.0 if want_crouch else 0.0, 1.0 - exp(-10.0 * maxf(delta, 0.001)))
 
+	# Determine combat aiming blend & target look direction
+	var look_pos: Vector3 = Vector3.ZERO
+	var has_look_pos: bool = false
+	if _target_los_cached and is_instance_valid(_target) and _target.is_alive():
+		look_pos = _target.global_position + Vector3.UP * 1.35
+		has_look_pos = true
+	elif _alert_timer > 0.0:
+		look_pos = _alert_pos + Vector3.UP * 1.25
+		has_look_pos = true
+	var aim_want: float = 1.0 if ((has_look_pos or _shot_recoil > 0.05) and not _is_defusing) else 0.0
+	_aim_blend = lerpf(_aim_blend, aim_want, 1.0 - exp(-8.5 * maxf(delta, 0.001)))
+
+	# Directional hip yaw split (hips pivot into strafe while upper spine counter-rotates)
+	var tgt_hip_yaw: float = 0.0
+	if hspd > 0.35:
+		tgt_hip_yaw = clampf(atan2(-local_vel.x, maxf(absf(local_vel.z), 0.45)), -0.52, 0.52) * run_factor
+		if local_vel.z > 0.35:
+			tgt_hip_yaw = -tgt_hip_yaw * 0.65
+	_hip_yaw_cur = lerpf(_hip_yaw_cur, tgt_hip_yaw, 1.0 - exp(-7.5 * maxf(delta, 0.001)))
+
+	var backpedal: float = -1.0 if local_vel.z > 0.35 else 1.0
 	var used_embedded_anim: bool = false
 	if is_instance_valid(_anim_player):
 		var want: String = choose_locomotion_animation(hspd, _walk_anim, _run_anim, _idle_anim)
@@ -735,75 +979,120 @@ func _animate_skeleton(delta: float) -> void:
 			_cur_anim = ""
 			_skeleton.reset_bone_poses()
 
+	var bounce: float = 0.0
+	var lat_shift: float = 0.0
+	var hip_twist: float = 0.0
+	var hip_roll: float = 0.0
 	if not used_embedded_anim:
 		if hspd > 0.25:
-			_gait += delta * clampf(hspd * 2.35, 2.6, 11.2)
-			var stride_amp: float = clampf(hspd / 4.8, 0.18, 0.62) * (1.0 - _crouch_blend * 0.5)
-			for leg_spec in [["LeftUpLeg", "LeftLeg", _gait, 1.0], ["RightUpLeg", "RightLeg", _gait + PI, -1.0]]:
-				var phase: float = float(leg_spec[2])
-				var sx: float = float(leg_spec[3])
-				var swing: float = sin(phase)
-				var lift: float = maxf(cos(phase), 0.0)
-				var thigh := Vector3(0.04 * sx, -1.0, swing * 0.58 * stride_amp + lift * 0.20 * stride_amp)
-				var shin := Vector3(0.03 * sx, -1.0, swing * 0.40 * stride_amp - (lift * 0.72 + maxf(-swing, 0.0) * 0.22) * stride_amp)
-				_aim_arm_chain(str(leg_spec[0]), str(leg_spec[1]), thigh, shin)
+			_gait += delta * clampf(hspd * 2.55, 3.0, 12.2) * backpedal
+			var stride_amp: float = clampf(hspd / 4.3, 0.24, 1.0) * (1.0 - _crouch_blend * 0.46)
+			bounce = absf(sin(_gait)) * 0.044 * stride_amp
+			lat_shift = cos(_gait) * 0.022 * stride_amp
+			hip_twist = sin(_gait) * deg_to_rad(9.5) * stride_amp
+			hip_roll = cos(_gait) * deg_to_rad(4.5) * stride_amp
+			_pose_stride_leg("LeftUpLeg", "LeftLeg", "LeftFoot", _gait, 1.0, stride_amp)
+			_pose_stride_leg("RightUpLeg", "RightLeg", "RightFoot", _gait + PI, -1.0, stride_amp)
 		else:
-			for leg_spec in [["LeftUpLeg", "LeftLeg", 1.0], ["RightUpLeg", "RightLeg", -1.0]]:
-				var sx: float = float(leg_spec[2])
-				var thigh: Vector3 = Vector3(0.03 * sx, -1.0, 0.0).lerp(Vector3(0.10 * sx, -0.52, 0.85), _crouch_blend)
-				var shin: Vector3 = Vector3(0.03 * sx, -1.0, 0.0).lerp(Vector3(0.04 * sx, -0.86, -0.50), _crouch_blend)
-				_aim_arm_chain(str(leg_spec[0]), str(leg_spec[1]), thigh, shin)
+			# Alive athletic idle stance (unlocked knees + subtle breathing weight shift)
+			var idle_sway: float = sin(_breath_phase * 0.65) * 0.012 * (1.0 - _crouch_blend)
+			bounce = sin(_breath_phase) * 0.008 * (1.0 - _crouch_blend)
+			lat_shift = idle_sway
+			_pose_idle_leg("LeftUpLeg", "LeftLeg", "LeftFoot", 1.0)
+			_pose_idle_leg("RightUpLeg", "RightLeg", "RightFoot", -1.0)
 
+	# Drive grounded Hips translation so crouched boots remain planted on floor
+	if _bone_ids.has("Hips"):
+		var h_idx: int = int(_bone_ids["Hips"])
+		_skeleton.set_bone_pose_position(h_idx, _hips_rest_pos + Vector3(lat_shift, -0.34 * _crouch_blend + bounce, 0.0))
+		_pose_bone("Hips", Quaternion(Vector3.UP, _hip_yaw_cur + hip_twist) * Quaternion(Vector3.FORWARD, hip_roll))
+
+	# Multi-bone spine counter-rotation, sprint lean, crouch hunch, breathing, recoil & hit flinch
+	var fwd_lean: float = deg_to_rad(10.0) * run_factor * (1.0 - _aim_blend * 0.48) + deg_to_rad(16.0) * _crouch_blend
+	var breath_pitch: float = sin(_breath_phase) * deg_to_rad(1.4)
+	var rec_pitch: float = deg_to_rad(-2.8 * _shot_recoil)
+	var fl_pitch: float = deg_to_rad(-9.5 * _flinch_impulse)
+	var fl_twist: float = deg_to_rad(10.0 * _flinch_impulse * _flinch_dir_x)
+	var counter_yaw: float = -_hip_yaw_cur - hip_twist * 0.65
+	_pose_bone("Spine02", Quaternion(Vector3.UP, counter_yaw * 0.30) * Quaternion(Vector3.RIGHT, fwd_lean * 0.25 + fl_pitch * 0.25))
+	_pose_bone("Spine01", Quaternion(Vector3.UP, counter_yaw * 0.30 + fl_twist * 0.5) * Quaternion(Vector3.RIGHT, fwd_lean * 0.25 + rec_pitch * 0.45 + fl_pitch * 0.35))
+	_pose_bone("Spine03", Quaternion(Vector3.UP, counter_yaw * 0.20 + fl_twist * 0.5) * Quaternion(Vector3.RIGHT, fwd_lean * 0.25 + breath_pitch + fl_pitch * 0.25))
+	_pose_bone("Spine", Quaternion(Vector3.UP, counter_yaw * 0.20) * Quaternion(Vector3.RIGHT, fwd_lean * 0.25 + rec_pitch * 0.55 + fl_pitch * 0.15))
+
+	# Keep _visual_root grounded (only subtle strafe banking when alive!)
 	if is_instance_valid(_visual_root) and _alive:
-		var bob: float = (absf(sin(_gait)) * 0.032 * clampf(hspd / 4.8, 0.0, 0.6)) if (not used_embedded_anim and hspd > 0.25) else 0.0
-		var local_velocity: Vector3 = global_basis.inverse() * velocity
-		var strafe_lean: float = clampf(-local_velocity.x * 0.018, -0.085, 0.085)
-		var forward_lean: float = clampf(-local_velocity.z * 0.010, -0.045, 0.045)
-		_visual_root.rotation.z = lerpf(_visual_root.rotation.z, strafe_lean, 1.0 - exp(-9.0 * delta))
-		_visual_root.rotation.x = lerpf(_visual_root.rotation.x, forward_lean, 1.0 - exp(-8.0 * delta))
-		_visual_root.position.y = -0.34 * _crouch_blend + bob
+		var strafe_lean: float = clampf(-local_vel.x * 0.015, -0.068, 0.068)
+		_visual_root.rotation.z = lerpf(_visual_root.rotation.z, strafe_lean, 1.0 - exp(-9.0 * maxf(delta, 0.001)))
+		_visual_root.rotation.x = lerpf(_visual_root.rotation.x, 0.0, 1.0 - exp(-8.0 * maxf(delta, 0.001)))
+		_visual_root.position.y = 0.0
 	if _alive and is_instance_valid(_cap_shape) and is_instance_valid(_col_shape):
 		var target_h: float = 1.76 - 0.34 * _crouch_blend
 		if absf(_cap_shape.height - target_h) > 0.005:
 			_cap_shape.height = target_h
 			_col_shape.position.y = target_h * 0.5
 
-	# Layer exact forward tactical rifle-holding pose cleanly onto CS2 SAS / Phoenix arms
-	# Skeleton space: +X=Left, -X=Right, +Y=Up, +Z=Forward
-	var def_drop: float = -0.24 if _is_defusing else 0.0
-	_aim_arm_chain("RightArm", "RightForeArm", Vector3(-0.14, -0.92 + def_drop * 0.4, 0.36), Vector3(0.55, 0.04 + def_drop, 0.83))
-	_aim_arm_chain("LeftArm", "LeftForeArm", Vector3(-0.26, -0.52 + def_drop * 0.4, 0.81), Vector3(-0.62, -0.14 + def_drop, 0.77))
-	if _shot_recoil > 0.001:
-		_pose_bone("Spine", Quaternion(Vector3.RIGHT, deg_to_rad(-2.8 * _shot_recoil)))
-		_pose_bone("Spine02", Quaternion(Vector3.RIGHT, deg_to_rad(-1.6 * _shot_recoil)))
+	# Compute head look & aim pitch
+	var head_yaw: float = 0.0
+	var head_pitch: float = 0.0
+	if has_look_pos:
+		var to_target: Vector3 = global_basis.inverse() * (look_pos - global_position).normalized()
+		head_yaw = clampf(atan2(-to_target.x, -to_target.z), -0.45, 0.45)
+		head_pitch = clampf(atan2(to_target.y, Vector2(to_target.x, to_target.z).length()), -0.28, 0.28)
 	if _is_defusing:
 		_pose_bone("Head", Quaternion(Vector3.RIGHT, deg_to_rad(28.0)))
 	elif _bone_ids.has("Head"):
-		var look_pos: Vector3 = Vector3.ZERO
-		var has_look_pos: bool = false
-		if _target_los_cached and is_instance_valid(_target) and _target.is_alive():
-			look_pos = _target.global_position + Vector3.UP * 1.35
-			has_look_pos = true
-		elif _alert_timer > 0.0:
-			look_pos = _alert_pos + Vector3.UP * 1.25
-			has_look_pos = true
-		var head_yaw: float = 0.0
-		var head_pitch: float = 0.0
-		if has_look_pos:
-			var to_target: Vector3 = global_basis.inverse() * (look_pos - global_position).normalized()
-			head_yaw = clampf(atan2(-to_target.x, -to_target.z), -0.42, 0.42)
-			head_pitch = clampf(atan2(to_target.y, Vector2(to_target.x, to_target.z).length()), -0.24, 0.24)
-		var head_pose: Quaternion = Quaternion(Vector3.UP, head_yaw) * Quaternion(Vector3.RIGHT, head_pitch)
-		_pose_bone("Head", head_pose)
+		_pose_bone("Head", Quaternion(Vector3.UP, head_yaw) * Quaternion(Vector3.RIGHT, head_pitch))
 
-	# Audible 3D spatial surface-aware bot footsteps (surface cached in _physics_process)
-	if is_on_floor() and hspd > 1.8:
-		_step_timer -= delta
-		if _step_timer <= 0.0:
-			_step_timer = clampf(0.50 - hspd * 0.025, 0.30, 0.48)
-			AudioManager.play_footstep(global_position, false, false, _last_floor_surface)
+	# Dynamic weapon mount anchored to animated Spine bone (sprint carry <-> shoulder aim)
+	if is_instance_valid(_weapon_node) and _bone_ids.has("Spine"):
+		# Single global-pose read pass for Spine and both shoulders before either arm writes poses
+		var sp_g: Transform3D = _skeleton.get_bone_global_pose(int(_bone_ids["Spine"]))
+		var has_r_ik: bool = _bone_ids.has("RightArm") and _arm_parent_ids.has("RightArm") and int(_arm_parent_ids["RightArm"]) >= 0
+		var has_l_ik: bool = _bone_ids.has("LeftArm") and _arm_parent_ids.has("LeftArm") and int(_arm_parent_ids["LeftArm"]) >= 0
+		var r_p_rot: Quaternion = Quaternion.IDENTITY
+		var r_sh_pos: Vector3 = Vector3.ZERO
+		var l_p_rot: Quaternion = Quaternion.IDENTITY
+		var l_sh_pos: Vector3 = Vector3.ZERO
+		if has_r_ik:
+			r_p_rot = _skeleton.get_bone_global_pose(int(_arm_parent_ids["RightArm"])).basis.get_rotation_quaternion().normalized()
+			r_sh_pos = _skeleton.get_bone_global_pose(int(_bone_ids["RightArm"])).origin
+		if has_l_ik:
+			l_p_rot = _skeleton.get_bone_global_pose(int(_arm_parent_ids["LeftArm"])).basis.get_rotation_quaternion().normalized()
+			l_sh_pos = _skeleton.get_bone_global_pose(int(_bone_ids["LeftArm"])).origin
+
+		var sp_vis := Vector3(-sp_g.origin.x * 0.90, sp_g.origin.y * 0.90, -sp_g.origin.z * 0.90)
+		var is_pistol: bool = weapon_id in ["usp_s", "glock_18", "desert_eagle"]
+		var is_knife: bool = weapon_id == "knife"
+		var aim_off: Vector3 = Vector3(0.08, 0.06, -0.34) if is_pistol else (Vector3(0.14, -0.02, -0.26) if is_knife else Vector3(0.08, 0.04, -0.28))
+		var carry_off: Vector3 = Vector3(0.06, -0.04, -0.26) if is_pistol else Vector3(0.04, -0.06, -0.25)
+		var w_bob: Vector3 = Vector3(cos(_gait) * 0.014, absf(sin(_gait)) * 0.018, 0.0) * run_factor
+		var rec_kick: Vector3 = Vector3(0.0, 0.012 * _shot_recoil, 0.065 * _shot_recoil)
+		var cur_off: Vector3 = carry_off.lerp(aim_off, _aim_blend) + w_bob + rec_kick
+		if _is_defusing:
+			cur_off += Vector3(0.0, -0.18, 0.06)
+		var aim_rot := Vector3(head_pitch * _aim_blend + 0.06 * _shot_recoil, 0.04, 0.0)
+		var carry_rot := Vector3(-0.24, 0.56, -0.16)
+		var cur_rot: Vector3 = carry_rot.lerp(aim_rot, _aim_blend)
+		_weapon_node.position = sp_vis + cur_off
+		_weapon_node.rotation = cur_rot
+		_weapon_node.scale = Vector3.ONE * 0.90
+
+		# Solve twist-safe 2-bone IK onto exact weapon grip empties (finger grip is static & pre-posed)
+		var r_tgt_skel: Vector3 = _wpn_child_to_skel(_w_r_grip_node) if is_instance_valid(_w_r_grip_node) else Vector3(-0.08, sp_g.origin.y - 0.04, sp_g.origin.z + 0.24)
+		var l_tgt_skel: Vector3 = _wpn_child_to_skel(_w_l_grip_node) if is_instance_valid(_w_l_grip_node) else Vector3(0.08, sp_g.origin.y - 0.06, sp_g.origin.z + 0.34)
+		if is_knife:
+			l_tgt_skel = Vector3(0.24, sp_g.origin.y - 0.16, sp_g.origin.z + 0.18)
+		if has_r_ik:
+			_solve_bot_arm_ik("RightArm", "RightForeArm", "R1", "R2", r_p_rot, r_sh_pos, r_tgt_skel, Vector3(-0.74, -0.62, -0.28))
+		if has_l_ik:
+			_solve_bot_arm_ik("LeftArm", "LeftForeArm", "L1", "L2", l_p_rot, l_sh_pos, l_tgt_skel, Vector3(0.68, -0.64, -0.22))
+
+		if is_instance_valid(_muzzle_flash) and is_instance_valid(_w_muzzle_node):
+			_muzzle_flash.position = _weapon_node.transform * _w_muzzle_node.position
 	else:
-		_step_timer = 0.16
+		var def_drop: float = -0.24 if _is_defusing else 0.0
+		_aim_arm_chain("RightArm", "RightForeArm", Vector3(-0.14, -0.92 + def_drop * 0.4, 0.36), Vector3(0.55, 0.04 + def_drop, 0.83))
+		_aim_arm_chain("LeftArm", "LeftForeArm", Vector3(-0.26, -0.52 + def_drop * 0.4, 0.81), Vector3(-0.62, -0.14 + def_drop, 0.77))
 
 func _physics_process(delta: float) -> void:
 	if not _alive:
@@ -1640,11 +1929,15 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, i
 		return
 	_spotted_timer = 2.5
 	var fall_back: bool = true
+	_flinch_dir_x = randf_range(-0.6, 0.6)
 	if is_instance_valid(attacker) and attacker is Node3D:
 		var att_n := attacker as Node3D
 		var to_att: Vector3 = att_n.global_position - global_position
 		if to_att.length_squared() > 0.1:
-			fall_back = (-global_basis.z).dot(to_att.normalized()) >= -0.15
+			var att_norm: Vector3 = to_att.normalized()
+			fall_back = (-global_basis.z).dot(att_norm) >= -0.15
+			var loc_att: Vector3 = global_basis.inverse() * att_norm
+			_flinch_dir_x = clampf(loc_att.x, -1.0, 1.0)
 		_alert_pos = att_n.global_position
 		_alert_target = att_n
 		_alert_timer = 3.5
@@ -1658,12 +1951,14 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, i
 	var mm_dmg := get_tree().get_first_node_in_group("match_manager") as MatchManager
 	if is_instance_valid(mm_dmg):
 		mm_dmg.record_damage(attacker, self, incoming)
-	if health > 0 and is_instance_valid(_visual_root):
-		if is_instance_valid(_flinch_tween):
-			_flinch_tween.kill()
-		_visual_root.rotation.x = deg_to_rad(-8.0 if is_headshot else -4.0)
-		_flinch_tween = create_tween().set_ease(Tween.EASE_OUT)
-		_flinch_tween.tween_property(_visual_root, "rotation:x", 0.0, 0.14)
+	if health > 0:
+		_flinch_impulse = 1.0 if is_headshot else 0.62
+		if is_instance_valid(_visual_root):
+			if is_instance_valid(_flinch_tween):
+				_flinch_tween.kill()
+			_visual_root.rotation.x = deg_to_rad(-7.0 if is_headshot else -3.5)
+			_flinch_tween = create_tween().set_ease(Tween.EASE_OUT)
+			_flinch_tween.tween_property(_visual_root, "rotation:x", 0.0, 0.16)
 	if health == 0:
 		_alive = false
 		collision_layer = 0
@@ -1684,12 +1979,18 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, i
 			_cur_anim = ""
 		if is_instance_valid(_skeleton):
 			_skeleton.reset_bone_poses()
-			_aim_arm_chain("RightArm", "RightForeArm", Vector3(-0.72, -0.52, 0.45), Vector3(-0.45, -0.25, 0.85))
-			_aim_arm_chain("LeftArm", "LeftForeArm", Vector3(0.68, -0.55, 0.48), Vector3(0.38, -0.28, 0.88))
-			_aim_arm_chain("LeftUpLeg", "LeftLeg", Vector3(0.18, -0.94, 0.28), Vector3(0.12, -0.92, -0.36))
-			_aim_arm_chain("RightUpLeg", "RightLeg", Vector3(-0.14, -0.98, 0.12), Vector3(-0.10, -0.96, -0.24))
+			if _bone_ids.has("Hips"):
+				_skeleton.set_bone_pose_position(int(_bone_ids["Hips"]), _hips_rest_pos + Vector3(0.0, -0.06, 0.0))
+			var slump_sign: float = -1.0 if fall_back else 1.0
+			_pose_bone("Spine02", Quaternion(Vector3.RIGHT, deg_to_rad(10.0 * slump_sign)))
+			_pose_bone("Spine01", Quaternion(Vector3.RIGHT, deg_to_rad(12.0 * slump_sign)))
+			_pose_bone("Spine", Quaternion(Vector3.UP, deg_to_rad(randf_range(-16.0, 16.0))))
+			_aim_arm_chain("RightArm", "RightForeArm", Vector3(-0.78, -0.45, 0.42), Vector3(-0.52, -0.22, 0.82))
+			_aim_arm_chain("LeftArm", "LeftForeArm", Vector3(0.74, -0.48, 0.46), Vector3(0.46, -0.24, 0.86))
+			_aim_arm_chain("LeftUpLeg", "LeftLeg", Vector3(0.22, -0.84, 0.48), Vector3(0.14, -0.82, -0.54))
+			_aim_arm_chain("RightUpLeg", "RightLeg", Vector3(-0.18, -0.92, 0.30), Vector3(-0.12, -0.90, -0.38))
 			if _bone_ids.has("Head"):
-				_pose_bone("Head", Quaternion(Vector3.UP, deg_to_rad(randf_range(-26.0, 26.0))))
+				_pose_bone("Head", Quaternion(Vector3.UP, deg_to_rad(randf_range(-28.0, 28.0))) * Quaternion(Vector3.RIGHT, deg_to_rad(16.0 * slump_sign)))
 		if is_instance_valid(_visual_root):
 			if is_instance_valid(_death_tween):
 				_death_tween.kill()

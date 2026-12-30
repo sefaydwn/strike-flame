@@ -1713,10 +1713,17 @@ func _on_killfeed(k_name: String, k_team: int, v_name: String, v_team: int, w_id
 		h.add_child(hs_tr)
 	h.add_child(UITheme.make_label(v_name, 12, ALPHA_COL if v_team == 0 else UITheme.SO2_GOLD))
 	_killfeed_box.add_child(pill)
-	while _killfeed_box.get_child_count() > 4:
-		_killfeed_box.get_child(0).queue_free()
+	var trim_guard: int = 0
+	while _killfeed_box.get_child_count() > 4 and trim_guard < 16:
+		trim_guard += 1
+		var oldest_pill: Node = _killfeed_box.get_child(0)
+		_killfeed_box.remove_child(oldest_pill)
+		oldest_pill.queue_free()
 	get_tree().create_timer(5.5).timeout.connect(func():
 		if is_instance_valid(pill):
+			var p_parent: Node = pill.get_parent()
+			if is_instance_valid(p_parent):
+				p_parent.remove_child(pill)
 			pill.queue_free()
 	)
 

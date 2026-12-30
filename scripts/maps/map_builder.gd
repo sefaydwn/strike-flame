@@ -111,11 +111,13 @@ func apply_visual_settings() -> void:
 	var sun := get_node_or_null("SunLight") as DirectionalLight3D
 	if is_instance_valid(sun):
 		sun.shadow_enabled = (q >= 1)
-		sun.directional_shadow_max_distance = 50.0 if q >= 2 else 32.0
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		sun.directional_shadow_max_distance = 44.0 if q >= 2 else 30.0
 
 	var we := get_node_or_null("WorldEnv") as WorldEnvironment
 	if is_instance_valid(we) and we.environment != null:
 		we.environment.fog_enabled = (q >= 1)
+		we.environment.glow_enabled = false
 
 	if is_instance_valid(decor_root):
 		for child in decor_root.get_children():
@@ -621,13 +623,20 @@ func build_sky_and_sun(sky_top: Color, sky_horizon: Color, ground_horizon: Color
 	env.ambient_light_sky_contribution = 0.30
 	env.ambient_light_color = ambient_color
 	env.ambient_light_energy = ambient_energy
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 0.88
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.02
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.07
+	env.adjustment_saturation = 1.10
 	env.fog_enabled = true
 	env.fog_light_color = fog_color
 	env.fog_density = fog_density
 	env.fog_sky_affect = 0.25
+	var q_init: int = GameSettings.graphics_quality if is_instance_valid(GameSettings) else 2
 	env.glow_enabled = false
+	env.glow_intensity = 0.30
+	env.glow_bloom = 0.06
+	env.glow_hdr_threshold = 1.08
 	we.environment = env
 	add_child(we)
 
@@ -635,12 +644,12 @@ func build_sky_and_sun(sky_top: Color, sky_horizon: Color, ground_horizon: Color
 	sun.name = "SunLight"
 	sun.rotation_degrees = sun_rot
 	sun.light_color = sun_color
-	sun.light_energy = sun_energy
-	sun.shadow_enabled = (GameSettings.graphics_quality >= 1) if is_instance_valid(GameSettings) else true
+	sun.light_energy = sun_energy * 1.14
+	sun.shadow_enabled = (q_init >= 1)
 	sun.shadow_bias = 0.04
 	sun.shadow_normal_bias = 1.2
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.directional_shadow_max_distance = 40.0
+	sun.directional_shadow_max_distance = 44.0 if q_init >= 2 else 30.0
 	add_child(sun)
 
 func add_atmosphere(mote_color: Color, amount: int = 24, extents: Vector3 = Vector3(44, 12, 44), drift: Vector3 = Vector3(0.6, -0.15, 0.35)) -> void:

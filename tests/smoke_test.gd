@@ -731,13 +731,18 @@ func _run() -> void:
 				tc_node.call("_release_all")
 				_check(not bool(player.get("_touch_firing")), "TouchControls._release_all() resets _touch_firing")
 
-			# Competitive dead players retain purchased equipment into the next normal round.
+			# Competitive round carryover: survivors retain gear, eliminated players reset to starter pistol.
 			mm.set("round_num", 2)
+			player.set("health", 65)
+			mm.call("_begin_round", false, false)
+			_check(str(player.call("active_weapon_id")) == "ak47", "Surviving player keeps primary weapon between normal rounds")
+			_check(int(player.get("armor")) > 0 and bool(player.get("has_helmet")), "Surviving player keeps purchased armor and helmet")
+			_check(int((player.get("grenades") as Dictionary).get("he_grenade", 0)) == 1, "Surviving player keeps purchased grenade")
 			player.set("health", 0)
 			mm.call("_begin_round", false, false)
-			_check(str(player.call("active_weapon_id")) == "ak47", "Dead player keeps primary weapon between normal rounds")
-			_check(int(player.get("armor")) > 0 and bool(player.get("has_helmet")), "Dead player keeps purchased armor and helmet")
-			_check(int((player.get("grenades") as Dictionary).get("he_grenade", 0)) == 1, "Dead player keeps purchased grenade")
+			_check(str(player.call("active_weapon_id")) == "usp_s", "Dead player resets to team starter pistol between normal rounds")
+			_check(int(player.get("armor")) == 0 and not bool(player.get("has_helmet")), "Dead player resets armor and helmet between normal rounds")
+			_check(int((player.get("grenades") as Dictionary).get("he_grenade", 0)) == 0, "Dead player resets purchased grenades between normal rounds")
 
 			# HUD slot strip non-inflation check
 			var max_slot_h: float = 0.0
@@ -1443,6 +1448,147 @@ func _run() -> void:
 	var sp_b5: Array = ss_cache_m.call("get_spawns", 1, 5) as Array
 	_check(sp_a5.size() == 5 and sp_b6.size() == 6 and sp_b5.size() == 5, "MapBuilder.get_spawns() returns valid slices across counts (0:5, 1:6, 1:5)")
 	ss_cache_m.queue_free()
+	await process_frame
+
+	# Visual overhaul regression checks: CS2 FPS arms, weapon attachment empties, WeaponRig IK, CombatBot locomotion, FX textures
+	for arm_p in ["res://assets/characters/fps_arms_ct.glb", "res://assets/characters/fps_arms_t.glb"]:
+		var arm_ps: PackedScene = load(arm_p) as PackedScene
+		_check(arm_ps != null, "FPS arm asset loads: " + arm_p.get_file())
+		if arm_ps != null:
+			var arm_i: Node3D = arm_ps.instantiate() as Node3D
+			var arm_sk: Skeleton3D = null
+			for ch in arm_i.find_children("*", "Skeleton3D", true, false):
+				arm_sk = ch as Skeleton3D
+				break
+			_check(is_instance_valid(arm_sk) and arm_sk.find_bone("LeftHand") >= 0 and arm_sk.find_bone("RightHand") >= 0 and arm_sk.get_bone_children(arm_sk.find_bone("RightHand")).size() >= 5, "FPS arm rig has hands & 5 fingers: " + arm_p.get_file())
+			var has_pbr: bool = false
+			for mi_r in arm_i.find_children("*", "MeshInstance3D", true, false):
+				var mi_a := mi_r as MeshInstance3D
+				if mi_a.mesh != null and mi_a.mesh.get_surface_count() > 0:
+					var m_a: Material = mi_a.mesh.surface_get_material(0)
+					if m_a is StandardMaterial3D and (m_a as StandardMaterial3D).albedo_texture != null:
+						has_pbr = true
+			_check(has_pbr, "FPS arm preserves CS2 PBR textures: " + arm_p.get_file())
+			arm_i.free()
+
+	var missing_wpn_pts: int = 0
+	var legacy_hands_found: int = 0
+	for wid_v in weapons:
+		var wid_s: String = str(wid_v)
+		var wd_v: Dictionary = wdb_s.call("get_weapon", wid_s) as Dictionary
+		var w_path: String = str(wd_v.get("model", ""))
+		var w_ps: PackedScene = load(w_path) as PackedScene
+		if w_ps == null:
+			missing_wpn_pts += 1
+			continue
+		var wi: Node3D = w_ps.instantiate() as Node3D
+		for req_pt in ["MuzzlePoint", "RightGripPoint"]:
+			if wi.find_child(req_pt, true, false) == null:
+				missing_wpn_pts += 1
+		if wid_s != "knife":
+			for req_pt2 in ["EjectionPoint", "LeftGripPoint", "BoltGrabPoint"]:
+				if wi.find_child(req_pt2, true, false) == null:
+					missing_wpn_pts += 1
+		for bad_h in ["RHandPalm", "LHandPalm", "RForearmSleeve", "LForearmSleeve"]:
+			if wi.find_child(bad_h, true, false) != null:
+				legacy_hands_found += 1
+		wi.free()
+	_check(missing_wpn_pts == 0, "All %d weapon GLBs expose grip/muzzle/ejection/bolt points" % weapons.size())
+	_check(legacy_hands_found == 0, "No legacy baked cube-hand meshes remain in weapon GLBs")
+
+	var wr_test_scr: GDScript = load("res://scripts/player/weapon_rig.gd") as GDScript
+	var wr_t: Node3D = wr_test_scr.new() as Node3D
+	root.add_child(wr_t)
+	await process_frame
+	wr_t.call("set_team", 0)
+	wr_t.call("equip", "ak47")
+	wr_t.call("update_motion", 0.016, 4.5, 0.0, true, false, false, false)
+	var wr_sk: Skeleton3D = wr_t.get("_arms_skel") as Skeleton3D
+	var wr_nan: bool = false
+	if is_instance_valid(wr_sk):
+		for bi in ["RightArm", "RightForeArm", "LeftArm", "LeftForeArm"]:
+			var bidx: int = wr_sk.find_bone(bi)
+			if bidx >= 0 and not wr_sk.get_bone_pose_rotation(bidx).is_finite():
+				wr_nan = true
+	_check(is_instance_valid(wr_sk) and not wr_nan, "WeaponRig CT FPS arms 2-bone IK pose finite")
+	wr_t.call("set_team", 1)
+	wr_t.call("equip", "awp")
+	wr_t.call("play_bolt_cycle", 0.25)
+	wr_t.call("update_motion", 0.05, 0.0, 0.0, true, false, false, false)
+	_check(int(wr_t.get("_arms_team_loaded")) == 1 and is_instance_valid(wr_t.get("_arms_skel")), "WeaponRig swaps to T Phoenix FPS arms cleanly")
+	wr_t.call("play_fire", false, false)
+	wr_t.call("play_reload", 0.4, "ak47", 10, true)
+	wr_t.call("cancel_reload")
+	wr_t.queue_free()
+
+	var bot_anim_t: Node3D = cb_script.new() as Node3D
+	bot_anim_t.set("team", 1)
+	bot_anim_t.set("weapon_id", "ak47")
+	root.add_child(bot_anim_t)
+	await process_frame
+	var b_sk: Skeleton3D = bot_anim_t.get("_skeleton") as Skeleton3D
+	var l_thigh_i: int = b_sk.find_bone("LeftUpLeg") if is_instance_valid(b_sk) else -1
+	var l_shin_i: int = b_sk.find_bone("LeftLeg") if is_instance_valid(b_sk) else -1
+	var l_foot_i: int = b_sk.find_bone("LeftFoot") if is_instance_valid(b_sk) else -1
+	var hips_i: int = b_sk.find_bone("Hips") if is_instance_valid(b_sk) else -1
+	var max_thigh_delta: float = 0.0
+	var max_knee_delta: float = 0.0
+	var max_ankle_delta: float = 0.0
+	var hip_y_min: float = 999.0
+	var hip_y_max: float = -999.0
+	var b_nan: bool = false
+	var t_rest: Quaternion = b_sk.get_bone_rest(l_thigh_i).basis.get_rotation_quaternion() if l_thigh_i >= 0 else Quaternion.IDENTITY
+	var s_rest: Quaternion = b_sk.get_bone_rest(l_shin_i).basis.get_rotation_quaternion() if l_shin_i >= 0 else Quaternion.IDENTITY
+	var f_rest: Quaternion = b_sk.get_bone_rest(l_foot_i).basis.get_rotation_quaternion() if l_foot_i >= 0 else Quaternion.IDENTITY
+	bot_anim_t.set("velocity", Vector3(0.0, 0.0, -4.5))
+	for step_i in range(24):
+		bot_anim_t.call("_animate_skeleton", 0.05)
+		if is_instance_valid(b_sk):
+			var tq: Quaternion = b_sk.get_bone_pose_rotation(l_thigh_i)
+			var sq: Quaternion = b_sk.get_bone_pose_rotation(l_shin_i)
+			var fq: Quaternion = b_sk.get_bone_pose_rotation(l_foot_i)
+			if not tq.is_finite() or not sq.is_finite() or not fq.is_finite():
+				b_nan = true
+			max_thigh_delta = maxf(max_thigh_delta, rad_to_deg(tq.angle_to(t_rest)))
+			max_knee_delta = maxf(max_knee_delta, rad_to_deg(sq.angle_to(s_rest)))
+			max_ankle_delta = maxf(max_ankle_delta, rad_to_deg(fq.angle_to(f_rest)))
+			var hy: float = b_sk.get_bone_pose_position(hips_i).y
+			hip_y_min = minf(hip_y_min, hy)
+			hip_y_max = maxf(hip_y_max, hy)
+	_check(not b_nan and max_thigh_delta > 22.0 and max_knee_delta > 20.0, "CombatBot walking locomotion drives thighs (%.1f deg) and knees (%.1f deg)" % [max_thigh_delta, max_knee_delta])
+	_check(max_ankle_delta > 5.0 and (hip_y_max - hip_y_min) > 0.015, "CombatBot locomotion animates ankles (%.1f deg) and Hips bounce (%.3fm)" % [max_ankle_delta, hip_y_max - hip_y_min])
+	bot_anim_t.queue_free()
+
+	_check(fx_cls.call("get_flame_texture") != null and fx_cls.call("get_tracer_texture") != null and fx_cls.call("get_bullet_hole_texture") != null and fx_cls.call("get_spark_texture") != null, "FXPool procedural VFX textures generated cleanly")
+
+	# Killfeed burst non-freeze regression test (10 kills in a single frame must trim to 4 synchronously)
+	var hud_kf_scr: GDScript = load("res://scripts/ui/hud_controller.gd") as GDScript
+	var hud_kf: Node = hud_kf_scr.new() as Node
+	root.add_child(hud_kf)
+	await process_frame
+	for k_i in range(10):
+		hud_kf.call("_on_killfeed", "SEN", 0, "BOT_%d" % k_i, 1, "ak47", (k_i % 2) == 0)
+	var kf_box: VBoxContainer = hud_kf.get("_killfeed_box") as VBoxContainer
+	_check(is_instance_valid(kf_box) and kf_box.get_child_count() == 4, "HUDController killfeed 10-kill same-frame burst trims synchronously to 4 pills")
+	hud_kf.queue_free()
+	await process_frame
+
+	# FXPool pooled explosion OmniLight3D regression test (no transient OmniLight3D spawned)
+	var fx_pool_light_t: Node3D = fx_cls.new() as Node3D
+	root.add_child(fx_pool_light_t)
+	await process_frame
+	_check(is_instance_valid(fx_pool_light_t.get("_explosion_light")), "FXPool pre-allocates pooled explosion OmniLight3D")
+	fx_pool_light_t.call("spawn_explosion", Vector3.ZERO, 4.5, false)
+	fx_pool_light_t.call("spawn_explosion", Vector3(2.0, 0.0, 2.0), 4.5, false)
+	var tr_root: Node3D = fx_pool_light_t.get("_transient_root") as Node3D
+	var spawned_lights: int = 0
+	if is_instance_valid(tr_root):
+		for tc in tr_root.get_children():
+			if tc is OmniLight3D:
+				spawned_lights += 1
+	_check(spawned_lights == 0, "FXPool spawn_explosion creates 0 transient OmniLight3D nodes")
+	fx_pool_light_t.call("clear_holes")
+	fx_pool_light_t.queue_free()
 	await process_frame
 
 	_done = true

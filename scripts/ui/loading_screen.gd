@@ -84,12 +84,13 @@ func _load_match() -> void:
 		if not ResourceLoader.exists(path):
 			_fallback_load()
 			return
-		var request_error: Error = ResourceLoader.load_threaded_request(path, "", true)
+		var request_error: Error = ResourceLoader.load_threaded_request(path, "", false)
 		if request_error != OK and request_error != ERR_BUSY:
 			_fallback_load()
 			return
 
 	var complete: bool = false
+	var elapsed: float = 0.0
 	while not complete:
 		complete = true
 		var total_progress: float = 0.0
@@ -108,6 +109,10 @@ func _load_match() -> void:
 		_progress_bar.value = total_progress * 50.0
 		_status_label.text = "SAHNELER VE HARİTA HAZIRLANIYOR..."
 		if not complete:
+			elapsed += maxf(get_process_delta_time(), 0.016)
+			if elapsed > 12.0:
+				_fallback_load()
+				return
 			await get_tree().process_frame
 
 	var map_resource: Resource = ResourceLoader.load_threaded_get(_map_path)

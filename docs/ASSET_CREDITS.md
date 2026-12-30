@@ -10,6 +10,8 @@ All bundled third-party assets in **STRIKE FLAME** are verified **CC0 1.0 Public
   - `2v2`: `dust2_short` (`(2v2)Dust2-short-ihp7ev.usdz`, 24,742 tris), `stornig` (`(2v2)Stornig_5x5-4242aa.usdz`, 89,429 tris).
   - `training`: `polygon` (`(ANTREMAN)Polygon-kkl4na.usdz`, 7,445 tris).
   - Self-authored procedural maps (`dust2`, `inferno`, `vertigo`) and their landmark props were removed in `v0.11.0`.
+- **Derived First-Person Arms (`assets/characters/fps_arms_ct.glb`, `assets/characters/fps_arms_t.glb`)** — Clean arm/glove rigs extracted from the user-supplied SAS and Phoenix models above via `tools/extract_fps_arms.py` (torso removed, original CS2 PBR materials preserved, 512px JPEG textures, `~431–506 KB` each).
+- **Procedural Weapon PBR Textures (`assets/textures/weapons/*.jpg`)** — Original tileable 512px Albedo/Normal/Roughness texture triplets (`gunmetal`, `dark_steel`, `chrome_steel`, `polymer`, `walnut_wood`, `olive_chassis`) generated directly by `tools/generate_weapon_textures.py` for the rebuilt sculpted weapon GLBs (`tools/generate_weapons.py`).
 - *Note: These character and map assets were supplied directly by the repository owner in this workspace. Verify redistribution licensing before any public store release.*
 
 ## Fonts

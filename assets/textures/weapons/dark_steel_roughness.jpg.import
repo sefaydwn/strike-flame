@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c7j4h0x3d9m2a"
-path="res://.godot/imported/boot_splash.png-9429d56a086811d1f89e414865736e84.ctex"
+uid="uid://ch70kvwry2bxp"
+path="res://.godot/imported/dark_steel_roughness.jpg-d06268f5ef02af3c8c61d15ca5f8134f.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/cards/boot_splash.png"
-dest_files=["res://.godot/imported/boot_splash.png-9429d56a086811d1f89e414865736e84.ctex"]
+source_file="res://assets/textures/weapons/dark_steel_roughness.jpg"
+dest_files=["res://.godot/imported/dark_steel_roughness.jpg-d06268f5ef02af3c8c61d15ca5f8134f.ctex"]
 
 [params]
 

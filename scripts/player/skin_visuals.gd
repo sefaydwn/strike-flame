@@ -161,7 +161,84 @@ static func get_surface_texture(kind: String) -> ImageTexture:
 static func fract(v: float) -> float:
 	return v - floorf(v)
 
-static func apply_surface_detail(mat: StandardMaterial3D, kind: String, uv_scale: float = 3.2) -> void:
+static var _pbr_cache: Dictionary = {}
+
+static func _load_pbr_tex(path: String) -> Texture2D:
+	if _pbr_cache.has(path):
+		return _pbr_cache[path] as Texture2D
+	var tex: Texture2D = null
+	if ResourceLoader.exists(path):
+		tex = ResourceLoader.load(path) as Texture2D
+	_pbr_cache[path] = tex
+	return tex
+
+static func apply_surface_detail(mat: StandardMaterial3D, kind: String, uv_scale: float = 1.0, albedo_tint: Color = Color.WHITE) -> void:
+	var pbr_key: String = ""
+	var default_metal: float = -1.0
+	var default_rough: float = 0.5
+	var nrm_scale: float = 0.75
+	var use_rim: bool = false
+	match kind:
+		"gunmetal":
+			pbr_key = "gunmetal"
+			default_metal = 0.88
+			default_rough = 0.88
+			nrm_scale = 0.72
+			use_rim = true
+		"dark_steel":
+			pbr_key = "dark_steel"
+			default_metal = 0.80
+			default_rough = 0.92
+			nrm_scale = 0.78
+			use_rim = true
+		"chrome":
+			pbr_key = "chrome_steel"
+			default_metal = 0.96
+			default_rough = 0.85
+			nrm_scale = 0.62
+			use_rim = true
+		"polymer":
+			pbr_key = "polymer"
+			default_metal = 0.06
+			default_rough = 0.95
+			nrm_scale = 0.88
+		"wood":
+			pbr_key = "walnut_wood"
+			default_metal = 0.0
+			default_rough = 0.92
+			nrm_scale = 0.76
+		"olive":
+			pbr_key = "olive_chassis"
+			default_metal = 0.06
+			default_rough = 0.92
+			nrm_scale = 0.68
+
+	if not pbr_key.is_empty():
+		var base_dir: String = "res://assets/textures/weapons/" + pbr_key
+		var alb: Texture2D = _load_pbr_tex(base_dir + "_albedo.jpg")
+		var nrm: Texture2D = _load_pbr_tex(base_dir + "_normal.jpg")
+		var rgh: Texture2D = _load_pbr_tex(base_dir + "_roughness.jpg")
+		if alb != null:
+			mat.albedo_texture = alb
+			mat.albedo_color = albedo_tint
+			mat.uv1_triplanar = true
+			mat.uv1_scale = Vector3(uv_scale, uv_scale, uv_scale)
+			if nrm != null:
+				mat.normal_enabled = true
+				mat.normal_texture = nrm
+				mat.normal_scale = nrm_scale
+			if rgh != null:
+				mat.roughness_texture = rgh
+				mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+				mat.roughness = default_rough
+			if default_metal >= 0.0:
+				mat.metallic = default_metal
+			if use_rim:
+				mat.rim_enabled = true
+				mat.rim = 0.24
+				mat.rim_tint = 0.35
+			return
+
 	var tex: ImageTexture = get_surface_texture(kind)
 	if tex == null:
 		return
@@ -181,3 +258,4 @@ static func apply_surface_detail(mat: StandardMaterial3D, kind: String, uv_scale
 			mat.roughness = maxf(mat.roughness, 0.86)
 		"painted_metal":
 			mat.roughness = maxf(mat.roughness, 0.46)
+

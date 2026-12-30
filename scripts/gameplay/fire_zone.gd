@@ -71,8 +71,8 @@ func _ready() -> void:
 	var fx_lv: int = GameSettings.effect_detail if is_instance_valid(GameSettings) else 2
 	_flame_mat = StandardMaterial3D.new()
 	_flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_flame_mat.albedo_texture = FXPool.get_muzzle_flash_texture()
-	_flame_mat.albedo_color = Color(1.0, 0.56, 0.14, 0.88)
+	_flame_mat.albedo_texture = FXPool.get_flame_texture()
+	_flame_mat.albedo_color = Color(1.0, 0.72, 0.34, 0.92)
 	_flame_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_flame_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	_flame_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
