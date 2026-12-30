@@ -172,6 +172,7 @@ func _ready() -> void:
 	health_changed.emit(health, armor, has_helmet)
 
 func _exit_tree() -> void:
+	_set_spectator_target(null, false)
 	_cleanup_death_visual()
 
 func _init_ammo(w_id: String) -> void:
@@ -250,7 +251,7 @@ func reset_for_round(spawn_pos: Vector3, yaw: float, keep_gear: bool, starter_pi
 	_spec_blend_from = Transform3D.IDENTITY
 	_spec_blend_remaining = 0.0
 	_spec_blend_duration = 0.0
-	_spec_target = null
+	_set_spectator_target(null)
 	_spec_first_person = false
 	_cancel_reload()
 	# A new round starts with fresh magazines for every retained or starter weapon.
@@ -1279,7 +1280,7 @@ func _enter_spectator(attacker: Node = null) -> void:
 	camera.global_transform = camera_start
 	camera.current = true
 	_spec_first_person = true
-	_spec_target = _pick_spectator_target()
+	_set_spectator_target(_pick_spectator_target(), false)
 	_death_camera_start = camera.global_transform
 	_death_camera_elapsed = 0.0
 	_death_camera_active = true
@@ -1452,15 +1453,45 @@ func _update_death_camera(delta: float) -> void:
 func _begin_spectator_transition(duration: float) -> void:
 	if not is_instance_valid(camera):
 		return
+	_sync_spectator_viewmodel()
 	_spec_blend_from = camera.global_transform
 	_spec_blend_duration = maxf(duration, 0.01)
 	_spec_blend_remaining = _spec_blend_duration
+
+func _set_spectator_target(next_target: Node3D, sync_viewmodel: bool = true) -> void:
+	if _spec_target == next_target:
+		if sync_viewmodel:
+			_sync_spectator_viewmodel()
+		return
+	if is_instance_valid(_spec_target) and _spec_target is CombatBot:
+		(_spec_target as CombatBot).set_spectator_first_person_view(false)
+	_spec_target = next_target
+	if sync_viewmodel:
+		_sync_spectator_viewmodel()
+
+func _sync_spectator_viewmodel() -> void:
+	if not is_instance_valid(weapon_rig):
+		return
+	if _spec_first_person and is_instance_valid(_spec_target) and _spec_target is CombatBot:
+		var watched_bot: CombatBot = _spec_target as CombatBot
+		watched_bot.set_spectator_first_person_view(true)
+		weapon_rig.set_team(watched_bot.team)
+		if weapon_rig.weapon_id != watched_bot.weapon_id:
+			weapon_rig.equip(watched_bot.weapon_id)
+		weapon_rig.set_ads(false)
+		weapon_rig.visible = true
+	else:
+		if is_instance_valid(_spec_target) and _spec_target is CombatBot:
+			(_spec_target as CombatBot).set_spectator_first_person_view(false)
+		weapon_rig.visible = false
 
 func _get_spectator_camera_transform() -> Transform3D:
 	if not is_instance_valid(_spec_target):
 		return camera.global_transform
 	if _spec_first_person:
 		var forward: Vector3 = (-_spec_target.global_basis.z).normalized()
+		if _spec_target is CombatBot:
+			forward = (_spec_target as CombatBot).get_spectator_forward()
 		var eye_position: Vector3 = _spec_target.global_position + Vector3.UP * 1.56 + forward * 0.24
 		return _make_camera_transform(eye_position, eye_position + forward * 12.0)
 
@@ -1568,7 +1599,7 @@ func cycle_spectator(step: int = 1) -> void:
 		idx = (idx + step + alive_list.size()) % alive_list.size()
 	var next_target: Node3D = alive_list[idx]
 	if next_target != _spec_target:
-		_spec_target = next_target
+		_set_spectator_target(next_target)
 		_begin_spectator_transition(0.32)
 	AudioManager.play_ui("ui_select")
 
@@ -1648,7 +1679,7 @@ func _update_spectator(delta: float) -> void:
 	if not is_instance_valid(current_target):
 		var next_target: Node3D = _pick_spectator_target()
 		if next_target != _spec_target:
-			_spec_target = next_target
+			_set_spectator_target(next_target)
 			if is_instance_valid(_spec_target):
 				_begin_spectator_transition(0.34)
 	if not is_instance_valid(get_spectator_target()):
@@ -1661,3 +1692,7 @@ func _update_spectator(delta: float) -> void:
 	else:
 		var follow_alpha: float = 1.0 - exp(-15.0 * maxf(delta, 0.0))
 		camera.global_transform = camera.global_transform.interpolate_with(desired, follow_alpha)
+	if _spec_first_person and _spec_target is CombatBot and is_instance_valid(weapon_rig):
+		var watched_bot: CombatBot = _spec_target as CombatBot
+		var watched_speed: float = Vector2(watched_bot.velocity.x, watched_bot.velocity.z).length()
+		weapon_rig.update_motion(delta, watched_speed, 0.0, watched_bot.is_on_floor(), false, false, false)

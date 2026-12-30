@@ -177,6 +177,26 @@ func _ready() -> void:
 func is_alive() -> bool:
 	return _alive and health > 0
 
+func set_spectator_first_person_view(active: bool) -> void:
+	if not is_instance_valid(_visual_root):
+		return
+	for mesh_node in _visual_root.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance: MeshInstance3D = mesh_node as MeshInstance3D
+		if not is_instance_valid(mesh_instance):
+			continue
+		var mesh_name: String = mesh_instance.name.to_lower()
+		var is_head_piece: bool = mesh_name.contains("head_gasmask") or mesh_name.contains("lenses") or mesh_name.contains("balaclava")
+		if is_head_piece:
+			mesh_instance.visible = not active
+
+func get_spectator_forward() -> Vector3:
+	var aim_target: Node3D = _target if is_instance_valid(_target) else (_last_seen_target if is_instance_valid(_last_seen_target) else null)
+	if is_instance_valid(aim_target):
+		var aim_direction: Vector3 = aim_target.global_position + Vector3.UP * 1.15 - (global_position + Vector3.UP * 1.35)
+		if aim_direction.length_squared() > 0.01:
+			return aim_direction.normalized()
+	return (-global_basis.z).normalized()
+
 func is_spotted() -> bool:
 	return _spotted_timer > 0.0
 

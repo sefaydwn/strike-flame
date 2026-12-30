@@ -1200,6 +1200,7 @@ func _run() -> void:
 		gs_h.set("btn_opacity", prev_op)
 
 	var spec_bot: Node3D = (load("res://scripts/ai/combat_bot.gd") as GDScript).new() as Node3D
+	_check(spec_bot.has_method("set_spectator_first_person_view") and spec_bot.has_method("get_spectator_forward"), "CombatBot exposes first-person spectator head and aim hooks")
 	spec_bot.set("bot_name", "ŞAHİN")
 	spec_bot.set("team", 0)
 	spec_bot.set("health", 74)
