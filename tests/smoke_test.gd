@@ -845,6 +845,13 @@ func _run() -> void:
 	_check(not bool(cb_script.call("should_refresh_los", false, 0.08)) and bool(cb_script.call("should_refresh_los", true, 0.08)) and bool(cb_script.call("should_refresh_los", false, 0.0)), "Bot LOS raycasts refresh only on target change or cache expiry")
 	_check(not bool(cb_script.call("should_refresh_nav_goal", Vector3(1, 0, 1), Vector3(1, 0, 1), 0.20)), "Stable bot objective reuses cached NavMesh snap")
 	_check(bool(cb_script.call("should_refresh_nav_goal", Vector3(1, 0, 1), Vector3(1, 0, 1), 0.0)) and bool(cb_script.call("should_refresh_nav_goal", Vector3(1.6, 0, 1), Vector3(1, 0, 1), 0.20)), "Bot NavMesh snap refreshes on timer expiry or meaningful goal movement")
+	_check(bool(cb_script.call("should_fallback_to_direct_goal", 0.01, true, 16.0)), "Bot keeps moving when NavigationAgent returns a finished path far from goal")
+	_check(not bool(cb_script.call("should_fallback_to_direct_goal", 0.01, true, 0.04)) and not bool(cb_script.call("should_fallback_to_direct_goal", 0.20, false, 16.0)), "Direct-goal fallback stays disabled near destination or while a valid path is active")
+	var patrol_a0: Vector3 = cb_script.call("compute_post_plant_patrol_offset", 0, true, 0) as Vector3
+	var patrol_a1: Vector3 = cb_script.call("compute_post_plant_patrol_offset", 0, true, 1) as Vector3
+	var patrol_d0: Vector3 = cb_script.call("compute_post_plant_patrol_offset", 0, false, 0) as Vector3
+	_check(patrol_a0.distance_to(patrol_a1) > 3.0 and Vector2(patrol_a0.x, patrol_a0.z).length() > 4.5, "Post-plant attacker changes to a distinct cover angle while maintaining bomb spacing")
+	_check(Vector2(patrol_d0.x, patrol_d0.z).length() > 4.5 and patrol_d0.distance_to(patrol_a0) > 0.5, "Post-plant defender support uses its own shared tactical cover ring")
 	var ring_atk_ok: bool = true
 	var ring_def_ok: bool = true
 	var seen_atk: Array[Vector3] = []

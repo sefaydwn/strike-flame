@@ -71,6 +71,13 @@ var _unstick_timer: float = 0.0
 var _unstick_dir := Vector3.RIGHT
 var _last_pos_chk := Vector3.ZERO
 var _plant_timer: float = 0.0
+var _post_plant_bomb_pos: Vector3 = Vector3.ZERO
+var _post_plant_is_attacker: bool = false
+var _post_plant_goal: Vector3 = Vector3.ZERO
+var _post_plant_goal_valid: bool = false
+var _post_plant_phase: int = 0
+var _post_plant_hold_timer: float = 0.0
+var _post_plant_travel_timer: float = 0.0
 var _col_shape: CollisionShape3D
 var _cap_shape: CapsuleShape3D
 var _alert_pos: Vector3 = Vector3.ZERO
@@ -193,17 +200,77 @@ static func compute_tactical_ring_offset(slot: int, is_attacker: bool) -> Vector
 	var ang: float = (float(slot) * 1.55 + 0.65) if is_attacker else (float(slot) * 1.65 + 0.2)
 	return Vector3(cos(ang) * rad, 0.0, sin(ang) * rad)
 
-func _get_post_plant_anchor(bomb_p: Vector3, is_attacker: bool) -> Vector3:
-	var off: Vector3 = compute_tactical_ring_offset(squad_slot, is_attacker)
-	var raw: Vector3 = bomb_p + off
-	if is_inside_tree() and get_world_3d() != null:
-		var nav_map: RID = get_world_3d().navigation_map
-		if nav_map.is_valid():
-			var snapped: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, raw)
-			var d_xz: float = Vector2(snapped.x - bomb_p.x, snapped.z - bomb_p.z).length()
-			if d_xz >= 2.5 and d_xz <= 12.0:
-				return snapped
-	return bomb_p + off.normalized() * 3.5
+static func compute_post_plant_patrol_offset(slot: int, is_attacker: bool, phase: int) -> Vector3:
+	var base: Vector3 = compute_tactical_ring_offset(slot, is_attacker)
+	var turn_dir: float = 1.0 if slot % 2 == 0 else -1.0
+	var angle: float = atan2(base.z, base.x) + float(phase) * 0.95 * turn_dir
+	var radius_delta: float = 0.35 if posmod(phase, 2) == 0 else -0.15
+	var radius: float = base.length() + radius_delta
+	return Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
+
+static func should_fallback_to_direct_goal(next_distance_squared: float, navigation_finished: bool, goal_distance_squared: float) -> bool:
+	return navigation_finished and next_distance_squared <= 0.04 and goal_distance_squared > 0.16
+
+func _build_post_plant_goal(bomb_p: Vector3, is_attacker: bool) -> Vector3:
+	for attempt in range(8):
+		var candidate_phase: int = _post_plant_phase + attempt
+		var off: Vector3 = compute_post_plant_patrol_offset(squad_slot, is_attacker, candidate_phase)
+		var raw: Vector3 = bomb_p + off
+		if is_inside_tree() and get_world_3d() != null:
+			var nav_map: RID = get_world_3d().navigation_map
+			if nav_map.is_valid():
+				var snapped: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, raw)
+				var d_xz: float = Vector2(snapped.x - bomb_p.x, snapped.z - bomb_p.z).length()
+				var separated: bool = not _post_plant_goal_valid or snapped.distance_to(_post_plant_goal) >= 2.4
+				if d_xz >= 3.2 and d_xz <= 12.0 and separated:
+					_post_plant_phase = candidate_phase
+					return snapped
+			elif not _post_plant_goal_valid or raw.distance_to(_post_plant_goal) >= 2.4:
+				_post_plant_phase = candidate_phase
+				return raw
+		elif not _post_plant_goal_valid or raw.distance_to(_post_plant_goal) >= 2.4:
+			_post_plant_phase = candidate_phase
+			return raw
+	var fallback: Vector3 = compute_post_plant_patrol_offset(squad_slot, is_attacker, _post_plant_phase + 1)
+	_post_plant_phase += 1
+	return bomb_p + fallback.normalized() * 4.0
+
+func _advance_post_plant_patrol(bomb_p: Vector3, is_attacker: bool) -> void:
+	_post_plant_phase += 1
+	_post_plant_goal = _build_post_plant_goal(bomb_p, is_attacker)
+	_post_plant_hold_timer = 0.0
+	_post_plant_travel_timer = 0.0
+	_nav_refresh_timer = 0.0
+
+func _get_post_plant_anchor(bomb_p: Vector3, is_attacker: bool, delta: float = 0.0) -> Vector3:
+	var new_plant: bool = not _post_plant_goal_valid or _post_plant_bomb_pos.distance_to(bomb_p) > 0.75 or _post_plant_is_attacker != is_attacker
+	if new_plant:
+		_post_plant_bomb_pos = bomb_p
+		_post_plant_is_attacker = is_attacker
+		_post_plant_phase = 0
+		_post_plant_goal_valid = false
+		_post_plant_goal = _build_post_plant_goal(bomb_p, is_attacker)
+		_post_plant_goal_valid = true
+		_post_plant_hold_timer = 0.0
+		_post_plant_travel_timer = 0.0
+		_nav_refresh_timer = 0.0
+		return _post_plant_goal
+
+	var goal_distance: float = Vector2(_post_plant_goal.x - global_position.x, _post_plant_goal.z - global_position.z).length()
+	if goal_distance <= 1.65:
+		_post_plant_travel_timer = 0.0
+		if _post_plant_hold_timer <= 0.0:
+			_post_plant_hold_timer = randf_range(2.2, 3.6)
+		else:
+			_post_plant_hold_timer -= delta
+			if _post_plant_hold_timer <= 0.0:
+				_advance_post_plant_patrol(bomb_p, is_attacker)
+	else:
+		_post_plant_hold_timer = 0.0
+		_post_plant_travel_timer += delta
+		if _post_plant_travel_timer >= 7.5:
+			_advance_post_plant_patrol(bomb_p, is_attacker)
+	return _post_plant_goal
 
 func _pick_designated_defuser(mm: MatchManager) -> CombatBot:
 	if not is_instance_valid(mm):
@@ -288,6 +355,13 @@ func reset_bot(spawn_pos: Vector3, yaw: float, new_weapon: String, buy_cfg: Dict
 	_alert_timer = 0.0
 	_alert_target = null
 	_last_seen_target = null
+	_post_plant_bomb_pos = Vector3.ZERO
+	_post_plant_is_attacker = false
+	_post_plant_goal = Vector3.ZERO
+	_post_plant_goal_valid = false
+	_post_plant_phase = 0
+	_post_plant_hold_timer = 0.0
+	_post_plant_travel_timer = 0.0
 	_relay_cooldown = 0.0
 	_scavenge_check_timer = randf_range(0.2, 0.6)
 	_last_pos_chk = spawn_pos
@@ -707,7 +781,7 @@ func _physics_process(delta: float) -> void:
 		_last_seen_target = null
 		_plant_timer = 0.0
 		_combat_crouch = false
-		var goal: Vector3 = _get_objective_pos(mm)
+		var goal: Vector3 = _get_objective_pos(mm, delta)
 		_move_toward_point(goal, move_spd, delta)
 		if _scavenge_check_timer <= 0.0:
 			_scavenge_check_timer = 0.45
@@ -844,9 +918,10 @@ func _update_whiskers(fwd_dir: Vector3) -> void:
 
 func _move_toward_point(pt: Vector3, spd: float, delta: float) -> void:
 	_nav_refresh_timer -= delta
+	var safe_pt: Vector3 = _nav_last_goal
 	if should_refresh_nav_goal(pt, _nav_last_raw_goal, _nav_refresh_timer):
 		var nav_map: RID = get_world_3d().navigation_map
-		var safe_pt: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, pt) if nav_map.is_valid() else pt
+		safe_pt = NavigationServer3D.map_get_closest_point(nav_map, pt) if nav_map.is_valid() else pt
 		_nav.target_position = safe_pt
 		_nav_last_goal = safe_pt
 		_nav_last_raw_goal = pt
@@ -860,11 +935,14 @@ func _move_toward_point(pt: Vector3, spd: float, delta: float) -> void:
 		return
 
 	var nxt: Vector3 = _nav.get_next_path_position()
-	var d := nxt - global_position
+	var d: Vector3 = nxt - global_position
 	d.y = 0.0
-	if d.length_squared() < 0.04 and _nav.is_navigation_finished() and global_position.distance_to(safe_pt) < 1.5:
-		d = safe_pt - global_position
-		d.y = 0.0
+	var goal_delta: Vector3 = safe_pt - global_position
+	goal_delta.y = 0.0
+	# NavigationAgent can report a finished/empty path for disconnected or newly baked polygons.
+	# Keep moving toward the snapped map goal; move_and_slide + whiskers still resolve collisions.
+	if should_fallback_to_direct_goal(d.length_squared(), _nav.is_navigation_finished(), goal_delta.length_squared()):
+		d = goal_delta
 
 	if d.length_squared() > 0.16:
 		var dir := d.normalized()
@@ -895,7 +973,7 @@ func _move_toward_point(pt: Vector3, spd: float, delta: float) -> void:
 		_stuck_timer = 0.0
 		_last_pos_chk = global_position
 
-func _get_objective_pos(mm: MatchManager) -> Vector3:
+func _get_objective_pos(mm: MatchManager, delta: float = 0.0) -> Vector3:
 	var map := get_tree().get_first_node_in_group("tactical_map") as MapBuilder
 	if not is_instance_valid(map):
 		return global_position
@@ -913,11 +991,11 @@ func _get_objective_pos(mm: MatchManager) -> Vector3:
 							pusher = b
 				if pusher == self:
 					return mm.bomb_pos
-			return _get_post_plant_anchor(mm.bomb_pos, true)
+			return _get_post_plant_anchor(mm.bomb_pos, true, delta)
 		else:
 			if (not mm.defusing) and _pick_designated_defuser(mm) == self:
 				return mm.bomb_pos
-			return _get_post_plant_anchor(mm.bomb_pos, false)
+			return _get_post_plant_anchor(mm.bomb_pos, false, delta)
 	if is_instance_valid(mm) and mm.bomb_dropped and team == mm.attacking_team:
 		# Nearest alive attacking bot rushes to recover dropped C4
 		var best_bot: CombatBot = self
