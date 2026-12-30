@@ -1101,6 +1101,12 @@ func _run() -> void:
 		_check(bool(gs_v18.call("is_hud_button_visible", "fire")), "Required fire button cannot be hidden")
 		var tc_v18: Control = (load("res://scripts/ui/touch_controls.gd") as GDScript).new() as Control
 		_check(bool(tc_v18.call("_is_btn_enabled", "quick_switch")), "TouchControls enables quick_switch when visible")
+		_check(bool(tc_v18.call("_is_fire_button", "fire")) and bool(tc_v18.call("_is_fire_button", "fire_l")) and not bool(tc_v18.call("_is_fire_button", "aim")), "Both primary and left fire controls support drag-aim")
+		gs_v18.set("fire_drag_aim", true)
+		tc_v18.set("_btn_touches", {7: "fire_l"})
+		tc_v18.set("_fire_drag_touch", -1)
+		tc_v18.call("_promote_fire_drag_touch")
+		_check(int(tc_v18.get("_fire_drag_touch")) == 7, "Remaining left-fire finger inherits drag-aim after the active finger is released")
 		gs_v18.call("reset_hud_layout", false)
 		_check(not bool(tc_v18.call("_is_btn_enabled", "quick_switch")), "TouchControls hides quick_switch after reset")
 		tc_v18.free()
