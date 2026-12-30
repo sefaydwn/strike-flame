@@ -7,7 +7,8 @@ class_name FXPool
 
 const MAX_HOLES: int = 56
 const MAX_CASINGS: int = 16
-const MAX_TRACERS: int = 32
+const MAX_TRACERS: int = 24
+const MAX_ACTIVE_IMPACT_PARTICLES: int = 14
 
 static var _soft_tex: ImageTexture = null
 static var _ring_tex: ImageTexture = null
@@ -27,6 +28,7 @@ var _casings: Array[Dictionary] = []
 var _tracer_mesh: BoxMesh
 var _tracers: Array[Dictionary] = []
 var _tracer_idx: int = 0
+var _active_impact_particles: int = 0
 
 static func get_muzzle_flash_texture() -> ImageTexture:
 	if _muzzle_tex != null:
@@ -246,6 +248,11 @@ func spawn_bullet_hole(pos: Vector3, normal: Vector3) -> void:
 	h.scale = Vector3.ONE * randf_range(0.85, 1.38)
 	h.visible = true
 
+func _on_impact_particles_finished(particles: CPUParticles3D) -> void:
+	if is_instance_valid(particles):
+		particles.queue_free()
+	_active_impact_particles = maxi(_active_impact_particles - 1, 0)
+
 static func detect_surface(node: Node) -> String:
 	if not is_instance_valid(node):
 		return "concrete"
@@ -276,7 +283,10 @@ func spawn_impact_sparks(pos: Vector3, normal: Vector3, is_flesh: bool = false, 
 	var n: Vector3 = normal.normalized()
 	var is_metal: bool = (not is_flesh and surface == "metal")
 	var is_wood: bool = (not is_flesh and surface == "wood")
+	if _active_impact_particles >= MAX_ACTIVE_IMPACT_PARTICLES:
+		return
 	var p := CPUParticles3D.new()
+	_active_impact_particles += 1
 	p.one_shot = true
 	p.explosiveness = 1.0
 	var base_amt: int = 14 if is_headshot else (12 if is_metal else (8 if is_flesh else 7))
@@ -303,8 +313,8 @@ func spawn_impact_sparks(pos: Vector3, normal: Vector3, is_flesh: bool = false, 
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(p)
 	p.global_position = pos
+	p.finished.connect(_on_impact_particles_finished.bind(p))
 	p.emitting = true
-	get_tree().create_timer(0.45).timeout.connect(p.queue_free)
 
 	# Soft wall dust puff (CS2 feel, skipped on Low effect_detail)
 	if not is_flesh and lv >= 1:

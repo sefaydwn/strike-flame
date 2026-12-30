@@ -95,6 +95,9 @@ func _ready() -> void:
 		_pool_3d.append(p3)
 
 func play_2d(key: String, volume_db: float = 0.0, pitch_jitter: float = 0.03) -> void:
+	if key in ["mag_out", "mag_in", "bolt_rack", "awp_bolt", "shotgun_pump"]:
+		volume_db -= 4.0
+		pitch_jitter = minf(pitch_jitter, 0.015)
 	if not _streams.has(key) or _pool_2d.is_empty():
 		return
 	var sfx_vol := float(GameSettings.sfx_volume) if is_instance_valid(GameSettings) else 0.9

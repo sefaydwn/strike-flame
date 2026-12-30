@@ -1287,8 +1287,10 @@ func _find_target() -> Node3D:
 		var focus_count: int = 0
 		if is_instance_valid(mm):
 			for ally in mm.bots:
-				if is_instance_valid(ally) and ally != self and ally.is_alive() and ally.team == team and ally._target == candidate and ally.global_position.distance_to(candidate.global_position) <= 24.0:
+				if is_instance_valid(ally) and ally != self and ally.team == team and ally._target == candidate:
 					focus_count += 1
+					if focus_count >= 2:
+						break
 		var score: float = compute_target_score(d, alignment, candidate == _target, is_objective_actor, focus_count)
 		if score < best_score:
 			best_score = score
