@@ -109,40 +109,66 @@ def close_open_boundaries(obj):
                         component.add(linked_edge)
                         stack.append(linked_edge)
 
-        degree_by_vertex = {}
+        adjacent_edges = {}
+        material_votes = {}
         for edge in component:
             for vertex in edge.verts:
-                degree_by_vertex[vertex] = degree_by_vertex.get(vertex, 0) + 1
-        if len(component) < 3 or any(degree != 2 for degree in degree_by_vertex.values()):
+                adjacent_edges.setdefault(vertex, []).append(edge)
+            for face in edge.link_faces:
+                material_votes[face.material_index] = material_votes.get(face.material_index, 0) + 1
+        if len(component) < 3 or any(len(edges) != 2 for edges in adjacent_edges.values()):
             bm.free()
             raise RuntimeError("Open boundary is not a closed loop in " + obj.name)
 
-        material_votes = {}
-        for edge in component:
-            for face in edge.link_faces:
-                material_votes[face.material_index] = material_votes.get(face.material_index, 0) + 1
         cap_material = max(material_votes, key=material_votes.get) if material_votes else 0
-
-        cap_faces = []
-        operations = (
-            ("holes_fill", lambda: bmesh.ops.holes_fill(bm, edges=list(component), sides=0)),
-            ("edgenet_fill", lambda: bmesh.ops.edgenet_fill(bm, edges=list(component))),
-            ("contextual_create", lambda: bmesh.ops.contextual_create(bm, geom=list(component))),
-        )
-        for operation_name, operation in operations:
-            faces_before = set(bm.faces)
-            try:
-                operation()
-            except Exception as error:
-                print("  %s fallback for %s: %s" % (operation_name, obj.name, error))
-            cap_faces = [face for face in bm.faces if face not in faces_before]
-            if cap_faces:
+        start_vertex = next(iter(adjacent_edges))
+        ordered_vertices = [start_vertex]
+        current_vertex = start_vertex
+        previous_edge = None
+        for _ in range(len(component)):
+            candidates = [
+                edge for edge in adjacent_edges[current_vertex]
+                if edge is not previous_edge
+            ]
+            if not candidates:
                 break
-        if not cap_faces:
-            bm.free()
-            raise RuntimeError("Could not cap an open boundary in " + obj.name)
-        for face in cap_faces:
-            face.material_index = cap_material
+            next_edge = candidates[0]
+            next_vertex = next(vertex for vertex in next_edge.verts if vertex is not current_vertex)
+            if next_vertex is start_vertex:
+                break
+            ordered_vertices.append(next_vertex)
+            previous_edge = next_edge
+            current_vertex = next_vertex
+
+        cap_face = None
+        if len(ordered_vertices) == len(component):
+            try:
+                cap_face = bm.faces.new(ordered_vertices)
+                cap_face.material_index = cap_material
+            except ValueError:
+                cap_face = None
+
+        if cap_face is None:
+            cap_faces = []
+            operations = (
+                lambda: bmesh.ops.holes_fill(bm, edges=list(component), sides=0),
+                lambda: bmesh.ops.edgenet_fill(bm, edges=list(component)),
+                lambda: bmesh.ops.contextual_create(bm, geom=list(component)),
+            )
+            for operation in operations:
+                faces_before = set(bm.faces)
+                try:
+                    operation()
+                except Exception as error:
+                    print("  cap fallback for %s: %s" % (obj.name, error))
+                cap_faces = [face for face in bm.faces if face not in faces_before]
+                if cap_faces:
+                    break
+            if not cap_faces:
+                bm.free()
+                raise RuntimeError("Could not cap an open boundary in " + obj.name)
+            for face in cap_faces:
+                face.material_index = cap_material
         filled_loops += 1
 
     bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
