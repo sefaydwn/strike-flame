@@ -112,6 +112,8 @@ func _check_tactical_arms(path: String) -> void:
 	var sleeves_surfaces: int = 0
 	var textured_sleeve_surfaces: int = 0
 	var sleeve_vertices: int = 0
+	var glove_surfaces: int = 0
+	var textured_glove_surfaces: int = 0
 	for child in meshes:
 		var mesh_instance: MeshInstance3D = child as MeshInstance3D
 		if mesh_instance == null or mesh_instance.mesh == null:
@@ -129,12 +131,19 @@ func _check_tactical_arms(path: String) -> void:
 				var surface_material: Material = mesh_instance.mesh.surface_get_material(surface_index)
 				if surface_material is StandardMaterial3D and (surface_material as StandardMaterial3D).albedo_texture != null:
 					textured_sleeve_surfaces += 1
+		if mesh_name.contains("phoenixtacticalgloves"):
+			glove_surfaces = mesh_instance.mesh.get_surface_count()
+			for surface_index in range(glove_surfaces):
+				var glove_material: Material = mesh_instance.mesh.surface_get_material(surface_index)
+				if glove_material is StandardMaterial3D and (glove_material as StandardMaterial3D).albedo_texture != null:
+					textured_glove_surfaces += 1
 	for child in inst.find_children("*", "Skeleton3D", true, false):
 		skeleton = child as Skeleton3D
 		break
 	_check(meshes.size() == 2, "Tactical first-person rig contains only sleeve and glove meshes (got %d)" % meshes.size())
 	_check(sleeves_found and gloves_found, "Tactical first-person rig keeps named sleeves and gloves")
 	_check(sleeves_surfaces >= 2 and textured_sleeve_surfaces >= 2 and sleeve_vertices > 525, "Phoenix viewmodel uses real textured sleeves and forearm geometry (surfaces=%d, textured=%d, verts=%d)" % [sleeves_surfaces, textured_sleeve_surfaces, sleeve_vertices])
+	_check(glove_surfaces >= 1 and textured_glove_surfaces >= 1, "Phoenix viewmodel keeps textured full-finger gloves (surfaces=%d, textured=%d)" % [glove_surfaces, textured_glove_surfaces])
 	_check(skeleton != null and skeleton.find_bone("LeftArm") >= 0 and skeleton.find_bone("RightArm") >= 0 and skeleton.find_bone("LeftHand") >= 0 and skeleton.find_bone("RightHand") >= 0, "Tactical first-person rig preserves both arm and hand bones")
 	inst.free()
 
