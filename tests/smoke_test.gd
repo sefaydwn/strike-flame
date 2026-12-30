@@ -517,6 +517,12 @@ func _run() -> void:
 	_check(str(_cb_scr.call("choose_tactical_grenade", 18.0)) == "flashbang", "Bots choose flash entry at medium range")
 	_check(str(_cb_scr.call("choose_tactical_grenade", 24.0)) == "smoke_grenade", "Bots choose smoke for long-range lane denial")
 	_check(is_equal_approx(float(_pc_scr.call("compute_crosshair_bloom", 0.8, 0.6)), 1.4), "Dynamic crosshair combines movement and recent firing bloom")
+	var diagonal_velocity: Vector2 = _pc_scr.call("compute_horizontal_velocity", Vector2.ZERO, Vector2(1.0, 1.0), 6.0, 30.0, 1.0) as Vector2
+	_check(is_equal_approx(diagonal_velocity.length(), 6.0), "Diagonal player movement is capped to the same speed as straight movement")
+	var reverse_velocity: Vector2 = _pc_scr.call("compute_horizontal_velocity", Vector2(6.0, 0.0), Vector2(-1.0, 0.0), 6.0, 30.0, 0.1) as Vector2
+	_check(reverse_velocity.x < 6.0 and reverse_velocity.x > 2.9, "Counter-strafe decelerates and reverses through a controlled acceleration limit")
+	var released_velocity: Vector2 = _pc_scr.call("compute_horizontal_velocity", Vector2(3.0, 4.0), Vector2.ZERO, 6.0, 30.0, 0.1) as Vector2
+	_check(is_equal_approx(released_velocity.length(), 2.0), "Movement release applies consistent vector deceleration")
 	var wr_test: GDScript = load("res://scripts/player/weapon_rig.gd") as GDScript
 	var run_pose: float = float(wr_test.call("compute_sprint_factor", 4.4, false, false, false, false))
 	var ads_pose: float = float(wr_test.call("compute_sprint_factor", 4.4, false, true, false, false))

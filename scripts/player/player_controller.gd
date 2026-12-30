@@ -42,6 +42,11 @@ static func get_effective_move_speed(weapon_data: Dictionary, walking: bool = fa
 static func compute_crosshair_bloom(movement_bloom: float, shot_bloom: float) -> float:
 	return clampf(maxf(movement_bloom, 0.0) + maxf(shot_bloom, 0.0), 0.0, 3.25)
 
+static func compute_horizontal_velocity(current: Vector2, input_direction: Vector2, max_speed: float, acceleration: float, delta: float) -> Vector2:
+	var direction: Vector2 = input_direction.normalized() if input_direction.length_squared() > 1.0 else input_direction
+	var target_velocity: Vector2 = direction * maxf(max_speed, 0.0)
+	return current.move_toward(target_velocity, maxf(acceleration, 0.0) * maxf(delta, 0.0))
+
 var team := 0 # 0=Alpha (CT), 1=Bravo (T)
 var health := 100
 var armor := 0
@@ -913,9 +918,10 @@ func _physics_process(delta: float) -> void:
 	var dir := (global_basis * Vector3(in_vec.x, 0, in_vec.y)).normalized()
 	var w := WeaponDB.get_weapon(active_weapon_id())
 	var max_spd := get_effective_move_speed(w, Input.is_action_pressed("walk"), _crouching, _scope_level > 0)
-	var accel := GROUND_ACCELERATION if grounded else AIR_ACCELERATION
-	velocity.x = move_toward(velocity.x, dir.x * max_spd, accel * delta)
-	velocity.z = move_toward(velocity.z, dir.z * max_spd, accel * delta)
+	var accel: float = GROUND_ACCELERATION if grounded else AIR_ACCELERATION
+	var horizontal_velocity: Vector2 = compute_horizontal_velocity(Vector2(velocity.x, velocity.z), Vector2(dir.x, dir.z), max_spd, accel, delta)
+	velocity.x = horizontal_velocity.x
+	velocity.z = horizontal_velocity.y
 	var step_dy: float = _move_and_step(delta, 0.48)
 	if step_dy > 0.015:
 		_stair_eye_offset = clampf(_stair_eye_offset - step_dy, -0.45, 0.35)
