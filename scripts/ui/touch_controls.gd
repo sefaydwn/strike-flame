@@ -226,7 +226,7 @@ func _on_touch_down(idx: int, pos: Vector2) -> void:
 			best_key = key
 	if not best_key.is_empty():
 		_btn_touches[idx] = best_key
-		if best_key == "fire":
+		if _is_fire_button(best_key) and _fire_drag_touch == -1:
 			_fire_drag_touch = idx
 		_handle_btn(best_key, true)
 		queue_redraw()
@@ -247,6 +247,9 @@ func _is_btn_enabled(key: String) -> bool:
 		return GameSettings.is_hud_button_visible(key)
 	return not (key in ["quick_switch", "knife", "drop", "nade_next"])
 
+func _is_fire_button(key: String) -> bool:
+	return key == "fire" or key == "fire_l"
+
 func _on_touch_up(idx: int) -> void:
 	if idx == _joy_touch:
 		_joy_touch = -1
@@ -262,6 +265,13 @@ func _on_touch_up(idx: int) -> void:
 		var key: String = str(_btn_touches[idx])
 		_btn_touches.erase(idx)
 		_handle_btn(key, false)
+		# If two fire buttons are held, promote the remaining finger so drag-aim
+		# stays active until the last fire touch is released.
+		if _fire_drag_touch == -1 and is_instance_valid(GameSettings) and GameSettings.fire_drag_aim:
+			for raw_idx in _btn_touches:
+				if _is_fire_button(str(_btn_touches[raw_idx])):
+					_fire_drag_touch = int(raw_idx)
+					break
 		queue_redraw()
 
 func _update_joy(pos: Vector2) -> void:
