@@ -68,6 +68,7 @@ func _ready() -> void:
 	add_child(disc)
 
 	# 2. Shared unshaded additive billboard flame material (lightweight GL Compatibility cost)
+	var fx_lv: int = GameSettings.effect_detail if is_instance_valid(GameSettings) else 2
 	_flame_mat = StandardMaterial3D.new()
 	_flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_flame_mat.albedo_texture = FXPool.get_muzzle_flash_texture()
@@ -110,7 +111,6 @@ func _ready() -> void:
 	add_child(_particles)
 
 	# 4. Warm flickering glow light (capped for mobile GL Compatibility shader budget)
-	var fx_lv: int = GameSettings.effect_detail if is_instance_valid(GameSettings) else 2
 	var light_limit: int = 0 if fx_lv == 0 else (1 if fx_lv == 1 else 2)
 	if active_lights < light_limit:
 		_light = OmniLight3D.new()
