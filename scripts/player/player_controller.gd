@@ -87,6 +87,7 @@ var _defusing := false
 var _planting: bool = false
 var _prev_slot: String = "secondary"
 var _cooking_grenade: bool = false
+var _grenade_armed: bool = false
 var _nade_arc_dots: Array[MeshInstance3D] = []
 var _can_plant_here := false
 var _can_defuse_here := false
@@ -361,6 +362,7 @@ func cancel_grenade_aim() -> void:
 
 func set_grenade_aiming(active: bool) -> void:
 	if active:
+		_grenade_armed = false
 		if _spectating or _planting or _defusing:
 			return
 		if int(grenades.get(selected_grenade, 0)) <= 0:
@@ -511,6 +513,7 @@ func cycle_grenade() -> String:
 		var cand: String = order[(cur_idx + i) % order.size()]
 		if int(grenades.get(cand, 0)) > 0:
 			selected_grenade = cand
+			_grenade_armed = false
 			AudioManager.play_2d("ui_click", -6.0, 0.05)
 			return selected_grenade
 	return selected_grenade
@@ -713,24 +716,49 @@ func apply_gyro(ang_vel: Vector3, delta: float) -> void:
 	rotate_y(look_rate.x * delta)
 	head.rotation.x = clampf(head.rotation.x + look_rate.y * delta, deg_to_rad(-84), deg_to_rad(84))
 
+static func resolve_grenade_throw_id(preferred_id: String, grenade_counts: Dictionary) -> String:
+	return preferred_id if int(grenade_counts.get(preferred_id, 0)) > 0 else ""
+
+func get_available_grenades() -> Array[String]:
+	var available: Array[String] = []
+	for grenade_id in ["he_grenade", "flashbang", "smoke_grenade", "molotov"]:
+		if int(grenades.get(grenade_id, 0)) > 0:
+			available.append(grenade_id)
+	return available
+
+func arm_grenade(grenade_id: String) -> bool:
+	if _spectating or _planting or _defusing or int(grenades.get(grenade_id, 0)) <= 0:
+		return false
+	selected_grenade = grenade_id
+	_grenade_armed = true
+	_cooking_grenade = false
+	_hide_nade_arc()
+	return true
+
+func throw_armed_grenade() -> bool:
+	if not _grenade_armed:
+		return false
+	_grenade_armed = false
+	throw_grenade()
+	return true
+
 func throw_grenade() -> void:
 	if _spectating:
 		return
-	if int(grenades.get(selected_grenade, 0)) <= 0:
-		for k in ["he_grenade", "flashbang", "smoke_grenade", "molotov"]:
-			if int(grenades.get(k, 0)) > 0:
-				selected_grenade = k
-				break
-	if int(grenades.get(selected_grenade, 0)) <= 0:
+	var throw_id: String = resolve_grenade_throw_id(selected_grenade, grenades)
+	if throw_id.is_empty():
+		_grenade_armed = false
 		return
+	selected_grenade = throw_id
+	_grenade_armed = false
 	var g := GrenadeEntity.new()
-	g.kind = selected_grenade
+	g.kind = throw_id
 	g.owner_actor = self
 	g.owner_team = team
 	get_tree().current_scene.add_child(g)
 	g.global_position = camera.global_position - camera.global_basis.z * 0.6
 	g.linear_velocity = -camera.global_basis.z * 14.5 + Vector3.UP * 4.0 + velocity * 0.25
-	grenades[selected_grenade] = 0
+	grenades[throw_id] = 0
 	AudioManager.play_2d("grenade_pin", -4.0, 0.04)
 	health_changed.emit(health, armor, has_helmet)
 

@@ -20,6 +20,10 @@ var _joy_vec: Vector2 = Vector2.ZERO
 var _look_touch: int = -1
 var _btn_touches: Dictionary = {} # touch_idx -> action_name
 var _fire_drag_touch: int = -1
+var _grenade_select_touch: int = -1
+var _grenade_select_origin: Vector2 = Vector2.ZERO
+var _grenade_wheel_open: bool = false
+var _grenade_wheel_selected: String = ""
 var _last_ui_sig: String = ""
 var _gyro_filtered: Vector3 = Vector3.ZERO
 var _gyro_filter_ready: bool = false
@@ -75,6 +79,9 @@ func _release_all() -> void:
 	_joy_touch = -1
 	_look_touch = -1
 	_fire_drag_touch = -1
+	_grenade_select_touch = -1
+	_grenade_wheel_open = false
+	_grenade_wheel_selected = ""
 	_joy_vec = Vector2.ZERO
 	_btn_touches.clear()
 	for a in ["move_left", "move_right", "move_forward", "move_back", "fire", "use", "walk"]:
@@ -119,7 +126,9 @@ func _input(event: InputEvent) -> void:
 		else:
 			_on_touch_up(event.index)
 	elif event is InputEventScreenDrag:
-		if event.index == _joy_touch:
+		if event.index == _grenade_select_touch:
+			_update_grenade_wheel(event.position)
+		elif event.index == _joy_touch:
 			_update_joy(event.position)
 		elif event.index == _look_touch:
 			player.apply_look_delta(event.relative, true)
@@ -166,6 +175,29 @@ static func get_default_radius_frac(key: String) -> float:
 
 static func get_button_label(key: String) -> String:
 	return str(BTN_LABELS.get(key, key.to_upper()))
+
+static func get_grenade_wheel_choice(direction: Vector2, available: Array[String]) -> String:
+	if available.is_empty() or direction.length_squared() < 0.01:
+		return ""
+	var angle: float = fposmod(atan2(direction.y, direction.x), TAU)
+	var slots: Array[Dictionary] = [
+		{"id": "flashbang", "angle": 0.0},
+		{"id": "smoke_grenade", "angle": PI * 0.5},
+		{"id": "molotov", "angle": PI},
+		{"id": "he_grenade", "angle": PI * 1.5},
+	]
+	var best_id: String = ""
+	var best_diff: float = TAU
+	for slot in slots:
+		var grenade_id: String = str(slot["id"])
+		if not available.has(grenade_id):
+			continue
+		var diff: float = absf(angle_difference(angle, float(slot["angle"])))
+		if diff < best_diff:
+			best_diff = diff
+			best_id = grenade_id
+	return best_id
+
 
 func _btn_center(key: String, sr: Rect2) -> Vector2:
 	var p: Vector2 = get_default_norm_pos(key)
@@ -240,7 +272,11 @@ func _on_touch_down(idx: int, pos: Vector2) -> void:
 		_btn_touches[idx] = best_key
 		if _is_fire_button(best_key) and _fire_drag_touch == -1:
 			_fire_drag_touch = idx
-		_handle_btn(best_key, true)
+		if best_key == "grenade":
+			_grenade_select_touch = idx
+			_begin_grenade_wheel(pos, sr)
+		else:
+			_handle_btn(best_key, true)
 		queue_redraw()
 		return
 	var norm: Vector2 = (pos - sr.position) / sr.size
@@ -284,11 +320,39 @@ func _on_touch_up(idx: int) -> void:
 	if _btn_touches.has(idx):
 		var key: String = str(_btn_touches[idx])
 		_btn_touches.erase(idx)
-		_handle_btn(key, false)
+		if key == "grenade":
+			_finish_grenade_wheel()
+			_grenade_select_touch = -1
+		else:
+			_handle_btn(key, false)
 		# If two fire buttons are held, promote the remaining finger so drag-aim
 		# stays active until the last fire touch is released.
 		_promote_fire_drag_touch()
 		queue_redraw()
+
+func _begin_grenade_wheel(_touch_pos: Vector2, sr: Rect2) -> void:
+	_grenade_wheel_open = true
+	_grenade_select_origin = _btn_center("grenade", sr)
+	var available: Array[String] = player.get_available_grenades()
+	_grenade_wheel_selected = player.selected_grenade if available.has(player.selected_grenade) else (available[0] if not available.is_empty() else "")
+	queue_redraw()
+
+func _update_grenade_wheel(pos: Vector2) -> void:
+	if not _grenade_wheel_open or not is_instance_valid(player):
+		return
+	var direction: Vector2 = pos - _grenade_select_origin
+	if direction.length() < _btn_rad("grenade", SAFE.get_rect(get_viewport_rect().size)) * 1.05:
+		return
+	var choice: String = get_grenade_wheel_choice(direction, player.get_available_grenades())
+	if not choice.is_empty():
+		_grenade_wheel_selected = choice
+	queue_redraw()
+
+func _finish_grenade_wheel() -> void:
+	if _grenade_wheel_open and is_instance_valid(player) and not _grenade_wheel_selected.is_empty():
+		player.arm_grenade(_grenade_wheel_selected)
+	_grenade_wheel_open = false
+	queue_redraw()
 
 func _update_joy(pos: Vector2) -> void:
 	var sr: Rect2 = SAFE.get_rect(get_viewport_rect().size)
@@ -310,7 +374,10 @@ func _handle_btn(key: String, down: bool) -> void:
 	match key:
 		"fire", "fire_l":
 			if down:
-				player.set_touch_firing(true)
+				if player.throw_armed_grenade():
+					player.set_touch_firing(false)
+				else:
+					player.set_touch_firing(true)
 			else:
 				if not _btn_touches.values().has("fire") and not _btn_touches.values().has("fire_l"):
 					player.set_touch_firing(false)
@@ -332,7 +399,11 @@ func _handle_btn(key: String, down: bool) -> void:
 			if down:
 				player.start_reload()
 		"grenade":
-			player.set_grenade_aiming(down)
+			if down:
+				var sr: Rect2 = SAFE.get_rect(get_viewport_rect().size)
+				_begin_grenade_wheel(_btn_center("grenade", sr), sr)
+			else:
+				_finish_grenade_wheel()
 		"inspect":
 			if down:
 				player.start_inspect()
@@ -350,6 +421,41 @@ func _handle_btn(key: String, down: bool) -> void:
 		"nade_next":
 			if down:
 				player.cycle_grenade()
+
+func _draw_grenade_wheel(hud_font: Font, sr: Rect2) -> void:
+	if not _grenade_wheel_open or not is_instance_valid(player):
+		return
+	var base_r: float = _btn_rad("grenade", sr)
+	var wheel_r: float = base_r * 2.35
+	var center: Vector2 = _grenade_select_origin
+	var order: Array[Dictionary] = [
+		{"id": "he_grenade", "dir": Vector2.UP, "label": "EL"},
+		{"id": "flashbang", "dir": Vector2.RIGHT, "label": "FLAŞ"},
+		{"id": "smoke_grenade", "dir": Vector2.DOWN, "label": "SİS"},
+		{"id": "molotov", "dir": Vector2.LEFT, "label": "MOLOTOV"},
+	]
+	var available: Array[String] = player.get_available_grenades()
+	draw_circle(center, wheel_r * 1.42, Color(0.025, 0.045, 0.075, 0.88))
+	draw_arc(center, wheel_r * 1.42, 0.0, TAU, 64, Color("#3de89a", 0.88), 2.4)
+	for slot in order:
+		var grenade_id: String = str(slot["id"])
+		var slot_center: Vector2 = center + (slot["dir"] as Vector2) * wheel_r
+		var owned: bool = available.has(grenade_id)
+		var selected: bool = _grenade_wheel_selected == grenade_id
+		var accent: Color = Color("#3de89a") if selected else Color("#93a9bc")
+		draw_circle(slot_center, base_r * 0.72, Color(0.08, 0.16, 0.20, 0.96) if owned else Color(0.06, 0.07, 0.09, 0.78))
+		draw_arc(slot_center, base_r * 0.72, 0.0, TAU, 32, Color(accent, 0.98 if selected else (0.68 if owned else 0.22)), 3.0 if selected else 1.6)
+		var tex: Texture2D = _nade_icons.get(grenade_id) as Texture2D
+		if tex != null:
+			var icon_size: float = base_r * 0.76
+			draw_texture_rect(tex, Rect2(slot_center - Vector2.ONE * icon_size * 0.5, Vector2.ONE * icon_size), false, Color.WHITE if owned else Color(0.45, 0.48, 0.52, 0.55))
+		var label: String = str(slot["label"])
+		draw_string(hud_font, slot_center + Vector2(-base_r, base_r * 0.98), label, HORIZONTAL_ALIGNMENT_CENTER, base_r * 2.0, 9, Color(accent, 1.0 if owned else 0.38))
+		if owned:
+			var count_pos: Vector2 = slot_center + Vector2(base_r * 0.48, -base_r * 0.48)
+			draw_circle(count_pos, 8.0, Color("#10221d"))
+			draw_string(hud_font, count_pos + Vector2(-4.0, 3.5), str(int(player.grenades.get(grenade_id, 0))), HORIZONTAL_ALIGNMENT_CENTER, 8.0, 9, Color.WHITE)
+	draw_string(hud_font, center + Vector2(-base_r * 1.7, base_r * 0.35), "KAYDIR • SEÇ", HORIZONTAL_ALIGNMENT_CENTER, base_r * 3.4, 10, Color("#e4f5f0"))
 
 func _draw() -> void:
 	var sr: Rect2 = SAFE.get_rect(get_viewport_rect().size)
@@ -439,3 +545,5 @@ func _draw() -> void:
 			draw_circle(bc, 10.5, Color(UITheme.SO2_DARK_OPT.r, UITheme.SO2_DARK_OPT.g, UITheme.SO2_DARK_OPT.b, 0.92 * op))
 			draw_arc(bc, 10.5, 0.0, TAU, 16, Color(Color("#3de89a"), 0.85 * op), 1.4)
 			draw_string(hud_font, bc + Vector2(-6.0, 4.5), str(total_nades), HORIZONTAL_ALIGNMENT_CENTER, 12.0, 11, Color(1.0, 1.0, 1.0, op))
+
+	_draw_grenade_wheel(hud_font, sr)

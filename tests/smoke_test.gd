@@ -921,6 +921,17 @@ func _run() -> void:
 	var pl_script: GDScript = load("res://scripts/player/player_controller.gd") as GDScript
 	_check(bool(pl_script.call("is_knife_backstab", Vector3(0.0, 0.0, -1.0), Vector3(0.0, 0.0, -1.0))), "Knife backstab detects attack from behind")
 	_check(not bool(pl_script.call("is_knife_backstab", Vector3(0.0, 0.0, -1.0), Vector3(0.0, 0.0, 1.0))), "Knife backstab rejects frontal attack")
+	var grenade_counts: Dictionary = {"he_grenade": 0, "flashbang": 1, "smoke_grenade": 1, "molotov": 0}
+	_check(str(pl_script.call("resolve_grenade_throw_id", "he_grenade", grenade_counts)).is_empty(), "Grenade throw never silently switches to another owned grenade")
+	_check(str(pl_script.call("resolve_grenade_throw_id", "flashbang", grenade_counts)) == "flashbang", "Grenade throw keeps the explicitly selected type")
+	var touch_script: GDScript = load("res://scripts/ui/touch_controls.gd") as GDScript
+	var available_nades: Array[String] = ["he_grenade", "flashbang", "smoke_grenade", "molotov"]
+	_check(str(touch_script.call("get_grenade_wheel_choice", Vector2.RIGHT, available_nades)) == "flashbang", "Grenade wheel right swipe selects flashbang")
+	_check(str(touch_script.call("get_grenade_wheel_choice", Vector2.DOWN, available_nades)) == "smoke_grenade", "Grenade wheel down swipe selects smoke")
+	_check(str(touch_script.call("get_grenade_wheel_choice", Vector2.LEFT, available_nades)) == "molotov", "Grenade wheel left swipe selects molotov")
+	_check(str(touch_script.call("get_grenade_wheel_choice", Vector2.UP, available_nades)) == "he_grenade", "Grenade wheel up swipe selects HE")
+	_check(str(touch_script.call("get_grenade_wheel_choice", Vector2.RIGHT, ["he_grenade", "molotov"])) == "he_grenade", "Grenade wheel never selects an unowned grenade")
+
 	_check(dummy_p.has_method("quick_switch") and dummy_p.has_method("drop_primary_weapon") and dummy_p.has_method("set_grenade_aiming"), "PlayerController exposes Q-switch, drop, and grenade arc API")
 	# v0.15.0: Bot economy, post-plant coordination, scavenging & callout relay
 	var wdb_s: GDScript = load("res://scripts/autoload/weapon_db.gd") as GDScript
