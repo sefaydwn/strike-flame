@@ -28,38 +28,3 @@ Synthesized from Godot 4 agent-skill patterns (`AGENTS.md` standard, `awesome-ga
 3. **Mobile GL Compatibility Frame & VRAM Budget**: Fixed `1280×720` (`canvas_items`, `expand`), `msaa_3d=0`, zero-shader `apply_lite_glass()` on active HUD (`make_fullscreen_blur()` only on hidden modals), `effect_detail`-scaled smoke puffs (`10/13/16`) and sparks, `512px–1024px` PBR textures, and `assets/` kept `<= 75 MB` (`~68 MB` with 7 GLB maps).
 4. **Data-Driven Design & Deterministic Headless Loop**: Single source of truth in `WeaponDB`, user-supplied 3D maps only (`SandstoneMap` + `ImportedMap` — never procedural maps), automatic `_move_and_step` stair climbing, and one-command headless verification via `tests/smoke_test.gd` (mirrored by `.github/workflows/godot-validate.yml` on every push to `main`).
 5. **Living Repo Memory**: Whenever a new bug pattern or pipeline pitfall is solved, add **one terse rule** to the matching Tier-2 skill—not a paragraph to `AGENTS.md`.
-
----
-name: godot-gdscript-patterns
-description: Master Godot 4 GDScript patterns including signals, scenes, state machines, and optimization. Use when building Godot games, implementing game systems, or learning GDScript best practices.
----
-
-# Godot GDScript Patterns
-
-Production patterns for Godot 4.x game development with GDScript, covering architecture, signals, scenes, and optimization.
-
-## Use this skill when
-
-- Building games with Godot 4
-- Implementing game systems in GDScript
-- Designing scene architecture
-- Managing game state
-- Optimizing GDScript performance
-- Learning Godot best practices
-
-## Do not use this skill when
-
-- The task is unrelated to godot gdscript patterns
-- You need a different domain or tool outside this scope
-
-## Instructions
-
-- Clarify goals, constraints, and required inputs.
-- Apply relevant best practices and validate outcomes.
-- Provide actionable steps and verification.
-- Follow strict GDScript example style: avoid inferred assignment and declare variables, constants, parameters, and return types explicitly.
-- If detailed examples are required, open `resources/implementation-playbook.md`.
-
-## Resources
-
-- `resources/implementation-playbook.md` for detailed patterns and examples.
