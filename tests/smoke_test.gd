@@ -497,6 +497,10 @@ func _run() -> void:
 	var carrier_left: Vector3 = _cb_scr.call("compute_carrier_support_offset", 0, Vector3(0.0, 0.0, -1.0)) as Vector3
 	var carrier_right: Vector3 = _cb_scr.call("compute_carrier_support_offset", 1, Vector3(0.0, 0.0, -1.0)) as Vector3
 	_check(carrier_left.distance_to(carrier_right) > 4.5 and carrier_left.z > 0.0 and carrier_right.z > 0.0, "Carrier support bots form a spaced trailing line")
+	var site_choice: String = str(_cb_scr.call("select_nearest_site", {"A": Vector3(0.0, 0.0, 0.0), "B": Vector3(10.0, 0.0, 10.0)}, Vector3(8.5, 0.0, 9.0), "A"))
+	_check(site_choice == "B", "Support formation follows the carrier's nearest bombsite")
+	var fallback_site: String = str(_cb_scr.call("select_nearest_site", {}, Vector3.ZERO, "A"))
+	_check(fallback_site == "", "Nearest-site selection safely handles maps without bombsite data")
 	_check(str(_cb_scr.call("choose_locomotion_animation", 0.0, "Walk", "Run", "Idle")) == "Idle", "Bot uses embedded idle animation while stationary")
 	_check(str(_cb_scr.call("choose_locomotion_animation", 1.6, "Walk", "Run", "Idle")) == "Walk", "Bot uses embedded walk animation at patrol speed")
 	_check(str(_cb_scr.call("choose_locomotion_animation", 3.8, "Walk", "Run", "Idle")) == "Run", "Bot uses embedded run animation at high speed")

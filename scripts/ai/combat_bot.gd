@@ -268,6 +268,18 @@ static func compute_carrier_support_offset(slot: int, route_forward: Vector3) ->
 	var side_sign: float = 1.0 if posmod(slot, 2) == 0 else -1.0
 	return -forward * depth + right * lateral * side_sign
 
+static func select_nearest_site(site_positions: Dictionary, from_position: Vector3, fallback_site: String = "A") -> String:
+	var best_site: String = fallback_site if site_positions.has(fallback_site) else ""
+	var best_distance: float = INF
+	for raw_key in site_positions:
+		var key: String = str(raw_key)
+		var site_pos: Vector3 = site_positions[raw_key] as Vector3
+		var distance: float = from_position.distance_to(site_pos)
+		if distance < best_distance:
+			best_distance = distance
+			best_site = key
+	return best_site
+
 static func choose_locomotion_animation(speed: float, walk_name: String, run_name: String, idle_name: String) -> String:
 	if speed > 2.8 and not run_name.is_empty():
 		return run_name
@@ -1152,6 +1164,15 @@ func _move_toward_point(pt: Vector3, spd: float, delta: float) -> void:
 		_stuck_timer = 0.0
 		_last_pos_chk = global_position
 
+func _has_friendly_bomb_carrier(mm: MatchManager) -> bool:
+	if not is_instance_valid(mm) or mm.bomb_planted or mm.bomb_dropped:
+		return false
+	if not is_instance_valid(mm.bomb_carrier) or mm.bomb_carrier == self or not (mm.bomb_carrier is Node3D):
+		return false
+	var carrier_node: Node3D = mm.bomb_carrier as Node3D
+	var carrier_team: Variant = carrier_node.get("team")
+	return carrier_team != null and int(carrier_team) == team
+
 func _get_objective_pos(mm: MatchManager, delta: float = 0.0) -> Vector3:
 	var map := get_tree().get_first_node_in_group("tactical_map") as MapBuilder
 	if not is_instance_valid(map):
@@ -1187,7 +1208,7 @@ func _get_objective_pos(mm: MatchManager, delta: float = 0.0) -> Vector3:
 					best_bot = b
 		if best_bot == self:
 			return mm.dropped_bomb_pos
-	if not (is_instance_valid(mm) and mm.bomb_carrier == self):
+	if not (is_instance_valid(mm) and mm.bomb_carrier == self) and not _has_friendly_bomb_carrier(mm):
 		var dw_scav: DroppedWeapon = _find_upgrade_weapon()
 		if dw_scav != null:
 			return dw_scav.global_position
@@ -1203,7 +1224,13 @@ func _get_objective_pos(mm: MatchManager, delta: float = 0.0) -> Vector3:
 		var carrier: Node3D = mm.bomb_carrier as Node3D
 		var carrier_team: Variant = carrier.get("team")
 		if carrier_team != null and int(carrier_team) == team:
-			var route_forward: Vector3 = site_pt - carrier.global_position
+			var carrier_site: String = ""
+			if carrier is CombatBot:
+				carrier_site = (carrier as CombatBot).assigned_site
+			else:
+				carrier_site = select_nearest_site(sites, carrier.global_position, sk)
+			var carrier_site_pt: Vector3 = sites.get(carrier_site, site_pt) as Vector3
+			var route_forward: Vector3 = carrier_site_pt - carrier.global_position
 			var support_goal: Vector3 = carrier.global_position + compute_carrier_support_offset(squad_slot, route_forward)
 			var nav_map: RID = get_world_3d().navigation_map
 			if nav_map.is_valid() and NavigationServer3D.map_get_iteration_id(nav_map) > 0:
