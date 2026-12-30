@@ -836,6 +836,15 @@ func _run() -> void:
 	mm_bots.clear()
 
 	var cb_script: GDScript = load("res://scripts/ai/combat_bot.gd") as GDScript
+	var phase_first: float = float(cb_script.call("get_retarget_stagger", 0, 0))
+	var phase_second: float = float(cb_script.call("get_retarget_stagger", 0, 1))
+	var phase_other_team: float = float(cb_script.call("get_retarget_stagger", 1, 0))
+	_check(phase_first < phase_second and phase_second < phase_other_team and phase_other_team <= 0.315, "Bot perception scans start staggered across team slots")
+	var scan_interval: float = float(cb_script.call("get_retarget_interval", 1, 2))
+	_check(scan_interval >= 0.42 and scan_interval <= 0.495, "Bot target retarget interval stays inside the mobile CPU budget")
+	_check(not bool(cb_script.call("should_refresh_los", false, 0.08)) and bool(cb_script.call("should_refresh_los", true, 0.08)) and bool(cb_script.call("should_refresh_los", false, 0.0)), "Bot LOS raycasts refresh only on target change or cache expiry")
+	_check(not bool(cb_script.call("should_refresh_nav_goal", Vector3(1, 0, 1), Vector3(1, 0, 1), 0.20)), "Stable bot objective reuses cached NavMesh snap")
+	_check(bool(cb_script.call("should_refresh_nav_goal", Vector3(1, 0, 1), Vector3(1, 0, 1), 0.0)) and bool(cb_script.call("should_refresh_nav_goal", Vector3(1.6, 0, 1), Vector3(1, 0, 1), 0.20)), "Bot NavMesh snap refreshes on timer expiry or meaningful goal movement")
 	var ring_atk_ok: bool = true
 	var ring_def_ok: bool = true
 	var seen_atk: Array[Vector3] = []

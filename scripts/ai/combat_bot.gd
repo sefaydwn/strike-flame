@@ -45,6 +45,9 @@ var _gait := 0.0
 var _step_timer := 0.25
 var _retarget_timer := 0.0
 var _target: Node3D
+var _target_los_timer: float = 0.0
+var _target_los_cached: bool = false
+var _los_cached_target: Node3D = null
 var _shot_timer := 0.5
 var _burst_left := 0
 var _strafe_dir := 1.0
@@ -60,6 +63,7 @@ var _combat_crouch: bool = false
 var _crouch_timer: float = 0.0
 var _nav_refresh_timer: float = 0.0
 var _nav_last_goal := Vector3(9999, 9999, 9999)
+var _nav_last_raw_goal := Vector3(9999, 9999, 9999)
 var _whisker_frame: int = 0
 var _whisker_steer := Vector3.ZERO
 var _stuck_timer: float = 0.0
@@ -106,6 +110,7 @@ func _ready() -> void:
 
 	_build_character_visual()
 	_equip_weapon_visual(weapon_id)
+	_retarget_timer = get_retarget_stagger(team, squad_slot)
 	_strafe_dir = -1.0 if (randi() % 2 == 0) else 1.0
 
 func is_alive() -> bool:
@@ -170,6 +175,18 @@ func notify_ally_callout(pos: Vector3, source: Node3D = null) -> void:
 	_alert_timer = maxf(_alert_timer, 2.5)
 	if is_instance_valid(source):
 		_alert_target = source
+
+static func get_retarget_stagger(team_id: int, slot: int) -> float:
+	return float(posmod(team_id * 5 + slot, 10)) * 0.035
+
+static func get_retarget_interval(team_id: int, slot: int) -> float:
+	return 0.42 + float(posmod(team_id * 5 + slot, 4)) * 0.025
+
+static func should_refresh_los(target_changed: bool, timer: float) -> bool:
+	return target_changed or timer <= 0.0
+
+static func should_refresh_nav_goal(goal: Vector3, cached_goal: Vector3, timer: float) -> bool:
+	return timer <= 0.0 or goal.distance_squared_to(cached_goal) > 0.30
 
 static func compute_tactical_ring_offset(slot: int, is_attacker: bool) -> Vector3:
 	var rad: float = (5.8 + float(slot % 2) * 1.4) if is_attacker else (5.0 + float(slot % 2) * 1.3)
@@ -248,6 +265,9 @@ func reset_bot(spawn_pos: Vector3, yaw: float, new_weapon: String, buy_cfg: Dict
 		_has_nade = bool(buy_cfg.get("has_nade", false))
 	weapon_id = new_weapon
 	_target = null
+	_target_los_timer = 0.0
+	_target_los_cached = false
+	_los_cached_target = null
 	_blind_timer = 0.0
 	_is_defusing = false
 	_spotted_timer = 0.0
@@ -258,6 +278,8 @@ func reset_bot(spawn_pos: Vector3, yaw: float, new_weapon: String, buy_cfg: Dict
 	_crouch_timer = 0.0
 	_nav_refresh_timer = 0.0
 	_nav_last_goal = Vector3(9999, 9999, 9999)
+	_nav_last_raw_goal = Vector3(9999, 9999, 9999)
+	_retarget_timer = get_retarget_stagger(team, squad_slot)
 	_whisker_steer = Vector3.ZERO
 	_stuck_timer = 0.0
 	_unstick_timer = 0.0
@@ -580,15 +602,33 @@ func _physics_process(delta: float) -> void:
 	_scavenge_check_timer = maxf(_scavenge_check_timer - delta, 0.0)
 
 	_retarget_timer -= delta
-	if _retarget_timer <= 0.0 or not is_instance_valid(_target) or not _target.is_alive():
+	if not is_instance_valid(_target) or not _target.is_alive():
+		_target = null
+	if _retarget_timer <= 0.0:
 		_target = _find_target()
-		_retarget_timer = 0.32
+		_retarget_timer = get_retarget_interval(team, squad_slot)
 
 	var diff := GameSettings.bot_difficulty if is_instance_valid(GameSettings) else 1
 	var move_spd := 3.85 if diff == 0 else (4.45 if diff == 1 else 4.95)
 	var on_plant_site: bool = _is_carrier_on_site(mm)
-	var has_enemy_los: bool = is_instance_valid(_target) and _blind_timer <= 0.0 and _has_los(_target)
-	var enemy_dist: float = global_position.distance_to(_target.global_position) if has_enemy_los else 999.0
+	var has_enemy_los: bool = false
+	if is_instance_valid(_target):
+		_target_los_timer -= delta
+		if _blind_timer > 0.0:
+			_target_los_cached = false
+			_target_los_timer = 0.0
+		else:
+			var target_changed: bool = _target != _los_cached_target
+			if should_refresh_los(target_changed, _target_los_timer):
+				_los_cached_target = _target
+				_target_los_cached = _has_los(_target)
+				_target_los_timer = 0.12
+			has_enemy_los = _target_los_cached
+	else:
+		_los_cached_target = null
+		_target_los_cached = false
+		_target_los_timer = 0.0
+	var enemy_dist: float = global_position.distance_to(_target.global_position) if has_enemy_los and is_instance_valid(_target) else 999.0
 
 	# Reliable C4 planting on site even if a far enemy peeks (>13m)!
 	if on_plant_site and (not has_enemy_los or enemy_dist > 13.0):
@@ -803,12 +843,13 @@ func _update_whiskers(fwd_dir: Vector3) -> void:
 	_whisker_steer = steer
 
 func _move_toward_point(pt: Vector3, spd: float, delta: float) -> void:
-	var nav_map: RID = get_world_3d().navigation_map
-	var safe_pt: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, pt) if nav_map.is_valid() else pt
 	_nav_refresh_timer -= delta
-	if _nav_refresh_timer <= 0.0 or safe_pt.distance_squared_to(_nav_last_goal) > 0.30:
+	if should_refresh_nav_goal(pt, _nav_last_raw_goal, _nav_refresh_timer):
+		var nav_map: RID = get_world_3d().navigation_map
+		var safe_pt: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, pt) if nav_map.is_valid() else pt
 		_nav.target_position = safe_pt
 		_nav_last_goal = safe_pt
+		_nav_last_raw_goal = pt
 		_nav_refresh_timer = 0.35
 
 	# Unstick lateral slide if blocked while attempting to navigate
