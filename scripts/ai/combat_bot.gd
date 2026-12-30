@@ -9,6 +9,12 @@ class_name CombatBot
 
 signal bot_died(bot: CombatBot)
 
+const COVER_APPROACH: int = 0
+const COVER_HOLD: int = 1
+const COVER_PEEK_MOVE: int = 2
+const COVER_PEEK_HOLD: int = 3
+const COVER_RETURN: int = 4
+
 var team := 0 # 0=Alpha (CT/Blue), 1=Bravo (T/Amber)
 var bot_name := "BOT"
 var weapon_id := "ak47"
@@ -94,6 +100,10 @@ var _cover_arrived: bool = false
 var _cover_retry_timer: float = 0.0
 var _cover_hold_timer: float = 0.0
 var _cover_travel_timer: float = 0.0
+var _cover_phase: int = COVER_APPROACH
+var _cover_phase_timer: float = 0.0
+var _cover_peek_goal: Vector3 = Vector3.ZERO
+var _cover_peek_goal_valid: bool = false
 
 static var _shared_char_cache: Dictionary = {}
 static var _shared_wpn_cache: Dictionary = {}
@@ -241,6 +251,17 @@ static func compute_bot_shot_spread(difficulty: int, distance: float, move_speed
 
 static func should_seek_combat_cover(current_health: int, enemy_distance: float, carrying_objective: bool, defusing: bool) -> bool:
 	return current_health <= 42 and enemy_distance >= 4.0 and enemy_distance <= 22.0 and not carrying_objective and not defusing
+
+static func compute_cover_peek_offset(enemy_direction: Vector3, side: float, distance: float) -> Vector3:
+	var flat: Vector3 = Vector3(enemy_direction.x, 0.0, enemy_direction.z)
+	if flat.length_squared() < 0.001:
+		return Vector3.ZERO
+	flat = flat.normalized()
+	var lateral: Vector3 = flat.cross(Vector3.UP).normalized()
+	return lateral * signf(side) * maxf(distance, 0.0) + flat * 0.35
+
+static func should_start_cover_peek(phase_timer: float, has_enemy_memory: bool) -> bool:
+	return phase_timer <= 0.0 and has_enemy_memory
 
 static func should_flank_enemy(slot: int, enemy_distance: float, difficulty: int, current_health: int, carrying_objective: bool, defusing: bool, seeking_cover: bool) -> bool:
 	return posmod(slot, 2) == 1 and difficulty >= 1 and enemy_distance >= 13.0 and enemy_distance <= 32.0 and current_health > 42 and not carrying_objective and not defusing and not seeking_cover
@@ -449,6 +470,10 @@ func reset_bot(spawn_pos: Vector3, yaw: float, new_weapon: String, buy_cfg: Dict
 	_cover_retry_timer = 0.0
 	_cover_hold_timer = 0.0
 	_cover_travel_timer = 0.0
+	_cover_phase = COVER_APPROACH
+	_cover_phase_timer = 0.0
+	_cover_peek_goal = Vector3.ZERO
+	_cover_peek_goal_valid = false
 	_post_plant_bomb_pos = Vector3.ZERO
 	_post_plant_is_attacker = false
 	_post_plant_goal = Vector3.ZERO
@@ -794,19 +819,13 @@ func _physics_process(delta: float) -> void:
 	if _alert_timer <= 0.0:
 		_alert_target = null
 	_cover_retry_timer = maxf(_cover_retry_timer - delta, 0.0)
-	if _cover_goal_valid and not _cover_arrived:
+	if _cover_goal_valid and _cover_phase == COVER_APPROACH:
 		_cover_travel_timer += delta
 		if _cover_travel_timer >= 7.0:
-			_cover_goal_valid = false
-			_cover_travel_timer = 0.0
+			_clear_combat_cover()
 			_cover_retry_timer = 0.0
 	else:
 		_cover_travel_timer = 0.0
-	if _cover_arrived:
-		_cover_hold_timer = maxf(_cover_hold_timer - delta, 0.0)
-		if _cover_hold_timer <= 0.0:
-			_cover_goal_valid = false
-			_cover_arrived = false
 	_relay_cooldown = maxf(_relay_cooldown - delta, 0.0)
 	_scavenge_check_timer = maxf(_scavenge_check_timer - delta, 0.0)
 
@@ -841,8 +860,7 @@ func _physics_process(delta: float) -> void:
 
 	# Reliable C4 planting on site even if a far enemy peeks (>13m)!
 	if on_plant_site and (not has_enemy_los or enemy_dist > 13.0):
-		_cover_goal_valid = false
-		_cover_arrived = false
+		_clear_combat_cover()
 		_last_seen_target = null
 		_last_seen_target_valid = false
 		_combat_crouch = true
@@ -889,45 +907,35 @@ func _physics_process(delta: float) -> void:
 					_crouch_timer = randf_range(1.3, 2.4)
 			else:
 				_combat_crouch = false
+			var cover_handled: bool = false
 			if _cover_goal_valid and weapon_id != "knife":
-				var cover_distance: float = Vector2(_cover_goal.x - global_position.x, _cover_goal.z - global_position.z).length()
-				if cover_distance > 1.45:
+				cover_handled = _tick_combat_cover(tpos, true, true, move_spd, delta)
+			if not cover_handled:
+				if weapon_id == "knife" and enemy_dist > 1.8:
+					_clear_combat_cover()
 					_combat_crouch = false
-					_move_toward_point(_cover_goal, move_spd * 0.92, delta)
-				else:
-					if not _cover_arrived:
-						_cover_arrived = true
-						_cover_travel_timer = 0.0
-						_cover_hold_timer = randf_range(2.4, 3.8)
-					_combat_crouch = true
+					_move_toward_point(tpos, 5.6, delta)
+				elif should_flank_enemy(squad_slot, enemy_dist, diff, health, carries_c4, _is_defusing, _cover_goal_valid):
+					var flank_goal: Vector3 = compute_flank_goal(tpos, global_position, squad_slot)
+					_move_toward_point(flank_goal, move_spd * 1.04, delta)
+					aim_err = _turn_toward(tpos, turn_spd, delta)
+				elif _combat_crouch:
 					velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
 					velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
-			elif weapon_id == "knife" and enemy_dist > 1.8:
-				_cover_goal_valid = false
-				_cover_arrived = false
-				_combat_crouch = false
-				_move_toward_point(tpos, 5.6, delta)
-			elif should_flank_enemy(squad_slot, enemy_dist, diff, health, carries_c4, _is_defusing, _cover_goal_valid):
-				var flank_goal: Vector3 = compute_flank_goal(tpos, global_position, squad_slot)
-				_move_toward_point(flank_goal, move_spd * 1.04, delta)
-				aim_err = _turn_toward(tpos, turn_spd, delta)
-			elif _combat_crouch:
-				velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
-				velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
-			elif enemy_dist < 24.0:
-				_strafe_timer -= delta
-				if _strafe_timer <= 0.0:
-					_strafe_dir *= -1.0
-					_strafe_timer = randf_range(0.65, 1.45)
-				var side_dir: Vector3 = global_basis.x * _strafe_dir
-				if is_on_wall() or test_move(global_transform, side_dir * 0.55):
-					_strafe_dir *= -1.0
-					side_dir = global_basis.x * _strafe_dir
-				var side: Vector3 = side_dir * move_spd * 0.52
-				velocity.x = move_toward(velocity.x, side.x, 16.0 * delta)
-				velocity.z = move_toward(velocity.z, side.z, 16.0 * delta)
-			else:
-				_move_toward_point(tpos, move_spd, delta)
+				elif enemy_dist < 24.0:
+					_strafe_timer -= delta
+					if _strafe_timer <= 0.0:
+						_strafe_dir *= -1.0
+						_strafe_timer = randf_range(0.65, 1.45)
+					var side_dir: Vector3 = global_basis.x * _strafe_dir
+					if is_on_wall() or test_move(global_transform, side_dir * 0.55):
+						_strafe_dir *= -1.0
+						side_dir = global_basis.x * _strafe_dir
+					var side: Vector3 = side_dir * move_spd * 0.52
+					velocity.x = move_toward(velocity.x, side.x, 16.0 * delta)
+					velocity.z = move_toward(velocity.z, side.z, 16.0 * delta)
+				else:
+					_move_toward_point(tpos, move_spd, delta)
 
 			if _shot_timer <= 0.0 and enemy_dist < 44.0 and aim_err < 0.38:
 				_fire_at_target(_target, enemy_dist, diff)
@@ -936,8 +944,7 @@ func _physics_process(delta: float) -> void:
 			velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
 			velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
 	elif _is_defusing:
-		_cover_goal_valid = false
-		_cover_arrived = false
+		_clear_combat_cover()
 		_last_seen_target = null
 		_last_seen_target_valid = false
 		_plant_timer = 0.0
@@ -958,22 +965,13 @@ func _physics_process(delta: float) -> void:
 		var goal: Vector3 = _get_objective_pos(mm, delta)
 		var alert_distance: float = Vector2(_alert_pos.x - global_position.x, _alert_pos.z - global_position.z).length()
 		var investigating: bool = should_investigate_alert(_alert_timer, alert_distance)
-		if _cover_goal_valid:
-			var cover_distance: float = Vector2(_cover_goal.x - global_position.x, _cover_goal.z - global_position.z).length()
-			if cover_distance > 1.45:
-				goal = _cover_goal
-			else:
-				if not _cover_arrived:
-					_cover_arrived = true
-					_cover_travel_timer = 0.0
-					_cover_hold_timer = randf_range(2.4, 3.8)
-				_combat_crouch = true
-				velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
-				velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
-				goal = global_position
-		elif investigating:
-			goal = _alert_pos
-		_move_toward_point(goal, move_spd * (0.88 if investigating else 1.0), delta)
+		var cover_handled: bool = false
+		if _cover_goal_valid and weapon_id != "knife":
+			cover_handled = _tick_combat_cover(_alert_pos, false, _alert_timer > 0.15, move_spd, delta)
+		if not cover_handled:
+			if investigating:
+				goal = _alert_pos
+			_move_toward_point(goal, move_spd * (0.88 if investigating else 1.0), delta)
 		if _scavenge_check_timer <= 0.0:
 			_scavenge_check_timer = 0.45
 			var dw_up: DroppedWeapon = _find_upgrade_weapon()
@@ -1287,8 +1285,7 @@ func _find_target() -> Node3D:
 	return best
 
 func _pick_combat_cover(enemy_pos: Vector3) -> void:
-	_cover_goal_valid = false
-	_cover_arrived = false
+	_clear_combat_cover()
 	if not is_inside_tree() or get_world_3d() == null:
 		return
 	var nav_map: RID = get_world_3d().navigation_map
@@ -1326,8 +1323,136 @@ func _pick_combat_cover(enemy_pos: Vector3) -> void:
 	if best_score < INF:
 		_cover_goal = best_goal
 		_cover_goal_valid = true
+		_cover_arrived = false
+		_cover_phase = COVER_APPROACH
+		_cover_phase_timer = 0.0
+		_cover_peek_goal = Vector3.ZERO
+		_cover_peek_goal_valid = false
 		_cover_hold_timer = 0.0
 		_cover_travel_timer = 0.0
+
+func _clear_combat_cover() -> void:
+	_cover_goal_valid = false
+	_cover_arrived = false
+	_cover_peek_goal_valid = false
+	_cover_peek_goal = Vector3.ZERO
+	_cover_phase = COVER_APPROACH
+	_cover_phase_timer = 0.0
+	_cover_hold_timer = 0.0
+	_cover_travel_timer = 0.0
+
+func _build_combat_peek_goal(enemy_pos: Vector3) -> bool:
+	if not _cover_goal_valid or not is_inside_tree() or get_world_3d() == null:
+		return false
+	var to_enemy: Vector3 = enemy_pos - _cover_goal
+	to_enemy.y = 0.0
+	if to_enemy.length_squared() < 0.01:
+		return false
+	to_enemy = to_enemy.normalized()
+	var nav_map: RID = get_world_3d().navigation_map
+	if not nav_map.is_valid() or NavigationServer3D.map_get_iteration_id(nav_map) <= 0:
+		return false
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var best_score: float = INF
+	var best_goal: Vector3 = Vector3.ZERO
+	var preferred_side: float = -1.0 if posmod(squad_slot, 2) == 0 else 1.0
+	for side_variant in [-preferred_side, preferred_side]:
+		var side: float = float(side_variant)
+		for radius_variant in [1.25, 1.7, 2.1]:
+			var peek_radius: float = float(radius_variant)
+			var raw: Vector3 = _cover_goal + compute_cover_peek_offset(to_enemy, side, peek_radius)
+			var snapped: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, raw)
+			var cover_distance: float = Vector2(snapped.x - _cover_goal.x, snapped.z - _cover_goal.z).length()
+			if raw.distance_to(snapped) > 1.1 or absf(snapped.y - _cover_goal.y) > 1.4 or cover_distance < 0.85 or cover_distance > 2.8:
+				continue
+			var sight_query := PhysicsRayQueryParameters3D.create(enemy_pos + Vector3.UP * 1.35, snapped + Vector3.UP * 1.25)
+			sight_query.collision_mask = 1
+			sight_query.exclude = [get_rid()]
+			if not space.intersect_ray(sight_query).is_empty():
+				continue
+			var score: float = cover_distance + absf(side - preferred_side) * 0.28
+			if score < best_score:
+				best_score = score
+				best_goal = snapped
+	if best_score >= INF:
+		return false
+	_cover_peek_goal = best_goal
+	_cover_peek_goal_valid = true
+	return true
+
+func _tick_combat_cover(enemy_pos: Vector3, has_enemy_los: bool, has_enemy_memory: bool, move_speed: float, delta: float) -> bool:
+	if not _cover_goal_valid:
+		return false
+	if not has_enemy_los and not has_enemy_memory:
+		if _cover_phase == COVER_HOLD:
+			_clear_combat_cover()
+			return false
+		if _cover_phase == COVER_PEEK_MOVE or _cover_phase == COVER_PEEK_HOLD:
+			_cover_phase = COVER_RETURN
+
+	match _cover_phase:
+		COVER_APPROACH:
+			var cover_distance: float = Vector2(_cover_goal.x - global_position.x, _cover_goal.z - global_position.z).length()
+			if cover_distance > 1.35:
+				_combat_crouch = false
+				_move_toward_point(_cover_goal, move_speed * 0.92, delta)
+			else:
+				_cover_arrived = true
+				_cover_phase = COVER_HOLD
+				_cover_phase_timer = randf_range(0.9, 1.35)
+				_combat_crouch = true
+				velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
+				velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
+			return true
+		COVER_HOLD:
+			_cover_phase_timer = maxf(_cover_phase_timer - delta, 0.0)
+			if should_start_cover_peek(_cover_phase_timer, has_enemy_memory) and _build_combat_peek_goal(enemy_pos):
+				_cover_phase = COVER_PEEK_MOVE
+				_combat_crouch = false
+				_move_toward_point(_cover_peek_goal, move_speed * 0.90, delta)
+			else:
+				if _cover_phase_timer <= 0.0:
+					_cover_phase_timer = 0.8
+				_combat_crouch = true
+				velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
+				velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
+			return true
+		COVER_PEEK_MOVE:
+			var peek_distance: float = Vector2(_cover_peek_goal.x - global_position.x, _cover_peek_goal.z - global_position.z).length()
+			if peek_distance > 1.05:
+				_combat_crouch = false
+				_move_toward_point(_cover_peek_goal, move_speed * 0.90, delta)
+			else:
+				_cover_phase = COVER_PEEK_HOLD
+				_cover_phase_timer = randf_range(0.85, 1.25)
+				_retarget_timer = 0.0
+				_combat_crouch = false
+				velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
+				velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
+			return true
+		COVER_PEEK_HOLD:
+			_combat_crouch = has_enemy_los
+			velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
+			velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
+			_cover_phase_timer = maxf(_cover_phase_timer - delta, 0.0)
+			if _cover_phase_timer <= 0.0:
+				_cover_phase = COVER_RETURN
+			return true
+		COVER_RETURN:
+			var return_distance: float = Vector2(_cover_goal.x - global_position.x, _cover_goal.z - global_position.z).length()
+			if return_distance > 1.35:
+				_combat_crouch = false
+				_move_toward_point(_cover_goal, move_speed * 0.92, delta)
+			else:
+				_cover_phase = COVER_HOLD
+				_cover_phase_timer = randf_range(0.85, 1.25)
+				_cover_peek_goal_valid = false
+				_cover_arrived = true
+				_combat_crouch = true
+				velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
+				velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
+			return true
+	return false
 
 func _has_los(target: Node3D) -> bool:
 	var from_p := global_position + Vector3.UP * 1.45

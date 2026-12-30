@@ -7,6 +7,7 @@ class_name FXPool
 
 const MAX_HOLES: int = 56
 const MAX_CASINGS: int = 16
+const MAX_TRACERS: int = 32
 
 static var _soft_tex: ImageTexture = null
 static var _ring_tex: ImageTexture = null
@@ -23,6 +24,9 @@ var _dust_mat: StandardMaterial3D
 var _casing_mesh: CylinderMesh
 var _casing_mat: StandardMaterial3D
 var _casings: Array[Dictionary] = []
+var _tracer_mesh: BoxMesh
+var _tracers: Array[Dictionary] = []
+var _tracer_idx: int = 0
 
 static func get_muzzle_flash_texture() -> ImageTexture:
 	if _muzzle_tex != null:
@@ -148,6 +152,20 @@ func _ready() -> void:
 		add_child(c)
 		_casings.append({"node": c, "vel": Vector3.ZERO, "rot": Vector3.ZERO, "life": 0.0, "floor_y": 0.02})
 
+	# Build a fixed tracer pool once. Full-auto fire no longer creates a mesh
+	# and Tween for every bullet on the mobile render/physics hot path.
+	_tracer_mesh = BoxMesh.new()
+	_tracer_mesh.size = Vector3(0.019, 0.019, 8.8)
+	for i in range(MAX_TRACERS):
+		var tracer_node := MeshInstance3D.new()
+		tracer_node.name = "PooledTracer_%02d" % i
+		tracer_node.mesh = _tracer_mesh
+		tracer_node.material_override = _tracer_mat
+		tracer_node.visible = false
+		tracer_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(tracer_node)
+		_tracers.append({"node": tracer_node, "start": Vector3.ZERO, "finish": Vector3.ZERO, "age": 0.0, "duration": 0.05, "segment_scale": 1.0, "life": 0.0})
+
 func _process(delta: float) -> void:
 	for c in _casings:
 		var life: float = float(c["life"])
@@ -172,25 +190,48 @@ func _process(delta: float) -> void:
 		var r: Vector3 = c["rot"]
 		node.rotation += r * delta
 
+	# Pooled tracer movement; bounded by MAX_TRACERS and never allocates per shot.
+	for i in range(_tracers.size()):
+		var tracer: Dictionary = _tracers[i]
+		if float(tracer["life"]) <= 0.0:
+			continue
+		var age: float = float(tracer["age"]) + delta
+		var duration: float = maxf(float(tracer["duration"]), 0.001)
+		var t: float = clampf(age / duration, 0.0, 1.0)
+		var tracer_node: MeshInstance3D = tracer["node"] as MeshInstance3D
+		if t >= 1.0:
+			tracer_node.visible = false
+			tracer["life"] = 0.0
+		else:
+			var start: Vector3 = tracer["start"]
+			var finish: Vector3 = tracer["finish"]
+			var shrink: float = lerpf(1.0, 0.35, t)
+			tracer_node.global_position = start.lerp(finish, t)
+			tracer_node.scale = Vector3(shrink, shrink, float(tracer["segment_scale"]) * lerpf(1.0, 0.55, t))
+			tracer["age"] = age
+		_tracers[i] = tracer
+
 func spawn_tracer(from_pos: Vector3, to_pos: Vector3) -> void:
 	var dist: float = from_pos.distance_to(to_pos)
-	if dist < 0.8:
+	if dist < 0.8 or _tracers.is_empty():
 		return
-	var mesh_inst := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	var seg_len: float = minf(dist * 0.48, 8.8)
-	box.size = Vector3(0.019, 0.019, seg_len)
-	mesh_inst.mesh = box
-	mesh_inst.material_override = _tracer_mat
-	mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mesh_inst)
-	mesh_inst.global_position = from_pos.lerp(to_pos, 0.14)
-	mesh_inst.look_at(to_pos, Vector3.UP)
-	var dur: float = clampf(dist / 145.0, 0.038, 0.11)
-	var tw: Tween = create_tween()
-	tw.tween_property(mesh_inst, "global_position", to_pos, dur)
-	tw.parallel().tween_property(mesh_inst, "scale", Vector3(0.35, 0.35, 0.55), dur)
-	tw.tween_callback(mesh_inst.queue_free)
+	var tracer: Dictionary = _tracers[_tracer_idx]
+	var tracer_node: MeshInstance3D = tracer["node"] as MeshInstance3D
+	var segment: float = maxf(compute_tracer_length(dist), 0.4)
+	var segment_scale: float = segment / 8.8
+	var start: Vector3 = from_pos.lerp(to_pos, 0.14)
+	tracer_node.scale = Vector3(1.0, 1.0, segment_scale)
+	tracer_node.global_position = start
+	tracer_node.look_at(to_pos, Vector3.UP)
+	tracer_node.visible = true
+	tracer["start"] = start
+	tracer["finish"] = to_pos
+	tracer["age"] = 0.0
+	tracer["duration"] = compute_tracer_duration(dist)
+	tracer["segment_scale"] = segment_scale
+	tracer["life"] = 1.0
+	_tracers[_tracer_idx] = tracer
+	_tracer_idx = (_tracer_idx + 1) % _tracers.size()
 
 func spawn_bullet_hole(pos: Vector3, normal: Vector3) -> void:
 	var h: MeshInstance3D = _holes[_hole_idx]
@@ -220,6 +261,12 @@ static func detect_surface(node: Node) -> String:
 	if nm.contains("tile") or nm.contains("cobble") or nm.contains("fountain") or nm.contains("plaza") or nm.contains("marble"):
 		return "tile"
 	return "concrete"
+
+static func compute_tracer_length(distance: float) -> float:
+	return minf(maxf(distance, 0.0) * 0.48, 8.8)
+
+static func compute_tracer_duration(distance: float) -> float:
+	return clampf(maxf(distance, 0.0) / 145.0, 0.038, 0.11)
 
 static func _fx_level() -> int:
 	return GameSettings.effect_detail if is_instance_valid(GameSettings) else 2
@@ -402,3 +449,8 @@ func clear_holes() -> void:
 		var n: MeshInstance3D = c["node"]
 		if is_instance_valid(n):
 			n.visible = false
+	for tracer in _tracers:
+		tracer["life"] = 0.0
+		var tracer_node: MeshInstance3D = tracer["node"]
+		if is_instance_valid(tracer_node):
+			tracer_node.visible = false

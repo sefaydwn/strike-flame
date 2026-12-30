@@ -2,14 +2,15 @@
 
 Godot 4.5.1 (GL Compatibility) ile Android için geliştirilmiş, çevrimdışı çalışan **CS2 / Standoff 2** tarzı taktiksel 3D FPS oyunu.
 
-## Öne Çıkan Özellikler (`v0.19.0`)
+## Öne Çıkan Özellikler (`v0.20.0`)
 - **7 Kullanıcı Sağlanan 3D Harita (Mod Kategorili):**
   - **5v5 Rekabetçi:** `Sandstone` *(varsayılan — düzeltilmiş CT/T doğuşları)*, `Sakura`, `CS Office`, `Nuke` (box-UV dokulu).
   - **2v2 Yoldaş (Tek Bölge):** `Dust II Short`, `Stornig`.
   - **Antrenman Poligonu:** `Poligon` *(sınırsız cephane, kilitli \$16000 bütçe, otomatik yenilenen 5 hedef)*.
   - Eski prosedürel haritalar (`dust2`, `inferno`, `vertigo`) ve yapay yer imi objeleri kaldırıldı.
 - **Takım Seçimi & Eşit Dağıtım (`CT • SAS` / `T • PHOENIX` / Otomatik):** Maç başında ve Duraklat menüsünde CS2/Standoff 2 kurallarına uygun eşit takım dengesi (`5v5` / `2v2`, maks. fark `1`).
-- **Otomatik Merdiven Çıkma & Akıcı Bot AI:** Hem oyuncu hem botlar zıplamadan merdiven çıkabilir (`_move_and_step 0.48m`). Botlar `NavMesh` + 3 yönlü engel algılama + takılma kurtarma kullanır; bomba taşıyan T botu bölgeye ulaşınca `C4`'ü otomatik kurar ve düşen `C4` geri alınır.
+- **Otomatik Merdiven Çıkma & Akıcı Bot AI:** Hem oyuncu hem botlar zıplamadan merdiven çıkabilir (`_move_and_step 0.48m`). Botlar `NavMesh` + 3 yönlü engel algılama + takılma kurtarma kullanır; yaralı botlar harita bağımsız siper noktaları bulur, kısa açı değiştirip tekrar sipere döner. Bomba taşıyan T botu bölgeye ulaşınca `C4`'ü otomatik kurar ve düşen `C4` geri alınır.
+- **Mobil Çatışma Performansı:** Mermi izleri sabit 32 elemanlı havuzdan üretilir; her atışta yeni mesh ve tween oluşturulmaz.
 - **Yenilenmiş Detaylı C4 Modeli:** Çift M112 blok, naylon kayışlar, PCB, 3×4 tuş takımı, **`7355608`** LCD ekran ve küçük kırmızı LED (`LEDPoint`). Zemin raycast'iyle havada kalmadan kurulur.
 - **Kullanıcı Sağlanan CS2 `SAS` & `PHOENIX` Operatörleri:** `CTM_SAS` (`alpha_swat.glb`, 82 kemik) ve `PHOENIX` (`bravo_soldier.glb`, 72 kemik) PBR dokularıyla korunur; prosedürel yürüyüş, diz çökme ve yönlü ölüm düşüşü aktif.
 - **Standoff 2 Tarzı Maç-İçi Arayüz & Lobi:** Koyu arduvaz cam paleti (`SO2_*`), 3D Cycles kartlı silah marketi, sıralı skor tablosu (`CT • SAS` / `T • PHOENIX`), 7 ekranlı lobi (ekonomi/fiyat alanları `—`).

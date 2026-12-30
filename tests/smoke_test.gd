@@ -518,6 +518,19 @@ func _run() -> void:
 	var awp_kick: float = float(wr_test.call("compute_recoil_kick_scale", 4.6, false))
 	var silenced_kick: float = float(wr_test.call("compute_recoil_kick_scale", 1.15, true))
 	_check(awp_kick > silenced_kick, "Viewmodel recoil animation scales from each weapon's recoil data")
+	var peek_left: Vector3 = _cb_scr.call("compute_cover_peek_offset", Vector3(0.0, 0.0, -1.0), -1.0, 1.6) as Vector3
+	var peek_right: Vector3 = _cb_scr.call("compute_cover_peek_offset", Vector3(0.0, 0.0, -1.0), 1.0, 1.6) as Vector3
+	_check(peek_left.distance_to(peek_right) > 3.1 and is_equal_approx(Vector2(peek_left.x, peek_left.z).length(), Vector2(peek_right.x, peek_right.z).length()), "Cover peek candidates are symmetric left/right angles")
+	_check(bool(_cb_scr.call("should_start_cover_peek", 0.0, true)) and not bool(_cb_scr.call("should_start_cover_peek", 0.4, true)) and not bool(_cb_scr.call("should_start_cover_peek", 0.0, false)), "Cover peek waits for hold expiry and a confirmed enemy position")
+	var fx_script: GDScript = load("res://scripts/gameplay/fx_pool.gd") as GDScript
+	_check(fx_script != null, "FXPool script loads for pooled tracer checks")
+	if fx_script != null:
+		var tracer_short: float = float(fx_script.call("compute_tracer_length", 2.0))
+		var tracer_long: float = float(fx_script.call("compute_tracer_length", 40.0))
+		var tracer_near_time: float = float(fx_script.call("compute_tracer_duration", 2.0))
+		var tracer_far_time: float = float(fx_script.call("compute_tracer_duration", 40.0))
+		_check(is_equal_approx(tracer_short, 0.96) and is_equal_approx(tracer_long, 8.8), "Tracer geometry remains distance-scaled and capped")
+		_check(tracer_near_time >= 0.038 and tracer_far_time <= 0.11 and tracer_far_time > tracer_near_time, "Tracer travel timing remains in the original visual range")
 
 	# CS2 PBR operator rigs (18 bones + textures)
 	_check_rig("res://assets/characters/alpha_swat.glb", "Alpha SAS")
