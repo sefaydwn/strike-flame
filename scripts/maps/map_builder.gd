@@ -26,6 +26,7 @@ var _mat_cache: Dictionary = {}
 var _prop_cache: Dictionary = {}
 var _spawn_cache: Dictionary = {}
 var _spawn_cache_navigation_iteration: int = -1
+var _playable_boundary_added: bool = false
 
 func _init() -> void:
 	nav_region = NavigationRegion3D.new()
@@ -698,7 +699,9 @@ func load_glb_scene(glb_path: String, default_surface: String = "stone") -> void
 			if ov != null:
 				dup.set_surface_override_material(si, ov)
 
-		if low.contains("cutout") or low.contains("decal") or low.contains("glass") or low.contains("water"):
+		# Alpha-masked fences and transparent glass must still block movement.
+		# Only foliage-style cutouts, decals and water are deliberately non-solid.
+		if (low.contains("cutout") and not low.contains("fence") and not low.contains("barrier")) or low.contains("decal") or low.contains("water"):
 			dup.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if low.contains("cutout") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			decor_root.add_child(dup)
 		else:
@@ -745,7 +748,97 @@ func load_radar_json(radar_path: String) -> void:
 				var r: Array = item as Array
 				radar_walls.append(Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3])))
 
+func _add_playable_boundary() -> void:
+	if _playable_boundary_added or not is_instance_valid(geometry_root) or not is_instance_valid(decor_root):
+		return
+	if map_bounds.size.x < 8.0 or map_bounds.size.y < 8.0:
+		return
+	_playable_boundary_added = true
+
+	# A continuous collision perimeter prevents players and bots leaving the playable
+	# rectangle, including from raised walkways and roofs. The visible lower fence makes
+	# the limit readable without placing an opaque wall across the skyline.
+	var wall_bottom: float = -18.0
+	var wall_top: float = 48.0
+	var wall_height: float = wall_top - wall_bottom
+	var wall_y: float = (wall_bottom + wall_top) * 0.5
+	var thickness: float = 0.5
+	var visual_height: float = 3.2
+	var x0: float = map_bounds.position.x
+	var x1: float = map_bounds.position.x + map_bounds.size.x
+	var z0: float = map_bounds.position.y
+	var z1: float = map_bounds.position.y + map_bounds.size.y
+	var z_length: float = map_bounds.size.y + thickness * 2.0
+	var x_length: float = map_bounds.size.x + thickness * 2.0
+
+	var barrier_mat := StandardMaterial3D.new()
+	barrier_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	barrier_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	barrier_mat.albedo_color = Color(1.0, 0.62, 0.22, 0.18)
+	barrier_mat.emission_enabled = true
+	barrier_mat.emission = Color(0.55, 0.23, 0.045)
+	barrier_mat.emission_energy_multiplier = 0.28
+	barrier_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	var sides: Array[Dictionary] = [
+		{
+			"name": "West",
+			"collision_center": Vector3(x0 + thickness * 0.5, wall_y, (z0 + z1) * 0.5),
+			"collision_size": Vector3(thickness, wall_height, z_length),
+			"visual_center": Vector3(x0 + 0.07, visual_height * 0.5, (z0 + z1) * 0.5),
+			"visual_size": Vector3(0.12, visual_height, z_length),
+		},
+		{
+			"name": "East",
+			"collision_center": Vector3(x1 - thickness * 0.5, wall_y, (z0 + z1) * 0.5),
+			"collision_size": Vector3(thickness, wall_height, z_length),
+			"visual_center": Vector3(x1 - 0.07, visual_height * 0.5, (z0 + z1) * 0.5),
+			"visual_size": Vector3(0.12, visual_height, z_length),
+		},
+		{
+			"name": "North",
+			"collision_center": Vector3((x0 + x1) * 0.5, wall_y, z0 + thickness * 0.5),
+			"collision_size": Vector3(x_length, wall_height, thickness),
+			"visual_center": Vector3((x0 + x1) * 0.5, visual_height * 0.5, z0 + 0.07),
+			"visual_size": Vector3(x_length, visual_height, 0.12),
+		},
+		{
+			"name": "South",
+			"collision_center": Vector3((x0 + x1) * 0.5, wall_y, z1 - thickness * 0.5),
+			"collision_size": Vector3(x_length, wall_height, thickness),
+			"visual_center": Vector3((x0 + x1) * 0.5, visual_height * 0.5, z1 - 0.07),
+			"visual_size": Vector3(x_length, visual_height, 0.12),
+		},
+	]
+
+	for side in sides:
+		var side_name: String = str(side["name"])
+		var boundary_body := StaticBody3D.new()
+		boundary_body.name = "PlayBoundary_" + side_name
+		boundary_body.collision_layer = 1
+		boundary_body.collision_mask = 1
+		boundary_body.add_to_group("playable_map_boundary")
+		var collision := CollisionShape3D.new()
+		collision.name = "CollisionShape3D"
+		var wall_shape := BoxShape3D.new()
+		wall_shape.size = side["collision_size"] as Vector3
+		collision.shape = wall_shape
+		boundary_body.add_child(collision)
+		boundary_body.position = side["collision_center"] as Vector3
+		geometry_root.add_child(boundary_body)
+
+		var visual := MeshInstance3D.new()
+		visual.name = "PlayBoundaryVisual_" + side_name
+		var visual_box := BoxMesh.new()
+		visual_box.size = side["visual_size"] as Vector3
+		visual.mesh = visual_box
+		visual.material_override = barrier_mat
+		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		visual.position = side["visual_center"] as Vector3
+		decor_root.add_child(visual)
+
 func bake_navigation() -> void:
+	_add_playable_boundary()
 	if is_inside_tree() and get_world_3d() != null:
 		var nav_map: RID = get_world_3d().navigation_map
 		if not is_equal_approx(NavigationServer3D.map_get_cell_size(nav_map), 0.125):

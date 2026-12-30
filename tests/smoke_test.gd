@@ -153,6 +153,15 @@ func _check_map_spawn_points(m: Node3D, label: String) -> void:
 	var sp: PhysicsDirectSpaceState3D = m.get_world_3d().direct_space_state
 	var map_bounds: Rect2 = m.get("map_bounds") as Rect2
 	var bounds_pad: Rect2 = map_bounds.grow(2.0)
+	var geometry_root: Node3D = m.get("geometry_root") as Node3D
+	var decor_root: Node3D = m.get("decor_root") as Node3D
+	for side_name in ["West", "East", "North", "South"]:
+		var boundary: StaticBody3D = geometry_root.get_node_or_null("PlayBoundary_" + side_name) as StaticBody3D if is_instance_valid(geometry_root) else null
+		_check(is_instance_valid(boundary), label + " " + str(side_name) + " perimeter collider exists")
+		if is_instance_valid(boundary):
+			_check(boundary.get_node_or_null("CollisionShape3D") is CollisionShape3D, label + " " + str(side_name) + " perimeter collision shape exists")
+		var boundary_visual: MeshInstance3D = decor_root.get_node_or_null("PlayBoundaryVisual_" + side_name) as MeshInstance3D if is_instance_valid(decor_root) else null
+		_check(is_instance_valid(boundary_visual), label + " " + str(side_name) + " visible perimeter marker exists")
 	var alpha_raw: Array = m.get("alpha_spawns") as Array
 	var bravo_raw: Array = m.get("bravo_spawns") as Array
 
@@ -263,6 +272,13 @@ func _check_map_spawn_points(m: Node3D, label: String) -> void:
 		_check(str(m.call("get_callout_name", sb_sk)).begins_with("B BÖLGESİ"), "sakura site B callout")
 		_check(str(m.call("get_callout_name", ct0_sk)) == "CT BAŞLANGIÇ", "sakura CT callout")
 		_check(str(m.call("get_callout_name", bravo_raw[0] as Vector3)) == "T BAŞLANGIÇ", "sakura T callout")
+
+	if mid == "stornig":
+		var fence_body: StaticBody3D = geometry_root.get_node_or_null("stornig_Cutout_Fence_MAT_BaseColor_Body") as StaticBody3D if is_instance_valid(geometry_root) else null
+		_check(is_instance_valid(fence_body), "stornig alpha-masked wire fence has collision")
+
+	if mid == "polygon":
+		_check(map_bounds.has_point(Vector2(30.0, 46.5)), "polygon playable bounds include the far target lane")
 
 	if mid == "polygon" and not alpha_raw.is_empty() and not bravo_raw.is_empty():
 		var eye_p: Vector3 = (alpha_raw[0] as Vector3) + Vector3(0.0, 1.4, 0.0)

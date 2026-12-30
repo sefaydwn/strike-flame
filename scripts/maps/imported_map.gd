@@ -198,7 +198,9 @@ func _configure_map(id: String) -> void:
 				Vector3(-0.2, 2.15, 28.0),
 			]
 		"polygon":
-			map_bounds = Rect2(-25.0, -15.5, 53.0, 31.0)
+			# The imported PolygonFloor mesh runs from roughly z=-17 to z=47;
+			# include the full shooting lane in navigation and the hard perimeter.
+			map_bounds = Rect2(-28.0, -19.5, 61.0, 68.5)
 			single_site = false
 			has_bombsites = false
 			site_a = Vector3.ZERO
