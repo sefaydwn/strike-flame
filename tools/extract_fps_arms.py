@@ -128,12 +128,12 @@ def close_open_boundaries(obj):
         for _ in range(len(component)):
             candidates = [
                 edge for edge in adjacent_edges[current_vertex]
-                if edge is not previous_edge
+                if edge != previous_edge
             ]
             if not candidates:
                 break
             next_edge = candidates[0]
-            next_vertex = next(vertex for vertex in next_edge.verts if vertex is not current_vertex)
+            next_vertex = next(vertex for vertex in next_edge.verts if vertex != current_vertex)
             if next_vertex is start_vertex:
                 break
             ordered_vertices.append(next_vertex)
