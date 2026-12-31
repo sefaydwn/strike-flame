@@ -156,6 +156,10 @@ var _rally_goal: Vector3 = Vector3.ZERO
 var _rally_timer: float = 0.0
 var _scan_timer: float = 0.0
 var _scan_yaw_offset: float = 0.0
+var _clearance_probe_timer: float = 0.0
+var _cached_standing_clearance: bool = true
+var _fire_zone_refresh_timer: float = 0.0
+var _cached_fire_zones: Array[Node3D] = []
 
 static var _shared_char_cache: Dictionary = {}
 static var _shared_wpn_cache: Dictionary = {}
@@ -614,6 +618,10 @@ func reset_bot(spawn_pos: Vector3, yaw: float, new_weapon: String, buy_cfg: Dict
 	_rally_timer = 0.0
 	_scan_timer = randf_range(0.5, 1.2)
 	_scan_yaw_offset = 0.0
+	_clearance_probe_timer = 0.0
+	_cached_standing_clearance = true
+	_fire_zone_refresh_timer = 0.0
+	_cached_fire_zones.clear()
 	_relay_cooldown = 0.0
 	_scavenge_check_timer = randf_range(0.2, 0.6)
 	_last_pos_chk = spawn_pos
@@ -1201,6 +1209,13 @@ func _physics_process(delta: float) -> void:
 		return
 	var mm := get_tree().get_first_node_in_group("match_manager") as MatchManager
 	var frozen := is_instance_valid(mm) and mm.is_buy_frozen()
+	_fire_zone_refresh_timer -= delta
+	if _fire_zone_refresh_timer <= 0.0:
+		_fire_zone_refresh_timer = 0.25
+		_cached_fire_zones.clear()
+		for fire_node in get_tree().get_nodes_in_group("fire_zones"):
+			if is_instance_valid(fire_node) and fire_node is Node3D:
+				_cached_fire_zones.append(fire_node as Node3D)
 
 	if not is_on_floor():
 		velocity.y -= 20.0 * delta
@@ -1434,9 +1449,9 @@ func _physics_process(delta: float) -> void:
 		_handle_bomb_objective(mm)
 
 	# Escape active Molotov fire pools swiftly BEFORE stepping motion!
-	for fz in get_tree().get_nodes_in_group("fire_zones"):
-		if is_instance_valid(fz) and fz is Node3D:
-			var fp: Vector3 = (fz as Node3D).global_position
+	for fz in _cached_fire_zones:
+		if is_instance_valid(fz):
+			var fp: Vector3 = fz.global_position
 			var diff_f: Vector3 = global_position - fp
 			diff_f.y = 0.0
 			if diff_f.length() < 4.1 and absf(global_position.y - fp.y) < 1.35:
@@ -1492,10 +1507,14 @@ func _sync_crouch_state(delta: float, on_plant_site: bool) -> void:
 		velocity.z = move_toward(velocity.z, _vault_dir.z * 4.5, 24.0 * delta)
 	elif _crouch_jump_timer <= 0.0 or (is_on_floor() and velocity.y <= 0.25):
 		_vault_dir = Vector3.ZERO
-	if _crouch_blend > 0.10 or _ceiling_blocked:
-		_ceiling_blocked = not _has_standing_clearance()
-	else:
-		_ceiling_blocked = false
+	_clearance_probe_timer -= delta
+	if _clearance_probe_timer <= 0.0:
+		_clearance_probe_timer = 0.12
+		if _crouch_blend > 0.10 or _ceiling_blocked:
+			_cached_standing_clearance = _has_standing_clearance()
+		else:
+			_cached_standing_clearance = true
+	_ceiling_blocked = not _cached_standing_clearance
 	var hspd: float = Vector2(velocity.x, velocity.z).length()
 	var force_crouch: bool = _is_defusing or on_plant_site or (_traverse_crouch_timer > 0.0) or _ceiling_blocked or (_crouch_jump_timer > 0.0)
 	var want_crouch: bool = force_crouch or (_combat_crouch and hspd < 1.35)
