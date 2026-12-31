@@ -774,12 +774,12 @@ func command_allies(cmd: String) -> void:
 		"A":
 			for b in bots:
 				if is_instance_valid(b) and b.team == player.team and b.is_alive():
-					b.assigned_site = "A"
+					b.assign_tactical_order("A", 28.0)
 			round_banner.emit("TELSİZ: A BÖLGESİ", "Takım arkadaşları A'ya yönlendirildi", Color("#ffab38"))
 		"B":
 			for b in bots:
 				if is_instance_valid(b) and b.team == player.team and b.is_alive():
-					b.assigned_site = "B"
+					b.assign_tactical_order("B", 28.0)
 			round_banner.emit("TELSİZ: B BÖLGESİ", "Takım arkadaşları B'ye yönlendirildi", Color("#3cd3e6"))
 		"HELP":
 			var near_site: String = "A"
@@ -788,9 +788,10 @@ func command_allies(cmd: String) -> void:
 				var da: float = player.global_position.distance_to(sites.get("A", Vector3.ZERO))
 				var db: float = player.global_position.distance_to(sites.get("B", Vector3.ZERO))
 				near_site = "A" if da <= db else "B"
+			var rally_p: Vector3 = player.global_position if is_instance_valid(player) else Vector3.INF
 			for b in bots:
 				if is_instance_valid(b) and b.team == player.team and b.is_alive():
-					b.assigned_site = near_site
+					b.assign_tactical_order(near_site, 22.0, rally_p)
 			round_banner.emit("TELSİZ: DESTEK GEREKİYOR!", "Takım %s bölgesine toplanıyor" % near_site, Color("#3de89a"))
 
 func _pick_bot_weapon(b_team: int, pistol_round: bool) -> String:

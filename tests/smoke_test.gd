@@ -461,6 +461,78 @@ func _check_stair_climbing() -> void:
 	rig.queue_free()
 	await process_frame
 
+func _check_bot_parkour_and_crouch() -> void:
+	var rig := Node3D.new()
+	rig.name = "BotParkourTestRig"
+	rig.position = Vector3(0.0, 260.0, 0.0)
+	root.add_child(rig)
+	_make_box_body(rig, Vector3(2.5, -0.2, -1.8), Vector3(14.0, 0.4, 12.0))
+	# Subtest A: low ceiling leaving 1.22m vertical gap (blocks 1.76m stand, fits 1.05m crouch)
+	_make_box_body(rig, Vector3(0.0, 1.47, -2.1), Vector3(4.0, 0.50, 1.8))
+	# Subtest B: waist-high 0.82m platform on parallel lane x=5.0 (taller than 0.48m auto-step)
+	_make_box_body(rig, Vector3(5.0, 0.41, -2.8), Vector3(4.0, 0.82, 3.4))
+
+	await physics_frame
+	await physics_frame
+
+	var bot_c: CharacterBody3D = _cb_scr.new() as CharacterBody3D
+	bot_c.set_physics_process(false)
+	bot_c.set_process(false)
+	rig.add_child(bot_c)
+	bot_c.global_position = rig.global_position + Vector3(0.0, 0.05, 0.4)
+	await physics_frame
+	var min_cap_h: float = 9.0
+	var cap_c: CapsuleShape3D = bot_c.get("_cap_shape") as CapsuleShape3D
+	for _sc in range(150):
+		var dt_c: float = maxf(bot_c.get_physics_process_delta_time(), 1.0 / 60.0)
+		if not bot_c.is_on_floor():
+			bot_c.velocity.y -= 20.0 * dt_c
+		bot_c.call("_probe_traversal_obstacles", Vector3.FORWARD, 4.5)
+		var cb_c: float = float(bot_c.get("_crouch_blend"))
+		var spd_c: float = 4.5 * (0.76 if cb_c > 0.55 else 1.0)
+		bot_c.velocity.x = 0.0
+		bot_c.velocity.z = -spd_c
+		bot_c.call("_sync_crouch_state", dt_c, false)
+		bot_c.call("_move_and_step", dt_c, 0.48)
+		if is_instance_valid(cap_c):
+			min_cap_h = minf(min_cap_h, cap_c.height)
+		await physics_frame
+		if (bot_c.global_position.z - rig.global_position.z) < -4.4 and is_instance_valid(cap_c) and cap_c.height >= 1.68:
+			break
+	var local_zc: float = bot_c.global_position.z - rig.global_position.z
+	var final_cap_h: float = cap_c.height if is_instance_valid(cap_c) else 0.0
+	_check(min_cap_h <= 1.08 and local_zc < -3.4 and final_cap_h >= 1.68, "CombatBot crouches under 1.22m ceiling and stands up clear (minH=%.2f z=%.2f endH=%.2f)" % [min_cap_h, local_zc, final_cap_h])
+	bot_c.queue_free()
+
+	var bot_j: CharacterBody3D = _cb_scr.new() as CharacterBody3D
+	bot_j.set_physics_process(false)
+	bot_j.set_process(false)
+	rig.add_child(bot_j)
+	bot_j.global_position = rig.global_position + Vector3(5.0, 0.05, 0.4)
+	await physics_frame
+	var max_local_y: float = 0.0
+	for _sj in range(110):
+		var dt_j: float = maxf(bot_j.get_physics_process_delta_time(), 1.0 / 60.0)
+		if not bot_j.is_on_floor():
+			bot_j.velocity.y -= 20.0 * dt_j
+		bot_j.call("_probe_traversal_obstacles", Vector3.FORWARD, 4.5)
+		if bot_j.is_on_floor() and bot_j.velocity.y <= 0.25:
+			bot_j.velocity.x = 0.0
+			bot_j.velocity.z = -4.5
+		bot_j.call("_sync_crouch_state", dt_j, false)
+		bot_j.call("_move_and_step", dt_j, 0.48)
+		max_local_y = maxf(max_local_y, bot_j.global_position.y - rig.global_position.y)
+		await physics_frame
+		if (bot_j.global_position.z - rig.global_position.z) < -3.2 and (bot_j.global_position.y - rig.global_position.y) >= 0.78:
+			break
+	var final_local_z: float = bot_j.global_position.z - rig.global_position.z
+	var final_local_y: float = bot_j.global_position.y - rig.global_position.y
+	_check(max_local_y >= 0.80 and final_local_z < -2.4 and final_local_y >= 0.78, "CombatBot vault-jumps onto 0.82m platform (maxY=%.2f endZ=%.2f endY=%.2f)" % [max_local_y, final_local_z, final_local_y])
+	bot_j.queue_free()
+
+	rig.queue_free()
+	await process_frame
+
 func _count_team_members(mm: Node, team_i: int) -> int:
 	var n: int = 0
 	var p: Node = mm.get("player") as Node
@@ -603,6 +675,17 @@ func _run() -> void:
 	_check(site_choice == "B", "Support formation follows the carrier's nearest bombsite")
 	var fallback_site: String = str(_cb_scr.call("select_nearest_site", {}, Vector3.ZERO, "A"))
 	_check(fallback_site == "", "Nearest-site selection safely handles maps without bombsite data")
+	var player_followed: bool = false
+	for slot_i in range(4):
+		if bool(_cb_scr.call("should_follow_bomb_carrier", true, slot_i, -1, "A", "A", 20.0)):
+			player_followed = true
+	_check(not player_followed, "Bots never stalk human player carrying C4 on Terrorist side")
+	_check(bool(_cb_scr.call("should_follow_bomb_carrier", false, 1, 0, "A", "A", 18.0)) and not bool(_cb_scr.call("should_follow_bomb_carrier", false, 1, 0, "A", "A", 8.0)) and not bool(_cb_scr.call("should_follow_bomb_carrier", false, 1, 0, "B", "A", 18.0)), "Bot C4 escort is limited to one matching teammate while far from site")
+	_check(bool(_cb_scr.call("should_crouch_for_passage", true, false)) and not bool(_cb_scr.call("should_crouch_for_passage", true, true)) and not bool(_cb_scr.call("should_crouch_for_passage", false, false)), "Bots crouch only for low-ceiling passages blocked above and clear below")
+	_check(bool(_cb_scr.call("should_jump_for_obstacle", true, 0.0, true, true, true, true)) and not bool(_cb_scr.call("should_jump_for_obstacle", true, 0.4, true, true, true, true)) and not bool(_cb_scr.call("should_jump_for_obstacle", true, 0.0, true, true, false, true)) and not bool(_cb_scr.call("should_jump_for_obstacle", true, 0.0, true, true, true, false)), "Bots vault-jump only when grounded, off cooldown, clear overhead, and with valid landing")
+	var roam_p0: Vector3 = _cb_scr.call("compute_patrol_anchor_offset", 0, 0, false) as Vector3
+	var roam_p1: Vector3 = _cb_scr.call("compute_patrol_anchor_offset", 0, 1, false) as Vector3
+	_check(roam_p0.distance_to(roam_p1) >= 3.0, "Consecutive patrol anchor offsets remain >= 3.0m apart")
 	_check(str(_cb_scr.call("choose_locomotion_animation", 0.0, "Walk", "Run", "Idle")) == "Idle", "Bot uses embedded idle animation while stationary")
 	_check(str(_cb_scr.call("choose_locomotion_animation", 1.6, "Walk", "Run", "Idle")) == "Walk", "Bot uses embedded walk animation at patrol speed")
 	_check(str(_cb_scr.call("choose_locomotion_animation", 3.8, "Walk", "Run", "Idle")) == "Run", "Bot uses embedded run animation at high speed")
@@ -895,6 +978,7 @@ func _run() -> void:
 
 	# Automated stair-climbing verification (zero jump)
 	await _check_stair_climbing()
+	await _check_bot_parkour_and_crouch()
 
 	# v0.13.0 armor/helmet ballistics & weapon swap/AI contracts
 	var ak_hs: Vector2i = wdb.call("calc_armored_damage", int(round(36.0 * 4.0)), 100, true, true, "ak47")
@@ -1136,6 +1220,15 @@ func _run() -> void:
 	bot_ct_kit.set("_alert_timer", 0.0)
 	bot_ct_kit.call("notify_ally_callout", Vector3(12.0, 0.0, 4.0), bot_v)
 	_check(float(bot_ct_kit.get("_alert_timer")) > 0.0, "notify_ally_callout sets _alert_timer > 0")
+	bot_ct_kit.call("assign_tactical_order", "B", 24.0)
+	_check(str(bot_ct_kit.get("assigned_site")) == "B" and float(bot_ct_kit.get("_order_lock_timer")) > 20.0, "Radio tactical order assigns site and locks rotation timer")
+	bot_ct_kit.set("_cover_goal", Vector3(4.0, 0.0, 0.0))
+	bot_ct_kit.set("_cover_goal_valid", true)
+	bot_ct_kit.set("_cover_phase", 1)
+	bot_ct_kit.set("_cover_hold_timer", 2.05)
+	bot_ct_kit.set("_cover_phase_timer", 0.5)
+	var cov_active: bool = bool(bot_ct_kit.call("_tick_combat_cover", Vector3(20.0, 0.0, 0.0), false, false, 4.4, 0.05))
+	_check(not cov_active and not bool(bot_ct_kit.get("_cover_goal_valid")), "CombatBot exits COVER_HOLD cleanly after hold timeout without valid peek")
 
 	if is_instance_valid(dw_ak):
 		dw_ak.queue_free()

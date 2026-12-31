@@ -14,6 +14,9 @@ const COVER_HOLD: int = 1
 const COVER_PEEK_MOVE: int = 2
 const COVER_PEEK_HOLD: int = 3
 const COVER_RETURN: int = 4
+const BOT_STAND_HEIGHT: float = 1.76
+const BOT_CROUCH_HEIGHT: float = 1.05
+const BOT_JUMP_VEL: float = 7.0
 
 var team := 0 # 0=Alpha (CT/Blue), 1=Bravo (T/Amber)
 var bot_name := "BOT"
@@ -131,6 +134,28 @@ var _arm_parent_ids: Dictionary = {}
 var _arm_child_dirs: Dictionary = {}
 var _anim_lod_accum: float = 0.0
 var _anim_frame_idx: int = 0
+var _traverse_crouch_timer: float = 0.0
+var _crouch_jump_timer: float = 0.0
+var _vault_dir: Vector3 = Vector3.ZERO
+var _ceiling_blocked: bool = false
+var _jump_cooldown: float = 0.0
+var _blocked_time: float = 0.0
+var _traverse_probe_frame: int = 0
+var _stuck_strikes: int = 0
+var _was_airborne: bool = false
+var _roam_goal: Vector3 = Vector3.ZERO
+var _roam_goal_valid: bool = false
+var _roam_phase: int = 0
+var _roam_hold_timer: float = 0.0
+var _roam_travel_timer: float = 0.0
+var _roam_site_visits: int = 0
+var _roam_last_site: String = ""
+var _round_live_time: float = 0.0
+var _order_lock_timer: float = 0.0
+var _rally_goal: Vector3 = Vector3.ZERO
+var _rally_timer: float = 0.0
+var _scan_timer: float = 0.0
+var _scan_yaw_offset: float = 0.0
 
 static var _shared_char_cache: Dictionary = {}
 static var _shared_wpn_cache: Dictionary = {}
@@ -146,9 +171,9 @@ func _ready() -> void:
 	collision_mask = 1
 	floor_stop_on_slope = true
 	floor_constant_speed = true
-	floor_snap_length = 0.0
+	floor_snap_length = 0.12
 	floor_max_angle = deg_to_rad(55.0)
-	max_slides = 4
+	max_slides = 5
 	safe_margin = 0.015
 	_step_params = PhysicsTestMotionParameters3D.new()
 	_step_params.exclude_bodies = [get_rid()]
@@ -158,7 +183,7 @@ func _ready() -> void:
 	_col_shape = CollisionShape3D.new()
 	_cap_shape = CapsuleShape3D.new()
 	_cap_shape.radius = 0.36
-	_cap_shape.height = 1.76
+	_cap_shape.height = BOT_STAND_HEIGHT
 	_col_shape.shape = _cap_shape
 	_col_shape.position = Vector3(0, 0.88, 0)
 	add_child(_col_shape)
@@ -361,6 +386,24 @@ static func select_nearest_site(site_positions: Dictionary, from_position: Vecto
 			best_site = key
 	return best_site
 
+static func should_follow_bomb_carrier(carrier_is_player: bool, bot_slot: int, carrier_slot: int, bot_site: String, carrier_site: String, distance_to_site: float) -> bool:
+	if carrier_is_player:
+		return false
+	return bot_site == carrier_site and posmod(bot_slot - carrier_slot, 2) == 1 and distance_to_site > 10.5
+
+static func should_crouch_for_passage(upper_blocked: bool, lower_blocked: bool) -> bool:
+	return upper_blocked and not lower_blocked
+
+static func should_jump_for_obstacle(on_floor: bool, jump_cooldown: float, lower_blocked: bool, upper_clear: bool, ceiling_clear: bool, has_valid_landing: bool) -> bool:
+	return on_floor and jump_cooldown <= 0.0 and lower_blocked and upper_clear and ceiling_clear and has_valid_landing
+
+static func compute_patrol_anchor_offset(slot: int, phase: int, wide_roam: bool = false) -> Vector3:
+	var min_r: float = 6.5 if wide_roam else 3.8
+	var span_r: float = 6.0 if wide_roam else 5.0
+	var rad: float = min_r + float(posmod(phase + slot, 3)) * (span_r * 0.5)
+	var ang: float = float(slot) * 1.45 + float(phase) * 1.95
+	return Vector3(cos(ang) * rad, 0.0, sin(ang) * rad)
+
 static func choose_locomotion_animation(speed: float, walk_name: String, run_name: String, idle_name: String) -> String:
 	if speed > 2.8 and not run_name.is_empty():
 		return run_name
@@ -388,7 +431,7 @@ func _build_post_plant_goal(bomb_p: Vector3, is_attacker: bool) -> Vector3:
 				var snapped: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, raw)
 				var d_xz: float = Vector2(snapped.x - bomb_p.x, snapped.z - bomb_p.z).length()
 				var separated: bool = not _post_plant_goal_valid or snapped.distance_to(_post_plant_goal) >= 2.4
-				if d_xz >= 3.2 and d_xz <= 12.0 and separated:
+				if d_xz >= 3.2 and d_xz <= 12.0 and absf(snapped.y - bomb_p.y) <= 2.4 and separated:
 					_post_plant_phase = candidate_phase
 					return snapped
 			elif not _post_plant_goal_valid or raw.distance_to(_post_plant_goal) >= 2.4:
@@ -510,6 +553,15 @@ func reset_bot(spawn_pos: Vector3, yaw: float, new_weapon: String, buy_cfg: Dict
 	_crouch_blend = 0.0
 	_combat_crouch = false
 	_crouch_timer = 0.0
+	_traverse_crouch_timer = 0.0
+	_crouch_jump_timer = 0.0
+	_vault_dir = Vector3.ZERO
+	_ceiling_blocked = false
+	_jump_cooldown = 0.0
+	_blocked_time = 0.0
+	_traverse_probe_frame = 0
+	_stuck_strikes = 0
+	_was_airborne = false
 	_nav_refresh_timer = 0.0
 	_nav_last_goal = Vector3(9999, 9999, 9999)
 	_nav_last_raw_goal = Vector3(9999, 9999, 9999)
@@ -549,11 +601,24 @@ func reset_bot(spawn_pos: Vector3, yaw: float, new_weapon: String, buy_cfg: Dict
 	_post_plant_phase = 0
 	_post_plant_hold_timer = 0.0
 	_post_plant_travel_timer = 0.0
+	_roam_goal = Vector3.ZERO
+	_roam_goal_valid = false
+	_roam_phase = squad_slot
+	_roam_hold_timer = 0.0
+	_roam_travel_timer = 0.0
+	_roam_site_visits = 0
+	_roam_last_site = assigned_site
+	_round_live_time = 0.0
+	_order_lock_timer = 0.0
+	_rally_goal = Vector3.ZERO
+	_rally_timer = 0.0
+	_scan_timer = randf_range(0.5, 1.2)
+	_scan_yaw_offset = 0.0
 	_relay_cooldown = 0.0
 	_scavenge_check_timer = randf_range(0.2, 0.6)
 	_last_pos_chk = spawn_pos
 	if is_instance_valid(_cap_shape) and is_instance_valid(_col_shape):
-		_cap_shape.height = 1.76
+		_cap_shape.height = BOT_STAND_HEIGHT
 		_col_shape.position.y = 0.88
 	global_position = spawn_pos
 	rotation = Vector3(0, yaw, 0)
@@ -837,8 +902,13 @@ func _process(delta: float) -> void:
 	if is_on_floor() and hspd_step > 1.8:
 		_step_timer -= delta
 		if _step_timer <= 0.0:
+			var is_bot_crouching: bool = _crouch_blend > 0.55
 			_step_timer = clampf(0.50 - hspd_step * 0.025, 0.30, 0.48)
-			AudioManager.play_footstep(global_position, false, false, _last_floor_surface)
+			AudioManager.play_footstep(global_position, false, is_bot_crouching, _last_floor_surface)
+			if hspd_step > 2.4 and _crouch_blend < 0.45:
+				var mm_step: MatchManager = get_tree().get_first_node_in_group("match_manager") as MatchManager
+				if is_instance_valid(mm_step):
+					mm_step.broadcast_sound(global_position, 12.5, team, self)
 	else:
 		_step_timer = 0.16
 	var lod_stride: int = 1
@@ -937,11 +1007,15 @@ func _pose_stride_leg(up_b: String, low_b: String, foot_b: String, phase: float,
 	# Expressive athletic stride: +44 deg forward swing, -28 deg back, 72 deg knee flexion
 	var thigh_fwd: float = (maxf(s, 0.0) * 0.72 + minf(s, 0.0) * 0.48 + lift * 0.24) * stride_amp
 	var knee_flex: float = (lift * 0.88 + maxf(-s, 0.0) * 0.34 + 0.08) * stride_amp
-	var thigh := Vector3(0.045 * sx, -1.0, thigh_fwd)
-	var shin := Vector3(0.03 * sx, -1.0, thigh_fwd - knee_flex)
+	var stand_thigh := Vector3(0.045 * sx, -1.0, thigh_fwd)
+	var stand_shin := Vector3(0.03 * sx, -1.0, thigh_fwd - knee_flex)
+	var crouch_thigh := Vector3(0.11 * sx, -0.50, 0.86 + s * 0.28 * stride_amp)
+	var crouch_shin := Vector3(0.04 * sx, -0.86, -0.52 + s * 0.16 * stride_amp - lift * 0.18 * stride_amp)
+	var thigh: Vector3 = stand_thigh.lerp(crouch_thigh, _crouch_blend)
+	var shin: Vector3 = stand_shin.lerp(crouch_shin, _crouch_blend)
 	_aim_arm_chain(up_b, low_b, thigh, shin)
 	# Ankle articulation: heel strike (+toes up = -X) -> flat -> toe-off (+toes down = +X)
-	var ankle_pitch: float = (-c * deg_to_rad(16.0) + maxf(-s, 0.0) * deg_to_rad(26.0)) * stride_amp
+	var ankle_pitch: float = (-c * deg_to_rad(16.0) + maxf(-s, 0.0) * deg_to_rad(26.0)) * stride_amp - deg_to_rad(12.0) * _crouch_blend
 	_pose_bone(foot_b, Quaternion(Vector3.RIGHT, ankle_pitch))
 
 func _pose_idle_leg(up_b: String, low_b: String, foot_b: String, sx: float) -> void:
@@ -966,8 +1040,9 @@ func _animate_skeleton(delta: float) -> void:
 	_breath_phase += delta * 1.9
 	_shot_recoil = maxf(_shot_recoil - delta * 6.8, 0.0)
 	_flinch_impulse = maxf(_flinch_impulse - delta * 5.2, 0.0)
-	var want_crouch: bool = _is_defusing or (_combat_crouch and hspd < 1.2)
-	_crouch_blend = lerpf(_crouch_blend, 1.0 if want_crouch else 0.0, 1.0 - exp(-10.0 * maxf(delta, 0.001)))
+	var force_crouch_vis: bool = _is_defusing or (_traverse_crouch_timer > 0.0) or _ceiling_blocked or (_crouch_jump_timer > 0.0)
+	var want_crouch: bool = force_crouch_vis or (_combat_crouch and hspd < 1.35)
+	_crouch_blend = lerpf(_crouch_blend, 1.0 if want_crouch else 0.0, 1.0 - exp(-(20.0 if force_crouch_vis else 10.0) * maxf(delta, 0.001)))
 
 	# Determine combat aiming blend & target look direction
 	var look_pos: Vector3 = Vector3.ZERO
@@ -1052,7 +1127,8 @@ func _animate_skeleton(delta: float) -> void:
 		_visual_root.rotation.x = lerpf(_visual_root.rotation.x, 0.0, 1.0 - exp(-8.0 * maxf(delta, 0.001)))
 		_visual_root.position.y = 0.0
 	if _alive and is_instance_valid(_cap_shape) and is_instance_valid(_col_shape):
-		var target_h: float = 1.76 - 0.34 * _crouch_blend
+		var force_h_crouch: bool = (_traverse_crouch_timer > 0.0) or _ceiling_blocked or (_crouch_jump_timer > 0.0)
+		var target_h: float = BOT_CROUCH_HEIGHT if force_h_crouch else lerpf(BOT_STAND_HEIGHT, BOT_CROUCH_HEIGHT, _crouch_blend)
 		if absf(_cap_shape.height - target_h) > 0.005:
 			_cap_shape.height = target_h
 			_col_shape.position.y = target_h * 0.5
@@ -1154,6 +1230,9 @@ func _physics_process(delta: float) -> void:
 		_move_and_step(delta, 0.48)
 		return
 
+	_round_live_time += delta
+	_order_lock_timer = maxf(_order_lock_timer - delta, 0.0)
+	_rally_timer = maxf(_rally_timer - delta, 0.0)
 	_alert_timer = maxf(_alert_timer - delta, 0.0)
 	if _alert_timer <= 0.0:
 		_alert_target = null
@@ -1175,8 +1254,8 @@ func _physics_process(delta: float) -> void:
 		_target = _find_target()
 		_retarget_timer = get_retarget_interval(team, squad_slot)
 
-	var diff := GameSettings.bot_difficulty if is_instance_valid(GameSettings) else 1
-	var move_spd := 3.85 if diff == 0 else (4.45 if diff == 1 else 4.95)
+	var diff: int = GameSettings.bot_difficulty if is_instance_valid(GameSettings) else 1
+	var move_spd: float = 3.85 if diff == 0 else (4.45 if diff == 1 else 4.95)
 	var on_plant_site: bool = _is_carrier_on_site(mm)
 	var has_enemy_los: bool = false
 	if is_instance_valid(_target):
@@ -1239,7 +1318,9 @@ func _physics_process(delta: float) -> void:
 				_shot_timer = maxf(_shot_timer, react)
 			var turn_spd: float = 6.0 if diff == 0 else (9.0 if diff == 1 else 12.5)
 			var aim_err: float = _turn_toward(tpos, turn_spd, delta)
-			if diff >= 1 and enemy_dist >= 7.0 and enemy_dist <= 22.0:
+			var is_cqc_wpn: bool = weapon_id in ["nova", "mp9", "mac10", "p90"]
+			var is_sniper: bool = weapon_id in ["awp", "ssg08"]
+			if diff >= 1 and enemy_dist >= 7.0 and enemy_dist <= 22.0 and not is_cqc_wpn:
 				_crouch_timer -= delta
 				if _crouch_timer <= 0.0:
 					_combat_crouch = (randf() < 0.30)
@@ -1250,10 +1331,25 @@ func _physics_process(delta: float) -> void:
 			if _cover_goal_valid and weapon_id != "knife":
 				cover_handled = _tick_combat_cover(tpos, true, true, move_spd, delta)
 			if not cover_handled:
+				var fwd_to_t: Vector3 = tpos - global_position
+				fwd_to_t.y = 0.0
+				fwd_to_t = fwd_to_t.normalized() if fwd_to_t.length_squared() > 0.001 else -global_basis.z
+				_strafe_timer -= delta
+				if _strafe_timer <= 0.0:
+					_strafe_dir *= -1.0
+					_strafe_timer = randf_range(0.65, 1.45)
+				var side_dir: Vector3 = global_basis.x * _strafe_dir
+				if is_on_wall() or test_move(global_transform, side_dir * 0.55):
+					_strafe_dir *= -1.0
+					side_dir = global_basis.x * _strafe_dir
 				if weapon_id == "knife" and enemy_dist > 1.8:
 					_clear_combat_cover()
 					_combat_crouch = false
 					_move_toward_point(tpos, 5.6, delta)
+				elif is_sniper and _shot_timer <= 0.10:
+					_combat_crouch = true
+					velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
+					velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
 				elif should_flank_enemy(squad_slot, enemy_dist, diff, health, carries_c4, _is_defusing, _cover_goal_valid):
 					var flank_goal: Vector3 = compute_flank_goal(tpos, global_position, squad_slot)
 					_move_toward_point(flank_goal, move_spd * 1.04, delta)
@@ -1261,20 +1357,22 @@ func _physics_process(delta: float) -> void:
 				elif _combat_crouch:
 					velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
 					velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
-				elif enemy_dist < 24.0:
-					_strafe_timer -= delta
-					if _strafe_timer <= 0.0:
-						_strafe_dir *= -1.0
-						_strafe_timer = randf_range(0.65, 1.45)
-					var side_dir: Vector3 = global_basis.x * _strafe_dir
-					if is_on_wall() or test_move(global_transform, side_dir * 0.55):
-						_strafe_dir *= -1.0
-						side_dir = global_basis.x * _strafe_dir
-					var side: Vector3 = side_dir * move_spd * 0.52
+				elif is_cqc_wpn and enemy_dist > 9.5:
+					var push_dir: Vector3 = (fwd_to_t * 0.65 + side_dir * 0.62).normalized()
+					velocity.x = move_toward(velocity.x, push_dir.x * move_spd * 0.96, 16.0 * delta)
+					velocity.z = move_toward(velocity.z, push_dir.z * move_spd * 0.96, 16.0 * delta)
+				elif is_sniper and enemy_dist < 11.0:
+					var retreat_dir: Vector3 = (-fwd_to_t * 0.48 + side_dir * 0.72).normalized()
+					velocity.x = move_toward(velocity.x, retreat_dir.x * move_spd * 0.78, 16.0 * delta)
+					velocity.z = move_toward(velocity.z, retreat_dir.z * move_spd * 0.78, 16.0 * delta)
+				elif enemy_dist < 19.0:
+					var side: Vector3 = side_dir * move_spd * 0.56
 					velocity.x = move_toward(velocity.x, side.x, 16.0 * delta)
 					velocity.z = move_toward(velocity.z, side.z, 16.0 * delta)
 				else:
-					_move_toward_point(tpos, move_spd, delta)
+					var press_dir: Vector3 = (fwd_to_t * 0.62 + side_dir * 0.54).normalized()
+					velocity.x = move_toward(velocity.x, press_dir.x * move_spd * 0.76, 16.0 * delta)
+					velocity.z = move_toward(velocity.z, press_dir.z * move_spd * 0.76, 16.0 * delta)
 
 			if _shot_timer <= 0.0 and enemy_dist < 44.0 and aim_err < 0.38:
 				_fire_at_target(_target, enemy_dist, diff)
@@ -1316,27 +1414,38 @@ func _physics_process(delta: float) -> void:
 			var dw_up: DroppedWeapon = _find_upgrade_weapon()
 			if dw_up != null and global_position.distance_to(dw_up.global_position) < 2.1:
 				dw_up.pickup_by_bot(self)
+		var goal_xz_dist: float = Vector2(goal.x - global_position.x, goal.z - global_position.z).length()
 		if _alert_timer > 0.0:
 			_turn_toward(_alert_pos, 7.5, delta)
-		elif is_instance_valid(mm) and mm.bomb_planted and Vector2(goal.x - global_position.x, goal.z - global_position.z).length() < 1.8:
-			if team == mm.attacking_team:
-				_turn_toward(mm.bomb_pos, 6.0, delta)
+		elif goal_xz_dist < 1.85:
+			var look_ref: Vector3 = global_position - global_basis.z * 4.0
+			if is_instance_valid(mm) and mm.bomb_planted:
+				if team == mm.attacking_team:
+					look_ref = mm.bomb_pos
+				else:
+					look_ref = global_position + (global_position - mm.bomb_pos)
 			else:
-				_turn_toward(global_position + (global_position - mm.bomb_pos), 6.0, delta)
+				var map_s: MapBuilder = get_tree().get_first_node_in_group("tactical_map") as MapBuilder
+				if is_instance_valid(map_s):
+					var e_spawns: Array[Vector3] = map_s.bravo_spawns if team == 0 else map_s.alpha_spawns
+					if not e_spawns.is_empty():
+						look_ref = e_spawns[0]
+			_update_tactical_scan(delta, look_ref)
 		_handle_bomb_objective(mm)
 
 	# Escape active Molotov fire pools swiftly BEFORE stepping motion!
 	for fz in get_tree().get_nodes_in_group("fire_zones"):
 		if is_instance_valid(fz) and fz is Node3D:
 			var fp: Vector3 = (fz as Node3D).global_position
-			var diff_f := global_position - fp
+			var diff_f: Vector3 = global_position - fp
 			diff_f.y = 0.0
 			if diff_f.length() < 4.1 and absf(global_position.y - fp.y) < 1.35:
 				_combat_crouch = false
-				var away := diff_f.normalized() if diff_f.length_squared() > 0.01 else Vector3(1, 0, 0)
+				var away: Vector3 = diff_f.normalized() if diff_f.length_squared() > 0.01 else Vector3(1, 0, 0)
 				velocity.x = move_toward(velocity.x, away.x * move_spd * 1.15, 22.0 * delta)
 				velocity.z = move_toward(velocity.z, away.z * move_spd * 1.15, 22.0 * delta)
 
+	_sync_crouch_state(delta, on_plant_site)
 	_move_and_step(delta, 0.48)
 
 func _is_carrier_on_site(mm: MatchManager) -> bool:
@@ -1353,18 +1462,217 @@ func _is_carrier_on_site(mm: MatchManager) -> bool:
 			return true
 	return false
 
+func _has_standing_clearance() -> bool:
+	if not is_inside_tree() or get_world_3d() == null:
+		return true
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var offsets: Array[Vector2] = [
+		Vector2.ZERO,
+		Vector2(0.23, 0.0),
+		Vector2(-0.23, 0.0),
+		Vector2(0.0, 0.23),
+		Vector2(0.0, -0.23),
+	]
+	for off in offsets:
+		var from_p: Vector3 = global_position + Vector3(off.x, 0.50, off.y)
+		var to_p: Vector3 = global_position + Vector3(off.x, 1.82, off.y)
+		var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from_p, to_p)
+		q.collision_mask = 1
+		q.exclude = [get_rid()]
+		if not space.intersect_ray(q).is_empty():
+			return false
+	return true
+
+func _sync_crouch_state(delta: float, on_plant_site: bool) -> void:
+	_traverse_crouch_timer = maxf(_traverse_crouch_timer - delta, 0.0)
+	_crouch_jump_timer = maxf(_crouch_jump_timer - delta, 0.0)
+	_jump_cooldown = maxf(_jump_cooldown - delta, 0.0)
+	if _crouch_jump_timer > 0.0 and not is_on_floor() and _vault_dir.length_squared() > 0.01:
+		velocity.x = move_toward(velocity.x, _vault_dir.x * 4.5, 24.0 * delta)
+		velocity.z = move_toward(velocity.z, _vault_dir.z * 4.5, 24.0 * delta)
+	elif _crouch_jump_timer <= 0.0 or (is_on_floor() and velocity.y <= 0.25):
+		_vault_dir = Vector3.ZERO
+	if _crouch_blend > 0.10 or _ceiling_blocked:
+		_ceiling_blocked = not _has_standing_clearance()
+	else:
+		_ceiling_blocked = false
+	var hspd: float = Vector2(velocity.x, velocity.z).length()
+	var force_crouch: bool = _is_defusing or on_plant_site or (_traverse_crouch_timer > 0.0) or _ceiling_blocked or (_crouch_jump_timer > 0.0)
+	var want_crouch: bool = force_crouch or (_combat_crouch and hspd < 1.35)
+	var blend_rate: float = 20.0 if force_crouch else 10.0
+	_crouch_blend = lerpf(_crouch_blend, 1.0 if want_crouch else 0.0, 1.0 - exp(-blend_rate * maxf(delta, 0.001)))
+	var target_h: float = BOT_CROUCH_HEIGHT if ((_traverse_crouch_timer > 0.0) or _ceiling_blocked or (_crouch_jump_timer > 0.0)) else lerpf(BOT_STAND_HEIGHT, BOT_CROUCH_HEIGHT, _crouch_blend)
+	if is_instance_valid(_cap_shape) and is_instance_valid(_col_shape) and absf(_cap_shape.height - target_h) > 0.005:
+		_cap_shape.height = target_h
+		_col_shape.position.y = target_h * 0.5
+
+func _probe_traversal_obstacles(move_dir: Vector3, spd: float) -> void:
+	if move_dir.length_squared() <= 0.01 or not is_inside_tree() or get_world_3d() == null:
+		return
+	var dir: Vector3 = Vector3(move_dir.x, 0.0, move_dir.z)
+	if dir.length_squared() <= 0.001:
+		return
+	dir = dir.normalized()
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var excl: Array[RID] = [get_rid()]
+
+	# Low-ceiling / vent / overhang crouch probe
+	var upper_blocked: bool = false
+	for h_val in [1.18, 1.66]:
+		var o_u: Vector3 = global_position + Vector3.UP * float(h_val)
+		var qu: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(o_u, o_u + dir * 1.05)
+		qu.collision_mask = 1
+		qu.exclude = excl
+		var hu: Dictionary = space.intersect_ray(qu)
+		if not hu.is_empty():
+			var hn_u: Vector3 = hu.get("normal", Vector3.ZERO) as Vector3
+			if hn_u.y < 0.78:
+				upper_blocked = true
+				break
+	var lower_blocked: bool = false
+	for h_val in [0.55, 0.92]:
+		var o_l: Vector3 = global_position + Vector3.UP * float(h_val)
+		var ql: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(o_l, o_l + dir * 0.95)
+		ql.collision_mask = 1
+		ql.exclude = excl
+		var hl: Dictionary = space.intersect_ray(ql)
+		if not hl.is_empty():
+			var hn_l: Vector3 = hl.get("normal", Vector3.ZERO) as Vector3
+			if absf(hn_l.y) < 0.58:
+				lower_blocked = true
+				break
+	if should_crouch_for_passage(upper_blocked, lower_blocked):
+		_traverse_crouch_timer = maxf(_traverse_crouch_timer, 0.90)
+		if is_instance_valid(_cap_shape) and is_instance_valid(_col_shape):
+			_cap_shape.height = BOT_CROUCH_HEIGHT
+			_col_shape.position.y = BOT_CROUCH_HEIGHT * 0.5
+		return
+
+	# Obstacle / crate / railing / elevated drop-lip crouch-jump probe
+	if not (is_on_floor() and _jump_cooldown <= 0.0 and (is_on_wall() or _blocked_time >= 0.10 or _stuck_strikes >= 1)):
+		return
+	var map: MapBuilder = get_tree().get_first_node_in_group("tactical_map") as MapBuilder
+	var has_bounds: bool = is_instance_valid(map) and map.map_bounds.size.x > 2.0 and map.map_bounds.size.y > 2.0
+	var inner_bounds: Rect2 = map.map_bounds.grow(-0.6) if has_bounds else Rect2()
+	var qc: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.88, global_position + Vector3.UP * 2.12)
+	qc.collision_mask = 1
+	qc.exclude = excl
+	var ceiling_clear: bool = space.intersect_ray(qc).is_empty()
+	if not ceiling_clear:
+		return
+
+	for ang_v in [0.0, 0.40, -0.40]:
+		var cand_dir: Vector3 = dir.rotated(Vector3.UP, float(ang_v)).normalized()
+		var obs_low: bool = false
+		for h_val in [0.56, 0.84]:
+			var o_low: Vector3 = global_position + Vector3.UP * float(h_val)
+			var qlow: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(o_low, o_low + cand_dir * 0.92)
+			qlow.collision_mask = 1
+			qlow.exclude = excl
+			var hlow: Dictionary = space.intersect_ray(qlow)
+			if not hlow.is_empty():
+				var hn_low: Vector3 = hlow.get("normal", Vector3.ZERO) as Vector3
+				if absf(hn_low.y) < 0.65:
+					obs_low = true
+					break
+		if not obs_low:
+			continue
+		var upper_clear: bool = true
+		for h_val in [1.38, 1.80]:
+			var o_hi: Vector3 = global_position + Vector3.UP * float(h_val)
+			var qhi: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(o_hi, o_hi + cand_dir * 1.12)
+			qhi.collision_mask = 1
+			qhi.exclude = excl
+			if not space.intersect_ray(qhi).is_empty():
+				upper_clear = false
+				break
+		if not upper_clear:
+			continue
+		var probe_xz: Vector3 = global_position + cand_dir * 1.25
+		if has_bounds and not inner_bounds.has_point(Vector2(probe_xz.x, probe_xz.z)):
+			continue
+		var qland: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(probe_xz + Vector3.UP * 1.45, probe_xz + Vector3.DOWN * 3.8)
+		qland.collision_mask = 1
+		qland.exclude = excl
+		var hland: Dictionary = space.intersect_ray(qland)
+		var has_valid_landing: bool = false
+		if not hland.is_empty():
+			var ln: Vector3 = hland.get("normal", Vector3.ZERO) as Vector3
+			var lp: Vector3 = hland.get("position", global_position) as Vector3
+			if ln.y >= 0.58 and lp.y >= global_position.y - 3.6 and lp.y <= global_position.y + 1.26:
+				has_valid_landing = true
+		if should_jump_for_obstacle(is_on_floor(), _jump_cooldown, obs_low, upper_clear, ceiling_clear, has_valid_landing):
+			velocity.y = BOT_JUMP_VEL
+			var launch_spd: float = maxf(spd, 4.4)
+			velocity.x = cand_dir.x * launch_spd
+			velocity.z = cand_dir.z * launch_spd
+			_crouch_jump_timer = 0.48
+			_vault_dir = cand_dir
+			_jump_cooldown = 0.82
+			_blocked_time = 0.0
+			_stuck_timer = 0.0
+			_nav_refresh_timer = 0.0
+			if is_instance_valid(_cap_shape) and is_instance_valid(_col_shape):
+				_cap_shape.height = BOT_CROUCH_HEIGHT
+				_col_shape.position.y = BOT_CROUCH_HEIGHT * 0.5
+			return
+
+func _compute_ally_separation() -> Vector3:
+	if not is_inside_tree():
+		return Vector3.ZERO
+	var mm: MatchManager = get_tree().get_first_node_in_group("match_manager") as MatchManager
+	if not is_instance_valid(mm):
+		return Vector3.ZERO
+	var push := Vector3.ZERO
+	if is_instance_valid(mm.player) and mm.player.is_alive() and mm.player.team == team:
+		var dp: Vector3 = global_position - mm.player.global_position
+		if absf(dp.y) < 1.25:
+			dp.y = 0.0
+			var dist_p: float = dp.length()
+			if dist_p > 0.01 and dist_p < 1.38:
+				push += (dp / dist_p) * ((1.38 - dist_p) / 1.38) * 0.85
+	for ally in mm.bots:
+		if not is_instance_valid(ally) or ally == self or not ally.is_alive() or ally.team != team:
+			continue
+		var da: Vector3 = global_position - ally.global_position
+		if absf(da.y) < 1.25:
+			da.y = 0.0
+			var dist_a: float = da.length()
+			if dist_a > 0.01 and dist_a < 1.38:
+				push += (da / dist_a) * ((1.38 - dist_a) / 1.38) * 0.60
+	return push
+
+func _force_replan_goal() -> void:
+	_clear_combat_cover()
+	_has_cached_scavenge = false
+	_rally_timer = 0.0
+	_alert_timer = 0.0
+	_alert_target = null
+	_roam_phase += 2
+	_roam_goal_valid = false
+	_roam_hold_timer = 0.0
+	_roam_travel_timer = 0.0
+	_post_plant_goal_valid = false
+	_nav_refresh_timer = 0.0
+	_stuck_strikes = 0
+
 func _move_and_step(delta: float, max_step_h: float = 0.48) -> float:
 	var was_on_floor: bool = is_on_floor()
 	var start_xf: Transform3D = global_transform
 	var want_xz := Vector3(velocity.x, 0.0, velocity.z) * delta
 	var want_len: float = Vector2(want_xz.x, want_xz.z).length()
-	if was_on_floor:
+	if was_on_floor and velocity.y <= 0.25:
 		velocity.y = minf(velocity.y, -0.5)
 	move_and_slide()
 	if is_on_floor():
+		if _was_airborne:
+			_nav_refresh_timer = 0.0
+		_was_airborne = false
 		var last_col: KinematicCollision3D = get_last_slide_collision()
 		if last_col != null and last_col.get_collision_count() > 0 and last_col.get_normal(0).y > 0.55:
 			_last_floor_surface = FXPool.detect_surface(last_col.get_collider(0) as Node)
+	else:
+		_was_airborne = true
 	if not was_on_floor or velocity.y > 0.25 or want_len < 0.002:
 		return 0.0
 	var slid_xz: float = Vector2(global_position.x - start_xf.origin.x, global_position.z - start_xf.origin.z).length()
@@ -1456,20 +1764,24 @@ func _update_whiskers(fwd_dir: Vector3) -> void:
 
 func _move_toward_point(pt: Vector3, spd: float, delta: float) -> void:
 	_nav_refresh_timer -= delta
+	var nav_map: RID = get_world_3d().navigation_map if get_world_3d() != null else RID()
 	var safe_pt: Vector3 = _nav_last_goal
 	if should_refresh_nav_goal(pt, _nav_last_raw_goal, _nav_refresh_timer):
-		var nav_map: RID = get_world_3d().navigation_map
 		safe_pt = NavigationServer3D.map_get_closest_point(nav_map, pt) if nav_map.is_valid() else pt
 		_nav.target_position = safe_pt
 		_nav_last_goal = safe_pt
 		_nav_last_raw_goal = pt
 		_nav_refresh_timer = 0.35
 
-	# Unstick lateral slide if blocked while attempting to navigate
+	_blocked_time = (_blocked_time + delta) if (is_on_wall() and spd > 1.2) else maxf(_blocked_time - delta * 2.0, 0.0)
+	var eff_spd: float = spd * (0.76 if (_crouch_blend > 0.55 and is_on_floor()) else 1.0)
+	var accel_rate: float = 22.0 if (not is_on_floor() and _crouch_jump_timer > 0.0) else 14.0
+
+	# Unstick lateral / diagonal escape slide if blocked while attempting to navigate
 	if _unstick_timer > 0.0:
 		_unstick_timer -= delta
-		velocity.x = move_toward(velocity.x, _unstick_dir.x * spd * 0.85, 16.0 * delta)
-		velocity.z = move_toward(velocity.z, _unstick_dir.z * spd * 0.85, 16.0 * delta)
+		velocity.x = move_toward(velocity.x, _unstick_dir.x * eff_spd * 0.88, 16.0 * delta)
+		velocity.z = move_toward(velocity.z, _unstick_dir.z * eff_spd * 0.88, 16.0 * delta)
 		return
 
 	var nxt: Vector3 = _nav.get_next_path_position()
@@ -1477,37 +1789,79 @@ func _move_toward_point(pt: Vector3, spd: float, delta: float) -> void:
 	d.y = 0.0
 	var goal_delta: Vector3 = safe_pt - global_position
 	goal_delta.y = 0.0
-	# NavigationAgent can report a finished/empty path for disconnected or newly baked polygons.
-	# Keep moving toward the snapped map goal; move_and_slide + whiskers still resolve collisions.
-	if should_fallback_to_direct_goal(d.length_squared(), _nav.is_navigation_finished(), goal_delta.length_squared()):
+	var floor_diff: float = absf(safe_pt.y - global_position.y)
+	# Multi-floor guard: query explicit server path before straight-line fallback so elevated bots take stairs/ramps.
+	if floor_diff > 1.35 and (_nav.is_navigation_finished() or d.length_squared() <= 0.04):
+		if nav_map.is_valid() and NavigationServer3D.map_get_iteration_id(nav_map) > 0:
+			var full_path: PackedVector3Array = NavigationServer3D.map_get_path(nav_map, global_position, safe_pt, true)
+			for wp in full_path:
+				var wp_d: Vector3 = wp - global_position
+				wp_d.y = 0.0
+				if wp_d.length_squared() >= 0.3025:
+					d = wp_d
+					break
+	elif should_fallback_to_direct_goal(d.length_squared(), _nav.is_navigation_finished(), goal_delta.length_squared()):
 		d = goal_delta
 
 	if d.length_squared() > 0.16:
-		var dir := d.normalized()
+		var dir: Vector3 = d.normalized()
+		_traverse_probe_frame += 1
+		if is_on_wall() or _blocked_time >= 0.10 or ((_traverse_probe_frame + squad_slot) % 2 == 0):
+			_probe_traversal_obstacles(dir, spd)
+			if velocity.y > 0.25:
+				return
 		_update_whiskers(dir)
-		var blended := dir + _whisker_steer * 0.72
+		var sep: Vector3 = _compute_ally_separation()
+		var blended: Vector3 = dir + _whisker_steer * 0.72 + sep
 		blended.y = 0.0
 		if blended.length_squared() > 0.01:
 			dir = blended.normalized()
-		velocity.x = move_toward(velocity.x, dir.x * spd, 14.0 * delta)
-		velocity.z = move_toward(velocity.z, dir.z * spd, 14.0 * delta)
+		velocity.x = move_toward(velocity.x, dir.x * eff_spd, accel_rate * delta)
+		velocity.z = move_toward(velocity.z, dir.z * eff_spd, accel_rate * delta)
 		var yaw: float = atan2(-dir.x, -dir.z)
 		rotation.y = lerp_angle(rotation.y, yaw, 1.0 - exp(-9.0 * delta))
 
-		# Check real horizontal progress to break wall/corner stalls cleanly
+		# Check real horizontal progress for 4-stage escalating unstick (crouch/jump -> lateral -> back-out -> replan)
 		_stuck_timer += delta
-		if _stuck_timer >= 0.65:
+		if _stuck_timer >= 0.55:
 			var moved_d: float = Vector2(global_position.x - _last_pos_chk.x, global_position.z - _last_pos_chk.z).length()
 			_last_pos_chk = global_position
 			_stuck_timer = 0.0
-			if moved_d < 0.20:
-				_strafe_dir *= -1.0
-				_unstick_dir = dir.cross(Vector3.UP).normalized() * _strafe_dir
-				_unstick_timer = 0.45
-				_nav_refresh_timer = 0.0
+			if moved_d >= 0.45:
+				_stuck_strikes = 0
+			elif moved_d < 0.34:
+				_stuck_strikes += 1
+				_probe_traversal_obstacles(dir, spd)
+				if velocity.y <= 0.25:
+					var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+					var o_s: Vector3 = global_position + Vector3.UP * 0.75
+					var left_dir: Vector3 = dir.rotated(Vector3.UP, 1.35).normalized()
+					var right_dir: Vector3 = dir.rotated(Vector3.UP, -1.35).normalized()
+					var ql_s: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(o_s, o_s + left_dir * 1.8)
+					var qr_s: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(o_s, o_s + right_dir * 1.8)
+					ql_s.collision_mask = 1
+					qr_s.collision_mask = 1
+					ql_s.exclude = [get_rid()]
+					qr_s.exclude = [get_rid()]
+					var hl_s: Dictionary = space.intersect_ray(ql_s)
+					var hr_s: Dictionary = space.intersect_ray(qr_s)
+					var d_left: float = 1.8 if hl_s.is_empty() else o_s.distance_to(hl_s.get("position", o_s) as Vector3)
+					var d_right: float = 1.8 if hr_s.is_empty() else o_s.distance_to(hr_s.get("position", o_s) as Vector3)
+					var open_side: Vector3 = left_dir if d_left >= d_right else right_dir
+					_strafe_dir = 1.0 if d_left >= d_right else -1.0
+					if _stuck_strikes == 1:
+						_unstick_dir = open_side
+						_unstick_timer = 0.45
+					elif _stuck_strikes == 2:
+						_unstick_dir = (-dir * 0.42 + open_side * 0.90).normalized()
+						_unstick_timer = 0.55
+					else:
+						_force_replan_goal()
+						return
+					_nav_refresh_timer = 0.0
 	else:
-		velocity.x = move_toward(velocity.x, 0.0, 14.0 * delta)
-		velocity.z = move_toward(velocity.z, 0.0, 14.0 * delta)
+		velocity.x = move_toward(velocity.x, 0.0, accel_rate * delta)
+		velocity.z = move_toward(velocity.z, 0.0, accel_rate * delta)
 		_stuck_timer = 0.0
 		_last_pos_chk = global_position
 
@@ -1520,12 +1874,188 @@ func _has_friendly_bomb_carrier(mm: MatchManager) -> bool:
 	var carrier_team: Variant = carrier_node.get("team")
 	return carrier_team != null and int(carrier_team) == team
 
+func assign_tactical_order(site_key: String, lock_duration: float = 26.0, rally_pos: Vector3 = Vector3.INF) -> void:
+	assigned_site = site_key
+	_order_lock_timer = maxf(lock_duration, 0.0)
+	_roam_goal_valid = false
+	_roam_site_visits = 0
+	_roam_hold_timer = 0.0
+	_roam_travel_timer = 0.0
+	_roam_last_site = site_key
+	_nav_refresh_timer = 0.0
+	if rally_pos.is_finite():
+		var off: Vector3 = compute_tactical_ring_offset(squad_slot, true) * 0.65
+		var target_rally: Vector3 = rally_pos + off
+		if is_inside_tree() and get_world_3d() != null:
+			var nav_map: RID = get_world_3d().navigation_map
+			if nav_map.is_valid() and NavigationServer3D.map_get_iteration_id(nav_map) > 0:
+				var snapped: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, target_rally)
+				if absf(snapped.y - rally_pos.y) <= 2.2:
+					target_rally = snapped
+		_rally_goal = target_rally
+		_rally_timer = 14.0
+	else:
+		_rally_timer = 0.0
+
+func _build_reachable_roam_goal(map: MapBuilder, is_attacker: bool, wide_roam: bool) -> Vector3:
+	var sites: Dictionary = map.get_bombsite_positions()
+	var sk: String = assigned_site if sites.has(assigned_site) else (str(sites.keys()[0]) if not sites.is_empty() else "")
+	var map_center := Vector3(map.map_bounds.get_center().x, global_position.y, map.map_bounds.get_center().y)
+	var enemy_spawns: Array[Vector3] = map.bravo_spawns if team == 0 else map.alpha_spawns
+	var enemy_center: Vector3 = map_center
+	if not enemy_spawns.is_empty():
+		var acc := Vector3.ZERO
+		for sp in enemy_spawns:
+			acc += sp
+		enemy_center = acc / float(enemy_spawns.size())
+	var site_pt: Vector3 = (sites.get(sk, map_center) as Vector3) if not sk.is_empty() else map_center
+	var other_site_pt: Vector3 = site_pt
+	for raw_key in sites.keys():
+		if str(raw_key) != sk:
+			other_site_pt = sites[raw_key] as Vector3
+			break
+	var mid_approach: Vector3 = site_pt.lerp(enemy_center, 0.40)
+
+	var bases: Array[Vector3] = []
+	if wide_roam:
+		bases.append(enemy_center)
+		bases.append(map_center)
+		for raw_s in sites.values():
+			bases.append(raw_s as Vector3)
+		for sp in enemy_spawns:
+			bases.append(sp)
+	else:
+		bases.append(site_pt)
+		bases.append(mid_approach)
+		if is_attacker:
+			if _roam_site_visits >= 2:
+				if other_site_pt.distance_to(site_pt) > 4.0:
+					bases.append(other_site_pt)
+				bases.append(enemy_center)
+		else:
+			if _round_live_time >= 18.0 and _roam_site_visits >= 2 and _order_lock_timer <= 0.0:
+				bases.append(map_center)
+				if other_site_pt.distance_to(site_pt) > 4.0:
+					bases.append(other_site_pt)
+				bases.append(enemy_center)
+	if bases.is_empty():
+		bases.append(map_center)
+
+	var nav_map: RID = RID()
+	var nav_ready: bool = false
+	if is_inside_tree() and get_world_3d() != null:
+		nav_map = get_world_3d().navigation_map
+		nav_ready = nav_map.is_valid() and NavigationServer3D.map_get_iteration_id(nav_map) > 0
+	var inner_bounds: Rect2 = map.map_bounds.grow(-1.0)
+	var has_bounds: bool = inner_bounds.size.x > 2.0 and inner_bounds.size.y > 2.0
+
+	for attempt in range(10):
+		var cand_phase: int = _roam_phase + attempt
+		var anchor_base: Vector3 = bases[posmod(cand_phase + squad_slot, bases.size())]
+		var off: Vector3 = compute_patrol_anchor_offset(squad_slot, cand_phase, wide_roam)
+		var raw: Vector3 = anchor_base + off
+		if has_bounds:
+			raw.x = clampf(raw.x, inner_bounds.position.x, inner_bounds.position.x + inner_bounds.size.x)
+			raw.z = clampf(raw.z, inner_bounds.position.y, inner_bounds.position.y + inner_bounds.size.y)
+		var snapped: Vector3 = raw
+		if nav_ready:
+			snapped = NavigationServer3D.map_get_closest_point(nav_map, raw)
+			if not NavigationServer3D.map_get_closest_point_owner(nav_map, snapped).is_valid():
+				continue
+			if Vector2(snapped.x - raw.x, snapped.z - raw.z).length() > 4.5:
+				continue
+			var path: PackedVector3Array = NavigationServer3D.map_get_path(nav_map, global_position, snapped, true)
+			if path.is_empty() or path[path.size() - 1].distance_to(snapped) > 1.8:
+				continue
+		if snapped.distance_to(global_position) < 3.0:
+			continue
+		if _roam_goal_valid and snapped.distance_to(_roam_goal) < 3.0:
+			continue
+		_roam_phase = cand_phase
+		return snapped
+
+	_roam_phase += 1
+	return NavigationServer3D.map_get_closest_point(nav_map, site_pt) if nav_ready else site_pt
+
+func _get_active_roam_goal(mm: MatchManager, map: MapBuilder, is_attacker: bool, wide_roam: bool, delta: float) -> Vector3:
+	if _roam_last_site != assigned_site:
+		_roam_last_site = assigned_site
+		_roam_site_visits = 0
+		_roam_goal_valid = false
+		_roam_hold_timer = 0.0
+		_roam_travel_timer = 0.0
+	if not _roam_goal_valid:
+		_roam_goal = _build_reachable_roam_goal(map, is_attacker, wide_roam)
+		_roam_goal_valid = true
+		_roam_hold_timer = 0.0
+		_roam_travel_timer = 0.0
+		_nav_refresh_timer = 0.0
+		return _roam_goal
+
+	var arrival_r: float = 2.2 if wide_roam else 1.8
+	var goal_xz: float = Vector2(_roam_goal.x - global_position.x, _roam_goal.z - global_position.z).length()
+	var same_floor: bool = absf(_roam_goal.y - global_position.y) <= 2.2
+	if goal_xz <= arrival_r and same_floor:
+		_roam_travel_timer = 0.0
+		if wide_roam:
+			_roam_site_visits += 1
+			_roam_phase += 1
+			_roam_goal = _build_reachable_roam_goal(map, is_attacker, true)
+			_nav_refresh_timer = 0.0
+		else:
+			if _roam_hold_timer <= 0.0:
+				_roam_hold_timer = randf_range(1.4, 2.5)
+			else:
+				_roam_hold_timer -= delta
+				if _roam_hold_timer <= 0.0:
+					_roam_site_visits += 1
+					if is_attacker and _order_lock_timer <= 0.0 and _roam_site_visits >= 2 and is_instance_valid(mm) and mm.bomb_carrier == mm.player and is_instance_valid(mm.player):
+						var sites: Dictionary = map.get_bombsite_positions()
+						if sites.size() >= 2:
+							var carrier_site: String = select_nearest_site(sites, mm.player.global_position, assigned_site)
+							if not carrier_site.is_empty() and carrier_site != assigned_site:
+								assigned_site = carrier_site
+								_roam_last_site = carrier_site
+								_roam_site_visits = 0
+					_roam_phase += 1
+					_roam_goal = _build_reachable_roam_goal(map, is_attacker, false)
+					_nav_refresh_timer = 0.0
+	else:
+		_roam_hold_timer = 0.0
+		_roam_travel_timer += delta
+		var travel_cap: float = 7.5 if wide_roam else 9.0
+		if _roam_travel_timer >= travel_cap:
+			_roam_travel_timer = 0.0
+			_roam_phase += 1
+			_roam_goal = _build_reachable_roam_goal(map, is_attacker, wide_roam)
+			_nav_refresh_timer = 0.0
+	return _roam_goal
+
+func _update_tactical_scan(delta: float, look_ref: Vector3) -> void:
+	_scan_timer -= delta
+	if _scan_timer <= 0.0:
+		_scan_timer = randf_range(1.1, 1.8)
+		var roll: int = posmod(int(Time.get_ticks_msec() / 400) + squad_slot + _roam_phase, 3)
+		_scan_yaw_offset = 0.0 if roll == 0 else (0.80 if roll == 1 else -0.80)
+	var to_ref: Vector3 = look_ref - global_position
+	to_ref.y = 0.0
+	if to_ref.length_squared() < 0.04:
+		to_ref = -global_basis.z
+		to_ref.y = 0.0
+	if to_ref.length_squared() > 0.001:
+		var scan_dir: Vector3 = to_ref.normalized().rotated(Vector3.UP, _scan_yaw_offset)
+		_turn_toward(global_position + scan_dir * 4.0, 5.2, delta)
+
 func _get_objective_pos(mm: MatchManager, delta: float = 0.0) -> Vector3:
-	var map := get_tree().get_first_node_in_group("tactical_map") as MapBuilder
+	var map: MapBuilder = get_tree().get_first_node_in_group("tactical_map") as MapBuilder
 	if not is_instance_valid(map):
 		return global_position
+	var is_defuse_mode: bool = is_instance_valid(mm) and (mm.mode == "5v5" or mm.mode == "2v2") and map.has_bombsites
+	if not is_defuse_mode:
+		return _get_active_roam_goal(mm, map, false, true, delta)
+
 	var sites: Dictionary = map.get_bombsite_positions()
-	if is_instance_valid(mm) and mm.bomb_planted:
+	if mm.bomb_planted:
 		if team == mm.attacking_team:
 			if mm.defusing:
 				var pusher: CombatBot = self
@@ -1543,8 +2073,14 @@ func _get_objective_pos(mm: MatchManager, delta: float = 0.0) -> Vector3:
 			if (not mm.defusing) and _pick_designated_defuser(mm) == self:
 				return mm.bomb_pos
 			return _get_post_plant_anchor(mm.bomb_pos, false, delta)
-	if is_instance_valid(mm) and mm.bomb_dropped and team == mm.attacking_team:
-		# Nearest alive attacking bot rushes to recover dropped C4
+
+	if _rally_timer > 0.0:
+		if global_position.distance_to(_rally_goal) <= 2.2:
+			_rally_timer = 0.0
+		else:
+			return _rally_goal
+
+	if mm.bomb_dropped and team == mm.attacking_team:
 		var best_bot: CombatBot = self
 		var best_d: float = global_position.distance_to(mm.dropped_bomb_pos)
 		for b in mm.bots:
@@ -1555,49 +2091,52 @@ func _get_objective_pos(mm: MatchManager, delta: float = 0.0) -> Vector3:
 					best_bot = b
 		if best_bot == self:
 			return mm.dropped_bomb_pos
-	if not (is_instance_valid(mm) and mm.bomb_carrier == self) and not _has_friendly_bomb_carrier(mm):
+
+	if mm.bomb_carrier != self and not _has_friendly_bomb_carrier(mm):
 		if _scavenge_check_timer <= 0.0:
 			var dw_scav: DroppedWeapon = _find_upgrade_weapon()
-			if dw_scav != null:
+			if dw_scav != null and global_position.distance_to(dw_scav.global_position) <= 11.5 and absf(dw_scav.global_position.y - global_position.y) <= 1.8:
 				_cached_scavenge_pos = dw_scav.global_position
 				_has_cached_scavenge = true
 			else:
 				_has_cached_scavenge = false
 		if _has_cached_scavenge:
 			return _cached_scavenge_pos
+
 	if sites.is_empty():
-		return global_position
+		return _get_active_roam_goal(mm, map, team == mm.attacking_team, true, delta)
+
 	var sk: String = assigned_site if sites.has(assigned_site) else str(sites.keys()[0])
 	var site_pt: Vector3 = sites.get(sk, Vector3.ZERO) as Vector3
-	if is_instance_valid(mm) and mm.bomb_carrier == self:
-		return site_pt
-	# When an ally holds C4, take a map-independent support lane around the carrier
-	# instead of sending every teammate independently to the bombsite.
-	if is_instance_valid(mm) and not mm.bomb_planted and not mm.bomb_dropped and is_instance_valid(mm.bomb_carrier) and mm.bomb_carrier != self:
-		var carrier: Node3D = mm.bomb_carrier as Node3D
-		var carrier_team: Variant = carrier.get("team")
-		if carrier_team != null and int(carrier_team) == team:
-			_support_goal_timer -= delta
-			if _support_goal_timer <= 0.0 or not _has_cached_support:
-				_support_goal_timer = 0.35
-				var carrier_site: String = ""
-				if carrier is CombatBot:
-					carrier_site = (carrier as CombatBot).assigned_site
-				else:
-					carrier_site = select_nearest_site(sites, carrier.global_position, sk)
+	if team == mm.attacking_team:
+		if mm.bomb_carrier == self:
+			return site_pt
+		if not mm.bomb_planted and not mm.bomb_dropped and is_instance_valid(mm.bomb_carrier) and mm.bomb_carrier != self:
+			var carrier: Node3D = mm.bomb_carrier as Node3D
+			var carrier_team: Variant = carrier.get("team")
+			if carrier_team != null and int(carrier_team) == team:
+				var carrier_is_player: bool = (carrier == mm.player) or not (carrier is CombatBot)
+				var carrier_slot: int = (carrier as CombatBot).squad_slot if carrier is CombatBot else -1
+				var carrier_site: String = (carrier as CombatBot).assigned_site if carrier is CombatBot else select_nearest_site(sites, carrier.global_position, sk)
 				var carrier_site_pt: Vector3 = sites.get(carrier_site, site_pt) as Vector3
-				var route_forward: Vector3 = carrier_site_pt - carrier.global_position
-				var support_goal: Vector3 = carrier.global_position + compute_carrier_support_offset(squad_slot, route_forward)
-				var nav_map: RID = get_world_3d().navigation_map
-				if nav_map.is_valid() and NavigationServer3D.map_get_iteration_id(nav_map) > 0:
-					var snapped_support: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, support_goal)
-					if support_goal.distance_to(snapped_support) <= 2.5 and absf(snapped_support.y - carrier.global_position.y) <= 1.8:
-						support_goal = snapped_support
-				_cached_support_goal = support_goal
-				_has_cached_support = true
-			return _cached_support_goal
-	var offset := Vector3(cos(squad_slot * 1.4) * 2.0, 0.0, sin(squad_slot * 1.4) * 2.0)
-	return site_pt + offset
+				var dist_to_site: float = carrier.global_position.distance_to(carrier_site_pt)
+				if should_follow_bomb_carrier(carrier_is_player, squad_slot, carrier_slot, assigned_site, carrier_site, dist_to_site):
+					_support_goal_timer -= delta
+					if _support_goal_timer <= 0.0 or not _has_cached_support:
+						_support_goal_timer = 0.35
+						var route_forward: Vector3 = carrier_site_pt - carrier.global_position
+						var support_goal: Vector3 = carrier.global_position + compute_carrier_support_offset(squad_slot, route_forward)
+						var nav_map: RID = get_world_3d().navigation_map
+						if nav_map.is_valid() and NavigationServer3D.map_get_iteration_id(nav_map) > 0:
+							var snapped_support: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, support_goal)
+							if support_goal.distance_to(snapped_support) <= 2.5 and absf(snapped_support.y - carrier.global_position.y) <= 1.8:
+								support_goal = snapped_support
+						_cached_support_goal = support_goal
+						_has_cached_support = true
+					return _cached_support_goal
+		return _get_active_roam_goal(mm, map, true, false, delta)
+
+	return _get_active_roam_goal(mm, map, false, false, delta)
 
 func _handle_bomb_objective(mm: MatchManager) -> void:
 	if not is_instance_valid(mm) or (mm.mode != "5v5" and mm.mode != "2v2"):
@@ -1771,19 +2310,31 @@ func _tick_combat_cover(enemy_pos: Vector3, has_enemy_los: bool, has_enemy_memor
 				_cover_arrived = true
 				_cover_phase = COVER_HOLD
 				_cover_phase_timer = randf_range(0.9, 1.35)
+				_cover_hold_timer = 0.0
 				_combat_crouch = true
 				velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
 				velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
 			return true
 		COVER_HOLD:
 			_cover_phase_timer = maxf(_cover_phase_timer - delta, 0.0)
-			if should_start_cover_peek(_cover_phase_timer, has_enemy_memory) and _build_combat_peek_goal(enemy_pos):
-				_cover_phase = COVER_PEEK_MOVE
+			_cover_hold_timer += delta
+			if _cover_hold_timer >= 2.0:
+				_clear_combat_cover()
+				_cover_retry_timer = 2.4
 				_combat_crouch = false
-				_move_toward_point(_cover_peek_goal, move_speed * 0.90, delta)
+				return false
+			if should_start_cover_peek(_cover_phase_timer, has_enemy_memory):
+				if _build_combat_peek_goal(enemy_pos):
+					_cover_phase = COVER_PEEK_MOVE
+					_cover_hold_timer = 0.0
+					_combat_crouch = false
+					_move_toward_point(_cover_peek_goal, move_speed * 0.90, delta)
+				else:
+					_clear_combat_cover()
+					_cover_retry_timer = 2.4
+					_combat_crouch = false
+					return false
 			else:
-				if _cover_phase_timer <= 0.0:
-					_cover_phase_timer = 0.8
 				_combat_crouch = true
 				velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
 				velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
@@ -1817,6 +2368,7 @@ func _tick_combat_cover(enemy_pos: Vector3, has_enemy_los: bool, has_enemy_memor
 			else:
 				_cover_phase = COVER_HOLD
 				_cover_phase_timer = randf_range(0.85, 1.25)
+				_cover_hold_timer = 0.0
 				_cover_peek_goal_valid = false
 				_cover_arrived = true
 				_combat_crouch = true
@@ -1834,20 +2386,32 @@ static func segment_intersects_smoke(from_p: Vector3, to_p: Vector3, center: Vec
 	return center.distance_to(from_p + segment * t) < maxf(radius, 0.0)
 
 func _has_los(target: Node3D) -> bool:
-	var from_p := global_position + Vector3.UP * 1.45
-	var to_p := target.global_position + Vector3.UP * 1.25
+	var eye_h: float = 1.45 - 0.42 * _crouch_blend
+	var from_p: Vector3 = global_position + Vector3.UP * eye_h
+	var tgt_hs_h: float = float(target.get_headshot_height()) if target.has_method("get_headshot_height") else 1.36
+	var torso_p: Vector3 = target.global_position + Vector3.UP * (tgt_hs_h * 0.84)
+	var head_p: Vector3 = target.global_position + Vector3.UP * maxf(tgt_hs_h - 0.04, 0.75)
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
 	# Görüş hattı aktif duman bulutlarının içinden geçemez.
-	for sc in get_tree().get_nodes_in_group("smoke_clouds"):
-		if not is_instance_valid(sc) or not (sc is Node3D):
+	var smoke_nodes: Array[Node] = get_tree().get_nodes_in_group("smoke_clouds")
+	for aim_pt in [torso_p, head_p]:
+		var blocked_by_smoke: bool = false
+		for sc in smoke_nodes:
+			if not is_instance_valid(sc) or not (sc is Node3D):
+				continue
+			var center: Vector3 = (sc as Node3D).global_position
+			var radius: float = float(sc.get_meta("radius", 4.0))
+			if segment_intersects_smoke(from_p, aim_pt, center, radius):
+				blocked_by_smoke = true
+				break
+		if blocked_by_smoke:
 			continue
-		var center: Vector3 = (sc as Node3D).global_position
-		var radius: float = float(sc.get_meta("radius", 4.0))
-		if segment_intersects_smoke(from_p, to_p, center, radius):
-			return false
-	var q := PhysicsRayQueryParameters3D.create(from_p, to_p)
-	q.collision_mask = 1
-	q.exclude = [get_rid()]
-	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+		var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from_p, aim_pt)
+		q.collision_mask = 1
+		q.exclude = [get_rid()]
+		if space.intersect_ray(q).is_empty():
+			return true
+	return false
 
 func _throw_tactical_grenade(target_pos: Vector3) -> void:
 	var g := GrenadeEntity.new()
@@ -1872,8 +2436,8 @@ func _fire_at_target(target: Node3D, dist: float, diff: int) -> void:
 			AudioManager.play_3d("knife_hit", target.global_position + Vector3.UP * 1.1, -2.5, 0.06, 22.0)
 			target.apply_damage(55, team, self, false, "knife")
 		return
-	var w := WeaponDB.get_weapon(weapon_id)
-	var base_int := float(w.get("fire_rate", 0.14))
+	var w: Dictionary = WeaponDB.get_weapon(weapon_id)
+	var base_int: float = float(w.get("fire_rate", 0.14))
 	_shot_timer = maxf(base_int * (2.6 if diff == 0 else (1.75 if diff == 1 else 1.25)), 0.14)
 	if _burst_left <= 0:
 		_burst_left = 3
@@ -1881,7 +2445,7 @@ func _fire_at_target(target: Node3D, dist: float, diff: int) -> void:
 	_burst_left -= 1
 
 	var nearest_ally_distance: float = INF
-	var mm_grenade := get_tree().get_first_node_in_group("match_manager") as MatchManager
+	var mm_grenade: MatchManager = get_tree().get_first_node_in_group("match_manager") as MatchManager
 	if is_instance_valid(mm_grenade):
 		for ally in mm_grenade.bots:
 			if is_instance_valid(ally) and ally != self and ally.is_alive() and ally.team == team:
@@ -1893,8 +2457,10 @@ func _fire_at_target(target: Node3D, dist: float, diff: int) -> void:
 		return
 
 	_shot_recoil = minf(_shot_recoil + 0.72, 1.0)
-	var muzzle := global_position + Vector3.UP * (1.24 - 0.32 * _crouch_blend) - global_basis.z * 0.72
-	var aim_pt := target.global_position + Vector3.UP * randf_range(1.0, 1.5)
+	var muzzle: Vector3 = global_position + Vector3.UP * (1.24 - 0.32 * _crouch_blend) - global_basis.z * 0.72
+	var tgt_hs_h: float = float(target.get_headshot_height()) if target.has_method("get_headshot_height") else 1.36
+	var aim_h: float = clampf(tgt_hs_h * randf_range(0.68, 1.02), 0.55, tgt_hs_h + 0.03)
+	var aim_pt: Vector3 = target.global_position + Vector3.UP * aim_h
 	var move_speed: float = Vector2(velocity.x, velocity.z).length()
 	var spread: float = compute_bot_shot_spread(diff, dist, move_speed, _crouch_blend)
 	var aim_dir: Vector3 = (aim_pt - muzzle).normalized()
@@ -1907,18 +2473,21 @@ func _fire_at_target(target: Node3D, dist: float, diff: int) -> void:
 		right = right.normalized()
 	var up: Vector3 = right.cross(aim_dir).normalized()
 	var shot_dir: Vector3 = (aim_dir + right * randf_range(-spread, spread) + up * randf_range(-spread * 0.7, spread * 0.7)).normalized()
-	var dest := muzzle + shot_dir * 55.0
+	var dest: Vector3 = muzzle + shot_dir * 55.0
 
 	if is_instance_valid(_muzzle_flash):
 		_muzzle_flash.visible = true
 		_muzzle_flash.scale = Vector3.ONE * randf_range(0.85, 1.25)
 		_flash_timer = 0.045
 	AudioManager.play_3d(str(w.get("sfx", "ak47")), muzzle, -4.5, 0.06, 56.0)
+	if is_instance_valid(mm_grenade):
+		var snd_r: float = 20.0 if bool(w.get("silenced", false)) else 36.0
+		mm_grenade.broadcast_sound(muzzle, snd_r, team, self)
 
-	var q := PhysicsRayQueryParameters3D.create(muzzle, dest)
+	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(muzzle, dest)
 	q.collision_mask = 1 | 2
 	q.exclude = [get_rid()]
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(q)
 	var fx := get_tree().get_first_node_in_group("fx_pool") as FXPool
 	if hit.is_empty():
 		if is_instance_valid(fx):
