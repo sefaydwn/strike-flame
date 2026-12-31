@@ -58,47 +58,95 @@ def get_forearm_bone_names(arm_obj):
     return forearm_set
 
 
-def trim_torso_to_sleeves(obj, arm_bone_names, forearm_bone_names, min_forearm_weight=0.38):
-    """Keep forearm-dominant sleeve vertices; cut away biceps/shoulder bulk and torso."""
+def _point_segment_distance(point, start, end):
+    segment = end - start
+    length_sq = segment.length_squared
+    if length_sq <= 1e-8:
+        return (point - start).length
+    t = max(0.0, min(1.0, (point - start).dot(segment) / length_sq))
+    closest = start + segment * t
+    return (point - closest).length
+
+
+def trim_torso_to_sleeves(obj, arm_obj, arm_bone_names, forearm_bone_names, max_forearm_distance=0.24):
+    """Keep arm-weighted mesh vertices close to the rest-pose forearm segments.
+
+    Some Phoenix body meshes do not assign meaningful LeftForeArm/RightForeArm
+    weights to sleeve vertices. A rest-space distance mask is therefore used
+    instead of relying on distal bone weights alone.
+    """
     arm_group_indices = {group.index for group in obj.vertex_groups if group.name in arm_bone_names}
-    forearm_group_indices = {group.index for group in obj.vertex_groups if group.name in forearm_bone_names}
-    if not forearm_group_indices:
-        raise RuntimeError("No forearm vertex groups found on " + obj.name)
-    proximal_group_indices = arm_group_indices - forearm_group_indices
     torso_group_indices = {
         group.index for group in obj.vertex_groups
         if group.name in ("Hips", "Spine", "Spine01", "Spine02", "Spine03", "neck", "Head", "LeftUpLeg", "RightUpLeg")
     }
+    segments = []
+    for bone_name in ("LeftForeArm", "RightForeArm"):
+        bone = arm_obj.data.bones.get(bone_name)
+        if bone is not None:
+            segments.append((bone.head_local.copy(), bone.tail_local.copy()))
+    if not segments:
+        raise RuntimeError("No forearm bones found on " + obj.name)
+
+    armature_inverse = arm_obj.matrix_world.inverted_safe()
     mesh = obj.data
-    keep_vertex = [False] * len(mesh.vertices)
+    vertex_positions_arm = [
+        armature_inverse @ (obj.matrix_world @ vertex.co)
+        for vertex in mesh.vertices
+    ]
+    arm_weights = [0.0] * len(mesh.vertices)
+    torso_weights = [0.0] * len(mesh.vertices)
+    distances = [float("inf")] * len(mesh.vertices)
     for vertex in mesh.vertices:
-        forearm_weight = 0.0
-        proximal_weight = 0.0
-        torso_weight = 0.0
         for assignment in vertex.groups:
-            if assignment.group in forearm_group_indices:
-                forearm_weight += assignment.weight
-            elif assignment.group in proximal_group_indices:
-                proximal_weight += assignment.weight
+            if assignment.group in arm_group_indices:
+                arm_weights[vertex.index] += assignment.weight
             elif assignment.group in torso_group_indices:
-                torso_weight += assignment.weight
-        # Preserve the elbow transition, but only where lower-arm influence is
-        # at least as strong as upper-arm/shoulder influence. This keeps the
-        # sleeve cuff continuous without carrying broad shoulder geometry into
-        # the first-person camera.
-        if (
-            forearm_weight >= min_forearm_weight
-            and forearm_weight >= torso_weight * 1.15
-            and forearm_weight >= proximal_weight * 0.90
-        ):
-            keep_vertex[vertex.index] = True
+                torso_weights[vertex.index] += assignment.weight
+        p_arm = vertex_positions_arm[vertex.index]
+        distances[vertex.index] = min(
+            _point_segment_distance(p_arm, start, end)
+            for start, end in segments
+        )
+
+    mesh = obj.data
+    total_count = len(mesh.vertices)
+    keep_vertex = [
+        arm_weights[i] >= 0.25
+        and arm_weights[i] >= torso_weights[i] * 1.05
+        and distances[i] <= max_forearm_distance
+        for i in range(total_count)
+    ]
+
+    def _has_surviving_faces(mask):
+        return sum(1 for polygon in mesh.polygons if all(mask[index] for index in polygon.vertices))
+
+    face_count = _has_surviving_faces(keep_vertex)
+    if face_count == 0:
+        # Retain a slightly wider elbow transition before falling back to the
+        # legacy arm mask. The fallback keeps asset generation non-destructive.
+        keep_vertex = [
+            arm_weights[i] >= 0.25
+            and arm_weights[i] >= torso_weights[i] * 1.05
+            and distances[i] <= 0.34
+            for i in range(total_count)
+        ]
+        face_count = _has_surviving_faces(keep_vertex)
+    if face_count == 0:
+        print("  WARNING: forearm spatial mask found no faces on %s; using legacy arm-only mask" % obj.name)
+        keep_vertex = [
+            arm_weights[i] >= 0.45 and arm_weights[i] >= torso_weights[i] * 1.15
+            for i in range(total_count)
+        ]
+        face_count = _has_surviving_faces(keep_vertex)
+    if face_count == 0:
+        raise RuntimeError("Arm extraction found no skinned polygons on " + obj.name)
 
     bm = bmesh.new()
     bm.from_mesh(mesh)
     bm.verts.ensure_lookup_table()
     vertices_to_delete = [vertex for vertex in bm.verts if not keep_vertex[vertex.index]]
     kept_count = sum(1 for keep in keep_vertex if keep)
-    total_count = len(keep_vertex)
     bmesh.ops.delete(bm, geom=vertices_to_delete, context="VERTS")
     loose_geometry = [vertex for vertex in bm.verts if not vertex.link_faces]
     if loose_geometry:
@@ -107,9 +155,9 @@ def trim_torso_to_sleeves(obj, arm_bone_names, forearm_bone_names, min_forearm_w
     bm.free()
     mesh.update()
     if len(mesh.polygons) == 0:
-        raise RuntimeError("Forearm-only extraction removed every polygon from " + obj.name)
-    print("  trimmed %s: verts %d -> %d (forearm_mask=%d), polys=%d" % (
-        obj.name, total_count, len(mesh.vertices), kept_count, len(mesh.polygons)
+        raise RuntimeError("Arm extraction removed every polygon from " + obj.name)
+    print("  trimmed %s: verts %d -> %d (forearm-radius=%.2fm, faces=%d), polys=%d" % (
+        obj.name, total_count, len(mesh.vertices), max_forearm_distance, face_count, len(mesh.polygons)
     ))
 
 
@@ -224,7 +272,7 @@ def extract_arms(src_glb, dst_glb, delete_substrings, trim_substrings, keep_subs
             elif "glove" in identity:
                 glove_parts.append(obj)
         elif any(key in identity for key in trim_substrings):
-            trim_torso_to_sleeves(obj, arm_bones, forearm_bones, min_forearm_weight=0.38)
+            trim_torso_to_sleeves(obj, arm_obj, arm_bones, forearm_bones, max_forearm_distance=0.24)
             trimmed_parts.append(obj)
         elif any(key in identity for key in delete_substrings):
             to_delete.append(obj)
@@ -239,7 +287,7 @@ def extract_arms(src_glb, dst_glb, delete_substrings, trim_substrings, keep_subs
         # The Phoenix bare-arm component can carry upper-arm/shoulder vertices too.
         # Apply the same forearm-only mask before joining it to the sleeve mesh.
         for bare_arm in bare_arm_parts:
-            trim_torso_to_sleeves(bare_arm, arm_bones, forearm_bones, min_forearm_weight=0.38)
+            trim_torso_to_sleeves(bare_arm, arm_obj, arm_bones, forearm_bones, max_forearm_distance=0.24)
 
         if not trimmed_parts or not bare_arm_parts or not glove_parts:
             raise RuntimeError(
