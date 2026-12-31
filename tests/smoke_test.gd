@@ -1302,6 +1302,8 @@ func _run() -> void:
 	spec_bot.set("has_defuse_kit", true)
 	spec_bot.set("weapon_id", "m4a1_s")
 	spec_bot.set("bot_money", 4200)
+	spec_bot.set_physics_process(false)
+	spec_bot.set_process(false)
 	root.add_child(spec_bot)
 	await process_frame
 	var spec_visual: Node3D = spec_bot.get("_visual_root") as Node3D

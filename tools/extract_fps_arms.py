@@ -236,6 +236,11 @@ def extract_arms(src_glb, dst_glb, delete_substrings, trim_substrings, keep_subs
         bpy.data.objects.remove(obj, do_unlink=True)
 
     if merge_arm_parts:
+        # The Phoenix bare-arm component can carry upper-arm/shoulder vertices too.
+        # Apply the same forearm-only mask before joining it to the sleeve mesh.
+        for bare_arm in bare_arm_parts:
+            trim_torso_to_sleeves(bare_arm, arm_bones, forearm_bones, min_forearm_weight=0.38)
+
         if not trimmed_parts or not bare_arm_parts or not glove_parts:
             raise RuntimeError(
                 "Phoenix extraction requires trimmed sleeves, exposed forearms and gloves "
