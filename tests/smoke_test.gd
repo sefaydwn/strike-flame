@@ -109,6 +109,8 @@ func _check_rig(path: String, label: String) -> void:
 	inst.free()
 
 func _check_tactical_arms(path: String) -> void:
+	var arm_asset_bytes: PackedByteArray = FileAccess.get_file_as_bytes(path)
+	_check(arm_asset_bytes.size() > 300000 and arm_asset_bytes.size() < 850000, "Phoenix FPS arm asset stays mobile-lean (bytes=%d)" % arm_asset_bytes.size())
 	var packed: PackedScene = ResourceLoader.load(path) as PackedScene
 	_check(packed != null, "Tactical first-person arm model loads")
 	if packed == null:
