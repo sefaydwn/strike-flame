@@ -1302,6 +1302,16 @@ func _run() -> void:
 	spec_bot.set("has_defuse_kit", true)
 	spec_bot.set("weapon_id", "m4a1_s")
 	spec_bot.set("bot_money", 4200)
+	root.add_child(spec_bot)
+	await process_frame
+	var spec_visual: Node3D = spec_bot.get("_visual_root") as Node3D
+	var spec_weapon: Node3D = spec_bot.get("_weapon_node") as Node3D
+	_check(is_instance_valid(spec_visual) and is_instance_valid(spec_weapon) and spec_visual.visible and spec_weapon.is_visible_in_tree(), "Spectator target has a visible third-person body and weapon before POV switch")
+	if is_instance_valid(spec_visual) and is_instance_valid(spec_weapon):
+		spec_bot.set_spectator_first_person_view(true)
+		_check(not spec_visual.visible and not spec_weapon.is_visible_in_tree(), "First-person spectator hides the full third-person body and duplicate weapon")
+		spec_bot.set_spectator_first_person_view(false)
+		_check(spec_visual.visible and spec_weapon.is_visible_in_tree(), "Third-person spectator restores the complete character and weapon")
 	var sp_pl: Node = (load("res://scripts/player/player_controller.gd") as GDScript).new()
 	sp_pl.set("_spectating", true)
 	sp_pl.set("_spec_target", spec_bot)

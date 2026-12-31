@@ -209,14 +209,10 @@ func is_alive() -> bool:
 func set_spectator_first_person_view(active: bool) -> void:
 	if not is_instance_valid(_visual_root):
 		return
-	for mesh_node in _visual_root.find_children("*", "MeshInstance3D", true, false):
-		var mesh_instance: MeshInstance3D = mesh_node as MeshInstance3D
-		if not is_instance_valid(mesh_instance):
-			continue
-		var mesh_name: String = mesh_instance.name.to_lower()
-		var is_head_piece: bool = mesh_name.contains("head_gasmask") or mesh_name.contains("lenses") or mesh_name.contains("balaclava")
-		if is_head_piece:
-			mesh_instance.visible = not active
+	# First-person spectator view renders a dedicated WeaponRig on the observer camera.
+	# Hide the complete third-person visual hierarchy (body, weapon, shadow and marker)
+	# or the watched bot's world-space gun is drawn over the FPS viewmodel as a duplicate.
+	_visual_root.visible = not active
 
 func get_spectator_forward() -> Vector3:
 	var aim_target: Node3D = _target if is_instance_valid(_target) else (_last_seen_target if is_instance_valid(_last_seen_target) else null)

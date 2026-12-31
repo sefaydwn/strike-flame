@@ -44,9 +44,27 @@ def get_arm_bone_names(arm_obj):
     return arm_set
 
 
-def trim_torso_to_sleeves(obj, arm_bone_names, min_arm_weight=0.45):
-    """Keep arm-weighted vertices from the torso mesh and discard chest/back/legs."""
+def get_forearm_bone_names(arm_obj):
+    """Return each forearm plus its wrist, hand and finger descendants."""
+    bones = arm_obj.data.bones
+    forearm_set = set()
+    for root_name in ("LeftForeArm", "RightForeArm"):
+        bone = bones.get(root_name)
+        if bone is None:
+            continue
+        forearm_set.add(bone.name)
+        for child in bone.children_recursive:
+            forearm_set.add(child.name)
+    return forearm_set
+
+
+def trim_torso_to_sleeves(obj, arm_bone_names, forearm_bone_names, min_forearm_weight=0.38):
+    """Keep forearm-dominant sleeve vertices; cut away biceps/shoulder bulk and torso."""
     arm_group_indices = {group.index for group in obj.vertex_groups if group.name in arm_bone_names}
+    forearm_group_indices = {group.index for group in obj.vertex_groups if group.name in forearm_bone_names}
+    if not forearm_group_indices:
+        raise RuntimeError("No forearm vertex groups found on " + obj.name)
+    proximal_group_indices = arm_group_indices - forearm_group_indices
     torso_group_indices = {
         group.index for group in obj.vertex_groups
         if group.name in ("Hips", "Spine", "Spine01", "Spine02", "Spine03", "neck", "Head", "LeftUpLeg", "RightUpLeg")
@@ -54,14 +72,25 @@ def trim_torso_to_sleeves(obj, arm_bone_names, min_arm_weight=0.45):
     mesh = obj.data
     keep_vertex = [False] * len(mesh.vertices)
     for vertex in mesh.vertices:
-        arm_weight = 0.0
+        forearm_weight = 0.0
+        proximal_weight = 0.0
         torso_weight = 0.0
         for assignment in vertex.groups:
-            if assignment.group in arm_group_indices:
-                arm_weight += assignment.weight
+            if assignment.group in forearm_group_indices:
+                forearm_weight += assignment.weight
+            elif assignment.group in proximal_group_indices:
+                proximal_weight += assignment.weight
             elif assignment.group in torso_group_indices:
                 torso_weight += assignment.weight
-        if arm_weight >= min_arm_weight and arm_weight >= torso_weight * 1.15:
+        # Preserve the elbow transition, but only where lower-arm influence is
+        # at least as strong as upper-arm/shoulder influence. This keeps the
+        # sleeve cuff continuous without carrying broad shoulder geometry into
+        # the first-person camera.
+        if (
+            forearm_weight >= min_forearm_weight
+            and forearm_weight >= torso_weight * 1.15
+            and forearm_weight >= proximal_weight * 0.90
+        ):
             keep_vertex[vertex.index] = True
 
     bm = bmesh.new()
@@ -78,8 +107,8 @@ def trim_torso_to_sleeves(obj, arm_bone_names, min_arm_weight=0.45):
     bm.free()
     mesh.update()
     if len(mesh.polygons) == 0:
-        raise RuntimeError("Arm-weight extraction removed every polygon from " + obj.name)
-    print("  trimmed %s: verts %d -> %d (arm_mask=%d), polys=%d" % (
+        raise RuntimeError("Forearm-only extraction removed every polygon from " + obj.name)
+    print("  trimmed %s: verts %d -> %d (forearm_mask=%d), polys=%d" % (
         obj.name, total_count, len(mesh.vertices), kept_count, len(mesh.polygons)
     ))
 
@@ -170,7 +199,9 @@ def extract_arms(src_glb, dst_glb, delete_substrings, trim_substrings, keep_subs
         raise RuntimeError("No armature found in " + src_glb)
 
     arm_bones = get_arm_bone_names(arm_obj)
+    forearm_bones = get_forearm_bone_names(arm_obj)
     print("  arm bones (%d): %s..." % (len(arm_bones), sorted(arm_bones)[:14]))
+    print("  distal forearm/hand bones (%d): %s..." % (len(forearm_bones), sorted(forearm_bones)[:14]))
 
     to_delete = []
     trimmed_parts = []
@@ -193,7 +224,7 @@ def extract_arms(src_glb, dst_glb, delete_substrings, trim_substrings, keep_subs
             elif "glove" in identity:
                 glove_parts.append(obj)
         elif any(key in identity for key in trim_substrings):
-            trim_torso_to_sleeves(obj, arm_bones, min_arm_weight=0.45)
+            trim_torso_to_sleeves(obj, arm_bones, forearm_bones, min_forearm_weight=0.38)
             trimmed_parts.append(obj)
         elif any(key in identity for key in delete_substrings):
             to_delete.append(obj)
