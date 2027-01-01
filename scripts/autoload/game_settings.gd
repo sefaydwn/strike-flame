@@ -14,8 +14,10 @@ var aim_assist := true
 var dynamic_joystick := true
 var left_handed := false
 var fire_drag_aim := true # Standoff 2 style: hold fire button and drag to track targets
+var haptics_enabled: bool = true
 var btn_scale: float = 1.0 # 0.75 - 1.35 touch button scale
 var btn_opacity: float = 0.90 # 0.35 - 1.0 touch button opacity
+var _last_haptic_ms: int = 0
 
 const HUD_BUTTON_KEYS: Array[String] = ["joy", "fire", "fire_l", "aim", "walk", "jump", "crouch", "reload", "grenade", "inspect", "use", "quick_switch", "knife", "drop", "nade_next"]
 const HUD_OPTIONAL_DEFAULT_OFF: Array[String] = ["quick_switch", "knife", "drop", "nade_next"]
@@ -148,6 +150,7 @@ func load_settings() -> void:
 	dynamic_joystick = bool(cfg.get_value("controls", "dynamic_joystick", dynamic_joystick))
 	left_handed = bool(cfg.get_value("controls", "left_handed", left_handed))
 	fire_drag_aim = bool(cfg.get_value("controls", "fire_drag_aim", fire_drag_aim))
+	haptics_enabled = bool(cfg.get_value("controls", "haptics_enabled", haptics_enabled))
 	btn_scale = clampf(float(cfg.get_value("controls", "btn_scale", btn_scale)), 0.75, 1.35)
 	btn_opacity = clampf(float(cfg.get_value("controls", "btn_opacity", btn_opacity)), 0.35, 1.0)
 	var layout_json: String = str(cfg.get_value("hud_layout", "buttons_json", ""))
@@ -191,6 +194,7 @@ func save_settings() -> void:
 	cfg.set_value("controls", "dynamic_joystick", dynamic_joystick)
 	cfg.set_value("controls", "left_handed", left_handed)
 	cfg.set_value("controls", "fire_drag_aim", fire_drag_aim)
+	cfg.set_value("controls", "haptics_enabled", haptics_enabled)
 	cfg.set_value("controls", "btn_scale", btn_scale)
 	cfg.set_value("controls", "btn_opacity", btn_opacity)
 	cfg.set_value("hud_layout", "buttons_json", JSON.stringify(custom_hud_layout))
@@ -226,6 +230,7 @@ func reset_defaults() -> void:
 	dynamic_joystick = true
 	left_handed = false
 	fire_drag_aim = true
+	haptics_enabled = true
 	btn_scale = 1.0
 	btn_opacity = 0.90
 	custom_hud_layout.clear()
@@ -246,6 +251,37 @@ func reset_defaults() -> void:
 	hud_visibility = 2
 	bot_difficulty = 1
 	save_settings()
+
+static func get_haptic_duration_ms(event_kind: String) -> int:
+	match event_kind:
+		"fire":
+			return 12
+		"fire_heavy":
+			return 22
+		"hit":
+			return 16
+		"headshot":
+			return 32
+		"kill":
+			return 26
+		"damage":
+			return 28
+		"bomb":
+			return 45
+	return 0
+
+func trigger_haptic(event_kind: String, min_interval_ms: int = 38) -> bool:
+	var ms: int = get_haptic_duration_ms(event_kind)
+	if not haptics_enabled or ms <= 0:
+		return false
+	var now_ms: int = Time.get_ticks_msec()
+	var high_priority: bool = event_kind in ["headshot", "kill", "bomb"]
+	if not high_priority and now_ms - _last_haptic_ms < min_interval_ms:
+		return false
+	_last_haptic_ms = now_ms
+	if OS.has_feature("mobile"):
+		Input.vibrate_handheld(ms)
+	return true
 
 func apply_graphics() -> void:
 	Engine.max_fps = fps_target

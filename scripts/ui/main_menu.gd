@@ -56,8 +56,6 @@ const MODE_META := {
 const MAP_META := {
 	"sandstone": {"title": "SANDSTONE", "sub": "3D Orijinal • Çeşme / Balkon"},
 	"sakura": {"title": "SAKURA", "sub": "5v5 • Tapınak & Kiraz Bahçesi"},
-	"office": {"title": "CS OFFICE", "sub": "5v5 • Kış Ofis & Garaj"},
-	"nuke": {"title": "NUKE", "sub": "5v5 • Reaktör & Silo"},
 	"dust2_short": {"title": "DUST II SHORT", "sub": "2v2 • Tek Bölge (A)"},
 	"stornig": {"title": "STORNIG", "sub": "2v2 • Konteyner Avlusu"},
 	"polygon": {"title": "POLİGON", "sub": "Antrenman • Atış & Hedefler"},
@@ -1844,6 +1842,10 @@ func _rebuild_settings_rows() -> void:
 				)
 				_add_segment_row("Y-Ekseni Ters", ["KAPALI", "AÇIK"], 1 if GameSettings.invert_y else 0, func(i: int):
 					GameSettings.invert_y = (i == 1)
+					GameSettings.save_settings()
+				)
+				_add_segment_row("Dokunsal Titreşim", ["KAPALI", "AÇIK"], 1 if GameSettings.haptics_enabled else 0, func(i: int):
+					GameSettings.haptics_enabled = (i == 1)
 					GameSettings.save_settings()
 				)
 		"audio":

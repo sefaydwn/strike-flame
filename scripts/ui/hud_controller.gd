@@ -60,9 +60,18 @@ var _kill_icon_timer: float = 0.0
 var _kill_icon_hs: bool = false
 var _hs_icon: Texture2D
 var _skull_icon: Texture2D
-var _dmg_arc_timer: float = 0.0
-var _dmg_angle: float = 0.0
+const MAX_DMG_INDICATORS: int = 4
+const DMG_INDICATOR_DURATION: float = 0.95
+var _dmg_indicators: Array[Dictionary] = []
 var _bloom: float = 0.0
+
+static func compute_damage_arc_angle(player_pos: Vector3, player_basis: Basis, attacker_pos: Vector3) -> float:
+	var to_a: Vector3 = attacker_pos - player_pos
+	to_a.y = 0.0
+	if to_a.length_squared() < 0.0001:
+		return 0.0
+	var local_dir: Vector3 = player_basis.inverse() * to_a
+	return atan2(local_dir.x, -local_dir.z)
 var _scope_level: int = 0
 var _buy_btn: Button
 var _buy_overlay: Control
@@ -1668,11 +1677,25 @@ func _on_hit(is_hs: bool, is_kill: bool, dmg: int, hit_pos: Vector3) -> void:
 func _on_damaged(attacker_pos: Vector3, amt: int) -> void:
 	if not is_instance_valid(player):
 		return
-	var to_a: Vector3 = attacker_pos - player.global_position
-	to_a.y = 0.0
-	var local_dir: Vector3 = player.global_basis.inverse() * to_a
-	_dmg_angle = atan2(local_dir.x, -local_dir.z)
-	_dmg_arc_timer = 0.65
+	var strength: float = clampf(float(amt) / 45.0, 0.45, 1.0)
+	var merged: bool = false
+	for ind in _dmg_indicators:
+		if (ind["pos"] as Vector3).distance_squared_to(attacker_pos) <= 6.25:
+			ind["pos"] = attacker_pos
+			ind["timer"] = DMG_INDICATOR_DURATION
+			ind["duration"] = DMG_INDICATOR_DURATION
+			ind["strength"] = minf(maxf(float(ind["strength"]), strength) + 0.15, 1.0)
+			merged = true
+			break
+	if not merged:
+		_dmg_indicators.append({
+			"pos": attacker_pos,
+			"timer": DMG_INDICATOR_DURATION,
+			"duration": DMG_INDICATOR_DURATION,
+			"strength": strength,
+		})
+		while _dmg_indicators.size() > MAX_DMG_INDICATORS:
+			_dmg_indicators.pop_front()
 	_dmg_vignette_alpha = minf(_dmg_vignette_alpha + clampf(float(amt) / 55.0, 0.22, 0.55), 0.72)
 
 func _on_killfeed(k_name: String, k_team: int, v_name: String, v_team: int, w_id: String, is_hs: bool) -> void:
@@ -1791,7 +1814,11 @@ func _process(delta: float) -> void:
 			_banner_panel.visible = false
 	_hit_timer = maxf(_hit_timer - delta, 0.0)
 	_kill_icon_timer = maxf(_kill_icon_timer - delta, 0.0)
-	_dmg_arc_timer = maxf(_dmg_arc_timer - delta, 0.0)
+	for i in range(_dmg_indicators.size() - 1, -1, -1):
+		var ind: Dictionary = _dmg_indicators[i]
+		ind["timer"] = float(ind["timer"]) - delta
+		if float(ind["timer"]) <= 0.0:
+			_dmg_indicators.remove_at(i)
 	_dmg_vignette_alpha = maxf(_dmg_vignette_alpha - delta * 1.15, 0.0)
 	for i in range(_dmg_popups.size() - 1, -1, -1):
 		var pop: Dictionary = _dmg_popups[i]
@@ -1801,6 +1828,8 @@ func _process(delta: float) -> void:
 			_dmg_popups.remove_at(i)
 	if is_instance_valid(player):
 		var spectating: bool = player._spectating
+		if spectating:
+			_dmg_indicators.clear()
 		if spectating != _last_spectating_state:
 			_last_spectating_state = spectating
 			_last_spec_sig = ""
@@ -2017,11 +2046,20 @@ func _draw() -> void:
 			draw_rect(Rect2(bx - 1.0, by - 1.0, 86.0, 7.0), Color(0.0, 0.0, 0.0, 0.62), true)
 			draw_rect(Rect2(bx, by, 84.0 * rp, 5.0), ALPHA_COL, true)
 
-	# 4. Directional Damage Arc
-	if _dmg_arc_timer > 0.0:
-		var da: float = clampf(_dmg_arc_timer / 0.65, 0.0, 1.0)
-		var ang: float = _dmg_angle - PI * 0.5
-		draw_arc(center, 78.0, ang - 0.42, ang + 0.42, 18, Color(1.0, 0.24, 0.18, da * 0.85), 5.0)
+	# 4. World-Tracked Multi-Source Directional Damage Arcs
+	if is_instance_valid(player) and not player._spectating and not _dmg_indicators.is_empty():
+		for ind in _dmg_indicators:
+			var dur: float = maxf(float(ind["duration"]), 0.01)
+			var alpha: float = clampf(float(ind["timer"]) / dur, 0.0, 1.0) * float(ind["strength"])
+			var ang: float = compute_damage_arc_angle(player.global_position, player.global_basis, ind["pos"] as Vector3) - PI * 0.5
+			var arc_col := Color(1.0, 0.24, 0.18, alpha * 0.88)
+			draw_arc(center, 78.0, ang - 0.38, ang + 0.38, 18, arc_col, 5.5)
+			var dir_v := Vector2(cos(ang), sin(ang))
+			var perp_v := Vector2(-dir_v.y, dir_v.x)
+			var tip: Vector2 = center + dir_v * 95.0
+			var base_l: Vector2 = center + dir_v * 85.0 - perp_v * 7.0
+			var base_r: Vector2 = center + dir_v * 85.0 + perp_v * 7.0
+			draw_colored_polygon(PackedVector2Array([tip, base_l, base_r]), Color(1.0, 0.32, 0.24, alpha * 0.94))
 
 	var hud_vis: int = GameSettings.hud_visibility if is_instance_valid(GameSettings) else 2
 	_draw_vignette(vs)

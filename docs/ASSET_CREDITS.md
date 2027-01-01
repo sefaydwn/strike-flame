@@ -5,11 +5,12 @@ All bundled third-party assets in **STRIKE FLAME** are verified **CC0 1.0 Public
 ## User-Provided 3D Assets (Workspace Uploads — v0.10.0–v0.11.0)
 - **Counter-Terrorist SAS (`assets/characters/alpha_swat.glb`)** — Converted from user-supplied `CTM_SAS__CS2_Agent_Model-8i46c2.usdz` via `tools/import_usdz_assets.py` (82 bones, 6 meshes, 18,451 tris, 1024px BaseColor, 512px Normal & packed ORM, canonical humanoid joint names).
 - **Terrorist Phoenix (`assets/characters/bravo_soldier.glb`)** — Converted from user-supplied `PHOENIX__CS2_Agent_Model-wix5zi.usdz` via `tools/import_usdz_assets.py` (72 bones, 5 meshes, 17,715 tris, 1024px BaseColor, 512px Normal & packed ORM, canonical humanoid joint names).
-- **7 User-Supplied 3D Maps (`assets/maps/*.glb`, `assets/maps/*_radar.json`, `assets/ui/map_*.jpg`)** — Converted via `tools/import_usdz_assets.py` (RGBA `_unlit_a.png` alpha fix, trimesh colliders, radar JSON extraction, Cycles CPU previews):
-  - `5v5`: `sandstone` (`Sendstone_new-00vexd.usdz`, 65,389 tris), `sakura` (`(5v5)Sakura-n6znd0.usdz`, 85,237 tris), `office` (`(5v5)Cs_office_with_real_light-wwwot7.usdz`, 22,258 tris), `nuke` (`(5v5)De_Nuke_WIP_Blockout_for_Pavlov_VR-1yivyk.usdz`, 190,931 tris, box-UV textured w/ CC0 textures).
+- **5 User-Supplied 3D Maps (`assets/maps/*.glb`, `assets/maps/*_radar.json`, `assets/ui/map_*.jpg`)** — Converted via `tools/import_usdz_assets.py` (RGBA `_unlit_a.png` alpha fix, trimesh colliders, radar JSON extraction, Cycles CPU previews):
+  - `5v5`: `sandstone` (`Sendstone_new-00vexd.usdz`, 65,389 tris), `sakura` (`(5v5)Sakura-n6znd0.usdz`, 85,237 tris).
   - `2v2`: `dust2_short` (`(2v2)Dust2-short-ihp7ev.usdz`, 24,742 tris), `stornig` (`(2v2)Stornig_5x5-4242aa.usdz`, 89,429 tris).
   - `training`: `polygon` (`(ANTREMAN)Polygon-kkl4na.usdz`, 7,445 tris).
   - Self-authored procedural maps (`dust2`, `inferno`, `vertigo`) and their landmark props were removed in `v0.11.0`.
+  - Low-quality imported maps (`office`, `nuke`) were removed in `v0.23.0`.
 - **Derived First-Person Arms (`assets/characters/fps_arms_ct.glb`, `assets/characters/fps_arms_t.glb`)** — Clean arm/glove rigs extracted from the user-supplied SAS and Phoenix models above via `tools/extract_fps_arms.py` (torso removed, original CS2 PBR materials preserved, 512px JPEG textures, `~431–506 KB` each).
 - **Procedural Weapon PBR Textures (`assets/textures/weapons/*.jpg`)** — Original tileable 512px Albedo/Normal/Roughness texture triplets (`gunmetal`, `dark_steel`, `chrome_steel`, `polymer`, `walnut_wood`, `olive_chassis`) generated directly by `tools/generate_weapon_textures.py` for the rebuilt sculpted weapon GLBs (`tools/generate_weapons.py`).
 - *Note: These character and map assets were supplied directly by the repository owner in this workspace. Verify redistribution licensing before any public store release.*

@@ -8,6 +8,8 @@ class_name WeaponRig
 
 const ARMS_CT_PATH: String = "res://assets/characters/fps_arms_ct.glb"
 const ARMS_T_PATH: String = "res://assets/characters/fps_arms_t.glb"
+const GRENADE_MODEL_PATH: String = "res://assets/weapons/grenade.glb"
+const C4_MODEL_PATH: String = "res://assets/weapons/c4.glb"
 
 var weapon_id: String = "glock_18"
 var skin_id: String = "default"
@@ -45,6 +47,11 @@ var _anim_offset_pos := Vector3.ZERO
 var _anim_offset_rot := Vector3.ZERO
 var _ads_factor: float = 0.0
 var _ads_target: float = 0.0
+var _utility_mode: String = ""
+var _utility_root: Node3D = null
+var _utility_phase: float = 0.0
+var _utility_base_pos: Vector3 = Vector3.ZERO
+var _utility_base_rot: Vector3 = Vector3.ZERO
 
 # Rigged CS2 FPS arms state
 var _arms_root: Node3D = null
@@ -64,6 +71,97 @@ var _left_hand_cur := Vector3.ZERO
 var _right_hand_cur := Vector3.ZERO
 var _hands_primed: bool = false
 var _arms_base_local := Vector3(-0.04, -1.36, 0.22)
+
+static func get_utility_visual_spec(utility_id: String) -> Dictionary:
+	match utility_id:
+		"he_grenade":
+			return {"model": GRENADE_MODEL_PATH, "tint": Color("#5c7046"), "scale": 1.35, "pos": Vector3(0.02, -0.02, -0.04), "rot_deg": Vector3(-12.0, 20.0, -8.0), "base_pos": Vector3(0.20, -0.18, -0.36)}
+		"flashbang":
+			return {"model": GRENADE_MODEL_PATH, "tint": Color("#b9d2e6"), "scale": 1.32, "pos": Vector3(0.02, -0.02, -0.04), "rot_deg": Vector3(-12.0, 20.0, -8.0), "base_pos": Vector3(0.20, -0.18, -0.36)}
+		"smoke_grenade":
+			return {"model": GRENADE_MODEL_PATH, "tint": Color("#758391"), "scale": 1.35, "pos": Vector3(0.02, -0.02, -0.04), "rot_deg": Vector3(-12.0, 20.0, -8.0), "base_pos": Vector3(0.20, -0.18, -0.36)}
+		"molotov":
+			return {"model": GRENADE_MODEL_PATH, "tint": Color("#d97c2b"), "scale": 1.38, "pos": Vector3(0.02, -0.02, -0.04), "rot_deg": Vector3(-12.0, 20.0, -8.0), "base_pos": Vector3(0.20, -0.18, -0.36)}
+		"c4_plant", "c4_defuse":
+			return {"model": C4_MODEL_PATH, "tint": Color.WHITE, "scale": 1.08, "pos": Vector3(0.0, -0.03, -0.02), "rot_deg": Vector3(-24.0, 180.0, 0.0), "base_pos": Vector3(0.02, -0.20, -0.38)}
+	return {}
+
+func is_showing_utility() -> bool:
+	return not _utility_mode.is_empty()
+
+func get_utility_mode() -> String:
+	return _utility_mode
+
+func show_utility(utility_id: String) -> void:
+	var spec: Dictionary = get_utility_visual_spec(utility_id)
+	if spec.is_empty():
+		return
+	if _utility_mode == utility_id and is_instance_valid(_utility_root):
+		return
+	if is_instance_valid(_utility_root):
+		_utility_root.queue_free()
+		_utility_root = null
+	_cancel_anim()
+	_reloading = false
+	_inspecting = false
+	_left_hand_mode = "grip"
+	_left_hand_shell_offset = Vector3.ZERO
+	_right_hand_bolt_blend = 0.0
+	_ads_target = 0.0
+	var path: String = str(spec["model"])
+	if not ResourceLoader.exists(path):
+		return
+	if not _model_cache.has(path):
+		_model_cache[path] = ResourceLoader.load(path)
+	var packed: PackedScene = _model_cache[path] as PackedScene
+	if packed == null:
+		return
+	_utility_root = packed.instantiate() as Node3D
+	if _utility_root == null:
+		return
+	_utility_root.name = "Utility_" + utility_id
+	_utility_root.position = spec["pos"] as Vector3
+	_utility_root.rotation_degrees = spec["rot_deg"] as Vector3
+	_utility_root.scale = Vector3.ONE * float(spec["scale"])
+	add_child(_utility_root)
+	var tint: Color = spec["tint"] as Color
+	for mesh_node in _utility_root.find_children("*", "MeshInstance3D", true, false):
+		var mi: MeshInstance3D = mesh_node as MeshInstance3D
+		if not is_instance_valid(mi):
+			continue
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if tint != Color.WHITE and mi.mesh != null:
+			var scount: int = mi.mesh.get_surface_count()
+			for si in range(scount):
+				var base_mat: Material = mi.get_active_material(si)
+				if base_mat is StandardMaterial3D:
+					var dup: StandardMaterial3D = (base_mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+					dup.albedo_color = dup.albedo_color * tint
+					mi.set_surface_override_material(si, dup)
+	if is_instance_valid(model_root):
+		model_root.visible = false
+	_utility_mode = utility_id
+	_utility_phase = 0.0
+	_utility_base_pos = spec["base_pos"] as Vector3
+	_utility_base_rot = Vector3.ZERO
+	_hands_primed = false
+	_anim_offset_pos = Vector3(0.0, -0.14, 0.08)
+	_anim_tween = create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	_anim_tween.tween_property(self, "_anim_offset_pos", Vector3.ZERO, 0.13)
+
+func clear_utility(play_redraw: bool = false) -> void:
+	if _utility_mode.is_empty() and not is_instance_valid(_utility_root):
+		return
+	_utility_mode = ""
+	_utility_phase = 0.0
+	if is_instance_valid(_utility_root):
+		_utility_root.queue_free()
+		_utility_root = null
+	if is_instance_valid(model_root):
+		model_root.visible = true
+	_hands_primed = false
+	if play_redraw:
+		play_draw()
 
 func _ready() -> void:
 	_build_muzzle_flash()
@@ -196,6 +294,7 @@ static func get_reload_sound_profile(w_id: String) -> Dictionary:
 	return {"style": "mag", "mag_out": "mag_out", "mag_in": "mag_in", "rack": "bolt_rack"}
 
 func equip(new_weapon_id: String, new_skin_id: String = "") -> void:
+	clear_utility(false)
 	weapon_id = new_weapon_id
 	if new_skin_id.is_empty():
 		skin_id = ProfileData.get_equipped_skin(weapon_id) if is_instance_valid(ProfileData) else "default"
@@ -480,25 +579,39 @@ func _update_arms_ik(delta: float) -> void:
 	if not is_instance_valid(_arms_skel) or not is_instance_valid(_arms_root):
 		return
 	var r_target_rig := Vector3(0.01, -0.06, 0.05)
-	if is_instance_valid(r_grip_node):
-		r_target_rig = _weapon_node_to_rig_local(r_grip_node)
-	if _right_hand_bolt_blend > 0.001 and is_instance_valid(bolt_grab_node):
-		var bolt_rig: Vector3 = _weapon_node_to_rig_local(bolt_grab_node)
-		r_target_rig = r_target_rig.lerp(bolt_rig, _right_hand_bolt_blend)
-
 	var l_target_rig := Vector3(-0.02, -0.04, -0.18)
-	if weapon_id == "knife":
-		l_target_rig = Vector3(-0.34, -0.26, 0.06)
-	elif _left_hand_mode == "mag" and is_instance_valid(mag_node):
-		var mag_hand_off: Vector3 = Vector3(-0.02, 0.03, 0.02) if weapon_id == "p90" else Vector3(-0.02, -0.06, 0.0)
-		l_target_rig = _weapon_node_to_rig_local(mag_node) + mag_hand_off
-	elif _left_hand_mode == "bolt" and is_instance_valid(bolt_grab_node):
-		l_target_rig = _weapon_node_to_rig_local(bolt_grab_node) + Vector3(-0.01, -0.01, 0.0)
-	elif _left_hand_mode == "shell":
-		var port_base: Vector3 = _weapon_node_to_rig_local(mag_node) if is_instance_valid(mag_node) else Vector3(-0.01, -0.04, -0.08)
-		l_target_rig = port_base + _left_hand_shell_offset
-	elif is_instance_valid(l_grip_node):
-		l_target_rig = _weapon_node_to_rig_local(l_grip_node)
+	var r_curl_deg: float = -32.0
+	var l_curl_deg: float = 30.0
+	if _utility_mode.begins_with("c4_"):
+		r_target_rig = Vector3(0.055 + sin(_utility_phase * 9.5) * 0.026, -0.02 + cos(_utility_phase * 13.0) * 0.016, 0.01)
+		l_target_rig = Vector3(-0.11, -0.04, 0.00)
+		r_curl_deg = -18.0
+		l_curl_deg = 24.0
+	elif not _utility_mode.is_empty():
+		r_target_rig = Vector3(0.02, -0.05, -0.01)
+		l_target_rig = Vector3(-0.075, 0.015, -0.03 + sin(_utility_phase * 4.0) * 0.006)
+		r_curl_deg = -30.0
+		l_curl_deg = 22.0
+	else:
+		if is_instance_valid(r_grip_node):
+			r_target_rig = _weapon_node_to_rig_local(r_grip_node)
+		if _right_hand_bolt_blend > 0.001 and is_instance_valid(bolt_grab_node):
+			var bolt_rig: Vector3 = _weapon_node_to_rig_local(bolt_grab_node)
+			r_target_rig = r_target_rig.lerp(bolt_rig, _right_hand_bolt_blend)
+
+		if weapon_id == "knife":
+			l_target_rig = Vector3(-0.34, -0.26, 0.06)
+		elif _left_hand_mode == "mag" and is_instance_valid(mag_node):
+			var mag_hand_off: Vector3 = Vector3(-0.02, 0.03, 0.02) if weapon_id == "p90" else Vector3(-0.02, -0.06, 0.0)
+			l_target_rig = _weapon_node_to_rig_local(mag_node) + mag_hand_off
+		elif _left_hand_mode == "bolt" and is_instance_valid(bolt_grab_node):
+			l_target_rig = _weapon_node_to_rig_local(bolt_grab_node) + Vector3(-0.01, -0.01, 0.0)
+		elif _left_hand_mode == "shell":
+			var port_base: Vector3 = _weapon_node_to_rig_local(mag_node) if is_instance_valid(mag_node) else Vector3(-0.01, -0.04, -0.08)
+			l_target_rig = port_base + _left_hand_shell_offset
+		elif is_instance_valid(l_grip_node):
+			l_target_rig = _weapon_node_to_rig_local(l_grip_node)
+		l_curl_deg = 16.0 if weapon_id == "knife" else (24.0 if _left_hand_mode == "shell" else 30.0)
 
 	var blend: float = 1.0 if not _hands_primed else (1.0 - exp(-22.0 * maxf(delta, 0.001)))
 	_right_hand_cur = _right_hand_cur.lerp(r_target_rig, blend)
@@ -510,9 +623,8 @@ func _update_arms_ik(delta: float) -> void:
 	# Skeleton space: +X=Left, -X=Right, +Y=Up, +Z=Forward
 	_solve_arm_ik("RightArm", "RightForeArm", "RightHand", "R1", "R2", r_skel, Vector3(-0.72, -0.68, -0.28))
 	_solve_arm_ik("LeftArm", "LeftForeArm", "LeftHand", "L1", "L2", l_skel, Vector3(0.70, -0.68, -0.24))
-	_apply_finger_curl(_finger_bones_r, _finger_rest_r, deg_to_rad(-32.0))
-	var l_curl: float = 16.0 if weapon_id == "knife" else (24.0 if _left_hand_mode == "shell" else 30.0)
-	_apply_finger_curl(_finger_bones_l, _finger_rest_l, deg_to_rad(l_curl))
+	_apply_finger_curl(_finger_bones_r, _finger_rest_r, deg_to_rad(r_curl_deg))
+	_apply_finger_curl(_finger_bones_l, _finger_rest_l, deg_to_rad(l_curl_deg))
 
 func get_muzzle_world_pos() -> Vector3:
 	if is_instance_valid(muzzle_node):
@@ -716,8 +828,11 @@ func _cancel_anim() -> void:
 	_right_hand_bolt_blend = 0.0
 
 func update_motion(delta: float, horiz_speed: float, strafe_input: float, grounded: bool, scoped: bool, walking: bool = false, crouched: bool = false) -> void:
+	var showing_util: bool = not _utility_mode.is_empty()
 	if is_instance_valid(model_root):
-		model_root.visible = not scoped
+		model_root.visible = not scoped and not showing_util
+	if is_instance_valid(_utility_root):
+		_utility_root.visible = not scoped
 	if is_instance_valid(_arms_root):
 		_arms_root.visible = not scoped
 	if _flash_timer > 0.0:
@@ -736,6 +851,17 @@ func update_motion(delta: float, horiz_speed: float, strafe_input: float, ground
 	if is_instance_valid(slide_node) and not _reloading and not (_bolt_tween and _bolt_tween.is_running()):
 		slide_node.position = _slide_base + Vector3(0.0, 0.0, _slide_kick)
 
+	var util_bob_pos: Vector3 = Vector3.ZERO
+	var util_bob_rot: Vector3 = Vector3.ZERO
+	if showing_util:
+		_utility_phase += delta
+		if _utility_mode.begins_with("c4_"):
+			util_bob_pos = Vector3(sin(_utility_phase * 3.0) * 0.004, cos(_utility_phase * 5.2) * 0.005, 0.0)
+			util_bob_rot = Vector3(sin(_utility_phase * 4.2) * 0.035, cos(_utility_phase * 2.8) * 0.025, 0.0)
+		else:
+			util_bob_pos = Vector3(0.0, sin(_utility_phase * 4.0) * 0.008, 0.0)
+			util_bob_rot = Vector3(sin(_utility_phase * 3.4) * 0.04, 0.0, cos(_utility_phase * 2.6) * 0.03)
+
 	var stance_mult: float = 0.54 if crouched else (0.78 if walking else 1.0)
 	var bob_mult: float = lerpf(stance_mult, 0.34, _ads_factor)
 	var move_amt: float = (clampf(horiz_speed / 6.2, 0.0, 1.0) if grounded else 0.1) * bob_mult
@@ -745,16 +871,17 @@ func update_motion(delta: float, horiz_speed: float, strafe_input: float, ground
 	var bob_y: float = absf(cos(_bob_phase * 0.5)) * lerpf(0.0025 * bob_mult, 0.010, move_amt)
 	var breath_weight: float = 1.0 - _ads_factor
 	var breath_offset := Vector3(sin(_breath_phase) * 0.0018, cos(_breath_phase * 0.8) * 0.0022, 0.0) * breath_weight
-	var sprint_factor: float = compute_sprint_factor(horiz_speed, scoped, _ads_target > 0.5, crouched, walking)
+	var sprint_factor: float = 0.0 if showing_util else compute_sprint_factor(horiz_speed, scoped, _ads_target > 0.5, crouched, walking)
 	var sprint_offset := Vector3(0.0, -0.052, -0.026) * sprint_factor
-	var ads_off := Vector3(-0.075, 0.035, 0.03) * _ads_factor
+	var ads_off := Vector3(-0.075, 0.035, 0.03) * (_ads_factor if not showing_util else 0.0)
+	var active_base_pos: Vector3 = _utility_base_pos if showing_util else _base_pos
 
-	position = _base_pos + ads_off + sprint_offset + breath_offset + _anim_offset_pos + Vector3(
+	position = active_base_pos + ads_off + sprint_offset + breath_offset + _anim_offset_pos + util_bob_pos + Vector3(
 		bob_x - _sway.x * 0.55 * bob_mult,
 		bob_y - _sway.y * 0.45 * bob_mult + _dip_y,
 		_recoil_kick
 	)
-	rotation = _anim_offset_rot + Vector3(
+	rotation = _anim_offset_rot + _utility_base_rot + util_bob_rot + Vector3(
 		_recoil_kick * 1.45 - _sway.y * 0.85 * bob_mult - 0.035 * sprint_factor,
 		-_sway.x * 0.95 * bob_mult,
 		-strafe_input * 0.042 * bob_mult + _recoil_roll + 0.055 * sprint_factor

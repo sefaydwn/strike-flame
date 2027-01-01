@@ -319,7 +319,7 @@ func get_player_damage_report() -> Dictionary:
 	return {"given": given, "taken": taken}
 
 static func get_match_warmup_paths(selected_map: String) -> Array[String]:
-	var safe_map: String = selected_map if selected_map in ["sandstone", "sakura", "office", "nuke", "dust2_short", "stornig", "polygon"] else "sandstone"
+	var safe_map: String = selected_map if selected_map in ["sandstone", "sakura", "dust2_short", "stornig", "polygon"] else "sandstone"
 	var paths: Array[String] = [
 		"res://assets/maps/%s.glb" % safe_map,
 		"res://assets/characters/alpha_swat.glb",
@@ -875,6 +875,8 @@ func _process(delta: float) -> void:
 						money = mini(money + 300, 16000)
 						_match_cr_earned += 50
 						ProfileData.record_defuse()
+					if defuser_node == player and is_instance_valid(GameSettings):
+						GameSettings.trigger_haptic("bomb", 0)
 					AudioManager.play_2d("c4_defused", -1.5, 0.0)
 					_end_round(1 - attacking_team, "BOMBA İMHA EDİLDİ")
 					return
@@ -1066,6 +1068,8 @@ func plant_bomb(p_team: int, pos: Vector3, actor: Node = null) -> bool:
 		money = mini(money + 300, 16000)
 		_match_cr_earned += 35
 		ProfileData.record_plant()
+	if planter_node == player and is_instance_valid(GameSettings):
+		GameSettings.trigger_haptic("bomb", 0)
 	AudioManager.play_2d("c4_beep", -2.0, 0.0)
 	broadcast_sound(bomb_pos, 28.0, p_team, null)
 	round_banner.emit("BOMBA %s BÖLGESİNE KURULDU!" % planted_site, "40 saniye kaldı!", Color("#ff5040"))

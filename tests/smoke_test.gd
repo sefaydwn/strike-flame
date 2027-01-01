@@ -23,7 +23,7 @@ const DELETED_MAP_SCRIPTS: Array[String] = [
 ]
 
 const ALL_MAPS: Array[String] = [
-	"sandstone", "sakura", "office", "nuke",
+	"sandstone", "sakura",
 	"dust2_short", "stornig", "polygon",
 ]
 
@@ -760,9 +760,9 @@ func _run() -> void:
 		_check(ResourceLoader.exists("res://assets/ui/map_%s.jpg" % mid), "Map preview JPG exists: " + mid)
 
 	# Mode-map categorization
-	_check((pd.call("get_maps_for_mode", "5v5") as Array).size() == 4, "5v5 has 4 maps")
+	_check((pd.call("get_maps_for_mode", "5v5") as Array).size() == 2, "5v5 has 2 maps")
 	_check((pd.call("get_maps_for_mode", "2v2") as Array).size() == 2, "2v2 has 2 maps")
-	_check((pd.call("get_maps_for_mode", "tdm") as Array).size() == 5, "tdm has 5 maps")
+	_check((pd.call("get_maps_for_mode", "tdm") as Array).size() == 4, "tdm has 4 maps")
 	_check((pd.call("get_maps_for_mode", "training") as Array).size() == 1, "training has 1 map")
 
 	await _check_c4_assets()
@@ -972,10 +972,8 @@ func _run() -> void:
 		ms3.queue_free()
 		await process_frame
 
-	# Verify remaining 4 imported maps instantiate with radar walls + NavMesh polygons
+	# Verify remaining 2 imported maps instantiate with radar walls + NavMesh polygons
 	await _check_imported_map("sakura", 20)
-	await _check_imported_map("office", 20)
-	await _check_imported_map("nuke", 20)
 	await _check_imported_map("stornig", 20)
 
 	# Automated stair-climbing verification (zero jump)
@@ -1411,7 +1409,7 @@ func _run() -> void:
 		var rec_ok: bool = bool(pd_v17.call("record_training_score", "timed_30", prev_b30 + 5, false))
 		_check(rec_ok and int(pd_v17.call("get_training_best", "timed_30")) == prev_b30 + 5, "ProfileData records new training personal best")
 		pd_v17.set("training_best_30s", prev_b30)
-		_check((pd_v17.call("get_maps_for_mode", "arms_race") as Array).size() == 5, "arms_race supports 5 maps")
+		_check((pd_v17.call("get_maps_for_mode", "arms_race") as Array).size() == 4, "arms_race supports 4 maps")
 		var rank_start: Dictionary = pd_v17.call("get_rank_info_for_xp", 0) as Dictionary
 		var rank_second: Dictionary = pd_v17.call("get_rank_info_for_xp", 900) as Dictionary
 		var rank_near_top: Dictionary = pd_v17.call("get_rank_info_for_xp", 194999) as Dictionary
@@ -1756,6 +1754,85 @@ func _run() -> void:
 	fx_pool_light_t.call("clear_holes")
 	fx_pool_light_t.queue_free()
 	await process_frame
+
+	# v0.23.0 Removed maps (office & nuke) contract
+	_check(not ResourceLoader.exists("res://assets/maps/nuke.glb"), "Removed map nuke.glb absent")
+	_check(not ResourceLoader.exists("res://assets/maps/office.glb"), "Removed map office.glb absent")
+	_check(not ResourceLoader.exists("res://assets/ui/map_nuke.jpg"), "Removed map preview map_nuke.jpg absent")
+	_check(not ResourceLoader.exists("res://assets/ui/map_office.jpg"), "Removed map preview map_office.jpg absent")
+	var im_ids: Array = _im_scr.get("MAP_IDS") as Array
+	_check(not ("nuke" in im_ids) and not ("office" in im_ids), "ImportedMap.MAP_IDS excludes nuke and office")
+	var prev_mode: String = str(pd.get("selected_mode"))
+	var prev_map: String = str(pd.get("selected_map"))
+	pd.set("selected_mode", "5v5")
+	pd.set("selected_map", "nuke")
+	pd.call("ensure_valid_selection")
+	_check(str(pd.get("selected_map")) == "sandstone", "ProfileData falls back from stale nuke to sandstone")
+	pd.set("selected_map", "office")
+	pd.call("ensure_valid_selection")
+	_check(str(pd.get("selected_map")) == "sandstone", "ProfileData falls back from stale office to sandstone")
+	pd.set("selected_mode", prev_mode)
+	pd.set("selected_map", prev_map)
+	var nuke_warm: Array = _mm_scr.call("get_match_warmup_paths", "nuke") as Array
+	_check(not nuke_warm.is_empty() and str(nuke_warm[0]) == "res://assets/maps/sandstone.glb", "MatchManager warmup falls back from nuke to sandstone")
+
+	# v0.23.0 Utility viewmodel (grenades & C4) contract
+	var wr_util_scr: GDScript = load("res://scripts/player/weapon_rig.gd") as GDScript
+	for uid in ["he_grenade", "flashbang", "smoke_grenade", "molotov", "c4_plant", "c4_defuse"]:
+		var uspec: Dictionary = wr_util_scr.call("get_utility_visual_spec", uid) as Dictionary
+		_check(not uspec.is_empty() and ResourceLoader.exists(str(uspec.get("model", ""))), "WeaponRig utility spec & GLB valid: " + uid)
+	var wr_util_t: Node3D = wr_util_scr.new() as Node3D
+	root.add_child(wr_util_t)
+	await process_frame
+	wr_util_t.call("equip", "ak47")
+	wr_util_t.call("show_utility", "he_grenade")
+	var m_root: Node3D = wr_util_t.get("model_root") as Node3D
+	_check(bool(wr_util_t.call("is_showing_utility")) and is_instance_valid(wr_util_t.get("_utility_root")), "WeaponRig show_utility(he_grenade) activates utility node")
+	_check(is_instance_valid(m_root) and not m_root.visible, "WeaponRig hides primary weapon during grenade hold")
+	wr_util_t.call("update_motion", 0.05, 0.0, 0.0, true, false)
+	wr_util_t.call("show_utility", "c4_plant")
+	_check(str(wr_util_t.call("get_utility_mode")) == "c4_plant", "WeaponRig switches cleanly to c4_plant mode")
+	wr_util_t.call("update_motion", 0.05, 0.0, 0.0, true, false)
+	wr_util_t.call("clear_utility", false)
+	_check(not bool(wr_util_t.call("is_showing_utility")) and wr_util_t.get("_utility_root") == null and is_instance_valid(m_root) and m_root.visible, "WeaponRig clear_utility restores weapon visibility")
+	wr_util_t.queue_free()
+	await process_frame
+
+	# v0.23.0 World-tracked multi-source directional damage indicator contract
+	var hud_dmg_scr: GDScript = load("res://scripts/ui/hud_controller.gd") as GDScript
+	var ang_f: float = float(hud_dmg_scr.call("compute_damage_arc_angle", Vector3.ZERO, Basis.IDENTITY, Vector3(0.0, 0.0, -10.0)))
+	var ang_r: float = float(hud_dmg_scr.call("compute_damage_arc_angle", Vector3.ZERO, Basis.IDENTITY, Vector3(10.0, 0.0, 0.0)))
+	var ang_l: float = float(hud_dmg_scr.call("compute_damage_arc_angle", Vector3.ZERO, Basis.IDENTITY, Vector3(-10.0, 0.0, 0.0)))
+	var ang_rot: float = float(hud_dmg_scr.call("compute_damage_arc_angle", Vector3.ZERO, Basis(Vector3.UP, -PI * 0.5), Vector3(10.0, 0.0, 0.0)))
+	_check(absf(ang_f) < 0.02, "Damage arc front angle ~0 rad")
+	_check(absf(ang_r - PI * 0.5) < 0.02 and absf(ang_l + PI * 0.5) < 0.02, "Damage arc right/left angles +-PI/2")
+	_check(absf(ang_rot) < 0.02, "Damage arc tracks world position when player turns right")
+	var hud_dmg_t: Node = hud_dmg_scr.new() as Node
+	var dmg_dummy_p: CharacterBody3D = _pc_scr.new() as CharacterBody3D
+	root.add_child(dmg_dummy_p)
+	root.add_child(hud_dmg_t)
+	await process_frame
+	hud_dmg_t.set("player", dmg_dummy_p)
+	for hit_i in range(5):
+		hud_dmg_t.call("_on_damaged", Vector3(float(hit_i) * 10.0, 0.0, -5.0), 25)
+	var inds_a: Array = hud_dmg_t.get("_dmg_indicators") as Array
+	_check(inds_a.size() == 4, "HUDController caps simultaneous damage indicators at 4")
+	var last_pos: Vector3 = Vector3(40.0, 0.0, -5.0)
+	hud_dmg_t.call("_on_damaged", last_pos + Vector3(1.0, 0.0, 0.0), 30)
+	var inds_b: Array = hud_dmg_t.get("_dmg_indicators") as Array
+	_check(inds_b.size() == 4, "HUDController merges nearby damage hit within 2.5m instead of duplicating")
+	hud_dmg_t.queue_free()
+	dmg_dummy_p.queue_free()
+	await process_frame
+
+	# v0.23.0 Haptic feedback contract
+	_check(int(gs.call("get_haptic_duration_ms", "fire")) > 0, "GameSettings fire haptic duration > 0")
+	_check(int(gs.call("get_haptic_duration_ms", "headshot")) > int(gs.call("get_haptic_duration_ms", "fire")), "GameSettings headshot haptic > fire haptic")
+	_check(int(gs.call("get_haptic_duration_ms", "bomb")) > 0 and int(gs.call("get_haptic_duration_ms", "unknown")) == 0, "GameSettings bomb haptic > 0 and unknown == 0")
+	_check(bool(gs.get("haptics_enabled")), "GameSettings haptics_enabled defaults to true")
+	gs.set("haptics_enabled", false)
+	_check(not bool(gs.call("trigger_haptic", "headshot", 0)), "GameSettings trigger_haptic returns false when disabled")
+	gs.set("haptics_enabled", true)
 
 	_done = true
 	if _fails > 0:

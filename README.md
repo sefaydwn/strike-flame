@@ -2,12 +2,14 @@
 
 Godot 4.5.1 (GL Compatibility) ile Android için geliştirilmiş, çevrimdışı çalışan **CS2 / Standoff 2** tarzı taktiksel 3D FPS oyunu.
 
-## Öne Çıkan Özellikler (`v0.20.0`)
-- **7 Kullanıcı Sağlanan 3D Harita (Mod Kategorili):**
-  - **5v5 Rekabetçi:** `Sandstone` *(varsayılan — düzeltilmiş CT/T doğuşları)*, `Sakura`, `CS Office`, `Nuke` (box-UV dokulu).
+## Öne Çıkan Özellikler (`v0.23.0`)
+- **5 Kullanıcı Sağlanan 3D Harita (Mod Kategorili):**
+  - **5v5 Rekabetçi:** `Sandstone` *(varsayılan — düzeltilmiş CT/T doğuşları)*, `Sakura`.
   - **2v2 Yoldaş (Tek Bölge):** `Dust II Short`, `Stornig`.
   - **Antrenman Poligonu:** `Poligon` *(sınırsız cephane, kilitli \$16000 bütçe, otomatik yenilenen 5 hedef)*.
-  - Eski prosedürel haritalar (`dust2`, `inferno`, `vertigo`) ve yapay yer imi objeleri kaldırıldı.
+  - Düşük kaliteli `CS Office` ve `Nuke` haritaları `v0.23.0`'da kaldırıldı; eski prosedürel haritalar (`dust2`, `inferno`, `vertigo`) `v0.11.0`'da kaldırılmıştı.
+- **1. Şahıs El Bombası & C4 Görünümleri:** Bomba nişan alırken elde renk kodlu bomba modeli ve pim tutma animasyonu; C4 kurarken/imha ederken elde `C4` tuşlama ve kablo animasyonu.
+- **Çoklu Dünya-Takipli Hasar Göstergesi & Dokunsal Titreşim:** Aynı anda 4 farklı saldırgan yönünü oyuncu döndükçe gerçek zamanlı takip eden yay + ok göstergeleri ve mobil titreşim desteği (*Ayarlar → Kontroller → Dokunsal Titreşim*).
 - **Takım Seçimi & Eşit Dağıtım (`CT • SAS` / `T • PHOENIX` / Otomatik):** Maç başında ve Duraklat menüsünde CS2/Standoff 2 kurallarına uygun eşit takım dengesi (`5v5` / `2v2`, maks. fark `1`).
 - **Otomatik Merdiven Çıkma & Akıcı Bot AI:** Hem oyuncu hem botlar zıplamadan merdiven çıkabilir (`_move_and_step 0.48m`). Botlar `NavMesh` + 3 yönlü engel algılama + takılma kurtarma kullanır; yaralı botlar harita bağımsız siper noktaları bulur, kısa açı değiştirip tekrar sipere döner. Bomba taşıyan T botu bölgeye ulaşınca `C4`'ü otomatik kurar ve düşen `C4` geri alınır.
 - **Mobil Çatışma Performansı:** Mermi izleri sabit 32 elemanlı havuzdan üretilir; her atışta yeni mesh ve tween oluşturulmaz.
@@ -23,7 +25,7 @@ assets/
   characters/   # CS2 SAS (Alpha) & Phoenix (Bravo) PBR modelleri (GLB)
   fonts/        # DejaVu Sans Condensed Türkçe fontlar (TTF)
   icons/        # Mobil HUD, navigasyon, silah ve marka simgeleri (SVG)
-  maps/         # 7 kullanıcı 3D haritası (GLB), dokular ve radar JSON verileri
+  maps/         # 5 kullanıcı 3D haritası (GLB), dokular ve radar JSON verileri
   props/        # 16 paylaşılan CC0/Blender harita objesi (GLB)
   shaders/      # Hafif mobil frosted_glass.gdshader
   textures/     # 18 CC0 PBR zemin ve duvar dokusu

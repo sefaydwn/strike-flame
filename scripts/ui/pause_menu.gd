@@ -253,6 +253,10 @@ func _build_controls_tab() -> void:
 		GameSettings.invert_y = on
 		GameSettings.save_settings()
 	))
+	_content_box.add_child(_toggle_row("Dokunsal Titreşim", GameSettings.haptics_enabled, func(on: bool):
+		GameSettings.haptics_enabled = on
+		GameSettings.save_settings()
+	))
 
 func _build_crosshair_tab() -> void:
 	var cr_hdr := HBoxContainer.new()

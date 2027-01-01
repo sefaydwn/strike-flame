@@ -3,11 +3,11 @@
 Universal project context, architecture map, and hard guardrails for any coding agent working in `sefaydwn/strike-flame`.
 
 ## Project Snapshot
-- **Game:** STRIKE FLAME (`v0.12.0`) — offline tactical 3D mobile FPS (CS2 / Standoff 2 feel).
+- **Game:** STRIKE FLAME (`v0.23.0`) — offline tactical 3D mobile FPS (CS2 / Standoff 2 feel).
 - **Engine:** Godot `4.5.1` (`/home/antigravity/.local/godot/godot`), `gl_compatibility`, GDScript 2.0.
 - **Target:** Android `1280×720` (`canvas_items`, `expand`, `msaa_3d=0`).
-- **Modes:** `5v5` (Competitive), `2v2` (Wingman single-site), `tdm` (Deathmatch), `training` (Poligon — locked `\$16000`, infinite ammo, passive targets).
-- **Maps (user-supplied GLB only):** `5v5`: `sandstone` *(default)*, `sakura`, `office`, `nuke`; `2v2`: `dust2_short`, `stornig`; `tdm`: `sandstone`/`sakura`/`office`/`dust2_short`/`stornig`; `training`: `polygon`.
+- **Modes:** `5v5` (Competitive), `2v2` (Wingman single-site), `tdm` (Deathmatch), `arms_race` (13-weapon ladder), `training` (Poligon — locked `\$16000`, infinite ammo, passive targets).
+- **Maps (user-supplied GLB only):** `5v5`: `sandstone` *(default)*, `sakura`; `2v2`: `dust2_short`, `stornig`; `tdm`/`arms_race`: `sandstone`/`sakura`/`dust2_short`/`stornig`; `training`: `polygon`.
 - **Operators:** User-supplied CS2 PBR rigs — CT `SAS` (`alpha_swat.glb`, 82 bones, 18,451 tris), T `PHOENIX` (`bravo_soldier.glb`, 72 bones, 17,715 tris), runtime scale `0.90`.
 
 ## Fast Verification Commands
@@ -69,5 +69,5 @@ Use `view_file(StartLine, EndLine)` targeting the exact block you need:
 5. **Preserve CS2 Operator Textures:** Never flatten or overwrite PBR materials on `alpha_swat.glb` or `bravo_soldier.glb`; maintain scale `0.90`.
 6. **Shader Budget:** Use `UITheme.apply_lite_glass()` on active HUD widgets; reserve `UITheme.make_fullscreen_blur()` strictly for hidden modal overlays (`_team_overlay`, `_buy_overlay`, `_score_overlay`, `_pause_menu`).
 7. **Docs Hygiene:** Do **not** recreate `docs/ASSET_POLICY.md` (intentionally deleted by repository owner). Record asset provenance in `docs/ASSET_CREDITS.md`.
-8. **Asset Size:** Keep `assets/` mobile-lean (`~68 MB` with 7 GLB maps, ceiling `<= 75 MB`, `512px–768px` map textures, `export_image_format="AUTO"`).
+8. **Asset Size:** Keep `assets/` mobile-lean (`~50 MB` with 5 GLB maps, ceiling `<= 75 MB`, `512px–768px` map textures, `export_image_format="AUTO"`).
 9. **No Procedural Maps:** Never author procedural maps (`dust2`/`inferno`/`vertigo` were removed in `v0.11.0`). Use **only** user-supplied 3D GLB maps.

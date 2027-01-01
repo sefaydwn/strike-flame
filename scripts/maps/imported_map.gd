@@ -1,11 +1,11 @@
 extends MapBuilder
 class_name ImportedMap
 ## Generic loader for user-supplied 3D USDZ->GLB maps:
-## - 5v5: sakura, office, nuke
+## - 5v5: sakura
 ## - 2v2: dust2_short, stornig (single bombsite)
 ## - training: polygon (shooting range, passive targets, no bombsites)
 
-const MAP_IDS: Array[String] = ["sakura", "office", "nuke", "dust2_short", "stornig", "polygon"]
+const MAP_IDS: Array[String] = ["sakura", "dust2_short", "stornig", "polygon"]
 
 var target_map_id: String = "sakura"
 
@@ -29,18 +29,6 @@ func _ready() -> void:
 				Color("#3d5e91"), Color("#e5c9d4"), Color("#8996a8"),
 				Vector3(-36.0, -38.0, 0.0), Color("#ffe3e8"), 1.12,
 				Color("#c0c9df"), 0.56, Color("#c9b9c9"), 0.0018
-			)
-		"office":
-			build_sky_and_sun(
-				Color("#536b83"), Color("#d4e0e8"), Color("#8798a8"),
-				Vector3(-34.0, 32.0, 0.0), Color("#f1f6ff"), 0.90,
-				Color("#c1cbd8"), 0.66, Color("#b8c6d3"), 0.0024
-			)
-		"nuke":
-			build_sky_and_sun(
-				Color("#29496e"), Color("#aebfd1"), Color("#748493"),
-				Vector3(-40.0, -30.0, 0.0), Color("#eaf3ff"), 1.06,
-				Color("#a9bed2"), 0.58, Color("#9eafbf"), 0.0019
 			)
 		"dust2_short":
 			build_sky_and_sun(
@@ -67,9 +55,7 @@ func _ready() -> void:
 			default_surf = "wood"
 		"dust2_short":
 			default_surf = "sand"
-		"office":
-			default_surf = "concrete"
-		"nuke", "stornig":
+		"stornig":
 			default_surf = "metal"
 		"polygon":
 			default_surf = "concrete"
@@ -108,50 +94,6 @@ func _configure_map(id: String) -> void:
 				Vector3(-23.0, 0.00, 41.0),
 				Vector3(-26.5, -0.03, 39.0),
 				Vector3(-23.5, -0.01, 39.0),
-			]
-		"office":
-			map_bounds = Rect2(-44.0, -44.0, 94.0, 86.0)
-			single_site = false
-			has_bombsites = true
-			site_a = Vector3(-17.0, 4.70, -29.5)
-			site_b = Vector3(16.0, 4.70, -26.0)
-			alpha_yaw = 0.43 # CT (Front Courtyard) facing N/NW toward Main Entrance & Garage
-			bravo_yaw = 1.48 # T (Projector Room) facing West into Main Corridor
-			alpha_spawns = [
-				Vector3(25.2, 0.23, 21.0),
-				Vector3(27.2, 0.23, 21.0),
-				Vector3(29.2, 0.23, 21.0),
-				Vector3(26.5, 0.23, 23.0),
-				Vector3(29.0, 0.23, 23.0),
-			]
-			bravo_spawns = [
-				Vector3(46.0, 4.70, -16.8),
-				Vector3(47.4, 4.70, -15.0),
-				Vector3(45.5, 4.70, -15.0),
-				Vector3(46.0, 4.70, -5.2),
-				Vector3(47.4, 4.70, -3.4),
-			]
-		"nuke":
-			map_bounds = Rect2(-38.0, -62.0, 76.0, 122.0)
-			single_site = false
-			has_bombsites = true
-			site_a = Vector3(2.5, 0.03, -8.0)
-			site_b = Vector3(-11.5, -4.51, -4.2)
-			alpha_yaw = 2.37 # CT (NE parking) facing SW toward Outside / Heaven / Main
-			bravo_yaw = 0.0 # T (South plaza) facing North toward Lobby / Silo / Outside
-			alpha_spawns = [
-				Vector3(20.5, 0.03, -30.5),
-				Vector3(22.5, 0.03, -30.5),
-				Vector3(24.5, 0.03, -30.5),
-				Vector3(21.2, 0.03, -28.5),
-				Vector3(23.5, 0.03, -28.5),
-			]
-			bravo_spawns = [
-				Vector3(4.0, 0.03, 41.8),
-				Vector3(2.0, 0.03, 43.2),
-				Vector3(2.0, 0.03, 45.4),
-				Vector3(2.0, 0.03, 47.6),
-				Vector3(2.0, 0.03, 49.8),
 			]
 		"dust2_short":
 			map_bounds = Rect2(18.0, -36.0, 40.0, 62.0)
@@ -229,13 +171,6 @@ func _add_map_extras() -> void:
 			add_atmosphere(Color(1.0, 0.78, 0.86, 0.40), 26, Vector3(44.0, 12.0, 46.0), Vector3(0.55, -0.22, 0.35))
 		"dust2_short":
 			add_atmosphere(Color(0.96, 0.86, 0.68, 0.22), 18, Vector3(28.0, 9.0, 38.0), Vector3(0.7, -0.10, 0.28))
-		"office":
-			_add_fill_light(Vector3(16.0, 7.2, -26.0), Color("#ffe9d2"), 2.2, 26.0)
-			_add_fill_light(Vector3(-17.0, 7.2, -28.0), Color("#e6f0ff"), 2.2, 26.0)
-			_add_fill_light(Vector3(44.0, 7.2, -10.0), Color("#ffe9d2"), 2.0, 22.0)
-		"nuke":
-			_add_fill_light(Vector3(2.0, 5.5, -8.0), Color("#f4f8ff"), 2.4, 28.0)
-			_add_fill_light(Vector3(-11.5, -1.4, -4.2), Color("#ffdcb8"), 2.2, 24.0)
 		"polygon":
 			_add_fill_light(Vector3(12.0, 4.2, 0.0), Color("#fff4e0"), 2.8, 22.0)
 			_add_fill_light(Vector3(1.0, 4.2, 0.0), Color("#f8fbff"), 2.6, 22.0)
@@ -277,36 +212,6 @@ func get_callout_name(pos: Vector3) -> String:
 			if pos.x >= -16.0 and pos.x <= 4.0 and pos.z >= -21.0 and pos.z < -8.0:
 				return "DAİRELER"
 			return "ORTA (MID)"
-		"office":
-			if pos.y < 2.4 and pos.z > 6.0:
-				return "CT AVLUSU / GARAJ"
-			if pos.y < 2.4:
-				return "YAN AVLU / RAMPA"
-			if pos.x > 38.0 and pos.z > -20.0:
-				return "T PROJEKTÖR ODASI"
-			if pos.x < -8.0 and pos.z < -20.0:
-				return "A KONFERANS"
-			if pos.x >= 8.0 and pos.x <= 24.0 and pos.z <= -18.0:
-				return "B UZUN KORİDOR"
-			if pos.x > 24.0 and pos.z <= -20.0:
-				return "KAĞIT ODASI"
-			if pos.x < -14.0:
-				return "ANA OFİS"
-			return "MERKEZ KORİDOR"
-		"nuke":
-			if pos.z < -24.0 and pos.x > 12.0:
-				return "CT AVLUSU"
-			if pos.z > 28.0:
-				return "T BAŞLANGIÇ"
-			if pos.y < -2.2:
-				return "B REAKTÖR (ALT)"
-			if pos.x >= -10.0 and pos.x <= 10.0 and pos.z >= -18.0 and pos.z <= 2.0:
-				return "A SİLO (ÜST)"
-			if pos.x < -12.0 and pos.z >= -18.0 and pos.z <= 6.0:
-				return "RAMPA"
-			if pos.x > 10.0 and pos.z >= -24.0 and pos.z <= 14.0:
-				return "DIŞ ALAN (OUTSIDE)"
-			return "LOBİ / ÇATI"
 		"dust2_short":
 			if pos.z > 8.0:
 				return "T BAŞLANGIÇ (UZUN)"

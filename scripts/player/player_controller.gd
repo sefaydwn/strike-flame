@@ -272,6 +272,8 @@ func reset_for_round(spawn_pos: Vector3, yaw: float, keep_gear: bool, starter_pi
 	_flash_alpha = 0.0
 	_defusing = false
 	_planting = false
+	if is_instance_valid(weapon_rig):
+		weapon_rig.clear_utility(false)
 	_prev_slot = "secondary"
 	_cooking_grenade = false
 	_hide_nade_arc()
@@ -395,8 +397,11 @@ func _hide_nade_arc() -> void:
 			dot.visible = false
 
 func cancel_grenade_aim() -> void:
+	var was_cooking: bool = _cooking_grenade
 	_cooking_grenade = false
 	_hide_nade_arc()
+	if was_cooking and is_instance_valid(weapon_rig) and not _planting and not _defusing:
+		weapon_rig.clear_utility(true)
 
 func set_grenade_aiming(active: bool) -> void:
 	if active:
@@ -412,6 +417,12 @@ func set_grenade_aiming(active: bool) -> void:
 					break
 			if not found:
 				return
+		_cancel_reload()
+		_scope_level = 0
+		_ads_active = false
+		if is_instance_valid(weapon_rig):
+			weapon_rig.set_ads(false)
+			weapon_rig.show_utility(selected_grenade)
 		_cooking_grenade = true
 		_ensure_nade_arc()
 		AudioManager.play_2d("grenade_pin", -7.0, 0.04)
@@ -797,6 +808,8 @@ func throw_grenade() -> void:
 	g.global_position = camera.global_position - camera.global_basis.z * 0.6
 	g.linear_velocity = -camera.global_basis.z * 14.5 + Vector3.UP * 4.0 + velocity * 0.25
 	grenades[throw_id] = 0
+	if is_instance_valid(weapon_rig):
+		weapon_rig.clear_utility(true)
 	AudioManager.play_2d("grenade_pin", -4.0, 0.04)
 	health_changed.emit(health, armor, has_helmet)
 
@@ -809,23 +822,40 @@ func try_bomb_action(pressed: bool) -> void:
 			_planting = mm.begin_plant(team, global_position, self)
 			if _planting:
 				_cancel_reload()
+				cancel_grenade_aim()
+				_scope_level = 0
+				_ads_active = false
+				if is_instance_valid(weapon_rig):
+					weapon_rig.set_ads(false)
+					weapon_rig.show_utility("c4_plant")
 				return
 		if mm.can_player_defuse(global_position):
 			_defusing = mm.begin_defuse(team, has_defuse_kit, self)
 			if _defusing:
 				_cancel_reload()
+				cancel_grenade_aim()
+				_scope_level = 0
+				_ads_active = false
+				if is_instance_valid(weapon_rig):
+					weapon_rig.set_ads(false)
+					weapon_rig.show_utility("c4_defuse")
 				return
 		var dw_near: DroppedWeapon = _find_nearest_dropped_weapon(2.6)
 		if dw_near != null:
 			dw_near.pickup(self)
 			return
 	else:
+		var cleared_util: bool = false
 		if _planting:
 			mm.cancel_plant(team)
 			_planting = false
+			cleared_util = true
 		if _defusing:
 			mm.cancel_defuse(team)
 			_defusing = false
+			cleared_util = true
+		if cleared_util and is_instance_valid(weapon_rig):
+			weapon_rig.clear_utility(is_alive())
 
 func apply_flash(seconds: float) -> void:
 	_flash_alpha = clampf(_flash_alpha + seconds * 0.72, 0.0, 1.0)
@@ -922,12 +952,17 @@ func _process(delta: float) -> void:
 			var dw_prompt: DroppedWeapon = _find_nearest_dropped_weapon(2.6)
 			if dw_prompt != null:
 				_near_weapon_name = str(WeaponDB.get_weapon(dw_prompt.weapon_id).get("name", ""))
+		var cleared_util: bool = false
 		if _planting and (mm.bomb_planted or not mm.planting or not mm.can_player_plant(global_position)):
 			mm.cancel_plant(team)
 			_planting = false
+			cleared_util = true
 		if _defusing and (not mm.bomb_planted or global_position.distance_to(mm.bomb_pos) > 4.2):
 			mm.cancel_defuse(team)
 			_defusing = false
+			cleared_util = true
+		if cleared_util and is_instance_valid(weapon_rig):
+			weapon_rig.clear_utility(is_alive())
 
 func _physics_process(delta: float) -> void:
 	_spawn_protection_timer = maxf(_spawn_protection_timer - delta, 0.0)
@@ -1050,6 +1085,9 @@ func _try_fire(heavy_knife: bool = false) -> void:
 	if is_instance_valid(mm_f):
 		mm_f.broadcast_sound(global_position, snd_r, team, self)
 	weapon_rig.play_fire(bool(w.get("suppressed", false)), is_knife)
+	if not is_knife and is_instance_valid(GameSettings):
+		var fire_hap: String = "fire_heavy" if (w_id in ["awp", "ssg08", "nova", "desert_eagle"]) else "fire"
+		GameSettings.trigger_haptic(fire_hap, 55)
 
 	var pellets := int(w.get("pellets", 1))
 	var spray := WeaponDB.get_spray_offset(w_id, _spray_index)
@@ -1152,6 +1190,8 @@ func _fire_ray(w_id: String, w: Dictionary, spray_deg: Vector2, spread: float, m
 			AudioManager.play_2d("kill_confirm", -2.5, 0.02)
 		if is_instance_valid(fx):
 			fx.spawn_impact_sparks(hit_pos, hit_nrm, true, is_hs)
+		if is_instance_valid(GameSettings):
+			GameSettings.trigger_haptic("headshot" if is_hs else ("kill" if killed else "hit"), 38)
 		hit_event.emit(is_hs, killed, dmg, hit_pos)
 	else:
 		var surf: String = FXPool.detect_surface(collider)
@@ -1203,6 +1243,8 @@ func _fire_ray(w_id: String, w: Dictionary, spray_deg: Vector2, spread: float, m
 							if is_instance_valid(fx):
 								fx.spawn_tracer(exit_pos, wb_pos)
 								fx.spawn_impact_sparks(wb_pos, wb_nrm, true, wb_hs)
+							if is_instance_valid(GameSettings):
+								GameSettings.trigger_haptic("headshot" if wb_hs else ("kill" if wb_kill else "hit"), 38)
 							hit_event.emit(wb_hs, wb_kill, wb_dmg, wb_pos)
 
 func _calc_damage(w: Dictionary, dist: float, is_hs: bool) -> int:
@@ -1238,6 +1280,8 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, i
 	if is_instance_valid(mm_d):
 		mm_d.record_damage(attacker, self, incoming)
 	AudioManager.play_2d("player_hurt", -3.0, 0.06)
+	if is_instance_valid(GameSettings):
+		GameSettings.trigger_haptic("damage", 38)
 	var apos: Vector3 = (attacker as Node3D).global_position if (is_instance_valid(attacker) and attacker is Node3D) else global_position
 	damaged_event.emit(apos, incoming)
 	_view_punch.x -= randf_range(0.8, 1.8)
@@ -1246,6 +1290,8 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, i
 	if health == 0:
 		_cancel_reload()
 		cancel_grenade_aim()
+		if is_instance_valid(weapon_rig):
+			weapon_rig.clear_utility(false)
 		_touch_firing = false
 		_scope_level = 0
 		_ads_active = false

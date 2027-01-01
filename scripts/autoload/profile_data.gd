@@ -18,10 +18,10 @@ var cases_opened: int = 0
 var claimed_missions: Array[String] = []
 
 const MODE_MAPS := {
-	"5v5": ["sandstone", "sakura", "nuke", "office"],
+	"5v5": ["sandstone", "sakura"],
 	"2v2": ["dust2_short", "stornig"],
-	"tdm": ["sandstone", "sakura", "office", "dust2_short", "stornig"],
-	"arms_race": ["sandstone", "sakura", "office", "dust2_short", "stornig"],
+	"tdm": ["sandstone", "sakura", "dust2_short", "stornig"],
+	"arms_race": ["sandstone", "sakura", "dust2_short", "stornig"],
 	"training": ["polygon"],
 }
 
