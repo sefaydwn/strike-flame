@@ -600,6 +600,30 @@ func play_inspect() -> void:
 	_anim_tween.parallel().tween_property(self, "_anim_offset_rot", Vector3.ZERO, 0.34)
 	_anim_tween.tween_callback(func(): _inspecting = false)
 
+func _spawn_ejected_magazine() -> void:
+	# Keep the weapon's magazine seated for the hand IK, while a lightweight
+	# visual copy physically leaves the receiver and falls out of view.
+	if not is_instance_valid(mag_node) or not is_inside_tree():
+		return
+	var scene_root: Node = get_tree().current_scene
+	if not is_instance_valid(scene_root):
+		scene_root = get_parent()
+	if not is_instance_valid(scene_root):
+		return
+	var ejected: Node = mag_node.duplicate()
+	if not (ejected is Node3D):
+		ejected.free()
+		return
+	var mag_visual: Node3D = ejected as Node3D
+	scene_root.add_child(mag_visual)
+	mag_visual.global_transform = mag_node.global_transform
+	var start_pos: Vector3 = mag_visual.global_position
+	var start_rot: Vector3 = mag_visual.global_rotation
+	var fall_tween: Tween = create_tween()
+	fall_tween.tween_property(mag_visual, "global_position", start_pos + global_basis * Vector3(-0.08, -0.62, 0.16), 0.48).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	fall_tween.parallel().tween_property(mag_visual, "global_rotation", start_rot + Vector3(0.72, 0.35, -0.48), 0.48)
+	fall_tween.tween_callback(mag_visual.queue_free)
+
 func play_reload(duration: float, w_id: String, missing_rounds: int = -1, was_empty: bool = true) -> void:
 	_cancel_anim()
 	_reloading = true
@@ -636,6 +660,7 @@ func play_reload(duration: float, w_id: String, missing_rounds: int = -1, was_em
 		var rack_sfx: String = str(prof["rack"])
 		_left_hand_mode = "mag"
 		_anim_tween.tween_callback(func(): AudioManager.play_2d(out_sfx, -2.5, 0.035))
+		_anim_tween.tween_callback(_spawn_ejected_magazine)
 		_anim_tween.tween_property(self, "_anim_offset_pos", Vector3(-0.05, -0.09, 0.04), duration * 0.22)
 		_anim_tween.parallel().tween_property(self, "_anim_offset_rot", Vector3(-0.18, 0.16, 0.34), duration * 0.22)
 		var mag_pull_off: Vector3 = Vector3(0.0, 0.16, 0.03) if w_id == "p90" else (Vector3(0.0, -0.22, 0.07) if w_id in ["usp_s", "glock_18", "desert_eagle"] else Vector3(0.0, -0.26, 0.04))
