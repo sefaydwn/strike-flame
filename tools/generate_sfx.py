@@ -292,7 +292,7 @@ def make_gunshot(
     return buf
 
 
-def _load_cc0_mp3(filename: str, pitch_ratio: float = 1.0, max_dur: float = 1.2) -> list[float]:
+def _load_cc0_mp3(filename: str, pitch_ratio: float = 1.0, max_dur: float = 1.2, src_cut: float = 0.0) -> list[float]:
     """Decode owner-supplied CC0 MP3 via PyAV, trim leading encoder silence (<1ms onset), and pitch-shift."""
     mp3_path = os.path.join(OUT, "weapons", "cc0", filename)
     if not os.path.exists(mp3_path):
@@ -332,6 +332,13 @@ def _load_cc0_mp3(filename: str, pitch_ratio: float = 1.0, max_dur: float = 1.2)
             onset = max(0, i - 16)
             break
     vals = vals[onset:]
+    # Crop source to a single shot (awp.mp3 holds TWO bangs; the 2nd caused the "double AWP" report)
+    if src_cut > 0.0:
+        cut_n = min(len(vals), int(SR * src_cut))
+        vals = vals[:cut_n]
+        fade_n = min(int(SR * 0.05), cut_n // 2)
+        for i in range(fade_n):
+            vals[-1 - i] *= i / max(fade_n, 1)
     # Remove DC offset & normalize source cleanly before processing
     mean = sum(vals) / len(vals)
     vals = [(v - mean) / peak for v in vals]
@@ -371,8 +378,11 @@ def _build_cc0_gunshot(
     mech_gain: float,
     tail_wet: float,
     suppressed: bool = False,
+    src_cut: float = 0.0,
+    synth_mix: float = 0.0,
+    raw_gain: float = 1.0,
 ) -> list[float]:
-    raw = _load_cc0_mp3(cc0_file, pitch_ratio, dur)
+    raw = _load_cc0_mp3(cc0_file, pitch_ratio, dur, src_cut)
     if not raw:
         return make_gunshot(
             dur, seed, (max(800.0, lo_hz * 3.0), hi_hz), (lo_hz, min(3200.0, hi_hz)),
@@ -383,8 +393,16 @@ def _build_cc0_gunshot(
     n = len(buf)
     shaped = bandpass(raw, lo_hz, hi_hz)
     # Mix dry crisp recording transient with caliber-shaped body
-    mix_into(buf, raw, 0.45 if suppressed else 0.58)
-    mix_into(buf, shaped, 0.72 if suppressed else 0.68)
+    mix_into(buf, raw, (0.45 if suppressed else 0.58) * raw_gain)
+    mix_into(buf, shaped, (0.72 if suppressed else 0.68) * raw_gain)
+    # Optional procedural layer so rifles sharing one CC0 clip still get their own character
+    if synth_mix > 0.0:
+        syn = make_gunshot(
+            dur, seed, (max(800.0, lo_hz * 3.0), hi_hz), (lo_hz, min(3200.0, hi_hz)),
+            thump_hz, 0.036, min(dur * 0.25, 0.14), mech_modes,
+            1.2, 1.1, thump_gain, 0.0, mech_delay, 0.0, suppressed,
+        )
+        mix_into(buf, syn, synth_mix)
     # Tight chest sub-punch for rifles/snipers/shotgun/deagle
     if thump_gain > 0.0:
         mem_len = min(n, int(SR * 0.048))
@@ -422,23 +440,27 @@ def generate_all() -> None:
     ), peak=0.90, target_rms_db=-13.8, drive_cap=2.6)
 
     save_wav("weapons/m4a4.wav", _build_cc0_gunshot(
-        "ak47.mp3", 1.12, 0.46, 102, 210.0, 10400.0, 122.0, 0.18,
-        [(1680, 7.5, 0.40), (3280, 9.0, 0.32), (4950, 10.0, 0.18)], 0.022, 0.30, 0.24
+        "ak47.mp3", 1.38, 0.46, 102, 260.0, 11200.0, 130.0, 0.18,
+        [(1680, 7.5, 0.40), (3280, 9.0, 0.32), (4950, 10.0, 0.18)], 0.022, 0.30, 0.24,
+        synth_mix=0.85, raw_gain=0.45,
     ), peak=0.90, target_rms_db=-14.2, drive_cap=2.6)
 
     save_wav("weapons/famas.wav", _build_cc0_gunshot(
-        "ak47.mp3", 1.22, 0.40, 110, 260.0, 10800.0, 136.0, 0.14,
-        [(1920, 8.0, 0.38), (3620, 9.5, 0.28), (5400, 10.5, 0.18)], 0.020, 0.30, 0.20
+        "ak47.mp3", 1.55, 0.36, 110, 420.0, 11800.0, 150.0, 0.12,
+        [(1920, 8.0, 0.38), (3620, 9.5, 0.28), (5400, 10.5, 0.18)], 0.020, 0.30, 0.16,
+        synth_mix=1.0, raw_gain=0.30,
     ), peak=0.90, target_rms_db=-14.4, drive_cap=2.6)
 
     save_wav("weapons/awp.wav", _build_cc0_gunshot(
         "awp.mp3", 0.95, 1.12, 104, 75.0, 8800.0, 72.0, 0.36,
-        [(980, 6.0, 0.38), (2180, 7.5, 0.28), (3650, 8.0, 0.18)], 0.036, 0.22, 0.44
+        [(980, 6.0, 0.38), (2180, 7.5, 0.28), (3650, 8.0, 0.18)], 0.036, 0.22, 0.44,
+        src_cut=0.52,
     ), peak=0.90, target_rms_db=-12.8, drive_cap=2.6)
 
     save_wav("weapons/ssg08.wav", _build_cc0_gunshot(
         "awp.mp3", 1.18, 0.82, 112, 145.0, 9800.0, 105.0, 0.24,
-        [(1420, 7.2, 0.38), (2880, 8.5, 0.28), (4450, 9.0, 0.18)], 0.030, 0.26, 0.34
+        [(1420, 7.2, 0.38), (2880, 8.5, 0.28), (4450, 9.0, 0.18)], 0.030, 0.26, 0.34,
+        src_cut=0.52,
     ), peak=0.90, target_rms_db=-13.8, drive_cap=2.6)
 
     save_wav("weapons/nova.wav", _build_cc0_gunshot(
@@ -635,14 +657,17 @@ def generate_all() -> None:
     mix_into(hurt, [hun[i] * hue[i] for i in range(len(hun))], 0.58)
     save_wav("combat/player_hurt.wav", hurt, peak=0.80, target_rms_db=-17.0)
 
-    # --- Footsteps (sandstone/concrete grit variations) ---
+    # --- Footsteps: heel + toe two-part step (soft shoe-on-ground, no kick-drum sweep) ---
     for idx in range(4):
-        fs = make_buf(0.16)
-        nz = bandpass(white_noise(0.16, 500 + idx), 260 + idx * 40, 1950 + idx * 120)
-        ev = env_exp(len(nz), 0.008, 0.032 + idx * 0.003)
-        mix_into(fs, [nz[i] * ev[i] for i in range(len(nz))], 0.8)
-        mix_into(fs, pitch_sweep(0.09, 115 + idx * 10, 48, 0.025, 1.2), 0.55)
-        save_wav(f"combat/footstep_{idx}.wav", fs, 0.58)
+        fs = make_buf(0.20)
+        heel = bandpass(white_noise(0.20, 500 + idx * 7), 140 + idx * 25, 1100 + idx * 90)
+        he = env_exp(len(heel), 0.004, 0.030 + idx * 0.003)
+        mix_into(fs, [heel[i] * he[i] for i in range(len(heel))], 0.85)
+        mix_into(fs, [math.sin(2.0 * math.pi * (82 + idx * 6) * (i / SR)) * math.exp(-(i / SR) / 0.022) for i in range(int(SR * 0.07))], 0.42)
+        toe = bandpass(white_noise(0.20, 540 + idx * 11), 500, 2600 + idx * 150)
+        te = env_exp(len(toe), 0.003, 0.018)
+        mix_into(fs, [toe[i] * te[i] for i in range(len(toe))], 0.38, 0.062 + idx * 0.004)
+        save_wav(f"combat/footstep_{idx}.wav", fs, 0.80)
 
     # Land thud
     land = make_buf(0.22)
