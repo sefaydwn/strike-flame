@@ -116,6 +116,36 @@ var _touch_firing: bool = false
 var _smooth_look_buf := Vector2.ZERO
 var _stair_eye_offset: float = 0.0
 var _eye_target_y: float = STAND_EYE
+var _burst_modes: Dictionary = {}
+var _burst_remaining: int = 0
+var _burst_timer: float = 0.0
+var _burst_weapon_id: String = ""
+
+func is_burst_enabled(w_id: String = "") -> bool:
+	var wid: String = active_weapon_id() if w_id.is_empty() else w_id
+	return WeaponDB.supports_burst(wid) and bool(_burst_modes.get(wid, false))
+
+func get_fire_mode_label(w_id: String = "") -> String:
+	var wid: String = active_weapon_id() if w_id.is_empty() else w_id
+	if not WeaponDB.supports_burst(wid):
+		return ""
+	if is_burst_enabled(wid):
+		return "3'LÜ SERİ"
+	var w: Dictionary = WeaponDB.get_weapon(wid)
+	return "OTO" if bool(w.get("auto", false)) else "TEK"
+
+func toggle_burst_mode() -> bool:
+	var w_id: String = active_weapon_id()
+	if not WeaponDB.supports_burst(w_id) or _reloading:
+		return false
+	var next_state: bool = not bool(_burst_modes.get(w_id, false))
+	_burst_modes[w_id] = next_state
+	_burst_remaining = 0
+	_burst_timer = 0.0
+	AudioManager.play_2d("ui_switch", -4.0, 0.04)
+	var a: Array = ammo_map.get(w_id, [0, 0])
+	weapon_state_changed.emit(w_id, int(a[0]), int(a[1]), _scope_level, _reloading)
+	return next_state
 
 func set_touch_firing(active: bool) -> void:
 	_touch_firing = active
@@ -272,6 +302,8 @@ func reset_for_round(spawn_pos: Vector3, yaw: float, keep_gear: bool, starter_pi
 	_flash_alpha = 0.0
 	_defusing = false
 	_planting = false
+	_burst_remaining = 0
+	_burst_timer = 0.0
 	if is_instance_valid(weapon_rig):
 		weapon_rig.clear_utility(false)
 	_prev_slot = "secondary"
@@ -324,6 +356,8 @@ func _equip_slot(slot: String) -> void:
 	if active_slot != slot and not str(owned_slots.get(active_slot, "")).is_empty():
 		_prev_slot = active_slot
 	_cancel_reload()
+	_burst_remaining = 0
+	_burst_timer = 0.0
 	_scope_level = 0
 	_ads_active = false
 	_spray_index = 0
@@ -418,6 +452,8 @@ func set_grenade_aiming(active: bool) -> void:
 			if not found:
 				return
 		_cancel_reload()
+		_burst_remaining = 0
+		_burst_timer = 0.0
 		_scope_level = 0
 		_ads_active = false
 		if is_instance_valid(weapon_rig):
@@ -582,6 +618,9 @@ func toggle_scope() -> void:
 	if w_id == "knife":
 		_try_knife_heavy()
 		return
+	if WeaponDB.supports_burst(w_id):
+		toggle_burst_mode()
+		return
 	var w := WeaponDB.get_weapon(w_id)
 	if bool(w.get("scope", false)):
 		_scope_level = (_scope_level + 1) % 3
@@ -616,6 +655,8 @@ func start_reload() -> void:
 		ammo_map[w_id] = a
 	if int(a[0]) >= mag_size or int(a[1]) <= 0:
 		return
+	_burst_remaining = 0
+	_burst_timer = 0.0
 	_scope_level = 0
 	_ads_active = false
 	weapon_rig.set_ads(false)
@@ -916,14 +957,44 @@ func _process(delta: float) -> void:
 	if _cooking_grenade:
 		_update_grenade_arc()
 
-	# Firing logic (supports tap semi-auto AND hold full-auto!)
+	# Firing logic (supports tap semi-auto, 3-round burst, AND hold full-auto!)
 	var mm := get_tree().get_first_node_in_group("match_manager") as MatchManager
 	var buy_open := is_instance_valid(mm) and mm.is_buy_frozen()
+	if _burst_remaining > 0:
+		_burst_timer -= delta
+		if _reloading or _planting or _defusing or _cooking_grenade or buy_open or active_weapon_id() != _burst_weapon_id:
+			_burst_remaining = 0
+		elif _burst_timer <= 0.0:
+			_burst_remaining -= 1
+			var w_b: Dictionary = WeaponDB.get_weapon(_burst_weapon_id)
+			var b_int: float = float(w_b.get("burst_interval", 0.058))
+			var b_cd: float = float(w_b.get("burst_cooldown", 0.36))
+			var fired_b: bool = _try_fire(false, true)
+			if not fired_b:
+				_burst_remaining = 0
+			elif _burst_remaining > 0:
+				_burst_timer = b_int
+				_cooldown = b_int
+			else:
+				_cooldown = b_cd
 	var desktop_fire: bool = (not OS.has_feature("mobile")) and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED) and Input.is_action_pressed("fire")
 	var fire_down: bool = (_touch_firing or desktop_fire) and not buy_open and not _planting and not _defusing and not _cooking_grenade
 	if fire_down:
-		var w := WeaponDB.get_weapon(active_weapon_id())
-		if bool(w.get("auto", false)) or not _trigger_held_last:
+		var cur_wid: String = active_weapon_id()
+		var w := WeaponDB.get_weapon(cur_wid)
+		if is_burst_enabled(cur_wid):
+			if not _trigger_held_last and _burst_remaining == 0 and _cooldown <= 0.0:
+				if _try_fire(false, true):
+					var post_arr: Array = ammo_map.get(cur_wid, [0, 0])
+					var extra: int = mini(int(w.get("burst_count", 3)) - 1, int(post_arr[0]))
+					if extra > 0:
+						_burst_remaining = extra
+						_burst_weapon_id = cur_wid
+						_burst_timer = float(w.get("burst_interval", 0.058))
+						_cooldown = _burst_timer
+					else:
+						_cooldown = float(w.get("burst_cooldown", 0.36))
+		elif bool(w.get("auto", false)) or not _trigger_held_last:
 			_try_fire()
 	_trigger_held_last = fire_down
 
@@ -1057,13 +1128,13 @@ func _physics_process(delta: float) -> void:
 	else:
 		_step_timer = 0.12
 
-func _try_fire(heavy_knife: bool = false) -> void:
-	if _reloading or _cooldown > 0.0 or _planting or _defusing:
-		return
+func _try_fire(heavy_knife: bool = false, from_burst: bool = false) -> bool:
+	if _reloading or ((not from_burst) and _cooldown > 0.0) or _planting or _defusing:
+		return false
 	var w_id := active_weapon_id()
 	var w := WeaponDB.get_weapon(w_id)
 	if w.is_empty():
-		return
+		return false
 	var is_knife := w_id == "knife"
 	var a: Array = ammo_map.get(w_id, [1, 0])
 	if not is_knife and int(a[0]) <= 0:
@@ -1071,7 +1142,7 @@ func _try_fire(heavy_knife: bool = false) -> void:
 		_cooldown = 0.22
 		if int(a[1]) > 0:
 			start_reload()
-		return
+		return false
 
 	if not is_knife:
 		ammo_map[w_id] = [int(a[0]) - 1, int(a[1])]
@@ -1102,6 +1173,11 @@ func _try_fire(heavy_knife: bool = false) -> void:
 		spread *= float(w.get("crouch_spread_mult", 0.6))
 	if _ads_active:
 		spread *= 0.65
+	if from_burst:
+		if w_id == "famas":
+			spread *= 0.82
+		elif w_id == "glock_18":
+			spread *= 1.12
 
 	var fx := get_tree().get_first_node_in_group("fx_pool") as FXPool
 	var muzzle_pos := weapon_rig.get_muzzle_world_pos()
@@ -1138,6 +1214,7 @@ func _try_fire(heavy_knife: bool = false) -> void:
 
 	var updated: Array = ammo_map.get(w_id, [1, 0])
 	weapon_state_changed.emit(w_id, int(updated[0]), int(updated[1]), _scope_level, false)
+	return true
 
 func _fire_ray(w_id: String, w: Dictionary, spray_deg: Vector2, spread: float, muzzle_pos: Vector3, fx: FXPool, is_knife: bool, heavy_knife: bool = false) -> void:
 	var origin := camera.global_position
@@ -1289,6 +1366,8 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, i
 	health_changed.emit(health, armor, has_helmet)
 	if health == 0:
 		_cancel_reload()
+		_burst_remaining = 0
+		_burst_timer = 0.0
 		cancel_grenade_aim()
 		if is_instance_valid(weapon_rig):
 			weapon_rig.clear_utility(false)

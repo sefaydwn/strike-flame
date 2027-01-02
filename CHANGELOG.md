@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.24.0
+
+- Ayrı `Music` ve `Ambience` ses veriyolları (`default_bus_layout.tres`) ve `Müzik Seviyesi` ayar sürgüsü (Ana Menü & Duraklat) eklendi.
+- Özgün 7 yeni WAV ses dosyası (`tools/generate_music_ambience.py`, toplam `1.28 MB`) üretilip entegre edildi: `lobby_theme`, `c4_tension` (son 10 sn), `round_start`, harita bazlı `amb_outdoor`/`amb_indoor` ve VHF telsiz uyarıları (`radio_roger`, `radio_alert`).
+- **Molotov** için 1. şahıs amber cam şişe, bez fitil ve titreşen alev görünümü (`WeaponRig`) eklendi.
+- `Glock-18` ve `FAMAS` için **3'lü seri (`3'LÜ SERİ`)** atış modu eklendi; ikincil/dürbün tuşuyla değiştirilir ve HUD silah etiketinde altın rozetle gösterilir.
+
 ## 0.23.0
 
 - Düşük kaliteli `Nuke` ve `CS Office` haritaları tamamen kaldırıldı (varlıklar, radar verileri, önizleme görselleri ve aktarım ayarları dahil); APK varlık boyutu ~50 MB seviyesine indi.

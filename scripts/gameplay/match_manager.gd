@@ -79,12 +79,17 @@ var _arms_race_lvl: Dictionary = {} # actor_name -> tier index (0..12)
 var _arms_race_sub: Dictionary = {} # actor_name -> kills on current tier
 var _prewarmed_resources: Array[Resource] = []
 var _match_ready: bool = false
+var _c4_tension_started: bool = false
 
 func _ready() -> void:
 	add_to_group("match_manager")
 
 func _exit_tree() -> void:
 	_prewarmed_resources.clear()
+	if is_instance_valid(AudioManager):
+		AudioManager.stop_ambience(0.2)
+		AudioManager.stop_music(0.2)
+		AudioManager.stop_all_3d()
 
 func start_training_drill(drill_id: String) -> void:
 	if mode != "training":
@@ -410,6 +415,9 @@ func start_match(selected_mode: String, selected_map: String) -> void:
 	else:
 		map_node = ImportedMap.new(map_id)
 	get_parent().add_child(map_node)
+	if is_instance_valid(AudioManager):
+		AudioManager.stop_music(0.45)
+		AudioManager.play_ambience(AudioManager.get_ambience_for_map(map_id), -18.0, 0.8)
 
 	loading_progress_changed.emit(68.0, "OYUNCULAR VE NAVİGASYON HAZIRLANIYOR...")
 	# Spawn local player
@@ -614,6 +622,9 @@ func _begin_round(first: bool = false, is_halftime: bool = false) -> void:
 		dropped_bomb_node = null
 	bomb_planted = false
 	_bomb_planted_this_round = false
+	_c4_tension_started = false
+	if is_instance_valid(AudioManager) and AudioManager.get_current_music() == "c4_tension":
+		AudioManager.stop_music(0.25)
 	planting = false
 	plant_progress = 0.0
 	planted_site = ""
@@ -768,8 +779,8 @@ func command_allies(cmd: String) -> void:
 	if now - _last_radio_msec < 1200:
 		return
 	_last_radio_msec = now
-	AudioManager.play_ui("ui_confirm")
 	var target_cmd: String = "A" if (cmd == "B" and map_node.single_site) else cmd
+	AudioManager.play_2d("radio_alert" if target_cmd == "HELP" else "radio_roger", -2.5, 0.03)
 	match target_cmd:
 		"A":
 			for b in bots:
@@ -852,11 +863,17 @@ func _process(delta: float) -> void:
 			state = "LIVE"
 			timer = 115.0
 			AudioManager.play_ui("ui_confirm")
+			if is_instance_valid(AudioManager):
+				AudioManager.play_music("round_start", -9.5, false, 0.06)
 			round_banner.emit("BAŞLA!", "Bölgeleri koru veya rakipleri ele", Color("#3de89a"))
 			_emit_hud()
 	elif state == "LIVE":
 		if bomb_planted:
 			bomb_timer -= delta
+			if bomb_timer <= 10.2 and not _c4_tension_started:
+				_c4_tension_started = true
+				if is_instance_valid(AudioManager):
+					AudioManager.play_music("c4_tension", -6.5, false, 0.35)
 			if is_instance_valid(bomb_entity):
 				bomb_entity.update_timer(bomb_timer, delta)
 			if defusing:
@@ -1054,6 +1071,7 @@ func plant_bomb(p_team: int, pos: Vector3, actor: Node = null) -> bool:
 		pb.bot_money = mini(pb.bot_money + 300, 16000)
 	bomb_planted = true
 	_bomb_planted_this_round = true
+	_c4_tension_started = false
 	bomb_dropped = false
 	bomb_carrier = null
 	if is_instance_valid(dropped_bomb_node):
@@ -1387,6 +1405,9 @@ func _end_round(winner_team: int, reason: String) -> void:
 	planting = false
 	plant_progress = 0.0
 	_plant_actor = null
+	_c4_tension_started = false
+	if is_instance_valid(AudioManager) and AudioManager.get_current_music() == "c4_tension":
+		AudioManager.stop_music(0.35)
 	defusing = false
 	_defuse_actor = null
 	defuse_progress = 0.0
@@ -1467,6 +1488,9 @@ func get_match_summary() -> Dictionary:
 
 func _finish_match(won: bool) -> void:
 	state = "MATCH_END"
+	_c4_tension_started = false
+	if is_instance_valid(AudioManager) and AudioManager.get_current_music() == "c4_tension":
+		AudioManager.stop_music(0.35)
 	_match_cr_earned += (250 if won else 90)
 	ProfileData.record_match_result(won)
 	match_over.emit(won, score_alpha, score_bravo)

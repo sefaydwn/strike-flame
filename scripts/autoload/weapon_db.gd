@@ -150,6 +150,10 @@ const WEAPONS := {
 		"move_speed": 6.25,
 		"scope": false,
 		"suppressed": false,
+		"burst_capable": true,
+		"burst_count": 3,
+		"burst_interval": 0.062,
+		"burst_cooldown": 0.34,
 		"kill_reward": 300,
 		"model": "res://assets/weapons/famas.glb",
 		"icon": "res://assets/icons/w_famas.svg",
@@ -436,6 +440,10 @@ const WEAPONS := {
 		"move_speed": 6.95,
 		"scope": false,
 		"suppressed": false,
+		"burst_capable": true,
+		"burst_count": 3,
+		"burst_interval": 0.055,
+		"burst_cooldown": 0.38,
 		"kill_reward": 300,
 		"model": "res://assets/weapons/glock_18.glb",
 		"icon": "res://assets/icons/w_glock_18.svg",
@@ -511,6 +519,9 @@ const BUY_ORDER := [
 
 static func get_weapon(id: String) -> Dictionary:
 	return WEAPONS.get(id, {}).duplicate(true)
+
+static func supports_burst(w_id: String) -> bool:
+	return bool(get_weapon(w_id).get("burst_capable", false))
 
 static func get_gear(id: String) -> Dictionary:
 	return GEAR.get(id, {}).duplicate(true)

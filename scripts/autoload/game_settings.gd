@@ -61,6 +61,7 @@ var crosshair_dynamic := true
 # Audio & Graphics
 var master_volume := 0.85
 var sfx_volume := 0.90
+var music_volume: float = 0.55
 var fov := 82.0
 var graphics_quality := 2 # 0=Düşük, 1=Orta, 2=Yüksek
 var texture_detail := 2 # 0=Düşük, 1=Orta, 2=Yüksek
@@ -171,6 +172,7 @@ func load_settings() -> void:
 	crosshair_dynamic = bool(cfg.get_value("crosshair", "dynamic", crosshair_dynamic))
 	master_volume = float(cfg.get_value("audio", "master_volume", master_volume))
 	sfx_volume = float(cfg.get_value("audio", "sfx_volume", sfx_volume))
+	music_volume = clampf(float(cfg.get_value("audio", "music_volume", music_volume)), 0.0, 1.0)
 	fov = clampf(float(cfg.get_value("graphics", "fov", fov)), 68.0, 105.0)
 	graphics_quality = clampi(int(cfg.get_value("graphics", "quality", graphics_quality)), 0, 2)
 	texture_detail = clampi(int(cfg.get_value("graphics", "texture_detail", texture_detail)), 0, 2)
@@ -206,6 +208,7 @@ func save_settings() -> void:
 	cfg.set_value("crosshair", "dynamic", crosshair_dynamic)
 	cfg.set_value("audio", "master_volume", master_volume)
 	cfg.set_value("audio", "sfx_volume", sfx_volume)
+	cfg.set_value("audio", "music_volume", music_volume)
 	cfg.set_value("graphics", "fov", fov)
 	cfg.set_value("graphics", "quality", graphics_quality)
 	cfg.set_value("graphics", "texture_detail", texture_detail)
@@ -242,6 +245,7 @@ func reset_defaults() -> void:
 	crosshair_dynamic = true
 	master_volume = 0.85
 	sfx_volume = 0.90
+	music_volume = 0.55
 	fov = 82.0
 	graphics_quality = 2
 	texture_detail = 2
@@ -299,3 +303,11 @@ func apply_audio() -> void:
 	if ui_bus >= 0:
 		AudioServer.set_bus_volume_db(ui_bus, linear_to_db(maxf(sfx_volume * 0.85, 0.0001)))
 		AudioServer.set_bus_mute(ui_bus, sfx_volume <= 0.005)
+	var music_bus: int = AudioServer.get_bus_index("Music")
+	if music_bus >= 0:
+		AudioServer.set_bus_volume_db(music_bus, linear_to_db(maxf(music_volume, 0.0001)))
+		AudioServer.set_bus_mute(music_bus, music_volume <= 0.005)
+	var amb_bus: int = AudioServer.get_bus_index("Ambience")
+	if amb_bus >= 0:
+		AudioServer.set_bus_volume_db(amb_bus, linear_to_db(maxf(sfx_volume * 0.55, 0.0001)))
+		AudioServer.set_bus_mute(amb_bus, sfx_volume <= 0.005)

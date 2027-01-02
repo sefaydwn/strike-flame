@@ -171,6 +171,9 @@ func _ready() -> void:
 	_build_ui_root()
 	_show_page("play")
 	_refresh_home_summary()
+	if is_instance_valid(AudioManager):
+		AudioManager.stop_ambience(0.25)
+		AudioManager.play_music("lobby_theme", -8.5, true, 0.7)
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(_op_pivot):
@@ -1855,6 +1858,10 @@ func _rebuild_settings_rows() -> void:
 			)
 			_add_slider_row("Efekt & Silah Sesi (SFX)", 0.0, 1.0, 0.05, GameSettings.sfx_volume, "%.2f", func(val: float):
 				GameSettings.sfx_volume = val
+				GameSettings.save_settings()
+			)
+			_add_slider_row("Müzik Seviyesi", 0.0, 1.0, 0.05, GameSettings.music_volume, "%.2f", func(val: float):
+				GameSettings.music_volume = val
 				GameSettings.save_settings()
 			)
 

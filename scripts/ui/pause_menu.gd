@@ -304,6 +304,10 @@ func _build_av_tab() -> void:
 		GameSettings.sfx_volume = val
 		GameSettings.save_settings()
 	))
+	_content_box.add_child(_slider_row("Müzik", 0.0, 1.0, 0.05, GameSettings.music_volume, "%.2f", func(val: float):
+		GameSettings.music_volume = val
+		GameSettings.save_settings()
+	))
 	_content_box.add_child(_slider_row("Görüş Açısı (FOV)", 68.0, 105.0, 1.0, GameSettings.fov, "%.0f°", func(val: float):
 		GameSettings.fov = val
 		GameSettings.save_settings()

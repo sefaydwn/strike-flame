@@ -58,4 +58,5 @@ All bundled third-party assets in **STRIKE FLAME** are verified **CC0 1.0 Public
 - **3D UI Weapon & Crate Cards (`assets/ui/cards/*.png`)**: Rendered in Blender 4.0 Cycles CPU via `tools/render_ui_cards.py`.
 - **Lobby Backdrop, Grain & Pass Banner (`assets/ui/lobby_bg.jpg`, `panel_grain.png`, `banner_pass.jpg`)**: Generated procedurally via `tools/generate_ui_textures.py`.
 - **Remaining Weapon, Combat & Foley WAVs** (`assets/audio/weapons/*.wav`, `assets/audio/combat/*.wav`): Synthesized via `tools/generate_sfx.py`; the six weapon-fire event groups listed above use the separate CC0 MP3 samples.
+- **Tactical Music, Ambience & Radio WAVs** (`assets/audio/music/*.wav`, `assets/audio/ambience/*.wav`, `assets/audio/combat/radio_*.wav`): Original compact mono WAVs (`lobby_theme`, `c4_tension`, `round_start`, `amb_outdoor`, `amb_indoor`, `radio_roger`, `radio_alert`) synthesized via pure-Python `tools/generate_music_ambience.py` (`1.28 MB` total).
 - **HUD, Navigation & Weapon Silhouette Icons (`assets/icons/*.svg`)**: Generated via `tools/generate_icons.py`.

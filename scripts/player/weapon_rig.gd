@@ -49,6 +49,7 @@ var _ads_factor: float = 0.0
 var _ads_target: float = 0.0
 var _utility_mode: String = ""
 var _utility_root: Node3D = null
+var _molotov_wick: MeshInstance3D = null
 var _utility_phase: float = 0.0
 var _utility_base_pos: Vector3 = Vector3.ZERO
 var _utility_base_rot: Vector3 = Vector3.ZERO
@@ -81,10 +82,76 @@ static func get_utility_visual_spec(utility_id: String) -> Dictionary:
 		"smoke_grenade":
 			return {"model": GRENADE_MODEL_PATH, "tint": Color("#758391"), "scale": 1.35, "pos": Vector3(0.02, -0.02, -0.04), "rot_deg": Vector3(-12.0, 20.0, -8.0), "base_pos": Vector3(0.20, -0.18, -0.36)}
 		"molotov":
-			return {"model": GRENADE_MODEL_PATH, "tint": Color("#d97c2b"), "scale": 1.38, "pos": Vector3(0.02, -0.02, -0.04), "rot_deg": Vector3(-12.0, 20.0, -8.0), "base_pos": Vector3(0.20, -0.18, -0.36)}
+			return {"model": GRENADE_MODEL_PATH, "procedural_molotov": true, "tint": Color.WHITE, "scale": 1.0, "pos": Vector3(0.02, -0.04, -0.04), "rot_deg": Vector3(-14.0, 12.0, -10.0), "base_pos": Vector3(0.21, -0.18, -0.37)}
 		"c4_plant", "c4_defuse":
 			return {"model": C4_MODEL_PATH, "tint": Color.WHITE, "scale": 1.08, "pos": Vector3(0.0, -0.03, -0.02), "rot_deg": Vector3(-24.0, 180.0, 0.0), "base_pos": Vector3(0.02, -0.20, -0.38)}
 	return {}
+
+func _build_molotov_viewmodel() -> Node3D:
+	var root_n := Node3D.new()
+	var body_mesh := CylinderMesh.new()
+	body_mesh.top_radius = 0.030
+	body_mesh.bottom_radius = 0.048
+	body_mesh.height = 0.17
+	body_mesh.radial_segments = 12
+	var glass_mat := StandardMaterial3D.new()
+	glass_mat.albedo_color = Color("#b85c18")
+	glass_mat.roughness = 0.18
+	glass_mat.metallic = 0.15
+	glass_mat.emission_enabled = true
+	glass_mat.emission = Color("#ff6a1a")
+	glass_mat.emission_energy_multiplier = 0.45
+	var body := MeshInstance3D.new()
+	body.mesh = body_mesh
+	body.material_override = glass_mat
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root_n.add_child(body)
+
+	var neck_mesh := CylinderMesh.new()
+	neck_mesh.top_radius = 0.014
+	neck_mesh.bottom_radius = 0.024
+	neck_mesh.height = 0.075
+	neck_mesh.radial_segments = 10
+	var neck := MeshInstance3D.new()
+	neck.mesh = neck_mesh
+	neck.material_override = glass_mat
+	neck.position = Vector3(0.0, 0.115, 0.0)
+	neck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root_n.add_child(neck)
+
+	var rag_mesh := CylinderMesh.new()
+	rag_mesh.top_radius = 0.020
+	rag_mesh.bottom_radius = 0.017
+	rag_mesh.height = 0.042
+	rag_mesh.radial_segments = 10
+	var rag_mat := StandardMaterial3D.new()
+	rag_mat.albedo_color = Color("#d8cbb8")
+	rag_mat.roughness = 0.92
+	var rag := MeshInstance3D.new()
+	rag.mesh = rag_mesh
+	rag.material_override = rag_mat
+	rag.position = Vector3(0.0, 0.155, 0.0)
+	rag.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root_n.add_child(rag)
+
+	var wick_mesh := QuadMesh.new()
+	wick_mesh.size = Vector2(0.14, 0.18)
+	var wick_mat := StandardMaterial3D.new()
+	wick_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var flame_tex: Texture2D = FXPool.get_muzzle_flash_texture()
+	if flame_tex != null:
+		wick_mat.albedo_texture = flame_tex
+	wick_mat.albedo_color = Color(1.0, 0.72, 0.20, 0.94)
+	wick_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wick_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	wick_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	_molotov_wick = MeshInstance3D.new()
+	_molotov_wick.mesh = wick_mesh
+	_molotov_wick.material_override = wick_mat
+	_molotov_wick.position = Vector3(0.0, 0.21, 0.0)
+	_molotov_wick.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root_n.add_child(_molotov_wick)
+	return root_n
 
 func is_showing_utility() -> bool:
 	return not _utility_mode.is_empty()
@@ -98,6 +165,7 @@ func show_utility(utility_id: String) -> void:
 		return
 	if _utility_mode == utility_id and is_instance_valid(_utility_root):
 		return
+	_molotov_wick = null
 	if is_instance_valid(_utility_root):
 		_utility_root.queue_free()
 		_utility_root = null
@@ -108,36 +176,39 @@ func show_utility(utility_id: String) -> void:
 	_left_hand_shell_offset = Vector3.ZERO
 	_right_hand_bolt_blend = 0.0
 	_ads_target = 0.0
-	var path: String = str(spec["model"])
-	if not ResourceLoader.exists(path):
-		return
-	if not _model_cache.has(path):
-		_model_cache[path] = ResourceLoader.load(path)
-	var packed: PackedScene = _model_cache[path] as PackedScene
-	if packed == null:
-		return
-	_utility_root = packed.instantiate() as Node3D
-	if _utility_root == null:
-		return
+	if bool(spec.get("procedural_molotov", false)):
+		_utility_root = _build_molotov_viewmodel()
+	else:
+		var path: String = str(spec["model"])
+		if not ResourceLoader.exists(path):
+			return
+		if not _model_cache.has(path):
+			_model_cache[path] = ResourceLoader.load(path)
+		var packed: PackedScene = _model_cache[path] as PackedScene
+		if packed == null:
+			return
+		_utility_root = packed.instantiate() as Node3D
+		if _utility_root == null:
+			return
+		var tint: Color = spec["tint"] as Color
+		for mesh_node in _utility_root.find_children("*", "MeshInstance3D", true, false):
+			var mi: MeshInstance3D = mesh_node as MeshInstance3D
+			if not is_instance_valid(mi):
+				continue
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if tint != Color.WHITE and mi.mesh != null:
+				var scount: int = mi.mesh.get_surface_count()
+				for si in range(scount):
+					var base_mat: Material = mi.get_active_material(si)
+					if base_mat is StandardMaterial3D:
+						var dup: StandardMaterial3D = (base_mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+						dup.albedo_color = dup.albedo_color * tint
+						mi.set_surface_override_material(si, dup)
 	_utility_root.name = "Utility_" + utility_id
 	_utility_root.position = spec["pos"] as Vector3
 	_utility_root.rotation_degrees = spec["rot_deg"] as Vector3
 	_utility_root.scale = Vector3.ONE * float(spec["scale"])
 	add_child(_utility_root)
-	var tint: Color = spec["tint"] as Color
-	for mesh_node in _utility_root.find_children("*", "MeshInstance3D", true, false):
-		var mi: MeshInstance3D = mesh_node as MeshInstance3D
-		if not is_instance_valid(mi):
-			continue
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if tint != Color.WHITE and mi.mesh != null:
-			var scount: int = mi.mesh.get_surface_count()
-			for si in range(scount):
-				var base_mat: Material = mi.get_active_material(si)
-				if base_mat is StandardMaterial3D:
-					var dup: StandardMaterial3D = (base_mat as StandardMaterial3D).duplicate() as StandardMaterial3D
-					dup.albedo_color = dup.albedo_color * tint
-					mi.set_surface_override_material(si, dup)
 	if is_instance_valid(model_root):
 		model_root.visible = false
 	_utility_mode = utility_id
@@ -154,6 +225,7 @@ func clear_utility(play_redraw: bool = false) -> void:
 		return
 	_utility_mode = ""
 	_utility_phase = 0.0
+	_molotov_wick = null
 	if is_instance_valid(_utility_root):
 		_utility_root.queue_free()
 		_utility_root = null
@@ -861,6 +933,9 @@ func update_motion(delta: float, horiz_speed: float, strafe_input: float, ground
 		else:
 			util_bob_pos = Vector3(0.0, sin(_utility_phase * 4.0) * 0.008, 0.0)
 			util_bob_rot = Vector3(sin(_utility_phase * 3.4) * 0.04, 0.0, cos(_utility_phase * 2.6) * 0.03)
+		if is_instance_valid(_molotov_wick):
+			var flk: float = 0.88 + sin(_utility_phase * 27.0) * 0.14 + cos(_utility_phase * 43.0) * 0.08
+			_molotov_wick.scale = Vector3(0.92 + sin(_utility_phase * 19.0) * 0.10, flk, 1.0)
 
 	var stance_mult: float = 0.54 if crouched else (0.78 if walking else 1.0)
 	var bob_mult: float = lerpf(stance_mult, 0.34, _ads_factor)

@@ -1834,6 +1834,70 @@ func _run() -> void:
 	_check(not bool(gs.call("trigger_haptic", "headshot", 0)), "GameSettings trigger_haptic returns false when disabled")
 	gs.set("haptics_enabled", true)
 
+	# v0.24.0 Audio buses, music, ambience & VHF radio contract
+	var music_idx: int = AudioServer.get_bus_index("Music")
+	var amb_idx: int = AudioServer.get_bus_index("Ambience")
+	_check(music_idx >= 0 and amb_idx >= 0, "Audio buses Music and Ambience exist")
+	if am_node != null:
+		var m_paths: Dictionary = am_node.get("MUSIC_PATHS") as Dictionary
+		var m_streams: Dictionary = am_node.get("_music_streams") as Dictionary
+		var a_paths: Dictionary = am_node.get("AMBIENCE_PATHS") as Dictionary
+		var a_streams: Dictionary = am_node.get("_ambience_streams") as Dictionary
+		var s_paths: Dictionary = am_node.get("SOUND_PATHS") as Dictionary
+		for mk in m_paths:
+			_check(FileAccess.file_exists(str(m_paths[mk])) and m_streams.has(mk), "Music track present & loaded: " + str(mk))
+		for ak in a_paths:
+			_check(FileAccess.file_exists(str(a_paths[ak])) and a_streams.has(ak), "Ambience loop present & loaded: " + str(ak))
+		_check(s_paths.has("radio_roger") and s_paths.has("radio_alert"), "Radio SFX keys registered in AudioManager")
+		_check(str(am_node.call("get_ambience_for_map", "polygon")) == "amb_indoor", "Polygon uses indoor ambience")
+		_check(str(am_node.call("get_ambience_for_map", "sandstone")) == "amb_outdoor", "Sandstone uses outdoor ambience")
+		_check(bool(am_node.call("play_music", "lobby_theme", -8.0, true, 0.0)), "AudioManager.play_music(lobby_theme) succeeds")
+		_check(str(am_node.call("get_current_music")) == "lobby_theme", "AudioManager tracks active music key")
+		am_node.call("stop_music", 0.0)
+		_check(str(am_node.call("get_current_music")) == "", "AudioManager.stop_music clears active music key")
+		_check(bool(am_node.call("play_ambience", "amb_outdoor", -18.0, 0.0)), "AudioManager.play_ambience(amb_outdoor) succeeds")
+		_check(str(am_node.call("get_current_ambience")) == "amb_outdoor", "AudioManager tracks active ambience key")
+		am_node.call("stop_ambience", 0.0)
+		_check(str(am_node.call("get_current_ambience")) == "", "AudioManager.stop_ambience clears active ambience key")
+	var prev_mvol: float = float(gs.get("music_volume"))
+	_check(prev_mvol >= 0.0 and prev_mvol <= 1.0, "GameSettings.music_volume in [0, 1]")
+	gs.set("music_volume", 0.0)
+	gs.call("apply_audio")
+	if music_idx >= 0:
+		_check(AudioServer.is_bus_mute(music_idx), "Music bus mutes when music_volume is 0")
+	gs.set("music_volume", prev_mvol)
+	gs.call("apply_audio")
+
+	# v0.24.0 Procedural Molotov viewmodel contract
+	var wr_mol_scr: GDScript = load("res://scripts/player/weapon_rig.gd") as GDScript
+	var wr_mol_t: Node3D = wr_mol_scr.new() as Node3D
+	root.add_child(wr_mol_t)
+	await process_frame
+	wr_mol_t.call("show_utility", "molotov")
+	_check(is_instance_valid(wr_mol_t.get("_molotov_wick")), "WeaponRig show_utility(molotov) builds flame wick")
+	wr_mol_t.call("update_motion", 0.05, 0.0, 0.0, true, false)
+	wr_mol_t.call("clear_utility", false)
+	_check(wr_mol_t.get("_molotov_wick") == null, "WeaponRig clear_utility clears Molotov flame wick")
+	wr_mol_t.queue_free()
+	await process_frame
+
+	# v0.24.0 Tactical 3-round burst fire mode contract
+	_check(bool(wdb.call("supports_burst", "glock_18")) and bool(wdb.call("supports_burst", "famas")), "WeaponDB supports burst on Glock-18 and FAMAS")
+	_check(not bool(wdb.call("supports_burst", "ak47")), "WeaponDB AK-47 is not burst-mode capable")
+	var burst_p: CharacterBody3D = _pc_scr.new() as CharacterBody3D
+	root.add_child(burst_p)
+	await process_frame
+	burst_p.call("reset_for_round", Vector3.ZERO, 0.0, false, "glock_18", "famas")
+	_check(not bool(burst_p.call("is_burst_enabled")) and str(burst_p.call("get_fire_mode_label")) == "OTO", "FAMAS starts in OTO fire mode")
+	burst_p.call("toggle_scope")
+	_check(bool(burst_p.call("is_burst_enabled")) and str(burst_p.call("get_fire_mode_label")) == "3'LÜ SERİ", "FAMAS toggles to 3'LÜ SERİ via toggle_scope")
+	burst_p.call("switch_to_slot", "secondary")
+	_check(not bool(burst_p.call("is_burst_enabled")) and str(burst_p.call("get_fire_mode_label")) == "TEK", "Glock-18 starts in TEK fire mode")
+	burst_p.call("toggle_scope")
+	_check(bool(burst_p.call("is_burst_enabled")) and str(burst_p.call("get_fire_mode_label")) == "3'LÜ SERİ", "Glock-18 toggles to 3'LÜ SERİ via toggle_scope")
+	burst_p.queue_free()
+	await process_frame
+
 	_done = true
 	if _fails > 0:
 		push_error("Smoke tests finished with %d failure(s) out of %d checks." % [_fails, _checks])

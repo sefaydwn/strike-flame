@@ -1652,7 +1652,10 @@ func _on_weapon_state(w_id: String, mag: int, res: int, scope_lv: int, reloading
 	_scope_level = scope_lv
 	var w: Dictionary = WeaponDB.get_weapon(w_id)
 	var max_mag: int = maxi(int(w.get("mag", 1)), 1)
-	_wpn_name_lbl.text = str(w.get("name", w_id.to_upper())) + ("  [DOLDUR]" if reloading else "")
+	var fm_lbl: String = player.get_fire_mode_label(w_id) if is_instance_valid(player) else ""
+	_wpn_name_lbl.text = str(w.get("name", w_id.to_upper())) + ((" • " + fm_lbl) if not fm_lbl.is_empty() else "") + ("  [DOLDUR]" if reloading else "")
+	var burst_on: bool = is_instance_valid(player) and player.is_burst_enabled(w_id)
+	_wpn_name_lbl.add_theme_color_override("font_color", UITheme.SO2_GOLD if burst_on else UITheme.SO2_ACCENT)
 	_ammo_mag_lbl.text = "∞" if w_id == "knife" else str(mag)
 	var low_ammo: bool = (w_id != "knife" and float(mag) <= float(max_mag) * 0.25)
 	_ammo_mag_lbl.add_theme_color_override("font_color", UITheme.RED if low_ammo else Color.WHITE)

@@ -72,6 +72,8 @@ const SOUND_PATHS := {
 	"kill_ace": "res://assets/audio/combat/kill_ace.wav",
 	"round_win": "res://assets/audio/combat/round_win.wav",
 	"round_lose": "res://assets/audio/combat/round_lose.wav",
+	"radio_roger": "res://assets/audio/combat/radio_roger.wav",
+	"radio_alert": "res://assets/audio/combat/radio_alert.wav",
 	# UI (Kenney CC0)
 	"ui_click": "res://assets/audio/ui/ui_click.wav",
 	"ui_select": "res://assets/audio/ui/ui_select.wav",
@@ -83,12 +85,25 @@ const SOUND_PATHS := {
 	"ui_hover": "res://assets/audio/ui/ui_hover.wav",
 }
 
+const MUSIC_PATHS := {
+	"lobby_theme": "res://assets/audio/music/lobby_theme.wav",
+	"c4_tension": "res://assets/audio/music/c4_tension.wav",
+	"round_start": "res://assets/audio/music/round_start.wav",
+}
+
+const AMBIENCE_PATHS := {
+	"amb_outdoor": "res://assets/audio/ambience/amb_outdoor.wav",
+	"amb_indoor": "res://assets/audio/ambience/amb_indoor.wav",
+}
+
 const GUNFIRE_KEYS: Array[String] = [
 	"ak47", "m4a4", "m4a1_s", "famas", "awp", "ssg08",
 	"desert_eagle", "glock_18", "usp_s", "mp9", "p90", "nova",
 ]
 
 var _streams: Dictionary = {}
+var _music_streams: Dictionary = {}
+var _ambience_streams: Dictionary = {}
 var _pool_2d: Array[AudioStreamPlayer] = []
 var _pool_2d_prio: Array[int] = []
 var _pool_2d_time: Array[int] = []
@@ -99,14 +114,53 @@ var _pool_3d_key: Array[String] = []
 var _last_play_ms: Dictionary = {}
 var _has_sfx_bus: bool = false
 var _has_ui_bus: bool = false
+var _has_music_bus: bool = false
+var _has_ambience_bus: bool = false
+var _music_player: AudioStreamPlayer = null
+var _ambience_player: AudioStreamPlayer = null
+var _music_tween: Tween = null
+var _ambience_tween: Tween = null
+var _current_music_key: String = ""
+var _current_ambience_key: String = ""
+var _music_loop: bool = false
+var _ambience_loop: bool = false
+
+static func get_ambience_for_map(map_id: String) -> String:
+	return "amb_indoor" if map_id == "polygon" else "amb_outdoor"
 
 func _ready() -> void:
 	_has_sfx_bus = AudioServer.get_bus_index("SFX") >= 0
 	_has_ui_bus = AudioServer.get_bus_index("UI") >= 0
+	_has_music_bus = AudioServer.get_bus_index("Music") >= 0
+	_has_ambience_bus = AudioServer.get_bus_index("Ambience") >= 0
 	for key in SOUND_PATHS:
 		var p: String = SOUND_PATHS[key]
 		if ResourceLoader.exists(p):
 			_streams[key] = ResourceLoader.load(p)
+	for m_key in MUSIC_PATHS:
+		var mp: String = MUSIC_PATHS[m_key]
+		if ResourceLoader.exists(mp):
+			_music_streams[m_key] = ResourceLoader.load(mp)
+	for a_key in AMBIENCE_PATHS:
+		var ap: String = AMBIENCE_PATHS[a_key]
+		if ResourceLoader.exists(ap):
+			_ambience_streams[a_key] = ResourceLoader.load(ap)
+	_music_player = AudioStreamPlayer.new()
+	_music_player.bus = &"Music" if _has_music_bus else &"Master"
+	_music_player.finished.connect(func():
+		if _music_loop and not _current_music_key.is_empty() and _music_streams.has(_current_music_key):
+			_music_player.play()
+		elif not _music_loop:
+			_current_music_key = ""
+	)
+	add_child(_music_player)
+	_ambience_player = AudioStreamPlayer.new()
+	_ambience_player.bus = &"Ambience" if _has_ambience_bus else &"Master"
+	_ambience_player.finished.connect(func():
+		if _ambience_loop and not _current_ambience_key.is_empty() and _ambience_streams.has(_current_ambience_key):
+			_ambience_player.play()
+	)
+	add_child(_ambience_player)
 	for i in range(14):
 		var p2 := AudioStreamPlayer.new()
 		p2.bus = &"SFX" if _has_sfx_bus else &"Master"
@@ -129,7 +183,7 @@ func _ready() -> void:
 func _get_key_priority(key: String) -> int:
 	if key.begins_with("footstep_") or key.begins_with("step_") or key.begins_with("impact_") or key == "grenade_bounce":
 		return 0
-	if key.begins_with("c4_") or key.begins_with("kill_") or key.begins_with("round_") or key in [
+	if key.begins_with("c4_") or key.begins_with("kill_") or key.begins_with("round_") or key.begins_with("radio_") or key in [
 		"explosion", "flashbang", "headshot_dink", "player_hurt",
 		"mag_out", "mag_in", "bolt_rack", "awp_bolt", "shotgun_pump",
 		"pistol_mag_out", "pistol_mag_in", "pistol_slide",
@@ -295,3 +349,93 @@ func stop_all_3d() -> void:
 
 func play_ui(key: String = "ui_click") -> void:
 	_play_2d_on_bus(key, -6.0, 0.015, &"UI" if _has_ui_bus else &"Master", _has_ui_bus)
+
+func play_music(key: String, volume_db: float = -8.0, loop_track: bool = true, fade_sec: float = 0.5) -> bool:
+	if not _music_streams.has(key) or not is_instance_valid(_music_player):
+		return false
+	if _current_music_key == key and _music_player.playing:
+		return true
+	if is_instance_valid(_music_tween):
+		_music_tween.kill()
+		_music_tween = null
+	var m_vol: float = float(GameSettings.music_volume) if is_instance_valid(GameSettings) else 0.55
+	var target_db: float = volume_db if _has_music_bus else (volume_db + linear_to_db(maxf(m_vol, 0.001)))
+	_current_music_key = key
+	_music_loop = loop_track
+	_music_player.bus = &"Music" if _has_music_bus else &"Master"
+	_music_player.stream = _music_streams[key]
+	if fade_sec > 0.01 and is_inside_tree():
+		_music_player.volume_db = -36.0
+		_music_player.play()
+		_music_tween = create_tween()
+		_music_tween.tween_property(_music_player, "volume_db", target_db, fade_sec)
+	else:
+		_music_player.volume_db = target_db
+		_music_player.play()
+	return true
+
+func stop_music(fade_sec: float = 0.35) -> void:
+	_current_music_key = ""
+	_music_loop = false
+	if is_instance_valid(_music_tween):
+		_music_tween.kill()
+		_music_tween = null
+	if not is_instance_valid(_music_player) or not _music_player.playing:
+		return
+	if fade_sec > 0.01 and is_inside_tree():
+		_music_tween = create_tween()
+		_music_tween.tween_property(_music_player, "volume_db", -40.0, fade_sec)
+		_music_tween.tween_callback(func():
+			if is_instance_valid(_music_player) and _current_music_key.is_empty():
+				_music_player.stop()
+		)
+	else:
+		_music_player.stop()
+
+func get_current_music() -> String:
+	return _current_music_key
+
+func play_ambience(key: String, volume_db: float = -18.0, fade_sec: float = 0.6) -> bool:
+	if not _ambience_streams.has(key) or not is_instance_valid(_ambience_player):
+		return false
+	if _current_ambience_key == key and _ambience_player.playing:
+		return true
+	if is_instance_valid(_ambience_tween):
+		_ambience_tween.kill()
+		_ambience_tween = null
+	var s_vol: float = float(GameSettings.sfx_volume) if is_instance_valid(GameSettings) else 0.9
+	var target_db: float = volume_db if _has_ambience_bus else (volume_db + linear_to_db(maxf(s_vol * 0.55, 0.001)))
+	_current_ambience_key = key
+	_ambience_loop = true
+	_ambience_player.bus = &"Ambience" if _has_ambience_bus else &"Master"
+	_ambience_player.stream = _ambience_streams[key]
+	if fade_sec > 0.01 and is_inside_tree():
+		_ambience_player.volume_db = -40.0
+		_ambience_player.play()
+		_ambience_tween = create_tween()
+		_ambience_tween.tween_property(_ambience_player, "volume_db", target_db, fade_sec)
+	else:
+		_ambience_player.volume_db = target_db
+		_ambience_player.play()
+	return true
+
+func stop_ambience(fade_sec: float = 0.35) -> void:
+	_current_ambience_key = ""
+	_ambience_loop = false
+	if is_instance_valid(_ambience_tween):
+		_ambience_tween.kill()
+		_ambience_tween = null
+	if not is_instance_valid(_ambience_player) or not _ambience_player.playing:
+		return
+	if fade_sec > 0.01 and is_inside_tree():
+		_ambience_tween = create_tween()
+		_ambience_tween.tween_property(_ambience_player, "volume_db", -44.0, fade_sec)
+		_ambience_tween.tween_callback(func():
+			if is_instance_valid(_ambience_player) and _current_ambience_key.is_empty():
+				_ambience_player.stop()
+		)
+	else:
+		_ambience_player.stop()
+
+func get_current_ambience() -> String:
+	return _current_ambience_key
