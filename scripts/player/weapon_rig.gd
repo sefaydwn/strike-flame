@@ -65,15 +65,20 @@ var _arms_team_loaded: int = -1
 var _arm_bones: Dictionary = {}
 var _arm_rest_rots: Dictionary = {}
 var _arm_lengths: Dictionary = {}
-var _finger_bones_l: Array[int] = []
-var _finger_bones_r: Array[int] = []
-var _finger_rest_l: Array[Quaternion] = []
-var _finger_rest_r: Array[Quaternion] = []
+var _arm_child_dirs: Dictionary = {}
+var _fingers_l: Dictionary = {}
+var _fingers_r: Dictionary = {}
 var _left_hand_mode: String = "grip"
 var _left_hand_shell_offset := Vector3.ZERO
 var _right_hand_bolt_blend: float = 0.0
+var _pouch_blend: float = 0.0
+var _mag_mesh_center_local := Vector3.ZERO
+var _mag_base_rot := Vector3.ZERO
+var _reload_shell_node: Node3D = null
 var _left_hand_cur := Vector3.ZERO
 var _right_hand_cur := Vector3.ZERO
+var _right_hand_rot_cur := Quaternion.IDENTITY
+var _left_hand_rot_cur := Quaternion.IDENTITY
 var _hands_primed: bool = false
 var _arms_base_local := Vector3(-0.04, -1.36, 0.22)
 
@@ -300,7 +305,53 @@ func play_utility_throw(underhand: bool = false) -> void:
 
 func _ready() -> void:
 	_build_muzzle_flash()
+	_build_reload_shell()
 	set_team(team)
+
+func _build_reload_shell() -> void:
+	if is_instance_valid(_reload_shell_node):
+		return
+	var shell_root := Node3D.new()
+	shell_root.name = "ReloadShell12G"
+	var hull_mi := MeshInstance3D.new()
+	var hull_mesh := CylinderMesh.new()
+	hull_mesh.top_radius = 0.0095
+	hull_mesh.bottom_radius = 0.0095
+	hull_mesh.height = 0.048
+	hull_mesh.radial_segments = 10
+	hull_mi.mesh = hull_mesh
+	hull_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var hull_mat := StandardMaterial3D.new()
+	hull_mat.albedo_color = Color("#b82924")
+	hull_mat.roughness = 0.36
+	hull_mat.metallic = 0.05
+	hull_mat.use_z_clip_scale = true
+	hull_mat.z_clip_scale = 0.08
+	hull_mi.material_override = hull_mat
+	hull_mi.position = Vector3(0.0, 0.008, 0.0)
+	shell_root.add_child(hull_mi)
+
+	var brass_mi := MeshInstance3D.new()
+	var brass_mesh := CylinderMesh.new()
+	brass_mesh.top_radius = 0.010
+	brass_mesh.bottom_radius = 0.010
+	brass_mesh.height = 0.018
+	brass_mesh.radial_segments = 10
+	brass_mi.mesh = brass_mesh
+	brass_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var brass_mat := StandardMaterial3D.new()
+	brass_mat.albedo_color = Color("#d4ad55")
+	brass_mat.roughness = 0.28
+	brass_mat.metallic = 0.88
+	brass_mat.use_z_clip_scale = true
+	brass_mat.z_clip_scale = 0.08
+	brass_mi.material_override = brass_mat
+	brass_mi.position = Vector3(0.0, -0.025, 0.0)
+	shell_root.add_child(brass_mi)
+
+	shell_root.visible = false
+	add_child(shell_root)
+	_reload_shell_node = shell_root
 
 func set_team(new_team: int) -> void:
 	team = 0 if new_team == 0 else 1
@@ -313,10 +364,9 @@ func set_team(new_team: int) -> void:
 	_arm_bones.clear()
 	_arm_rest_rots.clear()
 	_arm_lengths.clear()
-	_finger_bones_l.clear()
-	_finger_bones_r.clear()
-	_finger_rest_l.clear()
-	_finger_rest_r.clear()
+	_arm_child_dirs.clear()
+	_fingers_l.clear()
+	_fingers_r.clear()
 	_hands_primed = false
 
 	var path: String = ARMS_CT_PATH if team == 0 else ARMS_T_PATH
@@ -378,24 +428,12 @@ func _cache_arms_skeleton() -> void:
 		if _arm_bones.has(b_a) and _arm_bones.has(b_b):
 			var p_b: Vector3 = _arms_skel.get_bone_rest(int(_arm_bones[b_b])).origin
 			_arm_lengths[key] = maxf(p_b.length(), 0.08)
+			if p_b.length_squared() > 0.0001:
+				_arm_child_dirs[b_a] = p_b.normalized()
 	if _arm_bones.has("LeftHand"):
-		_collect_finger_bones(int(_arm_bones["LeftHand"]), _finger_bones_l, _finger_rest_l)
+		_fingers_l = HandPoseIK.collect_hand_fingers(_arms_skel, int(_arm_bones["LeftHand"]), false)
 	if _arm_bones.has("RightHand"):
-		_collect_finger_bones(int(_arm_bones["RightHand"]), _finger_bones_r, _finger_rest_r)
-
-func _collect_finger_bones(hand_idx: int, out_ids: Array[int], out_rests: Array[Quaternion]) -> void:
-	var stack: Array[int] = []
-	for c in _arms_skel.get_bone_children(hand_idx):
-		stack.append(c)
-	while not stack.is_empty():
-		var cur: int = stack.pop_back()
-		var children: PackedInt32Array = _arms_skel.get_bone_children(cur)
-		# Skip leaf tip bones (no rotation needed)
-		if children.size() > 0:
-			out_ids.append(cur)
-			out_rests.append(_arms_skel.get_bone_rest(cur).basis.get_rotation_quaternion())
-		for c in children:
-			stack.append(c)
+		_fingers_r = HandPoseIK.collect_hand_fingers(_arms_skel, int(_arm_bones["RightHand"]), true)
 
 func set_ads(active: bool) -> void:
 	_ads_target = 1.0 if active else 0.0
@@ -442,6 +480,11 @@ func equip(new_weapon_id: String, new_skin_id: String = "") -> void:
 	_left_hand_mode = "grip"
 	_left_hand_shell_offset = Vector3.ZERO
 	_right_hand_bolt_blend = 0.0
+	_pouch_blend = 0.0
+	_mag_mesh_center_local = Vector3.ZERO
+	_mag_base_rot = Vector3.ZERO
+	if is_instance_valid(_reload_shell_node):
+		_reload_shell_node.visible = false
 	_hands_primed = false
 	if is_instance_valid(flash_root) and flash_root.get_parent() != self:
 		flash_root.reparent(self, false)
@@ -461,6 +504,7 @@ func equip(new_weapon_id: String, new_skin_id: String = "") -> void:
 	var data: Dictionary = WeaponDB.get_weapon(weapon_id)
 	if data.is_empty():
 		return
+	var spec: Dictionary = HandPoseIK.get_weapon_grip_spec(weapon_id)
 	_base_pos = data.get("vm_pos", Vector3(0.24, -0.22, -0.42)) as Vector3
 	var path: String = str(data.get("model", ""))
 	if not ResourceLoader.exists(path):
@@ -473,6 +517,7 @@ func equip(new_weapon_id: String, new_skin_id: String = "") -> void:
 	model_root = packed.instantiate() as Node3D
 	model_root.name = "Model_" + weapon_id
 	model_root.scale = Vector3.ONE * float(data.get("vm_scale", 1.0))
+	model_root.rotation_degrees = spec.get("idle_rot_deg", Vector3.ZERO) as Vector3
 	add_child(model_root)
 
 	_apply_viewmodel_materials(model_root, skin_id)
@@ -494,7 +539,13 @@ func equip(new_weapon_id: String, new_skin_id: String = "") -> void:
 	if is_instance_valid(slide_node):
 		_slide_base = slide_node.position
 	if is_instance_valid(mag_node):
+		mag_node.visible = true
 		_mag_base = mag_node.position
+		_mag_base_rot = mag_node.rotation
+		if mag_node is MeshInstance3D and (mag_node as MeshInstance3D).mesh != null:
+			_mag_mesh_center_local = (mag_node as MeshInstance3D).mesh.get_aabb().get_center()
+		else:
+			_mag_mesh_center_local = Vector3.ZERO
 	if is_instance_valid(muzzle_node) and is_instance_valid(flash_root):
 		flash_root.reparent(muzzle_node, false)
 		flash_root.position = Vector3.ZERO
@@ -604,26 +655,26 @@ func _build_muzzle_flash() -> void:
 func _update_arms_anchor() -> void:
 	if not is_instance_valid(_arms_root) or not is_instance_valid(_arms_skel):
 		return
-	var r_local: Vector3 = Vector3(0.01, -0.06, 0.05)
-	if is_instance_valid(r_grip_node):
-		r_local = _weapon_node_to_rig_local(r_grip_node)
-	var l_local: Vector3 = r_local + Vector3(-0.02, 0.0, -0.18)
-	if is_instance_valid(l_grip_node):
-		l_local = _weapon_node_to_rig_local(l_grip_node)
-	var is_knife: bool = weapon_id == "knife"
-	var is_pistol: bool = weapon_id in ["glock_18", "usp_s", "desert_eagle"]
-	var z_off: float = 0.24 if is_knife else (0.18 if is_pistol else 0.02)
-	var x_anchor: float = (r_local.x - 0.08) if (is_knife or is_pistol) else ((r_local.x + l_local.x) * 0.5)
-	var y_anchor: float = minf(r_local.y, l_local.y) - 1.33 if not (is_knife or is_pistol) else r_local.y - 1.35
-	# Skeleton shoulders sit at approx (+/-0.17, 1.30, 0.0) after scale 0.90 & 180Y rotation
-	_arms_base_local = Vector3(x_anchor, y_anchor, (l_local.z + r_local.z) * 0.5 + z_off if not (is_knife or is_pistol) else r_local.z + z_off)
+	var sx: float = -0.13
+	var sy: float = -0.16
+	var sz: float = 0.21
+	if not _utility_mode.is_empty() or weapon_id == "knife":
+		sx = -0.12; sy = -0.16; sz = 0.34
+	elif weapon_id in ["glock_18", "usp_s", "desert_eagle"]:
+		sx = -0.14; sy = -0.15; sz = 0.34
+	elif weapon_id in ["mp9", "p90", "famas"]:
+		sx = -0.13; sy = -0.15; sz = 0.27
+	# Actual scaled (0.90) shoulder height is 1.410m, z-offset is 0.071m
+	_arms_base_local = Vector3(sx, sy - 1.410, sz - 0.071)
 	_arms_root.position = _arms_base_local
 
 func _weapon_node_to_rig_local(node: Node3D) -> Vector3:
-	if not is_instance_valid(node) or not is_instance_valid(model_root):
-		return Vector3.ZERO
-	# Compute node transform relative to WeaponRig using cached local chain (safe before entering tree render pass)
-	var t: Vector3 = Vector3.ZERO
+	return _weapon_point_to_rig_local(node, Vector3.ZERO)
+
+func _weapon_point_to_rig_local(node: Node3D, local_pt: Vector3) -> Vector3:
+	if not is_instance_valid(node):
+		return local_pt
+	var t: Vector3 = local_pt
 	var cur: Node = node
 	while cur != null and cur != self:
 		if cur is Node3D:
@@ -632,144 +683,188 @@ func _weapon_node_to_rig_local(node: Node3D) -> Vector3:
 		cur = cur.get_parent()
 	return t
 
+func _weapon_dir_to_rig_local(dir_w: Vector3) -> Vector3:
+	if not is_instance_valid(model_root):
+		return dir_w.normalized()
+	return (model_root.basis.orthonormalized() * dir_w).normalized()
+
 func _rig_local_to_skel(p_rig: Vector3) -> Vector3:
 	if not is_instance_valid(_arms_root):
 		return p_rig
 	return _arms_root.transform.affine_inverse() * p_rig
 
-static func _safe_quat_between(a: Vector3, b: Vector3) -> Quaternion:
-	var na: Vector3 = a.normalized()
-	var nb: Vector3 = b.normalized()
-	var d: float = clampf(na.dot(nb), -1.0, 1.0)
-	if d > 0.9999:
-		return Quaternion.IDENTITY
-	if d < -0.9999:
-		var ortho: Vector3 = na.cross(Vector3.UP)
-		if ortho.length_squared() < 0.001:
-			ortho = na.cross(Vector3.RIGHT)
-		return Quaternion(ortho.normalized(), PI)
-	return Quaternion(na, nb)
-
-func _solve_arm_ik(upper_b: String, fore_b: String, hand_b: String, l1_key: String, l2_key: String, target_skel: Vector3, pole_hint: Vector3) -> void:
-	if not (_arm_bones.has(upper_b) and _arm_bones.has(fore_b) and _arm_bones.has(hand_b)):
-		return
-	var u_idx: int = int(_arm_bones[upper_b])
-	var f_idx: int = int(_arm_bones[fore_b])
-	var h_idx: int = int(_arm_bones[hand_b])
-	var p_idx: int = _arms_skel.get_bone_parent(u_idx)
-	if p_idx < 0:
-		return
-	var parent_g_pose: Transform3D = _arms_skel.get_bone_global_pose(p_idx)
-	var parent_g_rot: Quaternion = parent_g_pose.basis.get_rotation_quaternion().normalized()
-	var shoulder_pos: Vector3 = _arms_skel.get_bone_global_pose(u_idx).origin
-
-	var l1: float = float(_arm_lengths.get(l1_key, 0.29))
-	var l2: float = float(_arm_lengths.get(l2_key, 0.29))
-	var to_t: Vector3 = target_skel - shoulder_pos
-	var d_raw: float = to_t.length()
-	if d_raw < 0.0005 or not is_finite(d_raw):
-		return
-	var d: float = clampf(d_raw, absf(l1 - l2) + 0.03, (l1 + l2) * 0.98)
-	var dir: Vector3 = to_t / d_raw
-	var bend: Vector3 = pole_hint - dir * pole_hint.dot(dir)
-	if bend.length_squared() < 0.0001:
-		bend = Vector3.DOWN - dir * Vector3.DOWN.dot(dir)
-	bend = bend.normalized()
-
-	var x: float = (l1 * l1 - l2 * l2 + d * d) / (2.0 * d)
-	var y: float = sqrt(maxf(l1 * l1 - x * x, 0.0))
-	var elbow_pos: Vector3 = shoulder_pos + dir * x + bend * y
-	var wrist_pos: Vector3 = shoulder_pos + dir * d
-
-	var want_u_dir: Vector3 = (elbow_pos - shoulder_pos).normalized()
-	var want_f_dir: Vector3 = (wrist_pos - elbow_pos).normalized()
-
-	# Upper arm rotation in parent space
-	var u_rest_rot: Quaternion = _arm_rest_rots[upper_b] as Quaternion
-	var u_bind_g_rot: Quaternion = (parent_g_rot * u_rest_rot).normalized()
-	var u_child_dir: Vector3 = _arms_skel.get_bone_rest(f_idx).origin.normalized()
-	var u_bind_dir: Vector3 = (u_bind_g_rot * u_child_dir).normalized()
-	var new_u_g_rot: Quaternion = (_safe_quat_between(u_bind_dir, want_u_dir) * u_bind_g_rot).normalized()
-	var new_u_pose: Quaternion = (parent_g_rot.inverse() * new_u_g_rot).normalized()
-	if new_u_pose.is_finite():
-		_arms_skel.set_bone_pose_rotation(u_idx, new_u_pose)
-
-	# Forearm rotation in upper arm space
-	var f_rest_rot: Quaternion = _arm_rest_rots[fore_b] as Quaternion
-	var f_bind_g_rot: Quaternion = (new_u_g_rot * f_rest_rot).normalized()
-	var f_child_dir: Vector3 = _arms_skel.get_bone_rest(h_idx).origin.normalized()
-	var f_bind_dir: Vector3 = (f_bind_g_rot * f_child_dir).normalized()
-	var new_f_g_rot: Quaternion = (_safe_quat_between(f_bind_dir, want_f_dir) * f_bind_g_rot).normalized()
-	var new_f_pose: Quaternion = (new_u_g_rot.inverse() * new_f_g_rot).normalized()
-	if new_f_pose.is_finite():
-		_arms_skel.set_bone_pose_rotation(f_idx, new_f_pose)
-
-	# Natural slight inward wrist angle
-	var h_rest_rot: Quaternion = _arm_rest_rots[hand_b] as Quaternion
-	var h_curl: Quaternion = Quaternion(Vector3.RIGHT, deg_to_rad(-8.0))
-	_arms_skel.set_bone_pose_rotation(h_idx, (h_rest_rot * h_curl).normalized())
-
-func _apply_finger_curl(ids: Array[int], rests: Array[Quaternion], curl_rad: float) -> void:
-	var cq: Quaternion = Quaternion(Vector3.BACK, curl_rad)
-	for i in range(ids.size()):
-		_arms_skel.set_bone_pose_rotation(ids[i], (rests[i] * cq).normalized())
+func _rig_dir_to_skel(dir_rig: Vector3) -> Vector3:
+	if not is_instance_valid(_arms_root):
+		return dir_rig.normalized()
+	return (_arms_root.basis.orthonormalized().inverse() * dir_rig).normalized()
 
 func _update_arms_ik(delta: float) -> void:
 	if not is_instance_valid(_arms_skel) or not is_instance_valid(_arms_root):
 		return
+	if not (_arm_bones.has("RightArm") and _arm_bones.has("RightForeArm") and _arm_bones.has("RightHand")):
+		return
+	if not (_arm_bones.has("LeftArm") and _arm_bones.has("LeftForeArm") and _arm_bones.has("LeftHand")):
+		return
+
+	var spec: Dictionary = HandPoseIK.get_weapon_grip_spec(weapon_id)
 	var r_target_rig := Vector3(0.01, -0.06, 0.05)
 	var l_target_rig := Vector3(-0.02, -0.04, -0.18)
-	var r_curl_deg: float = -32.0
-	var l_curl_deg: float = 30.0
+	var r_fwd_rig := Vector3(-0.24, -0.22, -0.94).normalized()
+	var r_palm_rig := Vector3(-0.94, 0.08, -0.32).normalized()
+	var l_fwd_rig := Vector3(0.58, 0.14, -0.80).normalized()
+	var l_palm_rig := Vector3(0.46, 0.86, 0.22).normalized()
+	var r_preset: String = str(spec.get("r_preset", "trigger_grip"))
+	var l_preset: String = str(spec.get("l_preset", "cradle_grip"))
+
+	var show_shell: bool = false
 	if _utility_mode.begins_with("c4_"):
 		r_target_rig = Vector3(0.055 + sin(_utility_phase * 9.5) * 0.026, -0.02 + cos(_utility_phase * 13.0) * 0.016, 0.01)
 		l_target_rig = Vector3(-0.11, -0.04, 0.00)
-		r_curl_deg = -18.0
-		l_curl_deg = 24.0
+		r_fwd_rig = Vector3(-0.22, -0.35, -0.91).normalized()
+		r_palm_rig = Vector3(-0.45, -0.82, 0.35).normalized()
+		l_fwd_rig = Vector3(0.32, 0.10, -0.94).normalized()
+		l_palm_rig = Vector3(0.84, 0.48, 0.24).normalized()
+		r_preset = "open_pinch"
+		l_preset = "cradle_grip"
 	elif not _utility_mode.is_empty():
 		if _grenade_pullback:
 			r_target_rig = Vector3(0.04, -0.08, 0.06) if _grenade_underhand else Vector3(0.07, 0.04, 0.08)
 			l_target_rig = Vector3(-0.20, -0.02, -0.06)
-			r_curl_deg = -30.0
-			l_curl_deg = 18.0
+			r_fwd_rig = Vector3(-0.20, 0.18, -0.96).normalized()
+			r_palm_rig = Vector3(-0.92, 0.26, -0.28).normalized()
+			l_fwd_rig = Vector3(0.38, 0.08, -0.92).normalized()
+			l_palm_rig = Vector3(0.88, 0.30, 0.36).normalized()
+			r_preset = "vertical_grip"
+			l_preset = "open_pinch"
 		else:
 			r_target_rig = Vector3(0.02, -0.05, -0.01)
 			l_target_rig = Vector3(-0.075, 0.015, -0.03 + sin(_utility_phase * 4.0) * 0.006)
-			r_curl_deg = -30.0
-			l_curl_deg = 22.0
+			r_fwd_rig = Vector3(-0.20, 0.05, -0.98).normalized()
+			r_palm_rig = Vector3(-0.94, 0.18, -0.28).normalized()
+			l_fwd_rig = Vector3(0.45, 0.02, -0.89).normalized()
+			l_palm_rig = Vector3(0.88, 0.24, 0.40).normalized()
+			r_preset = "vertical_grip"
+			l_preset = "open_pinch"
 	else:
-		if is_instance_valid(r_grip_node):
-			r_target_rig = _weapon_node_to_rig_local(r_grip_node)
-		if _right_hand_bolt_blend > 0.001 and is_instance_valid(bolt_grab_node):
-			var bolt_rig: Vector3 = _weapon_node_to_rig_local(bolt_grab_node)
-			r_target_rig = r_target_rig.lerp(bolt_rig, _right_hand_bolt_blend)
+		var r_off_w: Vector3 = spec.get("r_offset", Vector3.ZERO) as Vector3
+		var l_off_w: Vector3 = spec.get("l_offset", Vector3.ZERO) as Vector3
+		r_fwd_rig = _weapon_dir_to_rig_local(spec.get("r_fwd", Vector3(-0.24, -0.22, -0.94)) as Vector3)
+		r_palm_rig = _weapon_dir_to_rig_local(spec.get("r_palm", Vector3(-0.94, 0.08, -0.32)) as Vector3)
+		l_fwd_rig = _weapon_dir_to_rig_local(spec.get("l_fwd", Vector3(0.58, 0.14, -0.80)) as Vector3)
+		l_palm_rig = _weapon_dir_to_rig_local(spec.get("l_palm", Vector3(0.46, 0.86, 0.22)) as Vector3)
 
-		if weapon_id == "knife":
-			l_target_rig = Vector3(-0.34, -0.26, 0.06)
+		if is_instance_valid(r_grip_node):
+			r_target_rig = _weapon_point_to_rig_local(r_grip_node, r_off_w)
+		if _right_hand_bolt_blend > 0.001 and is_instance_valid(bolt_grab_node):
+			var slide_delta: Vector3 = (slide_node.position - _slide_base) if is_instance_valid(slide_node) else Vector3.ZERO
+			var bolt_rig: Vector3 = _weapon_point_to_rig_local(bolt_grab_node, slide_delta + Vector3(0.012, 0.010, 0.015))
+			r_target_rig = r_target_rig.lerp(bolt_rig, _right_hand_bolt_blend)
+			var bolt_fwd: Vector3 = _weapon_dir_to_rig_local(Vector3(-0.42, -0.45, -0.79))
+			var bolt_palm: Vector3 = _weapon_dir_to_rig_local(Vector3(-0.76, -0.58, 0.28))
+			r_fwd_rig = r_fwd_rig.slerp(bolt_fwd, _right_hand_bolt_blend).normalized()
+			r_palm_rig = r_palm_rig.slerp(bolt_palm, _right_hand_bolt_blend).normalized()
+			if _right_hand_bolt_blend > 0.35:
+				r_preset = "open_pinch"
+
+		var two_hand: bool = bool(spec.get("two_hand", true))
+		if not two_hand:
+			l_target_rig = Vector3(-0.32, -0.30, 0.14)
+			l_fwd_rig = Vector3(0.18, -0.78, -0.60).normalized()
+			l_palm_rig = Vector3(0.92, 0.22, 0.32).normalized()
+			l_preset = "relaxed"
 		elif _left_hand_mode == "mag" and is_instance_valid(mag_node):
-			var mag_hand_off: Vector3 = Vector3(-0.02, 0.03, 0.02) if weapon_id == "p90" else Vector3(-0.02, -0.06, 0.0)
-			l_target_rig = _weapon_node_to_rig_local(mag_node) + mag_hand_off
+			var mag_pt: Vector3 = _weapon_point_to_rig_local(mag_node, _mag_mesh_center_local)
+			var pouch_pt := Vector3(-0.16, -0.18, 0.04)
+			l_target_rig = mag_pt.lerp(pouch_pt, _pouch_blend)
+			if weapon_id == "p90":
+				l_fwd_rig = _weapon_dir_to_rig_local(Vector3(0.32, -0.24, -0.92))
+				l_palm_rig = _weapon_dir_to_rig_local(Vector3(0.32, -0.92, 0.22))
+				l_preset = "open_pinch"
+			else:
+				l_fwd_rig = _weapon_dir_to_rig_local(Vector3(0.38, -0.10, -0.92))
+				l_palm_rig = _weapon_dir_to_rig_local(Vector3(0.92, 0.14, 0.36))
+				l_preset = "vertical_grip"
 		elif _left_hand_mode == "bolt" and is_instance_valid(bolt_grab_node):
-			l_target_rig = _weapon_node_to_rig_local(bolt_grab_node) + Vector3(-0.01, -0.01, 0.0)
+			var slide_delta_l: Vector3 = (slide_node.position - _slide_base) if is_instance_valid(slide_node) else Vector3.ZERO
+			l_target_rig = _weapon_point_to_rig_local(bolt_grab_node, slide_delta_l + Vector3(-0.014, -0.008, 0.0))
+			l_fwd_rig = _weapon_dir_to_rig_local(Vector3(0.45, -0.18, -0.87))
+			l_palm_rig = _weapon_dir_to_rig_local(Vector3(0.88, -0.24, 0.40))
+			l_preset = "open_pinch"
 		elif _left_hand_mode == "shell":
-			var port_base: Vector3 = _weapon_node_to_rig_local(mag_node) if is_instance_valid(mag_node) else Vector3(-0.01, -0.04, -0.08)
+			var port_base: Vector3 = _weapon_point_to_rig_local(mag_node, Vector3(-0.012, -0.020, 0.0)) if is_instance_valid(mag_node) else Vector3(-0.012, -0.040, -0.085)
 			l_target_rig = port_base + _left_hand_shell_offset
+			l_fwd_rig = _weapon_dir_to_rig_local(Vector3(0.42, 0.18, -0.89))
+			l_palm_rig = _weapon_dir_to_rig_local(Vector3(0.55, 0.80, 0.24))
+			l_preset = "open_pinch"
+			show_shell = true
+		elif weapon_id == "nova" and is_instance_valid(slide_node):
+			l_target_rig = _weapon_point_to_rig_local(slide_node, Vector3(-0.016, -0.020, 0.0))
 		elif is_instance_valid(l_grip_node):
-			l_target_rig = _weapon_node_to_rig_local(l_grip_node)
-		l_curl_deg = 16.0 if weapon_id == "knife" else (24.0 if _left_hand_mode == "shell" else 30.0)
+			l_target_rig = _weapon_point_to_rig_local(l_grip_node, l_off_w)
+
+	var r_want_rot: Quaternion = HandPoseIK.compute_hand_global_rot(true, _rig_dir_to_skel(r_fwd_rig), _rig_dir_to_skel(r_palm_rig))
+	var l_want_rot: Quaternion = HandPoseIK.compute_hand_global_rot(false, _rig_dir_to_skel(l_fwd_rig), _rig_dir_to_skel(l_palm_rig))
 
 	var blend: float = 1.0 if not _hands_primed else (1.0 - exp(-22.0 * maxf(delta, 0.001)))
 	_right_hand_cur = _right_hand_cur.lerp(r_target_rig, blend)
 	_left_hand_cur = _left_hand_cur.lerp(l_target_rig, blend)
+	if not _hands_primed:
+		_right_hand_rot_cur = r_want_rot
+		_left_hand_rot_cur = l_want_rot
+	else:
+		if r_want_rot.is_finite():
+			_right_hand_rot_cur = _right_hand_rot_cur.slerp(r_want_rot, blend).normalized()
+		if l_want_rot.is_finite():
+			_left_hand_rot_cur = _left_hand_rot_cur.slerp(l_want_rot, blend).normalized()
 	_hands_primed = true
 
-	var r_skel: Vector3 = _rig_local_to_skel(_right_hand_cur)
-	var l_skel: Vector3 = _rig_local_to_skel(_left_hand_cur)
+	if is_instance_valid(_reload_shell_node):
+		if show_shell and _reload_shell_node.visible:
+			_reload_shell_node.position = _left_hand_cur + Vector3(0.008, 0.018, -0.012)
+			_reload_shell_node.rotation_degrees = Vector3(82.0, 0.0, 0.0)
+		elif not show_shell:
+			_reload_shell_node.visible = false
+
+	var ru_idx: int = int(_arm_bones["RightArm"])
+	var rf_idx: int = int(_arm_bones["RightForeArm"])
+	var rh_idx: int = int(_arm_bones["RightHand"])
+	var lu_idx: int = int(_arm_bones["LeftArm"])
+	var lf_idx: int = int(_arm_bones["LeftForeArm"])
+	var lh_idx: int = int(_arm_bones["LeftHand"])
+
+	var rp_idx: int = _arms_skel.get_bone_parent(ru_idx)
+	var lp_idx: int = _arms_skel.get_bone_parent(lu_idx)
+	if rp_idx < 0 or lp_idx < 0:
+		return
+
+	# Read parent/shoulder poses before writing either arm
+	var r_p_rot: Quaternion = _arms_skel.get_bone_global_pose(rp_idx).basis.get_rotation_quaternion().normalized()
+	var r_sh_pos: Vector3 = _arms_skel.get_bone_global_pose(ru_idx).origin
+	var l_p_rot: Quaternion = _arms_skel.get_bone_global_pose(lp_idx).basis.get_rotation_quaternion().normalized()
+	var l_sh_pos: Vector3 = _arms_skel.get_bone_global_pose(lu_idx).origin
+
+	var r_wrist_skel: Vector3 = HandPoseIK.compute_wrist_target(true, _rig_local_to_skel(_right_hand_cur), _right_hand_rot_cur)
+	var l_wrist_skel: Vector3 = HandPoseIK.compute_wrist_target(false, _rig_local_to_skel(_left_hand_cur), _left_hand_rot_cur)
+
+	var r_pole := Vector3(-0.74, -0.82, -0.16) if _right_hand_bolt_blend > 0.15 else Vector3(-0.74, -0.66, -0.26)
+	var l_pole := Vector3(0.55, -0.98, -0.05) if (weapon_id == "p90" and _left_hand_mode == "mag") else Vector3(0.72, -0.66, -0.24)
 	# Skeleton space: +X=Left, -X=Right, +Y=Up, +Z=Forward
-	_solve_arm_ik("RightArm", "RightForeArm", "RightHand", "R1", "R2", r_skel, Vector3(-0.72, -0.68, -0.28))
-	_solve_arm_ik("LeftArm", "LeftForeArm", "LeftHand", "L1", "L2", l_skel, Vector3(0.70, -0.68, -0.24))
-	_apply_finger_curl(_finger_bones_r, _finger_rest_r, deg_to_rad(r_curl_deg))
-	_apply_finger_curl(_finger_bones_l, _finger_rest_l, deg_to_rad(l_curl_deg))
+	HandPoseIK.solve_arm_and_hand_ik(
+		_arms_skel, ru_idx, rf_idx, rh_idx, r_p_rot, r_sh_pos,
+		float(_arm_lengths.get("R1", 0.29)), float(_arm_lengths.get("R2", 0.29)),
+		_arm_rest_rots["RightArm"] as Quaternion, _arm_rest_rots["RightForeArm"] as Quaternion,
+		_arm_child_dirs.get("RightArm", Vector3.UP) as Vector3, _arm_child_dirs.get("RightForeArm", Vector3.UP) as Vector3,
+		r_wrist_skel, r_pole, _right_hand_rot_cur
+	)
+	HandPoseIK.solve_arm_and_hand_ik(
+		_arms_skel, lu_idx, lf_idx, lh_idx, l_p_rot, l_sh_pos,
+		float(_arm_lengths.get("L1", 0.29)), float(_arm_lengths.get("L2", 0.29)),
+		_arm_rest_rots["LeftArm"] as Quaternion, _arm_rest_rots["LeftForeArm"] as Quaternion,
+		_arm_child_dirs.get("LeftArm", Vector3.UP) as Vector3, _arm_child_dirs.get("LeftForeArm", Vector3.UP) as Vector3,
+		l_wrist_skel, l_pole, _left_hand_rot_cur
+	)
+	HandPoseIK.apply_hand_fingers(_arms_skel, _fingers_r, r_preset)
+	HandPoseIK.apply_hand_fingers(_arms_skel, _fingers_l, l_preset)
 
 func get_muzzle_world_pos() -> Vector3:
 	if is_instance_valid(muzzle_node):
@@ -858,9 +953,7 @@ func play_inspect() -> void:
 	_anim_tween.tween_callback(func(): _inspecting = false)
 
 func _spawn_ejected_magazine() -> void:
-	# Keep the weapon's magazine seated for the hand IK, while a lightweight
-	# visual copy physically leaves the receiver and falls out of view.
-	if not is_instance_valid(mag_node) or not is_inside_tree():
+	if not is_instance_valid(mag_node) or not mag_node.visible or not is_inside_tree():
 		return
 	var scene_root: Node = get_tree().current_scene
 	if not is_instance_valid(scene_root):
@@ -877,76 +970,211 @@ func _spawn_ejected_magazine() -> void:
 	var start_pos: Vector3 = mag_visual.global_position
 	var start_rot: Vector3 = mag_visual.global_rotation
 	var fall_tween: Tween = create_tween()
-	fall_tween.tween_property(mag_visual, "global_position", start_pos + global_basis * Vector3(-0.08, -0.62, 0.16), 0.48).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	fall_tween.parallel().tween_property(mag_visual, "global_rotation", start_rot + Vector3(0.72, 0.35, -0.48), 0.48)
+	fall_tween.tween_property(mag_visual, "global_position", start_pos + global_basis * Vector3(-0.09, -0.66, 0.14), 0.46).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	fall_tween.parallel().tween_property(mag_visual, "global_rotation", start_rot + Vector3(0.75, 0.35, -0.52), 0.46)
 	fall_tween.tween_callback(mag_visual.queue_free)
+
+func _hide_mag_after_eject() -> void:
+	_spawn_ejected_magazine()
+	if is_instance_valid(mag_node):
+		mag_node.visible = false
 
 func play_reload(duration: float, w_id: String, missing_rounds: int = -1, was_empty: bool = true) -> void:
 	_cancel_anim()
 	_reloading = true
 	_inspecting = false
+	_pouch_blend = 0.0
+	_right_hand_bolt_blend = 0.0
+	if is_instance_valid(mag_node):
+		mag_node.visible = true
+		mag_node.position = _mag_base
+		mag_node.rotation = _mag_base_rot
 	var prof: Dictionary = get_reload_sound_profile(w_id)
+	var spec: Dictionary = HandPoseIK.get_weapon_grip_spec(w_id)
+	var style: String = str(spec.get("reload_style", "rifle"))
+	var bolt_hand: String = str(spec.get("bolt_hand", "left"))
+	var out_sfx: String = str(prof.get("mag_out", "mag_out"))
+	var in_sfx: String = str(prof.get("mag_in", "mag_in"))
+	var rack_sfx: String = str(prof.get("rack", "bolt_rack"))
+
 	_anim_tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	if str(prof["style"]) == "shell":
+	if style == "shell":
+		# Nova: cant right & lift exposing loading port, insert visible 12-gauge shells, pump forend
 		_left_hand_mode = "shell"
-		_left_hand_shell_offset = Vector3(-0.02, -0.14, 0.02)
-		_anim_tween.tween_property(self, "_anim_offset_pos", Vector3(-0.035, -0.105, 0.035), duration * 0.14)
-		_anim_tween.parallel().tween_property(self, "_anim_offset_rot", Vector3(-0.10, 0.12, 0.24), duration * 0.14)
+		_left_hand_shell_offset = Vector3(-0.03, -0.085, 0.03)
+		_anim_tween.tween_property(self, "_anim_offset_pos", Vector3(-0.07, 0.065, -0.11), duration * 0.14)
+		_anim_tween.parallel().tween_property(self, "_anim_offset_rot", Vector3(0.20, 0.16, -0.44), duration * 0.14)
 		var shell_count: int = get_shell_reload_count(missing_rounds, duration)
 		var shell_step: float = (duration * 0.56) / float(shell_count)
-		var shell_sfx: String = str(prof["shell_in"])
+		var shell_sfx: String = str(prof.get("shell_in", "shell_insert"))
 		for _shell_i in range(shell_count):
-			_anim_tween.tween_callback(func(): AudioManager.play_2d(shell_sfx, -2.5, 0.03))
-			_anim_tween.tween_property(self, "_left_hand_shell_offset", Vector3(-0.01, -0.02, 0.0), shell_step * 0.45)
-			_anim_tween.parallel().tween_property(self, "_anim_offset_pos", Vector3(-0.025, -0.075, 0.02), shell_step * 0.45)
-			_anim_tween.tween_property(self, "_left_hand_shell_offset", Vector3(-0.02, -0.14, 0.02), shell_step * 0.55)
-			_anim_tween.parallel().tween_property(self, "_anim_offset_pos", Vector3(-0.035, -0.105, 0.035), shell_step * 0.55)
-		var pump_sfx: String = str(prof["rack"])
+			_anim_tween.tween_callback(func():
+				if is_instance_valid(_reload_shell_node):
+					_reload_shell_node.visible = true
+				AudioManager.play_2d(shell_sfx, -2.5, 0.03)
+			)
+			_anim_tween.tween_property(self, "_left_hand_shell_offset", Vector3(-0.005, -0.010, 0.0), shell_step * 0.45)
+			_anim_tween.parallel().tween_property(self, "_anim_offset_pos", Vector3(-0.062, 0.080, -0.105), shell_step * 0.45)
+			_anim_tween.tween_callback(func():
+				if is_instance_valid(_reload_shell_node):
+					_reload_shell_node.visible = false
+			)
+			_anim_tween.tween_property(self, "_left_hand_shell_offset", Vector3(-0.03, -0.085, 0.03), shell_step * 0.55)
+			_anim_tween.parallel().tween_property(self, "_anim_offset_pos", Vector3(-0.07, 0.065, -0.11), shell_step * 0.55)
 		_anim_tween.tween_callback(func():
+			if is_instance_valid(_reload_shell_node):
+				_reload_shell_node.visible = false
 			_left_hand_mode = "grip"
-			AudioManager.play_2d(pump_sfx, -2.0, 0.03)
+			AudioManager.play_2d(rack_sfx, -2.0, 0.03)
 		)
 		if is_instance_valid(slide_node):
-			_anim_tween.tween_property(slide_node, "position", _slide_base + Vector3(0.0, 0.0, 0.065), duration * 0.07)
+			_anim_tween.tween_property(slide_node, "position", _slide_base + Vector3(0.0, 0.0, 0.072), duration * 0.07)
 			_anim_tween.tween_property(slide_node, "position", _slide_base, duration * 0.07)
 		_anim_tween.tween_property(self, "_anim_offset_pos", Vector3.ZERO, duration * 0.16)
 		_anim_tween.parallel().tween_property(self, "_anim_offset_rot", Vector3.ZERO, duration * 0.16)
-	else:
-		var out_sfx: String = str(prof["mag_out"])
-		var in_sfx: String = str(prof["mag_in"])
-		var rack_sfx: String = str(prof["rack"])
+	elif style == "p90_top":
+		# P90: keep forward & canted right so LeftHand lifts translucent top mag below eye level
 		_left_hand_mode = "mag"
+		_anim_tween.tween_property(self, "_anim_offset_pos", Vector3(-0.04, 0.015, -0.14), duration * 0.14)
+		_anim_tween.parallel().tween_property(self, "_anim_offset_rot", Vector3(0.06, 0.10, -0.18), duration * 0.14)
 		_anim_tween.tween_callback(func(): AudioManager.play_2d(out_sfx, -2.5, 0.035))
-		_anim_tween.tween_callback(_spawn_ejected_magazine)
-		_anim_tween.tween_property(self, "_anim_offset_pos", Vector3(-0.05, -0.09, 0.04), duration * 0.22)
-		_anim_tween.parallel().tween_property(self, "_anim_offset_rot", Vector3(-0.18, 0.16, 0.34), duration * 0.22)
-		var mag_pull_off: Vector3 = Vector3(0.0, 0.16, 0.03) if w_id == "p90" else (Vector3(0.0, -0.22, 0.07) if w_id in ["usp_s", "glock_18", "desert_eagle"] else Vector3(0.0, -0.26, 0.04))
 		if is_instance_valid(mag_node):
-			_anim_tween.parallel().tween_property(mag_node, "position", _mag_base + mag_pull_off, duration * 0.22)
-		_anim_tween.tween_interval(duration * 0.16)
-		_anim_tween.tween_callback(func(): AudioManager.play_2d(in_sfx, -2.0, 0.035))
+			_anim_tween.tween_property(mag_node, "position", _mag_base + Vector3(-0.025, 0.09, 0.015), duration * 0.18)
+		_anim_tween.tween_callback(_hide_mag_after_eject)
+		_anim_tween.tween_property(self, "_pouch_blend", 1.0, duration * 0.14)
+		_anim_tween.tween_callback(func():
+			if is_instance_valid(mag_node):
+				mag_node.position = _mag_base + Vector3(-0.02, 0.12, 0.01)
+				mag_node.rotation = _mag_base_rot
+				mag_node.visible = true
+			AudioManager.play_2d(in_sfx, -2.0, 0.035)
+		)
+		_anim_tween.tween_property(self, "_pouch_blend", 0.0, duration * 0.12)
 		if is_instance_valid(mag_node):
-			_anim_tween.tween_property(mag_node, "position", _mag_base, duration * 0.18)
-		_anim_tween.tween_interval(duration * 0.12)
+			_anim_tween.parallel().tween_property(mag_node, "position", _mag_base, duration * 0.14)
+		# Iconic top-slap bump
+		_anim_tween.tween_property(self, "_anim_offset_pos", Vector3(-0.04, -0.010, -0.14), duration * 0.05)
+		_anim_tween.tween_property(self, "_anim_offset_pos", Vector3(-0.04, 0.015, -0.14), duration * 0.06)
+		if was_empty:
+			_anim_tween.tween_callback(func():
+				_left_hand_mode = "grip"
+				AudioManager.play_2d(rack_sfx, -2.0, 0.025)
+			)
+			_anim_tween.tween_property(self, "_right_hand_bolt_blend", 1.0, duration * 0.06)
+			if is_instance_valid(slide_node):
+				_anim_tween.tween_property(slide_node, "position", _slide_base + Vector3(0.0, 0.0, 0.055), duration * 0.06)
+				_anim_tween.tween_property(slide_node, "position", _slide_base, duration * 0.06)
+			_anim_tween.tween_property(self, "_right_hand_bolt_blend", 0.0, duration * 0.05)
+		_anim_tween.tween_callback(func(): _left_hand_mode = "grip")
+		_anim_tween.tween_property(self, "_anim_offset_pos", Vector3.ZERO, duration * 0.14)
+		_anim_tween.parallel().tween_property(self, "_anim_offset_rot", Vector3.ZERO, duration * 0.14)
+	elif style == "pistol":
+		# Pistols: lift & cant inward-up, drop spent mag, rise fresh mag inside frame, rack slide on empty
+		_left_hand_mode = "mag"
+		_anim_tween.tween_property(self, "_anim_offset_pos", Vector3(-0.06, 0.115, -0.11), duration * 0.14)
+		_anim_tween.parallel().tween_property(self, "_anim_offset_rot", Vector3(0.32, 0.24, 0.42), duration * 0.14)
+		_anim_tween.tween_callback(func():
+			AudioManager.play_2d(out_sfx, -2.5, 0.035)
+			_hide_mag_after_eject()
+		)
+		_anim_tween.tween_property(self, "_pouch_blend", 1.0, duration * 0.18)
+		_anim_tween.tween_callback(func():
+			if is_instance_valid(mag_node):
+				mag_node.position = _mag_base + Vector3(0.0, -0.15, 0.04)
+				mag_node.rotation = _mag_base_rot
+				mag_node.visible = true
+			AudioManager.play_2d(in_sfx, -2.0, 0.035)
+		)
+		_anim_tween.tween_property(self, "_pouch_blend", 0.0, duration * 0.14)
+		if is_instance_valid(mag_node):
+			_anim_tween.parallel().tween_property(mag_node, "position", _mag_base, duration * 0.16)
+		# Crisp upward magazine seat bump
+		_anim_tween.tween_property(self, "_anim_offset_pos", Vector3(-0.06, 0.135, -0.11), duration * 0.05)
+		_anim_tween.tween_property(self, "_anim_offset_pos", Vector3(-0.06, 0.115, -0.11), duration * 0.06)
 		if was_empty:
 			_anim_tween.tween_callback(func():
 				_left_hand_mode = "bolt"
 				AudioManager.play_2d(rack_sfx, -2.0, 0.025)
 			)
+			if is_instance_valid(slide_node):
+				_anim_tween.tween_property(slide_node, "position", _slide_base + Vector3(0.0, 0.0, 0.060), duration * 0.09)
+				_anim_tween.tween_property(slide_node, "position", _slide_base, duration * 0.09)
+		_anim_tween.tween_callback(func(): _left_hand_mode = "grip")
+		_anim_tween.tween_property(self, "_anim_offset_pos", Vector3.ZERO, duration * 0.16)
+		_anim_tween.parallel().tween_property(self, "_anim_offset_rot", Vector3.ZERO, duration * 0.16)
+	else:
+		# ak_rock / rifle / smg_grip
+		var is_ak: bool = (style == "ak_rock")
+		_left_hand_mode = "mag"
+		_anim_tween.tween_property(self, "_anim_offset_pos", Vector3(-0.08, 0.075, -0.12), duration * 0.15)
+		_anim_tween.parallel().tween_property(self, "_anim_offset_rot", Vector3(0.16, 0.24, 0.44 if is_ak else 0.36), duration * 0.15)
+		_anim_tween.tween_callback(func(): AudioManager.play_2d(out_sfx, -2.5, 0.035))
+		if is_instance_valid(mag_node):
+			var pull_off: Vector3 = Vector3(0.0, -0.16, -0.03) if is_ak else Vector3(0.0, -0.17, 0.02)
+			_anim_tween.tween_property(mag_node, "position", _mag_base + pull_off, duration * 0.16)
+			if is_ak:
+				_anim_tween.parallel().tween_property(mag_node, "rotation", _mag_base_rot + Vector3(-0.36, 0.0, 0.0), duration * 0.16)
+		_anim_tween.tween_callback(_hide_mag_after_eject)
+		_anim_tween.tween_property(self, "_pouch_blend", 1.0, duration * 0.14)
+		_anim_tween.tween_callback(func():
+			if is_instance_valid(mag_node):
+				mag_node.position = _mag_base + (Vector3(0.0, -0.16, -0.03) if is_ak else Vector3(0.0, -0.17, 0.02))
+				mag_node.rotation = _mag_base_rot + (Vector3(-0.30, 0.0, 0.0) if is_ak else Vector3.ZERO)
+				mag_node.visible = true
+			AudioManager.play_2d(in_sfx, -2.0, 0.035)
+		)
+		_anim_tween.tween_property(self, "_pouch_blend", 0.0, duration * 0.14)
+		if is_instance_valid(mag_node):
+			_anim_tween.parallel().tween_property(mag_node, "position", _mag_base, duration * 0.15)
+			if is_ak:
+				_anim_tween.parallel().tween_property(mag_node, "rotation", _mag_base_rot, duration * 0.15)
+		# Crisp magazine seat bump
+		_anim_tween.tween_property(self, "_anim_offset_pos", Vector3(-0.08, 0.095, -0.12), duration * 0.05)
+		_anim_tween.tween_property(self, "_anim_offset_pos", Vector3(-0.08, 0.075, -0.12), duration * 0.05)
+		if was_empty:
+			if bolt_hand == "right":
+				# Right-side charging handle / bolt (AK-47, AWP, SSG08, MP9): RightHand cycles bolt, LeftHand returns to handguard!
+				_anim_tween.tween_callback(func():
+					_left_hand_mode = "grip"
+					AudioManager.play_2d(rack_sfx, -2.0, 0.025)
+				)
+				_anim_tween.tween_property(self, "_right_hand_bolt_blend", 1.0, duration * 0.07)
+				if is_instance_valid(slide_node):
+					_anim_tween.tween_property(slide_node, "position", _slide_base + Vector3(0.0, 0.0, 0.065), duration * 0.08)
+					_anim_tween.tween_property(slide_node, "position", _slide_base, duration * 0.07)
+				_anim_tween.tween_property(self, "_right_hand_bolt_blend", 0.0, duration * 0.06)
+			else:
+				# Left-side / rear charging handle (M4A4, M4A1-S, FAMAS)
+				_anim_tween.tween_callback(func():
+					_left_hand_mode = "bolt"
+					AudioManager.play_2d(rack_sfx, -2.0, 0.025)
+				)
+				if is_instance_valid(slide_node):
+					_anim_tween.tween_property(slide_node, "position", _slide_base + Vector3(0.0, 0.0, 0.065), duration * 0.08)
+					_anim_tween.tween_property(slide_node, "position", _slide_base, duration * 0.08)
 		else:
 			_anim_tween.tween_callback(func():
 				_left_hand_mode = "grip"
 				AudioManager.play_2d("weapon_draw", -7.0, 0.03)
 			)
-		if is_instance_valid(slide_node) and was_empty:
-			_anim_tween.tween_property(slide_node, "position", _slide_base + Vector3(0.0, 0.0, 0.065), duration * 0.09)
-			_anim_tween.tween_property(slide_node, "position", _slide_base, duration * 0.09)
-		_anim_tween.tween_callback(func(): _left_hand_mode = "grip")
-		_anim_tween.tween_property(self, "_anim_offset_pos", Vector3.ZERO, duration * 0.18)
-		_anim_tween.parallel().tween_property(self, "_anim_offset_rot", Vector3.ZERO, duration * 0.18)
+		_anim_tween.tween_callback(func():
+			_left_hand_mode = "grip"
+			_right_hand_bolt_blend = 0.0
+		)
+		_anim_tween.tween_property(self, "_anim_offset_pos", Vector3.ZERO, duration * 0.16)
+		_anim_tween.parallel().tween_property(self, "_anim_offset_rot", Vector3.ZERO, duration * 0.16)
+
 	_anim_tween.tween_callback(func():
 		_reloading = false
 		_left_hand_mode = "grip"
+		_right_hand_bolt_blend = 0.0
+		_pouch_blend = 0.0
+		if is_instance_valid(mag_node):
+			mag_node.visible = true
+			mag_node.position = _mag_base
+			mag_node.rotation = _mag_base_rot
+		if is_instance_valid(_reload_shell_node):
+			_reload_shell_node.visible = false
 	)
 
 func cancel_reload() -> void:
@@ -956,10 +1184,15 @@ func cancel_reload() -> void:
 	_left_hand_mode = "grip"
 	_left_hand_shell_offset = Vector3.ZERO
 	_right_hand_bolt_blend = 0.0
+	_pouch_blend = 0.0
 	if is_instance_valid(mag_node):
+		mag_node.visible = true
 		mag_node.position = _mag_base
+		mag_node.rotation = _mag_base_rot
 	if is_instance_valid(slide_node):
 		slide_node.position = _slide_base
+	if is_instance_valid(_reload_shell_node):
+		_reload_shell_node.visible = false
 
 func _cancel_anim() -> void:
 	if _anim_tween and _anim_tween.is_running():
@@ -971,6 +1204,7 @@ func _cancel_anim() -> void:
 	_anim_offset_pos = Vector3.ZERO
 	_anim_offset_rot = Vector3.ZERO
 	_right_hand_bolt_blend = 0.0
+	_pouch_blend = 0.0
 
 func update_motion(delta: float, horiz_speed: float, strafe_input: float, grounded: bool, scoped: bool, walking: bool = false, crouched: bool = false) -> void:
 	var showing_util: bool = not _utility_mode.is_empty()

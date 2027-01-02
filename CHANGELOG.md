@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.32.0
+
+- **Ortak `HandPoseIK` Sistemi (Lobi, FPS & Botlar):** Tüm 4 CS2 PBR karakter iskeletinin (`fps_arms_ct`, `fps_arms_t`, `alpha_swat`, `bravo_soldier`) paylaşılan el/avuç içi eksenleri ve `~8.7cm` bilek-kavrama mesafesi kullanılarak 2 kemikli analitik IK, **%55 ön kol burgu paylaşımı** (`±72°` sınırlı) ve metakarpalları ezmeden parmak boğumlarına göre çalışan parmak pozlama (`trigger_grip`, `cradle_grip`, `vertical_grip`, `knife_grip`, `open_pinch`, `relaxed`) devreye alındı.
+- **Lobi & Bot Silah Tutuş Düzeltmesi:** Ana menüdeki operatör (`SAS` / `PHOENIX`) silahları göğsün önüne alınarak (`z >= 0.32m`) gövde/kol içinden geçme sorunu giderildi; nefes/salınım sırasında eller her karede tam `RightGripPoint`/`LeftGripPoint` noktalarına kilitlendi ve tabanca/bıçakta sol kol doğal olarak indirildi. Maç içi botlarda silahlar öne taşındı ve aynı `HandPoseIK` tutuşuna bağlandı.
+- **13 Silahlık Şarjör Değiştirme & Pompalı Fişek Koreografisi:** `ak47`, `m4a4` ve `m4a1_s` modellerindeki `(0,0,0)` kökenli şarjör yakalama hatası mesh AABB merkeziyle düzeltildi. 5 ayrı şarjör koreografisi (`ak_rock`, `rifle`/`smg_grip`, `pistol`, `p90_top`, `shell`) eklendi: boş şarjör fırlatılırken gizlenip yeni şarjör kemerden geliyor, sağdan kurmalı silahlarda (`ak47`, `awp`, `ssg08`, `mp9`, `p90`) sağ el sürgüyü/kurma kolunu çekiyor, soldan/üstten kurmalı silahlarda sol el çekiyor ve `nova` pompalısında görünür kırmızı-pirinç 12 kalibre fişek yuvaya sürülüyor.
+
 ## 0.31.0
 
 - **Ses ve Müzik Altyapısı Yenilendi:** Tüm 12 silah ateş sesi (`ak47`, `m4a4`, `famas`, `awp`, `ssg08`, `nova`, `desert_eagle`, `glock_18`, `mp9`, `p90`, `m4a1_s`, `usp_s`) kullanıcı tarafından sağlanan CC0 kayıtlardan `<1ms` başlangıçla yeniden üretildi. Çizgi film tonlu UI sesleri `24–185ms` CS2/SO2 cam/karbon tıklamalarıyla (`play_ui_hover()` dahil) değiştirildi; çatışma uyarıları yeniden tasarlandı; `lobby_theme.wav` (20 sn) ve `round_start.wav` stereo olarak yenilendi. `default_bus_layout.tres` içinde `SFX` otobüsüne Compressor + EQ6 eklendi.

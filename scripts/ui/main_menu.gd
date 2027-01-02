@@ -122,6 +122,15 @@ var _breath_bones: Array = []
 var _head_bone_idx: int = -1
 var _head_bone_rest: Quaternion = Quaternion.IDENTITY
 var _op_wpn_base_pos: Vector3 = Vector3.ZERO
+var _op_arm_bones: Dictionary = {}
+var _op_arm_rest_rots: Dictionary = {}
+var _op_arm_lengths: Dictionary = {}
+var _op_arm_child_dirs: Dictionary = {}
+var _op_fingers_r: Dictionary = {}
+var _op_fingers_l: Dictionary = {}
+var _op_r_grip: Node3D = null
+var _op_l_grip: Node3D = null
+var _op_showcase_wid: String = "ak47"
 var _stage_glow_mat: StandardMaterial3D
 var _anim_time: float = 0.0
 var _cam_fov_pulse: float = 0.0
@@ -278,6 +287,7 @@ func _process(delta: float) -> void:
 
 	if is_instance_valid(_op_weapon):
 		_op_weapon.position = _op_wpn_base_pos + Vector3(0.0, sin(_anim_time * 1.55) * 0.0032, 0.0)
+	_solve_lobby_hand_ik()
 
 	if is_instance_valid(_cam):
 		_cam_fov_pulse = lerpf(_cam_fov_pulse, 0.0, 1.0 - exp(-6.0 * delta))
@@ -513,6 +523,14 @@ func _spawn_operator() -> void:
 	_op_skel = null
 	_breath_bones.clear()
 	_head_bone_idx = -1
+	_op_arm_bones.clear()
+	_op_arm_rest_rots.clear()
+	_op_arm_lengths.clear()
+	_op_arm_child_dirs.clear()
+	_op_fingers_r.clear()
+	_op_fingers_l.clear()
+	_op_r_grip = null
+	_op_l_grip = null
 
 	var accent_col: Color = Color("#5ec8e5") if _showcase_team == 0 else Color("#f0a43c")
 	if _stage_glow_mat != null:
@@ -533,14 +551,14 @@ func _spawn_operator() -> void:
 	_op_pivot.add_child(inst)
 	_op_model = inst
 
-	# Preserve authentic CS2 SAS / Phoenix PBR textures completely! Only pose arms for lobby rifle hold.
+	# Preserve authentic CS2 SAS / Phoenix PBR textures completely! Cache bones for HandPoseIK.
 	var skel: Skeleton3D = null
 	for ch in inst.find_children("*", "Skeleton3D", true, false):
 		skel = ch as Skeleton3D
 		break
 	if is_instance_valid(skel):
-		_pose_lobby_arms(skel)
 		_op_skel = skel
+		_cache_lobby_arm_ik(skel)
 		for b_spec in [["Spine", 0.35], ["Spine1", 0.45], ["Spine2", 0.55], ["Neck", 0.25]]:
 			var b_idx: int = skel.find_bone(str(b_spec[0]))
 			if b_idx >= 0:
@@ -551,40 +569,117 @@ func _spawn_operator() -> void:
 
 	_attach_showcase_weapon(ProfileData.showcase_weapon if is_instance_valid(ProfileData) else "ak47")
 
-func _pose_lobby_arms(skel: Skeleton3D) -> void:
-	var names := ["RightArm", "RightForeArm", "RightHand", "LeftArm", "LeftForeArm", "LeftHand"]
-	var ids: Dictionary = {}
-	var r_q: Dictionary = {}
-	var gr_q: Dictionary = {}
-	for bn in names:
+func _cache_lobby_arm_ik(skel: Skeleton3D) -> void:
+	for bn in ["RightShoulder", "RightArm", "RightForeArm", "RightHand", "LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand"]:
 		var idx: int = skel.find_bone(bn)
 		if idx >= 0:
-			ids[bn] = idx
-			r_q[bn] = skel.get_bone_rest(idx).basis.get_rotation_quaternion()
-			gr_q[bn] = skel.get_bone_global_rest(idx).basis.get_rotation_quaternion()
-	var apply_chain := func(ua: String, fa: String, hb: String, u_tgt: Vector3, f_tgt: Vector3):
-		if not (ids.has(ua) and ids.has(fa) and ids.has(hb)):
+			_op_arm_bones[bn] = idx
+			_op_arm_rest_rots[bn] = skel.get_bone_rest(idx).basis.get_rotation_quaternion()
+	for pair in [
+		["L1", "LeftArm", "LeftForeArm"],
+		["L2", "LeftForeArm", "LeftHand"],
+		["R1", "RightArm", "RightForeArm"],
+		["R2", "RightForeArm", "RightHand"],
+	]:
+		var key: String = str(pair[0])
+		var b_a: String = str(pair[1])
+		var b_b: String = str(pair[2])
+		if _op_arm_bones.has(b_a) and _op_arm_bones.has(b_b):
+			var p_b: Vector3 = skel.get_bone_rest(int(_op_arm_bones[b_b])).origin
+			_op_arm_lengths[key] = maxf(p_b.length(), 0.08)
+			if p_b.length_squared() > 0.0001:
+				_op_arm_child_dirs[b_a] = p_b.normalized()
+	if _op_arm_bones.has("RightHand"):
+		_op_fingers_r = HandPoseIK.collect_hand_fingers(skel, int(_op_arm_bones["RightHand"]), true)
+	if _op_arm_bones.has("LeftHand"):
+		_op_fingers_l = HandPoseIK.collect_hand_fingers(skel, int(_op_arm_bones["LeftHand"]), false)
+
+func _lobby_wpn_point_to_skel(node: Node3D, local_off: Vector3 = Vector3.ZERO) -> Vector3:
+	if not is_instance_valid(node) or not is_instance_valid(_op_pivot) or not is_instance_valid(_op_model):
+		return Vector3.ZERO
+	var p: Vector3 = local_off
+	var cur: Node = node
+	while cur != null and cur != _op_pivot:
+		if cur is Node3D:
+			p = (cur as Node3D).transform * p
+		cur = cur.get_parent()
+	return _op_model.transform.affine_inverse() * p
+
+func _lobby_wpn_dir_to_skel(dir_w: Vector3) -> Vector3:
+	if not is_instance_valid(_op_weapon) or not is_instance_valid(_op_model):
+		return dir_w.normalized()
+	var d_pivot: Vector3 = (_op_weapon.basis.orthonormalized() * dir_w).normalized()
+	return (_op_model.basis.orthonormalized().inverse() * d_pivot).normalized()
+
+func _solve_lobby_hand_ik() -> void:
+	if not is_instance_valid(_op_skel) or not is_instance_valid(_op_model) or not is_instance_valid(_op_weapon):
+		return
+	for bn in ["RightArm", "RightForeArm", "RightHand", "LeftArm", "LeftForeArm", "LeftHand"]:
+		if not _op_arm_bones.has(bn):
 			return
-		var p_u: Vector3 = skel.get_bone_global_rest(int(ids[ua])).origin
-		var p_f: Vector3 = skel.get_bone_global_rest(int(ids[fa])).origin
-		var p_h: Vector3 = skel.get_bone_global_rest(int(ids[hb])).origin
-		var du: Vector3 = (p_f - p_u).normalized()
-		var df: Vector3 = (p_h - p_f).normalized()
-		var u_d := Quaternion(du, u_tgt.normalized())
-		var f_d := Quaternion(df, f_tgt.normalized())
-		var f_loc: Quaternion = u_d.inverse() * f_d
-		var u_lq: Quaternion = (gr_q[ua] as Quaternion).inverse() * u_d * (gr_q[ua] as Quaternion)
-		var f_lq: Quaternion = (gr_q[fa] as Quaternion).inverse() * f_loc * (gr_q[fa] as Quaternion)
-		skel.set_bone_pose_rotation(int(ids[ua]), (r_q[ua] as Quaternion) * u_lq)
-		skel.set_bone_pose_rotation(int(ids[fa]), (r_q[fa] as Quaternion) * f_lq)
-	# Skeleton space facing +Z toward camera (+X=Left, -X=Right, +Y=Up)
-	apply_chain.call("RightArm", "RightForeArm", "RightHand", Vector3(-0.10, -0.78, 0.62), Vector3(0.83, -0.39, 0.39))
-	apply_chain.call("LeftArm", "LeftForeArm", "LeftHand", Vector3(0.28, -0.82, 0.50), Vector3(-0.35, -0.06, 0.93))
+	var ru_idx: int = int(_op_arm_bones["RightArm"])
+	var rf_idx: int = int(_op_arm_bones["RightForeArm"])
+	var rh_idx: int = int(_op_arm_bones["RightHand"])
+	var lu_idx: int = int(_op_arm_bones["LeftArm"])
+	var lf_idx: int = int(_op_arm_bones["LeftForeArm"])
+	var lh_idx: int = int(_op_arm_bones["LeftHand"])
+	var rp_idx: int = _op_skel.get_bone_parent(ru_idx)
+	var lp_idx: int = _op_skel.get_bone_parent(lu_idx)
+	if rp_idx < 0 or lp_idx < 0:
+		return
+
+	var grip_spec: Dictionary = HandPoseIK.get_weapon_grip_spec(_op_showcase_wid)
+	var show_spec: Dictionary = HandPoseIK.get_lobby_showcase_spec(_op_showcase_wid, _showcase_team)
+	var two_hand: bool = bool(show_spec.get("two_hand", true))
+
+	var r_off_w: Vector3 = grip_spec.get("r_offset", Vector3.ZERO) as Vector3
+	var r_fwd_skel: Vector3 = _lobby_wpn_dir_to_skel(grip_spec.get("r_fwd", Vector3(-0.24, -0.22, -0.94)) as Vector3)
+	var r_palm_skel: Vector3 = _lobby_wpn_dir_to_skel(grip_spec.get("r_palm", Vector3(-0.94, 0.08, -0.32)) as Vector3)
+	var r_grip_skel: Vector3 = _lobby_wpn_point_to_skel(_op_r_grip, r_off_w) if is_instance_valid(_op_r_grip) else (_op_model.transform.affine_inverse() * _op_weapon.position)
+	var r_want_rot: Quaternion = HandPoseIK.compute_hand_global_rot(true, r_fwd_skel, r_palm_skel)
+	var r_wrist_skel: Vector3 = HandPoseIK.compute_wrist_target(true, r_grip_skel, r_want_rot)
+
+	var l_want_rot: Quaternion
+	var l_wrist_skel: Vector3
+	if two_hand and is_instance_valid(_op_l_grip):
+		var l_off_w: Vector3 = grip_spec.get("l_offset", Vector3.ZERO) as Vector3
+		var l_fwd_skel: Vector3 = _lobby_wpn_dir_to_skel(grip_spec.get("l_fwd", Vector3(0.58, 0.14, -0.80)) as Vector3)
+		var l_palm_skel: Vector3 = _lobby_wpn_dir_to_skel(grip_spec.get("l_palm", Vector3(0.46, 0.86, 0.22)) as Vector3)
+		var l_grip_skel: Vector3 = _lobby_wpn_point_to_skel(_op_l_grip, l_off_w)
+		l_want_rot = HandPoseIK.compute_hand_global_rot(false, l_fwd_skel, l_palm_skel)
+		l_wrist_skel = HandPoseIK.compute_wrist_target(false, l_grip_skel, l_want_rot)
+	else:
+		l_want_rot = HandPoseIK.compute_hand_global_rot(false, Vector3(0.08, -0.96, 0.24), Vector3(-0.96, -0.10, 0.24))
+		l_wrist_skel = Vector3(0.28, 0.96, 0.12)
+
+	# Read parent/shoulder poses before writing either arm
+	var r_p_rot: Quaternion = _op_skel.get_bone_global_pose(rp_idx).basis.get_rotation_quaternion().normalized()
+	var r_sh_pos: Vector3 = _op_skel.get_bone_global_pose(ru_idx).origin
+	var l_p_rot: Quaternion = _op_skel.get_bone_global_pose(lp_idx).basis.get_rotation_quaternion().normalized()
+	var l_sh_pos: Vector3 = _op_skel.get_bone_global_pose(lu_idx).origin
+
+	HandPoseIK.solve_arm_and_hand_ik(
+		_op_skel, ru_idx, rf_idx, rh_idx, r_p_rot, r_sh_pos,
+		float(_op_arm_lengths.get("R1", 0.29)), float(_op_arm_lengths.get("R2", 0.29)),
+		_op_arm_rest_rots["RightArm"] as Quaternion, _op_arm_rest_rots["RightForeArm"] as Quaternion,
+		_op_arm_child_dirs.get("RightArm", Vector3.UP) as Vector3, _op_arm_child_dirs.get("RightForeArm", Vector3.UP) as Vector3,
+		r_wrist_skel, Vector3(-0.74, -0.66, -0.26), r_want_rot
+	)
+	HandPoseIK.solve_arm_and_hand_ik(
+		_op_skel, lu_idx, lf_idx, lh_idx, l_p_rot, l_sh_pos,
+		float(_op_arm_lengths.get("L1", 0.29)), float(_op_arm_lengths.get("L2", 0.29)),
+		_op_arm_rest_rots["LeftArm"] as Quaternion, _op_arm_rest_rots["LeftForeArm"] as Quaternion,
+		_op_arm_child_dirs.get("LeftArm", Vector3.UP) as Vector3, _op_arm_child_dirs.get("LeftForeArm", Vector3.UP) as Vector3,
+		l_wrist_skel, Vector3(0.72, -0.66, -0.24), l_want_rot
+	)
 
 func _attach_showcase_weapon(w_id: String) -> void:
 	if is_instance_valid(_op_weapon):
 		_op_weapon.queue_free()
 		_op_weapon = null
+	_op_r_grip = null
+	_op_l_grip = null
+	_op_showcase_wid = w_id
 	var wd: Dictionary = WeaponDB.get_weapon(w_id)
 	var path: String = str(wd.get("model", ""))
 	if path.is_empty() or not ResourceLoader.exists(path):
@@ -618,19 +713,21 @@ func _attach_showcase_weapon(w_id: String) -> void:
 			elif mat.albedo_texture == null:
 				SkinVisuals.apply_surface_detail(mat, "gunmetal" if (n.contains("receiver") or n.contains("barrel") or n.contains("slide") or n.contains("blade")) else "polymer", 3.5)
 			mi.set_surface_override_material(si, mat)
-	# Positioned naturally across chest in operator's hands (facing +Z toward camera)
-	var is_pistol: bool = str(wd.get("slot", "")) == "secondary" or w_id == "knife"
-	if is_pistol:
-		inst.position = Vector3(-0.03, 1.12 if _showcase_team == 0 else 1.09, 0.30)
-		inst.rotation_degrees = Vector3(8.0, -145.0, -4.0)
-		inst.scale = Vector3.ONE * 1.02
-	else:
-		inst.position = Vector3(0.02, 1.15 if _showcase_team == 0 else 1.12, 0.30)
-		inst.rotation_degrees = Vector3(6.0, -108.0, -4.0)
-		inst.scale = Vector3.ONE * 0.90
+	var show_spec: Dictionary = HandPoseIK.get_lobby_showcase_spec(w_id, _showcase_team)
+	var grip_spec: Dictionary = HandPoseIK.get_weapon_grip_spec(w_id)
+	inst.position = show_spec.get("pos", Vector3(-0.02, 1.13, 0.34)) as Vector3
+	inst.rotation_degrees = show_spec.get("rot_deg", Vector3(8.0, -98.0, -5.0)) as Vector3
+	inst.scale = Vector3.ONE * float(show_spec.get("scale", 0.88))
 	_op_wpn_base_pos = inst.position
 	_op_pivot.add_child(inst)
 	_op_weapon = inst
+	_op_r_grip = inst.find_child("RightGripPoint", true, false) as Node3D
+	_op_l_grip = inst.find_child("LeftGripPoint", true, false) as Node3D
+	if is_instance_valid(_op_skel):
+		var two_hand: bool = bool(show_spec.get("two_hand", true))
+		HandPoseIK.apply_hand_fingers(_op_skel, _op_fingers_r, str(grip_spec.get("r_preset", "trigger_grip")))
+		HandPoseIK.apply_hand_fingers(_op_skel, _op_fingers_l, str(grip_spec.get("l_preset", "cradle_grip")) if two_hand else "relaxed")
+		_solve_lobby_hand_ik()
 
 # ------------------------------------------------------------------------------
 # UI ROOT, SIDEBAR & TOAST
@@ -754,7 +851,7 @@ func _build_sidebar() -> void:
 	gap2.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(gap2)
 
-	var ver: Label = UITheme.make_label("v0.31", 10, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, false)
+	var ver: Label = UITheme.make_label("v0.32", 10, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, false)
 	ver.custom_minimum_size = Vector2(0, 24)
 	col.add_child(ver)
 
@@ -3467,20 +3564,20 @@ func _rebuild_chat_view() -> void:
 		UITheme.apply_lite_glass(item, UITheme.SO2_CARD, UITheme.SO2_ACCENT, 3, 1, 10)
 		var iv := VBoxContainer.new()
 		iv.add_theme_constant_override("separation", 3)
-		iv.add_child(UITheme.make_label("STRIKE FLAME v0.31.0", 14, Color.WHITE))
-		iv.add_child(UITheme.make_label("Ses yenilemesi, canlı lobi, sosyal & klan temeli, pro ayarlar", 11, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_LEFT, false))
+		iv.add_child(UITheme.make_label("STRIKE FLAME v0.32.0", 14, Color.WHITE))
+		iv.add_child(UITheme.make_label("HandPoseIK silah tutuşu ve 13 silahlık şarjör animasyon yenilemesi", 11, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_LEFT, false))
 		item.add_child(iv)
 		_chat_list_host.add_child(item)
 
 		_chat_detail_host.alignment = BoxContainer.ALIGNMENT_BEGIN
-		_chat_detail_host.add_child(UITheme.make_label("SİSTEM BİLDİRİMİ  •  v0.31.0", 20, UITheme.SO2_ACCENT))
+		_chat_detail_host.add_child(UITheme.make_label("SİSTEM BİLDİRİMİ  •  v0.32.0", 20, UITheme.SO2_ACCENT))
 		_chat_detail_host.add_child(_make_divider())
 		var note: Label = UITheme.make_label(
-			"• Tüm 12 silah ateş sesi gerçek CC0 kayıtlardan <1ms başlangıçla yeniden üretildi; UI sesleri CS2/SO2 dokunsal cam/karbon tıklamalarına geçirildi.\n" +
-			"• 20 sn stereo lobi müziği, yenilenmiş raunt/çatışma efektleri ve EQ6/Compressor ses profilleri eklendi.\n" +
-			"• Canlı 3D lobi sahnesi: nefes alan operatör, metal podyum, yumuşak zemin ışıması, kamera salınımı ve yumuşak sayfa geçişleri.\n" +
-			"• Arkadaşlar & Parti çekmecesi, 5 yuvalı parti şeridi, Profil & Kariyer modalı ve 4 sekmeli Klan Merkezi (yerel kalıcı temel).\n" +
-			"• Detaylı 5 sekmeli Ayarlar stüdyosu: 11 yeni oynanış/ses/bulanıklık/görünüm ayarı ve 5 butonlu canlı ses test paneli.",
+			"• Lobi operatörü, birinci şahıs kolları ve botlar ortak HandPoseIK (2 kemikli IK + %55 ön kol burgu paylaşımı) sistemine geçirildi.\n" +
+			"• Metakarpalları ezmeden çalışan parmak pozlama profilleri (tetik, kundak, dikey tutamak, bıçak, serbest) eklendi.\n" +
+			"• Ana menüde ve botlarda silahlar göğüs/kol içinden geçmeyecek şekilde öne alındı; nefes sırasında eller kabzaya kilitleniyor.\n" +
+			"• 13 silahın şarjör değişimi 5 özel koreografiye yükseltildi; ak47/m4a4/m4a1_s şarjör merkezi ve sağ/sol sürgü elleri düzeltildi.\n" +
+			"• Nova pompalısına görünür kırmızı-pirinç 12 kalibre fişek doldurma animasyonu eklendi.",
 			14, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, false
 		)
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD

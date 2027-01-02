@@ -2439,6 +2439,96 @@ func _run() -> void:
 	pl31.queue_free()
 	await process_frame
 
+	# v0.32.0 checks: HandPoseIK math, metacarpal skip, 13-weapon equip/reload/cancel, lobby IK
+	var hp32: GDScript = load("res://scripts/player/hand_pose_ik.gd") as GDScript
+	var rb32: Basis = hp32.call("local_hand_basis", true) as Basis
+	var lb32: Basis = hp32.call("local_hand_basis", false) as Basis
+	_check(rb32.determinant() > 0.99 and lb32.determinant() > 0.99, "HandPoseIK local hand bases are right-handed (det > 0.99)")
+	var rq32: Quaternion = hp32.call("compute_hand_global_rot", true, Vector3.FORWARD, Vector3.LEFT) as Quaternion
+	var wt32: Vector3 = hp32.call("compute_wrist_target", true, Vector3.ZERO, rq32) as Vector3
+	_check(rq32.is_finite() and wt32.length() > 0.05, "HandPoseIK wrist target offsets behind grip point (%.3fm)" % wt32.length())
+
+	var wr32: Node3D = wr_test_scr.new() as Node3D
+	root.add_child(wr32)
+	await process_frame
+	wr32.call("set_team", 0)
+	var wr32_sk: Skeleton3D = wr32.get("_arms_skel") as Skeleton3D
+	var meta_found32: bool = false
+	if is_instance_valid(wr32_sk):
+		var meta_set32: Dictionary = {}
+		for hn32 in ["LeftHand", "RightHand"]:
+			var hi32: int = wr32_sk.find_bone(hn32)
+			if hi32 >= 0:
+				for mc32 in wr32_sk.get_bone_children(hi32):
+					meta_set32[int(mc32)] = true
+		for fd32_raw in [wr32.get("_fingers_l") as Dictionary, wr32.get("_fingers_r") as Dictionary]:
+			for grp32 in ["thumb", "index", "other"]:
+				for item32_raw in (fd32_raw.get(grp32, []) as Array):
+					var bi32: int = int((item32_raw as Dictionary)["idx"])
+					if meta_set32.has(bi32):
+						meta_found32 = true
+	_check(not meta_found32, "HandPoseIK.collect_hand_fingers skips all depth-0 metacarpals")
+
+	var all_w32_ok: bool = true
+	var ak_m4_mag_ok: bool = true
+	for w_id32 in weapons.keys():
+		wr32.call("equip", str(w_id32))
+		wr32.call("update_motion", 0.016, 0.0, 0.0, true, false, false, false)
+		if is_instance_valid(wr32_sk):
+			for bn32 in ["RightArm", "RightForeArm", "RightHand", "LeftArm", "LeftForeArm", "LeftHand"]:
+				var idx32: int = wr32_sk.find_bone(bn32)
+				if idx32 < 0 or not wr32_sk.get_bone_pose_rotation(idx32).is_finite():
+					all_w32_ok = false
+		if str(w_id32) in ["ak47", "m4a4", "m4a1_s"]:
+			var mc_v32: Vector3 = wr32.get("_mag_mesh_center_local") as Vector3
+			if mc_v32.length() < 0.05:
+				ak_m4_mag_ok = false
+	_check(all_w32_ok, "WeaponRig equips all %d weapons with finite 6-bone arm/hand poses" % weapons.size())
+	_check(ak_m4_mag_ok, "WeaponRig computes non-zero _mag_mesh_center_local for baked-origin mags (ak47/m4a4/m4a1_s)")
+
+	var reload_restore_ok: bool = true
+	for rw32 in ["ak47", "nova"]:
+		wr32.call("equip", rw32)
+		var mag32: Node3D = wr32.get("mag_node") as Node3D
+		var sl32: Node3D = wr32.get("slide_node") as Node3D
+		var sh32: Node3D = wr32.get("_reload_shell_node") as Node3D
+		var m_base32: Vector3 = wr32.get("_mag_base") as Vector3
+		var m_rot32: Vector3 = wr32.get("_mag_base_rot") as Vector3
+		var s_base32: Vector3 = wr32.get("_slide_base") as Vector3
+		wr32.call("play_reload", 1.8, rw32, 4, true)
+		wr32.call("cancel_reload")
+		if is_instance_valid(mag32):
+			if (not mag32.visible) or (not mag32.position.is_equal_approx(m_base32)) or (not mag32.rotation.is_equal_approx(m_rot32)):
+				reload_restore_ok = false
+		if is_instance_valid(sl32) and (not sl32.position.is_equal_approx(s_base32)):
+			reload_restore_ok = false
+		if is_instance_valid(sh32) and sh32.visible:
+			reload_restore_ok = false
+	_check(reload_restore_ok, "WeaponRig cancel_reload cleanly restores mag visibility/pos/rot, slide, and hides reload shell")
+	wr32.queue_free()
+	await process_frame
+
+	if menu_ps != null:
+		var m32: Node = menu_ps.instantiate()
+		root.add_child(m32)
+		await process_frame
+		await process_frame
+		var m32_ok: bool = true
+		var m32_sk: Skeleton3D = m32.get("_op_skel") as Skeleton3D
+		for mw32 in ["ak47", "usp_s", "knife"]:
+			m32.call("_attach_showcase_weapon", mw32)
+			var op_w32: Node3D = m32.get("_op_weapon") as Node3D
+			if not is_instance_valid(op_w32) or op_w32.position.z < 0.28:
+				m32_ok = false
+			if is_instance_valid(m32_sk):
+				for mbn32 in ["RightArm", "RightForeArm", "RightHand", "LeftArm", "LeftForeArm", "LeftHand"]:
+					var midx32: int = m32_sk.find_bone(mbn32)
+					if midx32 < 0 or not m32_sk.get_bone_pose_rotation(midx32).is_finite():
+						m32_ok = false
+		_check(m32_ok, "MainMenu equips ak47/usp_s/knife clear of chest (z >= 0.28) with finite HandPoseIK arm poses")
+		m32.queue_free()
+		await process_frame
+
 	_done = true
 	if _fails > 0:
 		push_error("Smoke tests finished with %d failure(s) out of %d checks." % [_fails, _checks])

@@ -129,10 +129,8 @@ var _w_r_grip_node: Node3D = null
 var _w_l_grip_node: Node3D = null
 var _w_muzzle_node: Node3D = null
 var _arm_lengths: Dictionary = {}
-var _bot_fingers_l: Array[int] = []
-var _bot_fingers_r: Array[int] = []
-var _bot_frest_l: Array[Quaternion] = []
-var _bot_frest_r: Array[Quaternion] = []
+var _bot_fingers_l_data: Dictionary = {}
+var _bot_fingers_r_data: Dictionary = {}
 var _arm_parent_ids: Dictionary = {}
 var _arm_child_dirs: Dictionary = {}
 var _anim_lod_accum: float = 0.0
@@ -801,39 +799,21 @@ func _build_character_visual() -> void:
 			var cb: String = str(c_pair[1])
 			if _bone_ids.has(ca) and _bone_ids.has(cb):
 				_arm_child_dirs[ca] = _skeleton.get_bone_rest(int(_bone_ids[cb])).origin.normalized()
-		_bot_fingers_l.clear()
-		_bot_fingers_r.clear()
-		_bot_frest_l.clear()
-		_bot_frest_r.clear()
+		_bot_fingers_l_data.clear()
+		_bot_fingers_r_data.clear()
 		if _bone_ids.has("LeftHand"):
-			_collect_bot_fingers(int(_bone_ids["LeftHand"]), _bot_fingers_l, _bot_frest_l)
+			_bot_fingers_l_data = HandPoseIK.collect_hand_fingers(_skeleton, int(_bone_ids["LeftHand"]), false)
 		if _bone_ids.has("RightHand"):
-			_collect_bot_fingers(int(_bone_ids["RightHand"]), _bot_fingers_r, _bot_frest_r)
+			_bot_fingers_r_data = HandPoseIK.collect_hand_fingers(_skeleton, int(_bone_ids["RightHand"]), true)
 		_apply_bot_finger_grip()
 		_animate_skeleton(0.0)
 
 func _apply_bot_finger_grip() -> void:
 	if not is_instance_valid(_skeleton):
 		return
-	var grip_q_r := Quaternion(Vector3.BACK, deg_to_rad(-30.0))
-	var grip_q_l := Quaternion(Vector3.BACK, deg_to_rad(30.0))
-	for fi in range(_bot_fingers_r.size()):
-		_skeleton.set_bone_pose_rotation(_bot_fingers_r[fi], ((_bot_frest_r[fi] as Quaternion) * grip_q_r).normalized())
-	for fi in range(_bot_fingers_l.size()):
-		_skeleton.set_bone_pose_rotation(_bot_fingers_l[fi], ((_bot_frest_l[fi] as Quaternion) * grip_q_l).normalized())
-
-func _collect_bot_fingers(hand_idx: int, out_ids: Array[int], out_rests: Array[Quaternion]) -> void:
-	var stack: Array[int] = []
-	for c in _skeleton.get_bone_children(hand_idx):
-		stack.append(c)
-	while not stack.is_empty():
-		var cur: int = stack.pop_back()
-		var children: PackedInt32Array = _skeleton.get_bone_children(cur)
-		if children.size() > 0:
-			out_ids.append(cur)
-			out_rests.append(_skeleton.get_bone_rest(cur).basis.get_rotation_quaternion())
-		for c in children:
-			stack.append(c)
+	var spec: Dictionary = HandPoseIK.get_weapon_grip_spec(weapon_id)
+	HandPoseIK.apply_hand_fingers(_skeleton, _bot_fingers_r_data, str(spec.get("r_preset", "trigger_grip")))
+	HandPoseIK.apply_hand_fingers(_skeleton, _bot_fingers_l_data, str(spec.get("l_preset", "cradle_grip")))
 
 func _cache_arm_dir(bone_a: String, bone_b: String) -> void:
 	if not _bone_ids.has(bone_a) or not _bone_ids.has(bone_b):
@@ -904,6 +884,7 @@ func _equip_weapon_visual(w_id: String) -> void:
 	_w_r_grip_node = inst.find_child("RightGripPoint", true, false) as Node3D
 	_w_l_grip_node = inst.find_child("LeftGripPoint", true, false) as Node3D
 	_w_muzzle_node = inst.find_child("MuzzlePoint", true, false) as Node3D
+	_apply_bot_finger_grip()
 
 	if _shared_muzzle_quad == null:
 		_shared_muzzle_quad = QuadMesh.new()
@@ -1065,12 +1046,23 @@ func _pose_idle_leg(up_b: String, low_b: String, foot_b: String, sx: float) -> v
 	_aim_arm_chain(up_b, low_b, thigh, shin)
 	_pose_bone(foot_b, Quaternion(Vector3.RIGHT, deg_to_rad(-4.0) - deg_to_rad(14.0) * _crouch_blend))
 
-func _wpn_child_to_skel(child: Node3D) -> Vector3:
-	if not is_instance_valid(child) or not is_instance_valid(_weapon_node) or not is_instance_valid(_skeleton):
+func _wpn_child_to_skel(child: Node3D, local_off: Vector3 = Vector3.ZERO) -> Vector3:
+	if not is_instance_valid(child) or not is_instance_valid(_weapon_node) or not is_instance_valid(_skeleton) or not is_instance_valid(_visual_root):
 		return Vector3.ZERO
 	# Convert child local -> _visual_root -> skeleton local (scale 0.90 + Ry(180))
-	var p_vis: Vector3 = _weapon_node.transform * child.position
+	var p_vis: Vector3 = local_off
+	var cur: Node = child
+	while cur != null and cur != _visual_root:
+		if cur is Node3D:
+			p_vis = (cur as Node3D).transform * p_vis
+		cur = cur.get_parent()
 	return Vector3(-p_vis.x / 0.90, p_vis.y / 0.90, -p_vis.z / 0.90)
+
+func _wpn_dir_to_skel(dir_w: Vector3) -> Vector3:
+	if not is_instance_valid(_weapon_node):
+		return dir_w.normalized()
+	var d_vis: Vector3 = _weapon_node.basis.orthonormalized() * dir_w
+	return Vector3(-d_vis.x, d_vis.y, -d_vis.z).normalized()
 
 func _animate_skeleton(delta: float) -> void:
 	if not is_instance_valid(_skeleton):
@@ -1206,8 +1198,8 @@ func _animate_skeleton(delta: float) -> void:
 		var sp_vis := Vector3(-sp_g.origin.x * 0.90, sp_g.origin.y * 0.90, -sp_g.origin.z * 0.90)
 		var is_pistol: bool = weapon_id in ["usp_s", "glock_18", "desert_eagle"]
 		var is_knife: bool = weapon_id == "knife"
-		var aim_off: Vector3 = Vector3(0.08, 0.06, -0.34) if is_pistol else (Vector3(0.14, -0.02, -0.26) if is_knife else Vector3(0.08, 0.04, -0.28))
-		var carry_off: Vector3 = Vector3(0.06, -0.04, -0.26) if is_pistol else Vector3(0.04, -0.06, -0.25)
+		var aim_off: Vector3 = Vector3(0.08, 0.06, -0.38) if is_pistol else (Vector3(0.14, -0.02, -0.30) if is_knife else Vector3(0.08, 0.04, -0.35))
+		var carry_off: Vector3 = Vector3(0.06, -0.04, -0.32) if is_pistol else Vector3(0.04, -0.06, -0.32)
 		var w_bob: Vector3 = Vector3(cos(_gait) * 0.014, absf(sin(_gait)) * 0.018, 0.0) * run_factor
 		var rec_kick: Vector3 = Vector3(0.0, 0.012 * _shot_recoil, 0.065 * _shot_recoil)
 		var cur_off: Vector3 = carry_off.lerp(aim_off, _aim_blend) + w_bob + rec_kick
@@ -1220,15 +1212,44 @@ func _animate_skeleton(delta: float) -> void:
 		_weapon_node.rotation = cur_rot
 		_weapon_node.scale = Vector3.ONE * 0.90
 
-		# Solve twist-safe 2-bone IK onto exact weapon grip empties (finger grip is static & pre-posed)
-		var r_tgt_skel: Vector3 = _wpn_child_to_skel(_w_r_grip_node) if is_instance_valid(_w_r_grip_node) else Vector3(-0.08, sp_g.origin.y - 0.04, sp_g.origin.z + 0.24)
-		var l_tgt_skel: Vector3 = _wpn_child_to_skel(_w_l_grip_node) if is_instance_valid(_w_l_grip_node) else Vector3(0.08, sp_g.origin.y - 0.06, sp_g.origin.z + 0.34)
-		if is_knife:
-			l_tgt_skel = Vector3(0.24, sp_g.origin.y - 0.16, sp_g.origin.z + 0.18)
-		if has_r_ik:
-			_solve_bot_arm_ik("RightArm", "RightForeArm", "R1", "R2", r_p_rot, r_sh_pos, r_tgt_skel, Vector3(-0.74, -0.62, -0.28))
-		if has_l_ik:
-			_solve_bot_arm_ik("LeftArm", "LeftForeArm", "L1", "L2", l_p_rot, l_sh_pos, l_tgt_skel, Vector3(0.68, -0.64, -0.22))
+		# Solve palm-oriented twist-safe 2-bone IK onto exact weapon grip empties
+		var grip_spec: Dictionary = HandPoseIK.get_weapon_grip_spec(weapon_id)
+		var r_off_w: Vector3 = grip_spec.get("r_offset", Vector3.ZERO) as Vector3
+		var l_off_w: Vector3 = grip_spec.get("l_offset", Vector3.ZERO) as Vector3
+		var r_tgt_skel: Vector3 = _wpn_child_to_skel(_w_r_grip_node, r_off_w) if is_instance_valid(_w_r_grip_node) else Vector3(-0.08, sp_g.origin.y - 0.04, sp_g.origin.z + 0.30)
+		var r_fwd_skel: Vector3 = _wpn_dir_to_skel(grip_spec.get("r_fwd", Vector3(-0.24, -0.22, -0.94)) as Vector3)
+		var r_palm_skel: Vector3 = _wpn_dir_to_skel(grip_spec.get("r_palm", Vector3(-0.94, 0.08, -0.32)) as Vector3)
+		var r_want_rot: Quaternion = HandPoseIK.compute_hand_global_rot(true, r_fwd_skel, r_palm_skel)
+		var r_wrist_skel: Vector3 = HandPoseIK.compute_wrist_target(true, r_tgt_skel, r_want_rot)
+
+		var l_want_rot: Quaternion
+		var l_wrist_skel: Vector3
+		if is_knife or not bool(grip_spec.get("two_hand", true)):
+			l_want_rot = HandPoseIK.compute_hand_global_rot(false, Vector3(0.08, -0.96, 0.24), Vector3(-0.96, -0.10, 0.24))
+			l_wrist_skel = Vector3(0.26, sp_g.origin.y - 0.16, sp_g.origin.z + 0.14)
+		else:
+			var l_tgt_skel: Vector3 = _wpn_child_to_skel(_w_l_grip_node, l_off_w) if is_instance_valid(_w_l_grip_node) else Vector3(0.08, sp_g.origin.y - 0.06, sp_g.origin.z + 0.38)
+			var l_fwd_skel: Vector3 = _wpn_dir_to_skel(grip_spec.get("l_fwd", Vector3(0.58, 0.14, -0.80)) as Vector3)
+			var l_palm_skel: Vector3 = _wpn_dir_to_skel(grip_spec.get("l_palm", Vector3(0.46, 0.86, 0.22)) as Vector3)
+			l_want_rot = HandPoseIK.compute_hand_global_rot(false, l_fwd_skel, l_palm_skel)
+			l_wrist_skel = HandPoseIK.compute_wrist_target(false, l_tgt_skel, l_want_rot)
+
+		if has_r_ik and _bone_ids.has("RightForeArm") and _bone_ids.has("RightHand"):
+			HandPoseIK.solve_arm_and_hand_ik(
+				_skeleton, int(_bone_ids["RightArm"]), int(_bone_ids["RightForeArm"]), int(_bone_ids["RightHand"]),
+				r_p_rot, r_sh_pos, float(_arm_lengths.get("R1", 0.29)), float(_arm_lengths.get("R2", 0.29)),
+				_bone_rest_rots["RightArm"] as Quaternion, _bone_rest_rots["RightForeArm"] as Quaternion,
+				_arm_child_dirs.get("RightArm", Vector3.UP) as Vector3, _arm_child_dirs.get("RightForeArm", Vector3.UP) as Vector3,
+				r_wrist_skel, Vector3(-0.74, -0.62, -0.28), r_want_rot
+			)
+		if has_l_ik and _bone_ids.has("LeftForeArm") and _bone_ids.has("LeftHand"):
+			HandPoseIK.solve_arm_and_hand_ik(
+				_skeleton, int(_bone_ids["LeftArm"]), int(_bone_ids["LeftForeArm"]), int(_bone_ids["LeftHand"]),
+				l_p_rot, l_sh_pos, float(_arm_lengths.get("L1", 0.29)), float(_arm_lengths.get("L2", 0.29)),
+				_bone_rest_rots["LeftArm"] as Quaternion, _bone_rest_rots["LeftForeArm"] as Quaternion,
+				_arm_child_dirs.get("LeftArm", Vector3.UP) as Vector3, _arm_child_dirs.get("LeftForeArm", Vector3.UP) as Vector3,
+				l_wrist_skel, Vector3(0.68, -0.64, -0.22), l_want_rot
+			)
 
 		if is_instance_valid(_muzzle_flash) and is_instance_valid(_w_muzzle_node):
 			_muzzle_flash.position = _weapon_node.transform * _w_muzzle_node.position
