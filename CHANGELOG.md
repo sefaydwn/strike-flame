@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.25.0
+
+- Bomba seçme akışı düzeltildi ve CS2/Standoff 2 standardına taşındı: bomba seçildiğinde (çarktan veya alt bardaki bomba simgesinden) silah gizlenir ve seçili bomba (`HE`, `Flaş`, `Sis`, alevli `Molotov`) doğrudan ele gelir.
+- Çift fırlatma mekaniği ve yörünge önizlemesi eklendi: **ATEŞ** tuşuna basılı tutup bırakınca güçlü/uzun overhand fırlatma (yeşil yay, `21.8 m/s`), **NİŞAN** tuşuna basılı tutup bırakınca kısa underhand bırakma (sarı yay, `11.2 m/s`); hava sürtünmesi (`linear_damp = 0`) kaldırıldı, pim çekme ve savurma animasyonları eklendi.
+- `M4A1-S` ve `USP-S` için animasyonlu **sökülebilir susturucu** eklendi (`SUSTURUCULU` ↔ `SUSTURUCUSUZ`); namlu ucu parçası gizlenip açılır, ses ve yayılım dinamik değişir.
+
 ## 0.24.0
 
 - Ayrı `Music` ve `Ambience` ses veriyolları (`default_bus_layout.tres`) ve `Müzik Seviyesi` ayar sürgüsü (Ana Menü & Duraklat) eklendi.

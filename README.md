@@ -2,14 +2,15 @@
 
 Godot 4.5.1 (GL Compatibility) ile Android için geliştirilmiş, çevrimdışı çalışan **CS2 / Standoff 2** tarzı taktiksel 3D FPS oyunu.
 
-## Öne Çıkan Özellikler (`v0.24.0`)
+## Öne Çıkan Özellikler (`v0.25.0`)
 - **5 Kullanıcı Sağlanan 3D Harita (Mod Kategorili):**
   - **5v5 Rekabetçi:** `Sandstone` *(varsayılan — düzeltilmiş CT/T doğuşları)*, `Sakura`.
   - **2v2 Yoldaş (Tek Bölge):** `Dust II Short`, `Stornig`.
   - **Antrenman Poligonu:** `Poligon` *(sınırsız cephane, kilitli \$16000 bütçe, otomatik yenilenen 5 hedef)*.
   - Düşük kaliteli `CS Office` ve `Nuke` haritaları `v0.23.0`'da kaldırıldı; eski prosedürel haritalar (`dust2`, `inferno`, `vertigo`) `v0.11.0`'da kaldırılmıştı.
+- **Gerçekçi El Bombası Kuşanma & Çift Fırlatma (`AT` / `KISA`):** Bomba seçildiğinde silah kılıfa alınır ve seçili bomba (`HE`, `Flaş`, `Sis`, **alevli Molotov**) elde görünür; **ATEŞ** tuşuyla uzun/yüksek overhand fırlatma (yeşil yörünge), **NİŞAN** tuşuyla kısa underhand bırakma (sarı yörünge) ve pim çekme/savurma animasyonları aktif.
+- **Sökülebilir Susturucu (`M4A1-S` & `USP-S`):** İkincil/nişan tuşuyla susturucuyu animasyonlu söküp takma (`SUSTURUCULU` ↔ `SUSTURUCUSUZ`), dinamik ses/yayılım ve namlu görünümü değişimi.
 - **Taktiksel Ses Atmosferi & Telsiz Sesleri:** Ayrı `Music` ve `Ambience` ses veriyolları, lobi döngü müziği, raunt başlangıcı ve 10 saniyelik C4 gerilim müziği, haritaya göre dış/iç mekan ortam sesi, VHF telsiz uyarı sesleri (`radio_roger` / `radio_alert`) ve Ayarlar'da `Müzik Seviyesi` sürgüsü.
-- **1. Şahıs El Bombası, Alevli Molotov & C4 Görünümleri:** Bomba nişan alırken elde renk kodlu bomba modeli ve pim tutma animasyonu; **Molotov** için amber cam şişe, bez fitil ve titreşen alev görünümü; C4 kurarken/imha ederken elde `C4` tuşlama ve kablo animasyonu.
 - **3'lü Seri Atış Modu (`Glock-18` & `FAMAS`):** Nişan / ikincil ateş tuşuyla `TEK/OTO` ↔ `3'LÜ SERİ` geçişi ve HUD silah etiketinde altın renkli mod rozeti.
 - **Çoklu Dünya-Takipli Hasar Göstergesi & Dokunsal Titreşim:** Aynı anda 4 farklı saldırgan yönünü oyuncu döndükçe gerçek zamanlı takip eden yay + ok göstergeleri ve mobil titreşim desteği (*Ayarlar → Kontroller → Dokunsal Titreşim*).
 - **Takım Seçimi & Eşit Dağıtım (`CT • SAS` / `T • PHOENIX` / Otomatik):** Maç başında ve Duraklat menüsünde CS2/Standoff 2 kurallarına uygun eşit takım dengesi (`5v5` / `2v2`, maks. fark `1`).

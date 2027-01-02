@@ -107,7 +107,10 @@ var _planting: bool = false
 var _prev_slot: String = "secondary"
 var _cooking_grenade: bool = false
 var _grenade_armed: bool = false
+var _grenade_pullback: bool = false
+var _grenade_underhand: bool = false
 var _nade_arc_dots: Array[MeshInstance3D] = []
+var _nade_arc_mat: StandardMaterial3D = null
 var _can_plant_here := false
 var _can_defuse_here := false
 var _near_weapon_name: String = ""
@@ -117,9 +120,56 @@ var _smooth_look_buf := Vector2.ZERO
 var _stair_eye_offset: float = 0.0
 var _eye_target_y: float = STAND_EYE
 var _burst_modes: Dictionary = {}
+var _suppressor_detached: Dictionary = {}
 var _burst_remaining: int = 0
 var _burst_timer: float = 0.0
 var _burst_weapon_id: String = ""
+
+static func compute_grenade_throw_velocity(cam_basis: Basis, player_vel: Vector3, underhand: bool = false) -> Vector3:
+	var fwd: Vector3 = -cam_basis.z
+	var speed: float = 11.2 if underhand else 21.8
+	var up_boost: float = 3.6 if underhand else 5.2
+	var vel_inherit: float = 0.30 if underhand else 0.45
+	return fwd * speed + Vector3.UP * up_boost + player_vel * vel_inherit
+
+func is_holding_grenade() -> bool:
+	return _grenade_armed
+
+func get_held_grenade_name() -> String:
+	match selected_grenade:
+		"he_grenade":
+			return "EL BOMBASI"
+		"flashbang":
+			return "FLAŞ BOMBASI"
+		"smoke_grenade":
+			return "SİS BOMBASI"
+		"molotov":
+			return "MOLOTOV"
+	return "BOMBA"
+
+func is_weapon_suppressed(w_id: String = "") -> bool:
+	var wid: String = active_weapon_id() if w_id.is_empty() else w_id
+	var w: Dictionary = WeaponDB.get_weapon(wid)
+	if not bool(w.get("suppressed", false)):
+		return false
+	if WeaponDB.has_detachable_suppressor(wid) and bool(_suppressor_detached.get(wid, false)):
+		return false
+	return true
+
+func toggle_suppressor() -> bool:
+	var w_id: String = active_weapon_id()
+	if not WeaponDB.has_detachable_suppressor(w_id) or _reloading or _grenade_armed:
+		return false
+	var next_detached: bool = not bool(_suppressor_detached.get(w_id, false))
+	_suppressor_detached[w_id] = next_detached
+	var attached: bool = not next_detached
+	if is_instance_valid(weapon_rig):
+		weapon_rig.set_suppressor_attached(attached, true)
+	_cooldown = 0.42
+	AudioManager.play_2d("weapon_draw", -4.0, 0.06)
+	var a: Array = ammo_map.get(w_id, [0, 0])
+	weapon_state_changed.emit(w_id, int(a[0]), int(a[1]), _scope_level, _reloading)
+	return attached
 
 func is_burst_enabled(w_id: String = "") -> bool:
 	var wid: String = active_weapon_id() if w_id.is_empty() else w_id
@@ -127,12 +177,14 @@ func is_burst_enabled(w_id: String = "") -> bool:
 
 func get_fire_mode_label(w_id: String = "") -> String:
 	var wid: String = active_weapon_id() if w_id.is_empty() else w_id
-	if not WeaponDB.supports_burst(wid):
-		return ""
-	if is_burst_enabled(wid):
-		return "3'LÜ SERİ"
-	var w: Dictionary = WeaponDB.get_weapon(wid)
-	return "OTO" if bool(w.get("auto", false)) else "TEK"
+	if WeaponDB.supports_burst(wid):
+		if is_burst_enabled(wid):
+			return "3'LÜ SERİ"
+		var w: Dictionary = WeaponDB.get_weapon(wid)
+		return "OTO" if bool(w.get("auto", false)) else "TEK"
+	if WeaponDB.has_detachable_suppressor(wid):
+		return "SUSTURUCULU" if is_weapon_suppressed(wid) else "SUSTURUCUSUZ"
+	return ""
 
 func toggle_burst_mode() -> bool:
 	var w_id: String = active_weapon_id()
@@ -304,6 +356,9 @@ func reset_for_round(spawn_pos: Vector3, yaw: float, keep_gear: bool, starter_pi
 	_planting = false
 	_burst_remaining = 0
 	_burst_timer = 0.0
+	_grenade_armed = false
+	_grenade_pullback = false
+	_grenade_underhand = false
 	if is_instance_valid(weapon_rig):
 		weapon_rig.clear_utility(false)
 	_prev_slot = "secondary"
@@ -358,6 +413,11 @@ func _equip_slot(slot: String) -> void:
 	_cancel_reload()
 	_burst_remaining = 0
 	_burst_timer = 0.0
+	_grenade_armed = false
+	_grenade_pullback = false
+	_grenade_underhand = false
+	_cooking_grenade = false
+	_hide_nade_arc()
 	_scope_level = 0
 	_ads_active = false
 	_spray_index = 0
@@ -365,12 +425,17 @@ func _equip_slot(slot: String) -> void:
 	if not ammo_map.has(w_id):
 		_init_ammo(w_id)
 	weapon_rig.equip(w_id)
+	weapon_rig.set_suppressor_attached(is_weapon_suppressed(w_id), false)
 	weapon_rig.set_ads(false)
 	var a: Array = ammo_map[w_id]
 	weapon_state_changed.emit(w_id, int(a[0]), int(a[1]), _scope_level, false)
 
 func switch_to_slot(slot: String) -> void:
-	if _spectating or slot == active_slot:
+	if _spectating:
+		return
+	if slot == active_slot:
+		if _grenade_armed:
+			disarm_grenade(true)
 		return
 	if str(owned_slots.get(slot, "")).is_empty():
 		return
@@ -383,6 +448,9 @@ func switch_to_slot(slot: String) -> void:
 func quick_switch() -> bool:
 	if _spectating:
 		return false
+	if _grenade_armed:
+		disarm_grenade(true)
+		return true
 	var target: String = ""
 	if not _prev_slot.is_empty() and _prev_slot != active_slot and not str(owned_slots.get(_prev_slot, "")).is_empty():
 		target = _prev_slot
@@ -406,19 +474,19 @@ static func is_knife_backstab(target_fwd: Vector3, attack_dir: Vector3) -> bool:
 func _ensure_nade_arc() -> void:
 	if not _nade_arc_dots.is_empty():
 		return
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(0.24, 0.91, 0.60, 0.85)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_nade_arc_mat = StandardMaterial3D.new()
+	_nade_arc_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_nade_arc_mat.albedo_color = Color(0.24, 0.91, 0.60, 0.88)
+	_nade_arc_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	var sm := SphereMesh.new()
 	sm.radius = 0.045
 	sm.height = 0.09
 	sm.radial_segments = 8
 	sm.rings = 4
-	for _i in range(16):
+	for _i in range(20):
 		var mi := MeshInstance3D.new()
 		mi.mesh = sm
-		mi.material_override = mat
+		mi.material_override = _nade_arc_mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.top_level = true
 		mi.visible = false
@@ -431,52 +499,40 @@ func _hide_nade_arc() -> void:
 			dot.visible = false
 
 func cancel_grenade_aim() -> void:
-	var was_cooking: bool = _cooking_grenade
-	_cooking_grenade = false
-	_hide_nade_arc()
-	if was_cooking and is_instance_valid(weapon_rig) and not _planting and not _defusing:
-		weapon_rig.clear_utility(true)
+	if _grenade_pullback or _cooking_grenade:
+		_grenade_pullback = false
+		_cooking_grenade = false
+		_grenade_underhand = false
+		_hide_nade_arc()
+		if is_instance_valid(weapon_rig):
+			weapon_rig.set_grenade_pullback(false)
 
 func set_grenade_aiming(active: bool) -> void:
 	if active:
-		_grenade_armed = false
 		if _spectating or _planting or _defusing:
 			return
-		if int(grenades.get(selected_grenade, 0)) <= 0:
-			var found: bool = false
-			for k in ["he_grenade", "flashbang", "smoke_grenade", "molotov"]:
-				if int(grenades.get(k, 0)) > 0:
-					selected_grenade = k
-					found = true
-					break
-			if not found:
+		var pick_id: String = selected_grenade
+		if int(grenades.get(pick_id, 0)) <= 0:
+			var avail: Array[String] = get_available_grenades()
+			if avail.is_empty():
 				return
-		_cancel_reload()
-		_burst_remaining = 0
-		_burst_timer = 0.0
-		_scope_level = 0
-		_ads_active = false
-		if is_instance_valid(weapon_rig):
-			weapon_rig.set_ads(false)
-			weapon_rig.show_utility(selected_grenade)
-		_cooking_grenade = true
-		_ensure_nade_arc()
-		AudioManager.play_2d("grenade_pin", -7.0, 0.04)
+			pick_id = avail[0]
+		if arm_grenade(pick_id):
+			begin_grenade_throw(false)
 	else:
-		if _cooking_grenade:
-			_cooking_grenade = false
-			_hide_nade_arc()
-			throw_grenade()
+		release_grenade_throw()
 
 func _update_grenade_arc() -> void:
 	if not _cooking_grenade or not is_instance_valid(camera) or get_world_3d() == null:
 		_hide_nade_arc()
 		return
 	_ensure_nade_arc()
-	var pos: Vector3 = camera.global_position - camera.global_basis.z * 0.6
-	var vel: Vector3 = -camera.global_basis.z * 14.5 + Vector3.UP * 4.0 + velocity * 0.25
+	if _nade_arc_mat != null:
+		_nade_arc_mat.albedo_color = Color(1.0, 0.80, 0.28, 0.88) if _grenade_underhand else Color(0.24, 0.91, 0.60, 0.88)
+	var pos: Vector3 = camera.global_position - camera.global_basis.z * 0.55 - Vector3.UP * 0.05
+	var vel: Vector3 = compute_grenade_throw_velocity(camera.global_basis, velocity, _grenade_underhand)
 	var g: float = float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
-	var dt: float = 0.065
+	var dt: float = 0.055
 	var sp: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
 	var hit_stopped: bool = false
 	for i in range(_nade_arc_dots.size()):
@@ -590,6 +646,16 @@ func get_reload_progress() -> float:
 	return clampf(_reload_elapsed / _reload_duration, 0.0, 1.0)
 
 func cycle_grenade() -> String:
+	var avail: Array[String] = get_available_grenades()
+	if avail.is_empty():
+		return selected_grenade
+	if not _grenade_armed:
+		var pick: String = selected_grenade if int(grenades.get(selected_grenade, 0)) > 0 else avail[0]
+		arm_grenade(pick)
+		return selected_grenade
+	if avail.size() == 1:
+		disarm_grenade(true)
+		return selected_grenade
 	var order: Array[String] = ["he_grenade", "flashbang", "smoke_grenade", "molotov"]
 	var cur_idx: int = order.find(selected_grenade)
 	if cur_idx < 0:
@@ -597,9 +663,7 @@ func cycle_grenade() -> String:
 	for i in range(1, order.size() + 1):
 		var cand: String = order[(cur_idx + i) % order.size()]
 		if int(grenades.get(cand, 0)) > 0:
-			selected_grenade = cand
-			_grenade_armed = false
-			AudioManager.play_2d("ui_click", -6.0, 0.05)
+			arm_grenade(cand)
 			return selected_grenade
 	return selected_grenade
 
@@ -612,6 +676,8 @@ func _try_knife_heavy() -> void:
 	_try_fire(true)
 
 func toggle_scope() -> void:
+	if _grenade_armed:
+		return
 	var w_id: String = active_weapon_id()
 	if _reloading:
 		return
@@ -620,6 +686,9 @@ func toggle_scope() -> void:
 		return
 	if WeaponDB.supports_burst(w_id):
 		toggle_burst_mode()
+		return
+	if WeaponDB.has_detachable_suppressor(w_id):
+		toggle_suppressor()
 		return
 	var w := WeaponDB.get_weapon(w_id)
 	if bool(w.get("scope", false)):
@@ -644,6 +713,8 @@ func start_inspect() -> void:
 func start_reload() -> void:
 	if _spectating or _reloading or active_slot == "knife":
 		return
+	if _grenade_armed:
+		disarm_grenade(false)
 	var w_id := active_weapon_id()
 	var w := WeaponDB.get_weapon(w_id)
 	var a: Array = ammo_map.get(w_id, [0, 0])
@@ -819,40 +890,119 @@ func get_available_grenades() -> Array[String]:
 func arm_grenade(grenade_id: String) -> bool:
 	if _spectating or _planting or _defusing or int(grenades.get(grenade_id, 0)) <= 0:
 		return false
+	_cancel_reload()
+	_burst_remaining = 0
+	_burst_timer = 0.0
+	_scope_level = 0
+	_ads_active = false
+	_touch_firing = false
 	selected_grenade = grenade_id
 	_grenade_armed = true
 	_cooking_grenade = false
+	_grenade_pullback = false
+	_grenade_underhand = false
 	_hide_nade_arc()
+	if is_instance_valid(weapon_rig):
+		weapon_rig.set_ads(false)
+		weapon_rig.show_utility(grenade_id)
+	AudioManager.play_2d("weapon_draw", -5.0, 0.05)
+	var w_id: String = active_weapon_id()
+	var a: Array = ammo_map.get(w_id, [0, 0])
+	weapon_state_changed.emit(w_id, int(a[0]), int(a[1]), _scope_level, _reloading)
+	return true
+
+func disarm_grenade(play_redraw: bool = true) -> void:
+	if not _grenade_armed and not _cooking_grenade and not _grenade_pullback:
+		return
+	_grenade_armed = false
+	_cooking_grenade = false
+	_grenade_pullback = false
+	_grenade_underhand = false
+	_hide_nade_arc()
+	if is_instance_valid(weapon_rig) and not _planting and not _defusing:
+		weapon_rig.set_grenade_pullback(false)
+		weapon_rig.clear_utility(play_redraw)
+	var w_id: String = active_weapon_id()
+	var a: Array = ammo_map.get(w_id, [0, 0])
+	weapon_state_changed.emit(w_id, int(a[0]), int(a[1]), _scope_level, _reloading)
+
+func begin_grenade_throw(underhand: bool = false) -> bool:
+	if not _grenade_armed or _spectating or _planting or _defusing:
+		return false
+	var throw_id: String = resolve_grenade_throw_id(selected_grenade, grenades)
+	if throw_id.is_empty():
+		disarm_grenade(true)
+		return false
+	selected_grenade = throw_id
+	_grenade_pullback = true
+	_cooking_grenade = true
+	_grenade_underhand = underhand
+	_ensure_nade_arc()
+	if is_instance_valid(weapon_rig):
+		weapon_rig.set_grenade_pullback(true, underhand)
+	AudioManager.play_2d("grenade_pin", -4.0, 0.04)
+	return true
+
+func release_grenade_throw() -> bool:
+	if not _grenade_pullback:
+		return false
+	var under: bool = _grenade_underhand
+	_grenade_pullback = false
+	_cooking_grenade = false
+	_grenade_underhand = false
+	_hide_nade_arc()
+	throw_grenade(under)
 	return true
 
 func throw_armed_grenade() -> bool:
 	if not _grenade_armed:
 		return false
-	_grenade_armed = false
-	throw_grenade()
+	_grenade_pullback = false
+	_cooking_grenade = false
+	_grenade_underhand = false
+	_hide_nade_arc()
+	throw_grenade(false)
 	return true
 
-func throw_grenade() -> void:
+func throw_grenade(underhand: bool = false) -> void:
 	if _spectating:
 		return
 	var throw_id: String = resolve_grenade_throw_id(selected_grenade, grenades)
 	if throw_id.is_empty():
-		_grenade_armed = false
+		disarm_grenade(true)
 		return
 	selected_grenade = throw_id
 	_grenade_armed = false
+	_grenade_pullback = false
+	_cooking_grenade = false
+	_grenade_underhand = false
+	_hide_nade_arc()
 	var g := GrenadeEntity.new()
 	g.kind = throw_id
 	g.owner_actor = self
 	g.owner_team = team
-	get_tree().current_scene.add_child(g)
-	g.global_position = camera.global_position - camera.global_basis.z * 0.6
-	g.linear_velocity = -camera.global_basis.z * 14.5 + Vector3.UP * 4.0 + velocity * 0.25
-	grenades[throw_id] = 0
+	var spawn_parent: Node = get_tree().current_scene if get_tree().current_scene != null else get_tree().root
+	spawn_parent.add_child(g)
+	g.global_position = camera.global_position - camera.global_basis.z * 0.55 - Vector3.UP * 0.05
+	g.linear_velocity = compute_grenade_throw_velocity(camera.global_basis, velocity, underhand)
+	g.angular_velocity = camera.global_basis.x * (9.0 if not underhand else -5.5) + Vector3(0.0, 2.5, 0.0)
+	grenades[throw_id] = maxi(int(grenades.get(throw_id, 0)) - 1, 0)
+	if int(grenades.get(selected_grenade, 0)) <= 0:
+		var rem: Array[String] = get_available_grenades()
+		if not rem.is_empty():
+			selected_grenade = rem[0]
 	if is_instance_valid(weapon_rig):
-		weapon_rig.clear_utility(true)
-	AudioManager.play_2d("grenade_pin", -4.0, 0.04)
+		if is_inside_tree():
+			weapon_rig.play_utility_throw(underhand)
+		else:
+			weapon_rig.clear_utility(false)
+	AudioManager.play_2d("knife_swing", -5.0, 0.08)
+	if is_instance_valid(GameSettings):
+		GameSettings.trigger_haptic("fire", 25)
 	health_changed.emit(health, armor, has_helmet)
+	var w_id: String = active_weapon_id()
+	var a: Array = ammo_map.get(w_id, [0, 0])
+	weapon_state_changed.emit(w_id, int(a[0]), int(a[1]), _scope_level, _reloading)
 
 func try_bomb_action(pressed: bool) -> void:
 	var mm := get_tree().get_first_node_in_group("match_manager") as MatchManager
@@ -978,7 +1128,7 @@ func _process(delta: float) -> void:
 			else:
 				_cooldown = b_cd
 	var desktop_fire: bool = (not OS.has_feature("mobile")) and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED) and Input.is_action_pressed("fire")
-	var fire_down: bool = (_touch_firing or desktop_fire) and not buy_open and not _planting and not _defusing and not _cooking_grenade
+	var fire_down: bool = (_touch_firing or desktop_fire) and not buy_open and not _planting and not _defusing and not _cooking_grenade and not _grenade_armed
 	if fire_down:
 		var cur_wid: String = active_weapon_id()
 		var w := WeaponDB.get_weapon(cur_wid)
@@ -1064,8 +1214,18 @@ func _physics_process(delta: float) -> void:
 		set_grenade_aiming(true)
 	if Input.is_action_just_released("grenade_throw"):
 		set_grenade_aiming(false)
-	if (not OS.has_feature("mobile")) and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED) and Input.is_action_just_pressed("aim"):
-		toggle_scope()
+	if (not OS.has_feature("mobile")) and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED):
+		if _grenade_armed:
+			if Input.is_action_just_pressed("fire"):
+				begin_grenade_throw(false)
+			if Input.is_action_just_released("fire"):
+				release_grenade_throw()
+			if Input.is_action_just_pressed("aim"):
+				begin_grenade_throw(true)
+			if Input.is_action_just_released("aim"):
+				release_grenade_throw()
+		elif Input.is_action_just_pressed("aim"):
+			toggle_scope()
 	if Input.is_action_just_pressed("use"):
 		try_bomb_action(true)
 	if Input.is_action_just_released("use"):
@@ -1150,12 +1310,14 @@ func _try_fire(heavy_knife: bool = false, from_burst: bool = false) -> bool:
 	_spray_reset_timer = 0.34
 
 	# Play distinct weapon sound + crisp animation
-	AudioManager.play_2d(str(w.get("sfx", "ak47")), -1.5 if bool(w.get("suppressed", false)) else 0.0, 0.032)
-	var snd_r: float = 4.5 if is_knife else (12.0 if bool(w.get("suppressed", false)) else 34.0)
+	var is_sup: bool = is_weapon_suppressed(w_id)
+	var sfx_key: String = str(w.get("sfx", "ak47")) if is_sup else str(w.get("unsuppressed_sfx", w.get("sfx", "ak47")))
+	AudioManager.play_2d(sfx_key, -1.5 if is_sup else 0.0, 0.032)
+	var snd_r: float = 4.5 if is_knife else (12.0 if is_sup else 34.0)
 	var mm_f := get_tree().get_first_node_in_group("match_manager") as MatchManager
 	if is_instance_valid(mm_f):
 		mm_f.broadcast_sound(global_position, snd_r, team, self)
-	weapon_rig.play_fire(bool(w.get("suppressed", false)), is_knife)
+	weapon_rig.play_fire(is_sup, is_knife)
 	if not is_knife and is_instance_valid(GameSettings):
 		var fire_hap: String = "fire_heavy" if (w_id in ["awp", "ssg08", "nova", "desert_eagle"]) else "fire"
 		GameSettings.trigger_haptic(fire_hap, 55)
@@ -1173,6 +1335,8 @@ func _try_fire(heavy_knife: bool = false, from_burst: bool = false) -> bool:
 		spread *= float(w.get("crouch_spread_mult", 0.6))
 	if _ads_active:
 		spread *= 0.65
+	if WeaponDB.has_detachable_suppressor(w_id) and not is_sup:
+		spread *= 1.18
 	if from_burst:
 		if w_id == "famas":
 			spread *= 0.82
@@ -1368,8 +1532,14 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, i
 		_cancel_reload()
 		_burst_remaining = 0
 		_burst_timer = 0.0
+		_grenade_armed = false
+		_grenade_pullback = false
+		_grenade_underhand = false
+		_cooking_grenade = false
+		_hide_nade_arc()
 		cancel_grenade_aim()
 		if is_instance_valid(weapon_rig):
+			weapon_rig.set_grenade_pullback(false)
 			weapon_rig.clear_utility(false)
 		_touch_firing = false
 		_scope_level = 0

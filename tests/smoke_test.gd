@@ -1898,6 +1898,53 @@ func _run() -> void:
 	burst_p.queue_free()
 	await process_frame
 
+	# v0.25.0 Equipped-in-hand grenades, dual-throw & detachable suppressor contract
+	var ov_vel: Vector3 = _pc_scr.call("compute_grenade_throw_velocity", Basis.IDENTITY, Vector3.ZERO, false) as Vector3
+	var un_vel: Vector3 = _pc_scr.call("compute_grenade_throw_velocity", Basis.IDENTITY, Vector3.ZERO, true) as Vector3
+	var ov_h: float = Vector2(ov_vel.x, ov_vel.z).length()
+	var un_h: float = Vector2(un_vel.x, un_vel.z).length()
+	_check(ov_h >= 20.0 and ov_vel.y > 4.0 and ov_h > un_h, "Overhand grenade throw velocity (%.1f) exceeds underhand (%.1f)" % [ov_h, un_h])
+	_check(bool(wdb.call("has_detachable_suppressor", "m4a1_s")) and bool(wdb.call("has_detachable_suppressor", "usp_s")), "WeaponDB marks M4A1-S and USP-S detachable suppressors")
+	_check(not bool(wdb.call("has_detachable_suppressor", "ak47")), "WeaponDB AK-47 has no detachable suppressor")
+
+	var util_p: CharacterBody3D = _pc_scr.new() as CharacterBody3D
+	root.add_child(util_p)
+	await process_frame
+	util_p.call("reset_for_round", Vector3.ZERO, 0.0, false, "usp_s", "m4a1_s")
+	var wr_u: Node3D = util_p.get("weapon_rig") as Node3D
+	# Suppressor toggle on M4A1-S
+	_check(bool(util_p.call("is_weapon_suppressed")) and str(util_p.call("get_fire_mode_label")) == "SUSTURUCULU", "M4A1-S starts suppressed")
+	var sup_nodes: Array = wr_u.get("suppressor_nodes") as Array
+	_check(sup_nodes.size() >= 1 and (sup_nodes[0] as Node3D).visible, "M4A1-S exposes visible Suppressor* nodes")
+	util_p.call("toggle_scope")
+	_check(not bool(util_p.call("is_weapon_suppressed")) and str(util_p.call("get_fire_mode_label")) == "SUSTURUCUSUZ", "M4A1-S detaches suppressor via toggle_scope")
+	_check(not (sup_nodes[0] as Node3D).visible, "M4A1-S hides Suppressor* mesh when detached")
+	util_p.call("toggle_scope")
+	_check(bool(util_p.call("is_weapon_suppressed")) and (sup_nodes[0] as Node3D).visible, "M4A1-S re-attaches suppressor cleanly")
+	# Suppressor node check on USP-S
+	util_p.call("switch_to_slot", "secondary")
+	var usp_sup: Array = wr_u.get("suppressor_nodes") as Array
+	_check(usp_sup.size() >= 1 and bool(util_p.call("is_weapon_suppressed")), "USP-S exposes Suppressor* nodes and starts suppressed")
+	util_p.call("switch_to_slot", "primary")
+	# Equipped-in-hand grenade flow
+	var g_dict: Dictionary = util_p.get("grenades") as Dictionary
+	g_dict["he_grenade"] = 1
+	g_dict["molotov"] = 1
+	_check(bool(util_p.call("arm_grenade", "he_grenade")), "arm_grenade(he_grenade) equips grenade")
+	_check(bool(util_p.call("is_holding_grenade")) and str(wr_u.call("get_utility_mode")) == "he_grenade", "Player holds HE grenade in viewmodel")
+	_check(is_instance_valid(wr_u.get("model_root")) and not (wr_u.get("model_root") as Node3D).visible, "Primary weapon hides when grenade is equipped")
+	util_p.call("cycle_grenade")
+	_check(str(wr_u.call("get_utility_mode")) == "molotov" and is_instance_valid(wr_u.get("_molotov_wick")), "cycle_grenade swaps in-hand model to Molotov")
+	util_p.call("switch_to_slot", "primary")
+	_check(not bool(util_p.call("is_holding_grenade")) and not bool(wr_u.call("is_showing_utility")) and (wr_u.get("model_root") as Node3D).visible, "Tapping active primary slot holsters grenade and restores gun")
+	util_p.call("arm_grenade", "he_grenade")
+	_check(bool(util_p.call("begin_grenade_throw", false)) and bool(util_p.get("_grenade_pullback")) and bool(util_p.get("_cooking_grenade")), "begin_grenade_throw starts pullback and preview arc")
+	_check(bool(util_p.call("release_grenade_throw")), "release_grenade_throw throws armed grenade")
+	_check(int((util_p.get("grenades") as Dictionary)["he_grenade"]) == 0 and not bool(util_p.call("is_holding_grenade")), "Throwing HE decrements count and leaves grenade hold state")
+	_check(str(util_p.get("selected_grenade")) == "molotov", "selected_grenade advances to remaining owned Molotov")
+	util_p.queue_free()
+	await process_frame
+
 	_done = true
 	if _fails > 0:
 		push_error("Smoke tests finished with %d failure(s) out of %d checks." % [_fails, _checks])

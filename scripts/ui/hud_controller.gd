@@ -547,7 +547,9 @@ func _build_bottom_right() -> void:
 		UITheme.style_button(b, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, UITheme.SO2_CARD, 3, 11)
 		b.pressed.connect(func():
 			if is_instance_valid(player):
-				if player.active_slot == s_key:
+				if player.is_holding_grenade():
+					player.switch_to_slot(s_key)
+				elif player.active_slot == s_key:
 					player.quick_switch()
 				else:
 					player.switch_to_slot(s_key)
@@ -607,7 +609,8 @@ func _refresh_nade_pill() -> void:
 	if not is_instance_valid(_nade_btn) or not is_instance_valid(player):
 		return
 	var total: int = player.total_grenades()
-	var sig: String = "%d|%s" % [total, player.selected_grenade]
+	var holding: bool = player.is_holding_grenade()
+	var sig: String = "%d|%s|%s" % [total, player.selected_grenade, holding]
 	if sig == _last_nade_sig:
 		return
 	_last_nade_sig = sig
@@ -617,6 +620,13 @@ func _refresh_nade_pill() -> void:
 		var ik: String = str(ico_map.get(player.selected_grenade, "w_he"))
 		_nade_btn.icon = UITheme.load_icon(ik)
 		_nade_btn.text = str(total)
+		UITheme.style_button(
+			_nade_btn,
+			Color(0.14, 0.34, 0.24, 0.96) if holding else Color(0.08, 0.17, 0.14, 0.80),
+			UITheme.GREEN if holding else Color(UITheme.GREEN, 0.55),
+			Color(0.18, 0.42, 0.29, 0.98),
+			3, 13, Color.WHITE if holding else UITheme.GREEN
+		)
 
 func _build_killfeed() -> void:
 	_killfeed_box = VBoxContainer.new()
@@ -1599,7 +1609,8 @@ func _refresh_slot_strip() -> void:
 	var mode_id: String = mm.mode if is_instance_valid(mm) else "5v5"
 	if is_instance_valid(_drop_btn):
 		_drop_btn.visible = (not p_id.is_empty()) and (mode_id == "5v5" or mode_id == "2v2")
-	var sig: String = "%s|%s|%s|%s|%s" % [p_id, s_id, k_id, player.active_slot, mode_id]
+	var holding_nade: bool = player.is_holding_grenade()
+	var sig: String = "%s|%s|%s|%s|%s|%s" % [p_id, s_id, k_id, player.active_slot, mode_id, holding_nade]
 	if sig != _last_slot_sig:
 		_last_slot_sig = sig
 		for slot in ["primary", "secondary", "knife"]:
@@ -1612,7 +1623,7 @@ func _refresh_slot_strip() -> void:
 				var w: Dictionary = WeaponDB.get_weapon(wid)
 				var ico_path: String = str(w.get("icon", ""))
 				tr.texture = _load_weapon_card_or_icon(wid, ico_path)
-				var active: bool = (player.active_slot == s_key)
+				var active: bool = (player.active_slot == s_key) and not holding_nade
 				tr.modulate = Color.WHITE if active else Color(0.76, 0.80, 0.88, 0.72)
 				UITheme.style_button(
 					b,
@@ -1650,18 +1661,30 @@ func _on_health(hp: int, arm: int, helm: bool) -> void:
 func _on_weapon_state(w_id: String, mag: int, res: int, scope_lv: int, reloading: bool) -> void:
 	_cur_weapon_id = w_id
 	_scope_level = scope_lv
+	if is_instance_valid(player) and player.is_holding_grenade():
+		_wpn_name_lbl.text = player.get_held_grenade_name() + " • AT / KISA"
+		_wpn_name_lbl.add_theme_color_override("font_color", UITheme.GREEN)
+		_ammo_mag_lbl.text = str(int(player.grenades.get(player.selected_grenade, 0)))
+		_ammo_mag_lbl.add_theme_color_override("font_color", UITheme.GREEN)
+		_ammo_res_lbl.text = "BOMBA"
+		_refresh_slot_strip()
+		if is_instance_valid(touch_controls):
+			touch_controls.visible = true
+			touch_controls.queue_redraw()
+		return
 	var w: Dictionary = WeaponDB.get_weapon(w_id)
 	var max_mag: int = maxi(int(w.get("mag", 1)), 1)
 	var fm_lbl: String = player.get_fire_mode_label(w_id) if is_instance_valid(player) else ""
 	_wpn_name_lbl.text = str(w.get("name", w_id.to_upper())) + ((" • " + fm_lbl) if not fm_lbl.is_empty() else "") + ("  [DOLDUR]" if reloading else "")
-	var burst_on: bool = is_instance_valid(player) and player.is_burst_enabled(w_id)
-	_wpn_name_lbl.add_theme_color_override("font_color", UITheme.SO2_GOLD if burst_on else UITheme.SO2_ACCENT)
+	var gold_hl: bool = is_instance_valid(player) and (player.is_burst_enabled(w_id) or (WeaponDB.has_detachable_suppressor(w_id) and not player.is_weapon_suppressed(w_id)))
+	_wpn_name_lbl.add_theme_color_override("font_color", UITheme.SO2_GOLD if gold_hl else UITheme.SO2_ACCENT)
 	_ammo_mag_lbl.text = "∞" if w_id == "knife" else str(mag)
 	var low_ammo: bool = (w_id != "knife" and float(mag) <= float(max_mag) * 0.25)
 	_ammo_mag_lbl.add_theme_color_override("font_color", UITheme.RED if low_ammo else Color.WHITE)
 	_ammo_res_lbl.text = "" if w_id == "knife" else "/ %d" % res
 	_refresh_slot_strip()
-	touch_controls.visible = true
+	if is_instance_valid(touch_controls):
+		touch_controls.visible = true
 
 func _on_hit(is_hs: bool, is_kill: bool, dmg: int, hit_pos: Vector3) -> void:
 	_hit_timer = 0.24 if is_kill else 0.16

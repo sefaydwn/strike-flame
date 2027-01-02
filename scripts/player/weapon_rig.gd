@@ -22,6 +22,7 @@ var eject_node: Node3D
 var r_grip_node: Node3D
 var l_grip_node: Node3D
 var bolt_grab_node: Node3D
+var suppressor_nodes: Array[Node3D] = []
 var flash_root: Node3D
 var flash_light: OmniLight3D
 
@@ -50,6 +51,9 @@ var _ads_target: float = 0.0
 var _utility_mode: String = ""
 var _utility_root: Node3D = null
 var _molotov_wick: MeshInstance3D = null
+var _grenade_pullback: bool = false
+var _grenade_underhand: bool = false
+var _utility_throw_token: int = 0
 var _utility_phase: float = 0.0
 var _utility_base_pos: Vector3 = Vector3.ZERO
 var _utility_base_rot: Vector3 = Vector3.ZERO
@@ -213,6 +217,9 @@ func show_utility(utility_id: String) -> void:
 		model_root.visible = false
 	_utility_mode = utility_id
 	_utility_phase = 0.0
+	_utility_throw_token += 1
+	_grenade_pullback = false
+	_grenade_underhand = false
 	_utility_base_pos = spec["base_pos"] as Vector3
 	_utility_base_rot = Vector3.ZERO
 	_hands_primed = false
@@ -221,6 +228,9 @@ func show_utility(utility_id: String) -> void:
 	_anim_tween.tween_property(self, "_anim_offset_pos", Vector3.ZERO, 0.13)
 
 func clear_utility(play_redraw: bool = false) -> void:
+	_utility_throw_token += 1
+	_grenade_pullback = false
+	_grenade_underhand = false
 	if _utility_mode.is_empty() and not is_instance_valid(_utility_root):
 		return
 	_utility_mode = ""
@@ -234,6 +244,59 @@ func clear_utility(play_redraw: bool = false) -> void:
 	_hands_primed = false
 	if play_redraw:
 		play_draw()
+
+func set_suppressor_attached(attached: bool, animate: bool = false) -> void:
+	for sn in suppressor_nodes:
+		if is_instance_valid(sn):
+			sn.visible = attached
+	if animate:
+		_cancel_anim()
+		_anim_offset_rot = Vector3(0.08, -0.22, 0.24)
+		_anim_offset_pos = Vector3(-0.04, -0.04, 0.05)
+		_anim_tween = create_tween().set_parallel(true).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		_anim_tween.tween_property(self, "_anim_offset_rot", Vector3.ZERO, 0.36)
+		_anim_tween.tween_property(self, "_anim_offset_pos", Vector3.ZERO, 0.36)
+
+func set_grenade_pullback(active: bool, underhand: bool = false) -> void:
+	_grenade_pullback = active
+	_grenade_underhand = underhand
+	if not is_showing_utility():
+		return
+	if _anim_tween and _anim_tween.is_running():
+		_anim_tween.kill()
+	if active:
+		var target_pos: Vector3 = Vector3(0.05, -0.08, 0.11) if underhand else Vector3(0.09, 0.07, 0.14)
+		var target_rot: Vector3 = Vector3(-0.22, 0.12, -0.10) if underhand else Vector3(0.28, -0.14, -0.22)
+		_anim_tween = create_tween().set_parallel(true).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		_anim_tween.tween_property(self, "_anim_offset_pos", target_pos, 0.14)
+		_anim_tween.tween_property(self, "_anim_offset_rot", target_rot, 0.14)
+	else:
+		_anim_tween = create_tween().set_parallel(true).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		_anim_tween.tween_property(self, "_anim_offset_pos", Vector3.ZERO, 0.10)
+		_anim_tween.tween_property(self, "_anim_offset_rot", Vector3.ZERO, 0.10)
+
+func play_utility_throw(underhand: bool = false) -> void:
+	_utility_throw_token += 1
+	var tok: int = _utility_throw_token
+	_grenade_pullback = false
+	_grenade_underhand = false
+	if is_instance_valid(_utility_root):
+		_utility_root.visible = false
+	if _anim_tween and _anim_tween.is_running():
+		_anim_tween.kill()
+	if not is_inside_tree():
+		clear_utility(false)
+		return
+	var flick_pos: Vector3 = Vector3(-0.02, 0.06, -0.14) if underhand else Vector3(-0.04, 0.02, -0.18)
+	var flick_rot: Vector3 = Vector3(0.28, 0.05, 0.06) if underhand else Vector3(-0.42, 0.10, 0.14)
+	_anim_tween = create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	_anim_tween.set_parallel(true)
+	_anim_tween.tween_property(self, "_anim_offset_pos", flick_pos, 0.14)
+	_anim_tween.tween_property(self, "_anim_offset_rot", flick_rot, 0.14)
+	_anim_tween.chain().tween_callback(func():
+		if tok == _utility_throw_token:
+			clear_utility(true)
+	)
 
 func _ready() -> void:
 	_build_muzzle_flash()
@@ -393,6 +456,7 @@ func equip(new_weapon_id: String, new_skin_id: String = "") -> void:
 	r_grip_node = null
 	l_grip_node = null
 	bolt_grab_node = null
+	suppressor_nodes.clear()
 
 	var data: Dictionary = WeaponDB.get_weapon(weapon_id)
 	if data.is_empty():
@@ -424,6 +488,9 @@ func equip(new_weapon_id: String, new_skin_id: String = "") -> void:
 	r_grip_node = model_root.find_child("RightGripPoint", true, false) as Node3D
 	l_grip_node = model_root.find_child("LeftGripPoint", true, false) as Node3D
 	bolt_grab_node = model_root.find_child("BoltGrabPoint", true, false) as Node3D
+	for child_n in model_root.find_children("Suppressor*", "Node3D", true, false):
+		if child_n is Node3D:
+			suppressor_nodes.append(child_n as Node3D)
 	if is_instance_valid(slide_node):
 		_slide_base = slide_node.position
 	if is_instance_valid(mag_node):
@@ -660,10 +727,16 @@ func _update_arms_ik(delta: float) -> void:
 		r_curl_deg = -18.0
 		l_curl_deg = 24.0
 	elif not _utility_mode.is_empty():
-		r_target_rig = Vector3(0.02, -0.05, -0.01)
-		l_target_rig = Vector3(-0.075, 0.015, -0.03 + sin(_utility_phase * 4.0) * 0.006)
-		r_curl_deg = -30.0
-		l_curl_deg = 22.0
+		if _grenade_pullback:
+			r_target_rig = Vector3(0.04, -0.08, 0.06) if _grenade_underhand else Vector3(0.07, 0.04, 0.08)
+			l_target_rig = Vector3(-0.20, -0.02, -0.06)
+			r_curl_deg = -30.0
+			l_curl_deg = 18.0
+		else:
+			r_target_rig = Vector3(0.02, -0.05, -0.01)
+			l_target_rig = Vector3(-0.075, 0.015, -0.03 + sin(_utility_phase * 4.0) * 0.006)
+			r_curl_deg = -30.0
+			l_curl_deg = 22.0
 	else:
 		if is_instance_valid(r_grip_node):
 			r_target_rig = _weapon_node_to_rig_local(r_grip_node)

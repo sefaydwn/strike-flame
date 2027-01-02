@@ -74,18 +74,29 @@ func _ready() -> void:
 	add_to_group("active_grenades")
 	_ensure_shared_resources()
 	mass = 0.45
+	linear_damp = 0.0
+	angular_damp = 0.4
 	continuous_cd = true
 	contact_monitor = true
 	max_contacts_reported = 2
 	body_entered.connect(_on_bounce)
 	physics_material_override = _shared_pm_molotov if kind == "molotov" else _shared_pm_std
+	match kind:
+		"he_grenade":
+			_fuse = 1.75
+		"flashbang":
+			_fuse = 1.55
+		"smoke_grenade":
+			_fuse = 1.85
+		"molotov":
+			_fuse = 2.8
 
 	var col := CollisionShape3D.new()
 	col.shape = _shared_sphere_shape
 	add_child(col)
 
 	if kind == "molotov":
-		_fuse = 2.6 # Safety air-burst fuse if thrown sky-high
+		_fuse = 2.8 # Safety air-burst fuse if thrown sky-high
 		var bottle := MeshInstance3D.new()
 		bottle.mesh = _shared_bottle_mesh
 		bottle.material_override = _shared_bottle_mat

@@ -71,6 +71,8 @@ const WEAPONS := {
 		"move_speed": 6.25,
 		"scope": false,
 		"suppressed": true,
+		"detachable_suppressor": true,
+		"unsuppressed_sfx": "m4a4",
 		"kill_reward": 300,
 		"model": "res://assets/weapons/m4a1_s.glb",
 		"icon": "res://assets/icons/w_m4a1_s.svg",
@@ -406,6 +408,8 @@ const WEAPONS := {
 		"move_speed": 6.9,
 		"scope": false,
 		"suppressed": true,
+		"detachable_suppressor": true,
+		"unsuppressed_sfx": "glock_18",
 		"kill_reward": 300,
 		"model": "res://assets/weapons/usp_s.glb",
 		"icon": "res://assets/icons/w_usp_s.svg",
@@ -522,6 +526,9 @@ static func get_weapon(id: String) -> Dictionary:
 
 static func supports_burst(w_id: String) -> bool:
 	return bool(get_weapon(w_id).get("burst_capable", false))
+
+static func has_detachable_suppressor(w_id: String) -> bool:
+	return bool(get_weapon(w_id).get("detachable_suppressor", false))
 
 static func get_gear(id: String) -> Dictionary:
 	return GEAR.get(id, {}).duplicate(true)

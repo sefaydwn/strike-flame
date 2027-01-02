@@ -376,16 +376,25 @@ func _handle_btn(key: String, down: bool) -> void:
 			if down:
 				if _grenade_wheel_open:
 					player.set_touch_firing(false)
-				elif player.throw_armed_grenade():
+				elif player.is_holding_grenade():
 					player.set_touch_firing(false)
+					player.begin_grenade_throw(false)
 				else:
 					player.set_touch_firing(true)
 			else:
+				if player._grenade_pullback and not player._grenade_underhand:
+					player.release_grenade_throw()
 				if not _btn_touches.values().has("fire") and not _btn_touches.values().has("fire_l"):
 					player.set_touch_firing(false)
 		"aim":
 			if down:
-				player.toggle_scope()
+				if player.is_holding_grenade():
+					player.begin_grenade_throw(true)
+				else:
+					player.toggle_scope()
+			else:
+				if player._grenade_pullback and player._grenade_underhand:
+					player.release_grenade_throw()
 		"walk":
 			if down:
 				Input.action_press("walk")
@@ -481,6 +490,7 @@ func _draw() -> void:
 	var show_use: bool = show_plant or show_defuse or show_pickup
 	var total_nades: int = player.total_grenades() if is_instance_valid(player) else 0
 	var show_nade: bool = total_nades > 0
+	var holding_nade: bool = is_instance_valid(player) and player.is_holding_grenade()
 	var has_prim: bool = is_instance_valid(player) and not str(player.owned_slots.get("primary", "")).is_empty()
 	var ads_on: bool = is_instance_valid(player) and (player._ads_active or player._scope_level > 0)
 	var rel_prog: float = player.get_reload_progress() if is_instance_valid(player) else 0.0
@@ -501,17 +511,23 @@ func _draw() -> void:
 		var base_r: float = _btn_rad(key, sr)
 		var pressed_now: bool = _btn_touches.values().has(key)
 		var r: float = base_r * (0.92 if pressed_now else 1.0)
-		var active: bool = pressed_now or (key == "aim" and ads_on)
+		var active: bool = pressed_now or (key == "aim" and ads_on) or (key == "grenade" and holding_nade)
 		var def: Dictionary = BTN_DEFS[key]
-		var accent: Color = Color("#3de89a") if (key == "use" and show_pickup) else (Color("#59c8df") if (key == "use" and show_defuse) else def["accent"])
 		var is_fire: bool = (key == "fire" or key == "fire_l")
+		var accent: Color = def["accent"]
+		if key == "use":
+			accent = Color("#3de89a") if show_pickup else (Color("#59c8df") if show_defuse else def["accent"])
+		elif holding_nade and is_fire:
+			accent = Color("#3de89a")
+		elif holding_nade and key == "aim":
+			accent = Color("#ffcf56")
 		var bg_a: float = (0.64 if active else (0.42 if is_fire else 0.34)) * op
 		# Pulsing beacon halo around active C4 KUR / İMHA / AL button
 		if key == "use":
 			draw_arc(c, r + 5.0 + pulse_u * 6.0, 0.0, TAU, 36, Color(accent, (1.0 - pulse_u) * 0.65 * op), 2.5)
 		# Soft outer shadow ring for depth
 		draw_circle(c, r + 2.5, Color(0.0, 0.0, 0.0, 0.24 * op))
-		draw_circle(c, r, Color(0.14, 0.20, 0.34, 0.64 * op) if (key == "aim" and ads_on) else Color(0.075, 0.088, 0.152, bg_a))
+		draw_circle(c, r, Color(0.14, 0.20, 0.34, 0.64 * op) if (key == "aim" and ads_on) else (Color(0.10, 0.26, 0.20, 0.62 * op) if (key == "grenade" and holding_nade) else Color(0.075, 0.088, 0.152, bg_a)))
 		# Top specular glass crescent highlight
 		draw_arc(c, r - 2.0, -PI * 0.84, -PI * 0.16, 22, Color(1.0, 1.0, 1.0, (0.34 if not active else 0.58) * op), 1.8)
 		draw_arc(c, r, 0.0, TAU, 40, Color(accent, (0.96 if (active or is_fire or key == "use") else 0.44) * op), 2.8 if (active or is_fire or key == "use") else 1.8)
@@ -525,8 +541,12 @@ func _draw() -> void:
 				tex = ntex
 		if tex != null:
 			var isz: float = r * (0.94 if key == "use" else 1.16)
-			var iy_off: float = -r * 0.16 if key == "use" else 0.0
-			draw_texture_rect(tex, Rect2(c + Vector2(-isz * 0.5, -isz * 0.5 + iy_off), Vector2(isz, isz)), false, Color(accent if (active or key == "use") else Color.WHITE, (0.98 if active else 0.94) * op))
+			var iy_off: float = -r * 0.16 if (key == "use" or (holding_nade and (is_fire or key == "aim"))) else 0.0
+			draw_texture_rect(tex, Rect2(c + Vector2(-isz * 0.5, -isz * 0.5 + iy_off), Vector2(isz, isz)), false, Color(accent if (active or key == "use" or (holding_nade and (is_fire or key == "aim"))) else Color.WHITE, (0.98 if active else 0.94) * op))
+		if holding_nade and is_fire:
+			draw_string(hud_font, c + Vector2(-24.0, r * 0.62), "AT", HORIZONTAL_ALIGNMENT_CENTER, 48.0, 12, Color(accent, op))
+		elif holding_nade and key == "aim":
+			draw_string(hud_font, c + Vector2(-24.0, r * 0.62), "KISA", HORIZONTAL_ALIGNMENT_CENTER, 48.0, 10, Color(accent, op))
 		if key == "walk":
 			draw_string(hud_font, c + Vector2(-18.0, 4.0), "YÜRÜ", HORIZONTAL_ALIGNMENT_CENTER, 36.0, 10, Color(accent, op))
 		elif key == "quick_switch":
