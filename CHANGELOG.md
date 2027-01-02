@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.31.0
+
+- **Ses ve Müzik Altyapısı Yenilendi:** Tüm 12 silah ateş sesi (`ak47`, `m4a4`, `famas`, `awp`, `ssg08`, `nova`, `desert_eagle`, `glock_18`, `mp9`, `p90`, `m4a1_s`, `usp_s`) kullanıcı tarafından sağlanan CC0 kayıtlardan `<1ms` başlangıçla yeniden üretildi. Çizgi film tonlu UI sesleri `24–185ms` CS2/SO2 cam/karbon tıklamalarıyla (`play_ui_hover()` dahil) değiştirildi; çatışma uyarıları yeniden tasarlandı; `lobby_theme.wav` (20 sn) ve `round_start.wav` stereo olarak yenilendi. `default_bus_layout.tres` içinde `SFX` otobüsüne Compressor + EQ6 eklendi.
+- **Canlı CS2 Panorama × Standoff 2 Lobi Sahnesi:** Neon halka kaldırılarak fırçalanmış koyu metal taktik podyum + yumuşak radyal zemin ışıması getirildi. Operatöre nefes/baş hareketi, 3mm silah salınımı, yumuşak kamera salınımı/FOV geçişi ve sayfalara `160ms` fade+slide animasyonu eklendi. `54px` birleşik buzlu cam üst başlık (kimlik + klan etiketi + 5 yuvalı parti şeridi + Arkadaşlar/Görevler/Ayarlar) ve yenilenmiş `MAÇ BAŞLAT` konsolu eklendi.
+- **Arkadaşlar, Parti, Profil, Klan & Sohbet Temeli (Çevrimiçine Hazır):** `ProfileData` kalıcı sosyal/klan şeması, sağdan açılan `ARKADAŞLAR & PARTİ` cam çekmecesi (ID kopyalama, durum, istekler, parti), `PROFİL & KARİYER` modalı, 4 sekmeli Klan Merkezi (`KLANIM`, canlı önizlemeli `KLAN OLUŞTUR`, canlı aramalı `KLAN BUL`, `İSTEKLER`) ve 3 sekmeli Sohbet (`ARKADAŞLAR`, `KLAN`, `SİSTEM`) eklendi.
+- **Detaylı 5 Sekmeli Ayarlar Stüdyosu & Cilalar:** 11 yeni oynanışa bağlı ayar (`crosshair_outline`, `crosshair_alpha`, `ui_volume`, `ambience_volume`, `audio_profile`, `viewmodel_preset`, `blur_quality`, `radar_zoom`, `show_damage_numbers`, `auto_equip_pickup`, `gyro_mode`), düzenlenebilir oyuncu adı ve 5 butonlu canlı ses test paneli eklendi. Ekipman Marketi `İmha Kiti` tekrarlı alt yazısı giderildi ve Skor Tablosu 10 satır kaydırmasız sığacak şekilde sıkılaştırıldı.
+
 ## 0.30.0
 
 - **5-Tap Buzlu Cam (Frosted Glass) Shader & Ortak `UITheme` Dili:** `frosted_glass.gdshader` tek dokunuşlu mipmap yerine hafif 5 dokunuşlu çapraz bulanıklık ve üstten alta derinlik geçişine yükseltildi; `UITheme` içine `SO2_HUD_BG`, `SO2_GLASS_BORDER`, `apply_frosted_card()` ve `style_rail_btn()` eklendi. Aktif savaş HUD panelleri parlak haritalarda yüksek okunabilirlik için shader'sız `SO2_HUD_BG` ile güncellendi.

@@ -84,7 +84,8 @@ func pickup(player: PlayerController) -> void:
 				var drop_base: Vector3 = mm.snap_to_floor(player.global_position) if is_instance_valid(mm) else player.global_position
 				dw_old.position = drop_base + Vector3(0.0, 0.03, 0.0)
 				get_tree().current_scene.add_child(dw_old)
-	player.grant_weapon(weapon_id)
+	var auto_eq: bool = GameSettings.auto_equip_pickup if is_instance_valid(GameSettings) else true
+	player.grant_weapon(weapon_id, auto_eq)
 	AudioManager.play_2d("weapon_draw", -4.0, 0.05)
 	if is_instance_valid(mm):
 		var wn: String = str(w_data.get("name", weapon_id.to_upper()))

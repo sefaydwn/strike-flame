@@ -57,19 +57,30 @@ var crosshair_gap := 4.5
 var crosshair_thickness := 2.0
 var crosshair_dot := true
 var crosshair_dynamic := true
+var crosshair_outline: bool = true
+var crosshair_alpha: float = 0.95
 
 # Audio & Graphics
 var master_volume := 0.85
 var sfx_volume := 0.90
+var ui_volume: float = 0.85
 var music_volume: float = 0.55
+var ambience_volume: float = 0.65
+var audio_profile: int = 0 # 0=STANDART, 1=AYAK SESİ ODAKLI, 2=GECE MODU
 var fov := 82.0
+var viewmodel_preset: int = 0 # 0=KLASİK, 1=KOMPAKT, 2=ESPOR
 var graphics_quality := 2 # 0=Düşük, 1=Orta, 2=Yüksek
 var texture_detail := 2 # 0=Düşük, 1=Orta, 2=Yüksek
 var effect_detail := 2 # 0=Düşük, 1=Orta, 2=Yüksek
+var blur_quality: int = 2 # 0=KAPALI, 1=DÜŞÜK, 2=YÜKSEK
 var fps_target := 60 # 30, 60, 90, 120
 var show_perf_overlay: bool = false
 var hud_visibility := 2 # 0=Minimal, 1=Dengeli, 2=Tam
 var radar_rotate: bool = true
+var radar_zoom: float = 1.0 # 0.70 - 1.35
+var show_damage_numbers: bool = true
+var auto_equip_pickup: bool = true
+var gyro_mode: int = 0 # 0=KAPALI, 1=HER ZAMAN, 2=DÜRBÜNDE
 var aim_smoothing := 0.25 # 0.0 - 1.0
 var bot_difficulty := 1 # 0=Kolay, 1=Normal, 2=Zor
 
@@ -171,27 +182,41 @@ func load_settings() -> void:
 	crosshair_thickness = float(cfg.get_value("crosshair", "thickness", crosshair_thickness))
 	crosshair_dot = bool(cfg.get_value("crosshair", "dot", crosshair_dot))
 	crosshair_dynamic = bool(cfg.get_value("crosshair", "dynamic", crosshair_dynamic))
+	crosshair_outline = bool(cfg.get_value("crosshair", "outline", crosshair_outline))
+	crosshair_alpha = clampf(float(cfg.get_value("crosshair", "alpha", crosshair_alpha)), 0.25, 1.0)
 	master_volume = float(cfg.get_value("audio", "master_volume", master_volume))
 	sfx_volume = float(cfg.get_value("audio", "sfx_volume", sfx_volume))
+	ui_volume = clampf(float(cfg.get_value("audio", "ui_volume", ui_volume)), 0.0, 1.0)
 	music_volume = clampf(float(cfg.get_value("audio", "music_volume", music_volume)), 0.0, 1.0)
+	ambience_volume = clampf(float(cfg.get_value("audio", "ambience_volume", ambience_volume)), 0.0, 1.0)
+	audio_profile = clampi(int(cfg.get_value("audio", "audio_profile", audio_profile)), 0, 2)
 	fov = clampf(float(cfg.get_value("graphics", "fov", fov)), 68.0, 105.0)
+	viewmodel_preset = clampi(int(cfg.get_value("graphics", "viewmodel_preset", viewmodel_preset)), 0, 2)
 	graphics_quality = clampi(int(cfg.get_value("graphics", "quality", graphics_quality)), 0, 2)
 	texture_detail = clampi(int(cfg.get_value("graphics", "texture_detail", texture_detail)), 0, 2)
 	effect_detail = clampi(int(cfg.get_value("graphics", "effect_detail", effect_detail)), 0, 2)
+	blur_quality = clampi(int(cfg.get_value("graphics", "blur_quality", blur_quality)), 0, 2)
 	fps_target = int(cfg.get_value("graphics", "fps_target", fps_target))
 	show_perf_overlay = bool(cfg.get_value("graphics", "show_perf_overlay", show_perf_overlay))
 	if not (fps_target in [30, 60, 90, 120]):
 		fps_target = 60
 	hud_visibility = clampi(int(cfg.get_value("gameplay", "hud_visibility", hud_visibility)), 0, 2)
 	radar_rotate = bool(cfg.get_value("gameplay", "radar_rotate", radar_rotate))
+	radar_zoom = clampf(float(cfg.get_value("gameplay", "radar_zoom", radar_zoom)), 0.70, 1.35)
+	show_damage_numbers = bool(cfg.get_value("gameplay", "show_damage_numbers", show_damage_numbers))
+	auto_equip_pickup = bool(cfg.get_value("gameplay", "auto_equip_pickup", auto_equip_pickup))
+	gyro_mode = clampi(int(cfg.get_value("controls", "gyro_mode", 1 if gyro_enabled else 0)), 0, 2)
+	gyro_enabled = (gyro_mode > 0)
 	bot_difficulty = clampi(int(cfg.get_value("gameplay", "bot_difficulty", bot_difficulty)), 0, 2)
 
 func save_settings() -> void:
+	gyro_enabled = (gyro_mode > 0)
 	var cfg := ConfigFile.new()
 	cfg.set_value("controls", "look_sensitivity", look_sensitivity)
 	cfg.set_value("controls", "scope_sensitivity", scope_sensitivity)
 	cfg.set_value("controls", "invert_y", invert_y)
 	cfg.set_value("controls", "gyro_enabled", gyro_enabled)
+	cfg.set_value("controls", "gyro_mode", gyro_mode)
 	cfg.set_value("controls", "gyro_sensitivity", gyro_sensitivity)
 	cfg.set_value("controls", "aim_assist", aim_assist)
 	cfg.set_value("controls", "aim_smoothing", aim_smoothing)
@@ -208,17 +233,27 @@ func save_settings() -> void:
 	cfg.set_value("crosshair", "thickness", crosshair_thickness)
 	cfg.set_value("crosshair", "dot", crosshair_dot)
 	cfg.set_value("crosshair", "dynamic", crosshair_dynamic)
+	cfg.set_value("crosshair", "outline", crosshair_outline)
+	cfg.set_value("crosshair", "alpha", crosshair_alpha)
 	cfg.set_value("audio", "master_volume", master_volume)
 	cfg.set_value("audio", "sfx_volume", sfx_volume)
+	cfg.set_value("audio", "ui_volume", ui_volume)
 	cfg.set_value("audio", "music_volume", music_volume)
+	cfg.set_value("audio", "ambience_volume", ambience_volume)
+	cfg.set_value("audio", "audio_profile", audio_profile)
 	cfg.set_value("graphics", "fov", fov)
+	cfg.set_value("graphics", "viewmodel_preset", viewmodel_preset)
 	cfg.set_value("graphics", "quality", graphics_quality)
 	cfg.set_value("graphics", "texture_detail", texture_detail)
 	cfg.set_value("graphics", "effect_detail", effect_detail)
+	cfg.set_value("graphics", "blur_quality", blur_quality)
 	cfg.set_value("graphics", "fps_target", fps_target)
 	cfg.set_value("graphics", "show_perf_overlay", show_perf_overlay)
 	cfg.set_value("gameplay", "hud_visibility", hud_visibility)
 	cfg.set_value("gameplay", "radar_rotate", radar_rotate)
+	cfg.set_value("gameplay", "radar_zoom", radar_zoom)
+	cfg.set_value("gameplay", "show_damage_numbers", show_damage_numbers)
+	cfg.set_value("gameplay", "auto_equip_pickup", auto_equip_pickup)
 	cfg.set_value("gameplay", "bot_difficulty", bot_difficulty)
 	cfg.save(SAVE_PATH)
 	apply_audio()
@@ -230,6 +265,7 @@ func reset_defaults() -> void:
 	scope_sensitivity = 0.55
 	invert_y = false
 	gyro_enabled = false
+	gyro_mode = 0
 	gyro_sensitivity = 1.35
 	aim_assist = true
 	aim_smoothing = 0.25
@@ -246,17 +282,27 @@ func reset_defaults() -> void:
 	crosshair_thickness = 2.0
 	crosshair_dot = true
 	crosshair_dynamic = true
+	crosshair_outline = true
+	crosshair_alpha = 0.95
 	master_volume = 0.85
 	sfx_volume = 0.90
+	ui_volume = 0.85
 	music_volume = 0.55
+	ambience_volume = 0.65
+	audio_profile = 0
 	fov = 82.0
+	viewmodel_preset = 0
 	graphics_quality = 2
 	texture_detail = 2
 	effect_detail = 2
+	blur_quality = 2
 	fps_target = 60
 	show_perf_overlay = false
 	hud_visibility = 2
 	radar_rotate = true
+	radar_zoom = 1.0
+	show_damage_numbers = true
+	auto_equip_pickup = true
 	bot_difficulty = 1
 	save_settings()
 
@@ -303,15 +349,26 @@ func apply_audio() -> void:
 	if sfx_bus >= 0:
 		AudioServer.set_bus_volume_db(sfx_bus, linear_to_db(maxf(sfx_volume, 0.0001)))
 		AudioServer.set_bus_mute(sfx_bus, sfx_volume <= 0.005)
+		if AudioServer.get_bus_effect_count(sfx_bus) >= 2:
+			var eq_fx: AudioEffect = AudioServer.get_bus_effect(sfx_bus, 1)
+			if eq_fx is AudioEffectEQ6:
+				var eq: AudioEffectEQ6 = eq_fx as AudioEffectEQ6
+				var gains: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+				if audio_profile == 1: # AYAK SESİ ODAKLI
+					gains = [-3.0, -2.5, 0.0, 2.5, 2.5, 1.0]
+				elif audio_profile == 2: # GECE MODU
+					gains = [-4.0, -2.0, 0.0, 0.0, -1.5, -2.5]
+				for bi in range(6):
+					eq.set_band_gain_db(bi, gains[bi])
 	var ui_bus: int = AudioServer.get_bus_index("UI")
 	if ui_bus >= 0:
-		AudioServer.set_bus_volume_db(ui_bus, linear_to_db(maxf(sfx_volume * 0.85, 0.0001)))
-		AudioServer.set_bus_mute(ui_bus, sfx_volume <= 0.005)
+		AudioServer.set_bus_volume_db(ui_bus, linear_to_db(maxf(ui_volume, 0.0001)))
+		AudioServer.set_bus_mute(ui_bus, ui_volume <= 0.005)
 	var music_bus: int = AudioServer.get_bus_index("Music")
 	if music_bus >= 0:
 		AudioServer.set_bus_volume_db(music_bus, linear_to_db(maxf(music_volume, 0.0001)))
 		AudioServer.set_bus_mute(music_bus, music_volume <= 0.005)
 	var amb_bus: int = AudioServer.get_bus_index("Ambience")
 	if amb_bus >= 0:
-		AudioServer.set_bus_volume_db(amb_bus, linear_to_db(maxf(sfx_volume * 0.55, 0.0001)))
-		AudioServer.set_bus_mute(amb_bus, sfx_volume <= 0.005)
+		AudioServer.set_bus_volume_db(amb_bus, linear_to_db(maxf(ambience_volume, 0.0001)))
+		AudioServer.set_bus_mute(amb_bus, ambience_volume <= 0.005)

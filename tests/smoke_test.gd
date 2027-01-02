@@ -1964,7 +1964,7 @@ func _run() -> void:
 		var s_tabs: Dictionary = m26.get("_set_main_btns") as Dictionary
 		_check(h_modes.size() == 5 and h_modes.has("5v5") and h_modes.has("2v2") and h_modes.has("tdm") and h_modes.has("arms_race") and h_modes.has("training"), "Home lobby exposes all 5 instant mode buttons")
 		_check(s_tabs.size() == 5 and s_tabs.has("game") and s_tabs.has("video") and s_tabs.has("controls") and s_tabs.has("crosshair") and s_tabs.has("audio"), "Settings studio exposes 5 top-level tabs")
-		_check(m26.get("_stage_rim_mat") != null, "3D hangar stage builds emissive rim material")
+		_check(m26.get("_stage_glow_mat") != null, "3D hangar stage builds soft radial floor glow material")
 		m26.queue_free()
 		await process_frame
 
@@ -2332,6 +2332,111 @@ func _run() -> void:
 	pm30.queue_free()
 	mm30.queue_free()
 	pl30.queue_free()
+	await process_frame
+
+	# --- v0.31.0: Audio, GameSettings (11 new fields), ProfileData Social/Clan CRUD, Live Lobby & Gear Polish ---
+	var am31: Node = root.get_node_or_null("AudioManager")
+	_check(am31 != null and am31.has_method("play_ui_hover"), "AudioManager exposes play_ui_hover()")
+	_check(ResourceLoader.exists("res://assets/audio/weapons/ak47.wav") and ResourceLoader.exists("res://assets/audio/ui/ui_hover.wav") and ResourceLoader.exists("res://assets/audio/music/lobby_theme.wav"), "Regenerated v0.31.0 audio WAVs load cleanly")
+
+	var gs31: Node = root.get_node_or_null("GameSettings")
+	if gs31 != null:
+		var gs_keys31 := ["crosshair_outline", "crosshair_alpha", "ui_volume", "ambience_volume", "audio_profile", "viewmodel_preset", "blur_quality", "radar_zoom", "show_damage_numbers", "auto_equip_pickup", "gyro_mode"]
+		var all_gs_ok: bool = true
+		for gk31 in gs_keys31:
+			if gs31.get(gk31) == null:
+				all_gs_ok = false
+		_check(all_gs_ok, "GameSettings exposes all 11 new v0.31.0 settings")
+		var old_bq: int = int(gs31.get("blur_quality"))
+		gs31.set("blur_quality", 0)
+		var lod0: float = float(ui30_scr.call("get_effective_blur_lod", 2.0))
+		gs31.set("blur_quality", 1)
+		var lod1: float = float(ui30_scr.call("get_effective_blur_lod", 2.0))
+		gs31.set("blur_quality", 2)
+		var lod2: float = float(ui30_scr.call("get_effective_blur_lod", 2.0))
+		gs31.set("blur_quality", old_bq)
+		_check(lod0 == 0.0 and lod1 > 0.0 and lod1 < lod2 and is_equal_approx(lod2, 2.0), "UITheme.get_effective_blur_lod() scales with GameSettings.blur_quality")
+
+	# ProfileData social/clan CRUD with clean save/restore
+	var orig_name31: String = str(pd.get("player_name"))
+	var orig_stat31: String = str(pd.get("online_status"))
+	var orig_friends31: Array = (pd.get("friends") as Array).duplicate(true)
+	var orig_reqs31: Array = (pd.get("friend_requests") as Array).duplicate(true)
+	var orig_party31: Array = (pd.get("party_members") as Array).duplicate(true)
+	var orig_clan31: Dictionary = (pd.get("clan") as Dictionary).duplicate(true)
+
+	_check(bool(pd.call("set_player_name", "TEST_OP31")) and str(pd.get("player_name")) == "TEST_OP31", "ProfileData.set_player_name() updates valid nickname")
+	_check(not bool(pd.call("set_player_name", "ab")), "ProfileData.set_player_name() rejects short nickname")
+	var req_res31: Dictionary = pd.call("send_friend_request", "SmokeArkadas31") as Dictionary
+	_check(bool(req_res31.get("ok", false)), "ProfileData.send_friend_request() records local request")
+	var req_id31: String = str((req_res31.get("request", {}) as Dictionary).get("id", ""))
+	_check(bool(pd.call("accept_friend_request", req_id31)), "ProfileData.accept_friend_request() promotes request to friend")
+	_check(bool(pd.call("toggle_party_member", req_id31)) and (pd.get("party_members") as Array).has(req_id31), "ProfileData.toggle_party_member() adds friend to party")
+	var cl_res31: Dictionary = pd.call("create_clan", "Test Klan", "TST", "Smoke Desc", "brand_mark", "#5ec8e5", "ONAYLI", "TR") as Dictionary
+	_check(bool(cl_res31.get("ok", false)) and bool(pd.call("has_clan")), "ProfileData.create_clan() creates local clan")
+	pd.call("update_clan_announcement", "Yeni duyuru 31")
+	_check(str((pd.get("clan") as Dictionary).get("announcement", "")) == "Yeni duyuru 31", "ProfileData.update_clan_announcement() persists announcement")
+	pd.call("leave_clan")
+	_check(not bool(pd.call("has_clan")), "ProfileData.leave_clan() clears clan")
+	_check(bool(pd.call("remove_friend", req_id31)), "ProfileData.remove_friend() removes friend and clears party slot")
+
+	# Restore clean ProfileData state
+	pd.set("player_name", orig_name31)
+	pd.set("online_status", orig_stat31)
+	pd.set("friends", orig_friends31)
+	pd.set("friend_requests", orig_reqs31)
+	pd.set("party_members", orig_party31)
+	pd.set("clan", orig_clan31)
+	pd.call("save_profile")
+
+	# MainMenu v0.31.0 widgets & tabs
+	if menu_ps != null:
+		var m31: Node = menu_ps.instantiate()
+		root.add_child(m31)
+		await process_frame
+		await process_frame
+		_check(is_instance_valid(m31.get("_friends_drawer") as Control), "MainMenu builds _friends_drawer")
+		_check(is_instance_valid(m31.get("_profile_overlay") as Control), "MainMenu builds _profile_overlay")
+		_check((m31.get("_clan_tab_btns") as Dictionary).size() == 4, "MainMenu Clan Hub exposes 4 tabs")
+		_check((m31.get("_chat_tab_btns") as Dictionary).size() == 3, "MainMenu Chat exposes 3 tabs")
+		m31.queue_free()
+		await process_frame
+
+	# Buy Menu gear tab Defuse Kit duplicate subtitle check
+	var hud31: Control = hud27_scr.new() as Control
+	var mm31: Node = (load("res://scripts/gameplay/match_manager.gd") as GDScript).new() as Node
+	var pl31: Node3D = (load("res://scripts/player/player_controller.gd") as GDScript).new() as Node3D
+	var pm31: Control = (load("res://scripts/ui/pause_menu.gd") as GDScript).new() as Control
+	root.add_child(mm31)
+	root.add_child(pl31)
+	root.add_child(hud31)
+	root.add_child(pm31)
+	pl31.set("team", 0)
+	pl31.set("has_defuse_kit", false)
+	mm31.set("mode", "5v5")
+	mm31.set("state", "BUY")
+	mm31.set("attacking_team", 1)
+	mm31.set("money", 4800)
+	mm31.set("player", pl31)
+	hud31.call("bind_match", mm31, pl31, pm31)
+	hud31.set("_buy_cat", "EKİPMAN")
+	hud31.call("_rebuild_buy_grid")
+	await process_frame
+	var bg31: GridContainer = hud31.get("_buy_grid") as GridContainer
+	var kit_dup: bool = false
+	if is_instance_valid(bg31):
+		for child in bg31.get_children():
+			var hits: int = 0
+			for lbl in child.find_children("*", "Label", true, false):
+				if (lbl as Label).text.contains("İMHA %50 HIZ"):
+					hits += 1
+			if hits > 1:
+				kit_dup = true
+	_check(not kit_dup, "Buy Menu Defuse Kit card has no duplicate İMHA %50 HIZ subtitle")
+	hud31.queue_free()
+	pm31.queue_free()
+	mm31.queue_free()
+	pl31.queue_free()
 	await process_frame
 
 	_done = true

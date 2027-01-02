@@ -32,6 +32,15 @@ var training_best_30s: int = 0
 var training_best_60s: int = 0
 var training_best_hs: int = 0
 
+# Persisted social / party / clan foundation (online-ready local state)
+var player_name: String = "STRIKE OYUNCUSU"
+var player_id: String = ""
+var online_status: String = "online" # "online", "busy", "offline"
+var friends: Array[Dictionary] = []
+var friend_requests: Array[Dictionary] = []
+var party_members: Array[String] = [] # Up to 4 invited friend IDs
+var clan: Dictionary = {}
+
 # Unlocked skin IDs (starts with default + desert_camo + carbon + cyber_ice unlocked)
 var unlocked_skins: Array[String] = ["default", "desert_camo", "carbon", "cyber_ice"]
 var equipped_skins: Dictionary = {
@@ -84,6 +93,157 @@ const RANK_TIERS := [
 
 func _ready() -> void:
 	load_profile()
+	if player_id.is_empty():
+		_generate_player_id()
+		save_profile()
+
+func _generate_player_id() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	player_id = "#SF-%04d" % rng.randi_range(1000, 9999)
+
+func get_display_name() -> String:
+	if has_clan():
+		var tg: String = str(clan.get("tag", "")).strip_edges()
+		if not tg.is_empty():
+			return "[%s] %s" % [tg, player_name]
+	return player_name
+
+func set_player_name(new_name: String) -> bool:
+	var clean: String = new_name.strip_edges()
+	if clean.length() < 3:
+		return false
+	if clean.length() > 18:
+		clean = clean.substr(0, 18)
+	player_name = clean
+	save_profile()
+	return true
+
+func set_online_status(st: String) -> void:
+	if st in ["online", "busy", "offline"]:
+		online_status = st
+		save_profile()
+
+func send_friend_request(query: String) -> Dictionary:
+	var clean: String = query.strip_edges()
+	if clean.length() < 2:
+		return {"ok": false, "msg": "En az 2 karakter girin"}
+	if clean.to_lower() == player_name.to_lower() or clean.to_upper() == player_id.to_upper():
+		return {"ok": false, "msg": "Kendinizi arkadaş olarak ekleyemezsiniz"}
+	for f in friends:
+		if str(f.get("name", "")).to_lower() == clean.to_lower() or str(f.get("id", "")).to_upper() == clean.to_upper():
+			return {"ok": false, "msg": "Bu oyuncu zaten arkadaş listenizde"}
+	for r in friend_requests:
+		if str(r.get("name", "")).to_lower() == clean.to_lower() or str(r.get("id", "")).to_upper() == clean.to_upper():
+			return {"ok": false, "msg": "Bekleyen istek zaten mevcut"}
+	var rid: String = clean.to_upper() if clean.begins_with("#SF-") else ("#SF-%04d" % (abs(clean.hash()) % 9000 + 1000))
+	var rname: String = clean if not clean.begins_with("#SF-") else ("Oyuncu " + rid.substr(4))
+	var req: Dictionary = {"id": rid, "name": rname, "direction": "outgoing"}
+	friend_requests.append(req)
+	save_profile()
+	return {"ok": true, "msg": "Arkadaşlık isteği yerelde kaydedildi", "request": req}
+
+func accept_friend_request(req_id: String) -> bool:
+	for i in range(friend_requests.size()):
+		var r: Dictionary = friend_requests[i]
+		if str(r.get("id", "")) == req_id:
+			var fname: String = str(r.get("name", "Oyuncu"))
+			friend_requests.remove_at(i)
+			var exists: bool = false
+			for f in friends:
+				if str(f.get("id", "")) == req_id:
+					exists = true
+					break
+			if not exists:
+				friends.append({
+					"id": req_id,
+					"name": fname,
+					"clan_tag": "",
+					"rank": "Silver II",
+					"status": "offline",
+				})
+			save_profile()
+			return true
+	return false
+
+func remove_friend_request(req_id: String) -> bool:
+	for i in range(friend_requests.size()):
+		if str(friend_requests[i].get("id", "")) == req_id:
+			friend_requests.remove_at(i)
+			save_profile()
+			return true
+	return false
+
+func remove_friend(fid: String) -> bool:
+	var changed: bool = false
+	for i in range(friends.size() - 1, -1, -1):
+		if str(friends[i].get("id", "")) == fid:
+			friends.remove_at(i)
+			changed = true
+	var p_idx: int = party_members.find(fid)
+	if p_idx >= 0:
+		party_members.remove_at(p_idx)
+		changed = true
+	if changed:
+		save_profile()
+	return changed
+
+func toggle_party_member(fid: String) -> bool:
+	var idx: int = party_members.find(fid)
+	if idx >= 0:
+		party_members.remove_at(idx)
+		save_profile()
+		return false
+	if party_members.size() >= 4:
+		return false
+	var found: bool = false
+	for f in friends:
+		if str(f.get("id", "")) == fid:
+			found = true
+			break
+	if not found:
+		return false
+	party_members.append(fid)
+	save_profile()
+	return true
+
+func has_clan() -> bool:
+	return not clan.is_empty() and not str(clan.get("name", "")).is_empty()
+
+func create_clan(c_name: String, tag: String, desc: String, emblem: String, color_hex: String, policy: String, region: String) -> Dictionary:
+	var nm: String = c_name.strip_edges()
+	var tg: String = tag.strip_edges().to_upper()
+	if nm.length() < 3 or nm.length() > 22:
+		return {"ok": false, "msg": "Klan adı 3–22 karakter olmalı"}
+	if tg.length() < 2 or tg.length() > 5:
+		return {"ok": false, "msg": "Klan etiketi 2–5 karakter olmalı"}
+	var cid: String = "CLN-%04d" % (abs((nm + tg).hash()) % 9000 + 1000)
+	clan = {
+		"id": cid,
+		"name": nm,
+		"tag": tg,
+		"desc": desc.strip_edges(),
+		"emblem": emblem if not emblem.is_empty() else "brand_mark",
+		"color": color_hex if not color_hex.is_empty() else "#5ec8e5",
+		"policy": policy if not policy.is_empty() else "ONAYLI",
+		"region": region if not region.is_empty() else "TR",
+		"announcement": "Hoş geldiniz! Çevrimiçi maçlar açıldığında ekip savaşları aktif.",
+		"level": 1,
+		"wins": 0,
+		"created_offline": true,
+	}
+	save_profile()
+	return {"ok": true, "msg": "Klan oluşturuldu (yerel)"}
+
+func update_clan_announcement(text: String) -> void:
+	if not has_clan():
+		return
+	clan["announcement"] = text.strip_edges().substr(0, 140)
+	save_profile()
+
+func leave_clan() -> void:
+	clan = {}
+	save_profile()
 
 func get_maps_for_mode(mode_id: String) -> Array[String]:
 	var out: Array[String] = []
@@ -167,6 +327,33 @@ func load_profile() -> void:
 		for k in saved_eq:
 			equipped_skins[str(k)] = str(saved_eq[k])
 
+	# Social & Clan persistence
+	player_name = str(cfg.get_value("social", "player_name", player_name))
+	player_id = str(cfg.get_value("social", "player_id", player_id))
+	var os_raw: String = str(cfg.get_value("social", "online_status", online_status))
+	if os_raw in ["online", "busy", "offline"]:
+		online_status = os_raw
+	var fr_json: Variant = JSON.parse_string(str(cfg.get_value("social", "friends_json", "[]")))
+	if fr_json is Array:
+		friends.clear()
+		for item in (fr_json as Array):
+			if item is Dictionary:
+				friends.append(item as Dictionary)
+	var rq_json: Variant = JSON.parse_string(str(cfg.get_value("social", "requests_json", "[]")))
+	if rq_json is Array:
+		friend_requests.clear()
+		for item in (rq_json as Array):
+			if item is Dictionary:
+				friend_requests.append(item as Dictionary)
+	var pt_json: Variant = JSON.parse_string(str(cfg.get_value("social", "party_json", "[]")))
+	if pt_json is Array:
+		party_members.clear()
+		for item in (pt_json as Array):
+			party_members.append(str(item))
+	var cl_json: Variant = JSON.parse_string(str(cfg.get_value("clan", "clan_json", "{}")))
+	if cl_json is Dictionary:
+		clan = cl_json as Dictionary
+
 func save_profile() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("stats", "credits", credits)
@@ -187,6 +374,13 @@ func save_profile() -> void:
 	cfg.set_value("training", "best_hs", training_best_hs)
 	cfg.set_value("skins", "unlocked", unlocked_skins)
 	cfg.set_value("skins", "equipped", equipped_skins)
+	cfg.set_value("social", "player_name", player_name)
+	cfg.set_value("social", "player_id", player_id)
+	cfg.set_value("social", "online_status", online_status)
+	cfg.set_value("social", "friends_json", JSON.stringify(friends))
+	cfg.set_value("social", "requests_json", JSON.stringify(friend_requests))
+	cfg.set_value("social", "party_json", JSON.stringify(party_members))
+	cfg.set_value("clan", "clan_json", JSON.stringify(clan))
 	cfg.save(SAVE_PATH)
 	profile_changed.emit()
 

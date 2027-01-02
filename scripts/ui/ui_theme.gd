@@ -58,17 +58,42 @@ static func get_grain_texture() -> Texture2D:
 		_grain_tex = ResourceLoader.load(GRAIN_TEX_PATH) as Texture2D
 	return _grain_tex
 
+static func get_effective_blur_lod(base_lod: float) -> float:
+	var ml := Engine.get_main_loop() as SceneTree
+	if ml != null and ml.root != null:
+		var gs := ml.root.get_node_or_null("GameSettings")
+		if gs != null:
+			var q: int = int(gs.get("blur_quality"))
+			if q <= 0:
+				return 0.0
+			elif q == 1:
+				return base_lod * 0.55
+	return base_lod
+
 static func make_blur_material(tint: Color = BG_GLASS, border: Color = BORDER_GLASS, blur_lod: float = 1.5, radius: float = 12.0, bw: float = 1.2, sheen: float = 0.06, sz: Vector2 = Vector2(256.0, 128.0)) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = _get_blur_shader()
+	mat.set_meta("_base_blur_lod", blur_lod)
 	mat.set_shader_parameter("tint_color", tint)
 	mat.set_shader_parameter("border_color", border)
-	mat.set_shader_parameter("blur_lod", blur_lod)
+	mat.set_shader_parameter("blur_lod", get_effective_blur_lod(blur_lod))
 	mat.set_shader_parameter("corner_radius", radius)
 	mat.set_shader_parameter("border_width", bw)
 	mat.set_shader_parameter("sheen_strength", sheen)
 	mat.set_shader_parameter("panel_size", sz)
 	return mat
+
+static func refresh_blur_tree(node: Node) -> void:
+	if not is_instance_valid(node):
+		return
+	if node is CanvasItem:
+		var ci := node as CanvasItem
+		if ci.material is ShaderMaterial:
+			var sm := ci.material as ShaderMaterial
+			if sm.has_meta("_base_blur_lod"):
+				sm.set_shader_parameter("blur_lod", get_effective_blur_lod(float(sm.get_meta("_base_blur_lod"))))
+	for ch in node.get_children():
+		refresh_blur_tree(ch)
 
 static func apply_lite_glass(target: PanelContainer, tint: Color = BG_GLASS, border: Color = BORDER_GLASS, radius: int = 12, bw: int = 1, pad: int = 10) -> void:
 	# Zero-shader-cost crisp translucent glass for small/repeating HUD elements on mobile
@@ -396,3 +421,45 @@ static func add_panel_grain(target: Control, alpha: float = 0.08) -> void:
 static func load_icon(name: String) -> Texture2D:
 	var p := "res://assets/icons/%s.svg" % name
 	return ResourceLoader.load(p) if ResourceLoader.exists(p) else null
+
+static func animate_fade_slide(node: Control, from_offset_x: float = 14.0, duration: float = 0.16) -> void:
+	if not is_instance_valid(node) or not node.is_inside_tree():
+		return
+	if node.has_meta("_ui_tween"):
+		var old_tw := node.get_meta("_ui_tween") as Tween
+		if old_tw != null and old_tw.is_valid():
+			old_tw.kill()
+	var base_l: float = float(node.get_meta("_ui_base_left", node.offset_left))
+	var base_r: float = float(node.get_meta("_ui_base_right", node.offset_right))
+	node.set_meta("_ui_base_left", base_l)
+	node.set_meta("_ui_base_right", base_r)
+	node.modulate.a = 0.0
+	node.offset_left = base_l + from_offset_x
+	node.offset_right = base_r + from_offset_x
+	var tw: Tween = node.create_tween()
+	tw.set_parallel(true)
+	tw.set_trans(Tween.TRANS_CUBIC)
+	tw.set_ease(Tween.EASE_OUT)
+	tw.tween_property(node, "modulate:a", 1.0, duration)
+	tw.tween_property(node, "offset_left", base_l, duration)
+	tw.tween_property(node, "offset_right", base_r, duration)
+	node.set_meta("_ui_tween", tw)
+
+static func animate_modal_pop(overlay: Control, card: Control, duration: float = 0.18) -> void:
+	if not is_instance_valid(overlay) or not overlay.is_inside_tree():
+		return
+	if overlay.has_meta("_ui_tween"):
+		var old_tw := overlay.get_meta("_ui_tween") as Tween
+		if old_tw != null and old_tw.is_valid():
+			old_tw.kill()
+	overlay.modulate.a = 0.0
+	var tw: Tween = overlay.create_tween()
+	tw.set_parallel(true)
+	tw.set_trans(Tween.TRANS_CUBIC)
+	tw.set_ease(Tween.EASE_OUT)
+	tw.tween_property(overlay, "modulate:a", 1.0, duration * 0.85)
+	if is_instance_valid(card):
+		card.pivot_offset = card.size * 0.5
+		card.scale = Vector2(0.96, 0.96)
+		tw.tween_property(card, "scale", Vector2.ONE, duration)
+	overlay.set_meta("_ui_tween", tw)

@@ -555,14 +555,19 @@ func _update_grenade_arc() -> void:
 			dot.global_position = pos
 			dot.visible = true
 
-func grant_weapon(w_id: String) -> void:
+func grant_weapon(w_id: String, auto_equip: bool = true) -> void:
 	var w := WeaponDB.get_weapon(w_id)
 	if w.is_empty():
 		return
 	var slot := str(w.get("slot", "primary"))
 	owned_slots[slot] = w_id
 	_init_ammo(w_id)
-	_equip_slot(slot)
+	if auto_equip:
+		_equip_slot(slot)
+	else:
+		var cur_id: String = active_weapon_id()
+		var a: Array = ammo_map.get(cur_id, [0, 0])
+		weapon_state_changed.emit(cur_id, int(a[0]), int(a[1]), _scope_level, _reloading)
 
 func equip_arms_race_weapon(w_id: String) -> void:
 	_cancel_reload()
@@ -871,7 +876,12 @@ func _apply_gentle_magnet(strength: float) -> void:
 	head.rotation.x = clampf(head.rotation.x + clampf(pitch_error, -0.035, 0.035) * strength, deg_to_rad(-84), deg_to_rad(84))
 
 func apply_gyro(ang_vel: Vector3, delta: float) -> void:
-	if _spectating or not is_instance_valid(GameSettings) or not GameSettings.gyro_enabled:
+	if _spectating or not is_instance_valid(GameSettings):
+		return
+	var g_mode: int = GameSettings.gyro_mode
+	if g_mode == 0 or not GameSettings.gyro_enabled:
+		return
+	if g_mode == 2 and _scope_level <= 0 and not _ads_active:
 		return
 	var look_rate: Vector2 = compute_gyro_look_delta(ang_vel, GameSettings.gyro_sensitivity, _scope_level > 0)
 	rotate_y(look_rate.x * delta)

@@ -347,8 +347,31 @@ func stop_all_3d() -> void:
 		_pool_3d_prio[i] = -1
 		_pool_3d_key[i] = ""
 
-func play_ui(key: String = "ui_click") -> void:
-	_play_2d_on_bus(key, -6.0, 0.015, &"UI" if _has_ui_bus else &"Master", _has_ui_bus)
+func play_ui(key: String = "ui_click", volume_db: float = -9.0) -> void:
+	if not _streams.has(key) or _pool_2d.is_empty():
+		return
+	var u_vol: float = float(GameSettings.ui_volume) if (is_instance_valid(GameSettings) and GameSettings.get("ui_volume") != null) else 0.85
+	if u_vol <= 0.005:
+		return
+	var prio: int = 1
+	var slot: int = _pick_2d_slot(prio)
+	if slot < 0:
+		return
+	var p: AudioStreamPlayer = _pool_2d[slot]
+	p.bus = &"UI" if _has_ui_bus else &"Master"
+	p.stream = _streams[key]
+	p.volume_db = volume_db if _has_ui_bus else (volume_db + linear_to_db(maxf(u_vol, 0.001)))
+	p.pitch_scale = randf_range(0.985, 1.015)
+	_pool_2d_prio[slot] = prio
+	_pool_2d_time[slot] = Time.get_ticks_msec()
+	p.play()
+
+func play_ui_hover() -> void:
+	var now_ms: int = Time.get_ticks_msec()
+	if now_ms - int(_last_play_ms.get("ui_hover", -9999)) < 65:
+		return
+	_last_play_ms["ui_hover"] = now_ms
+	play_ui("ui_hover", -13.0)
 
 func play_music(key: String, volume_db: float = -8.0, loop_track: bool = true, fade_sec: float = 0.5) -> bool:
 	if not _music_streams.has(key) or not is_instance_valid(_music_player):

@@ -1650,7 +1650,8 @@ func _rebuild_buy_grid() -> void:
 				var cur_n: int = int(player.grenades.get(item_id, 0))
 				var max_n: int = 2 if item_id == "flashbang" else 1
 				count_txt = "%d/%d" % [cur_n, max_n]
-			var gl: Label = UITheme.make_label(count_txt if not count_txt.is_empty() else str(captured["badge"]), 10, UITheme.TEXT_MID if (owned or afford) else UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, false)
+			var gear_foot_txt: String = count_txt if not count_txt.is_empty() else ("HAZIR" if owned else "")
+			var gl: Label = UITheme.make_label(gear_foot_txt, 10, UITheme.GREEN if (owned and count_txt.is_empty()) else (UITheme.TEXT_MID if (owned or afford) else UITheme.TEXT_DIM), HORIZONTAL_ALIGNMENT_LEFT, false)
 			gl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			foot.add_child(gl)
 
@@ -1691,14 +1692,14 @@ func _build_scoreboard() -> void:
 	_score_panel.set_anchors_preset(Control.PRESET_CENTER)
 	_score_panel.offset_left = -455.0
 	_score_panel.offset_right = 455.0
-	_score_panel.offset_top = -260.0
-	_score_panel.offset_bottom = 260.0
-	UITheme.apply_frosted_card(_score_panel, Color(0.048, 0.064, 0.095, 0.62), UITheme.SO2_GLASS_BORDER, 6, 18, UITheme.SO2_ACCENT)
+	_score_panel.offset_top = -274.0
+	_score_panel.offset_bottom = 274.0
+	UITheme.apply_frosted_card(_score_panel, Color(0.048, 0.064, 0.095, 0.62), UITheme.SO2_GLASS_BORDER, 6, 16, UITheme.SO2_ACCENT)
 	UITheme.add_panel_grain(_score_panel, 0.04)
 	_score_overlay.add_child(_score_panel)
 
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
+	v.add_theme_constant_override("separation", 8)
 	_score_panel.add_child(v)
 
 	var hdr := HBoxContainer.new()
@@ -1732,7 +1733,7 @@ func _build_scoreboard() -> void:
 
 	_score_rows_box = VBoxContainer.new()
 	_score_rows_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_score_rows_box.add_theme_constant_override("separation", 6)
+	_score_rows_box.add_theme_constant_override("separation", 4)
 	scroll.add_child(_score_rows_box)
 
 func _is_actor_alive_by_name(actor_name: String) -> bool:
@@ -1798,7 +1799,7 @@ func _refresh_scoreboard(st: Dictionary) -> void:
 
 func _append_score_team(header_text: String, col: Color, rows: Array) -> void:
 	var hdr_p := PanelContainer.new()
-	UITheme.apply_frosted_card(hdr_p, Color(col.r * 0.18, col.g * 0.19, col.b * 0.22, 0.62), Color(col, 0.48), 3, 6, col)
+	UITheme.apply_frosted_card(hdr_p, Color(col.r * 0.18, col.g * 0.19, col.b * 0.22, 0.62), Color(col, 0.48), 3, 5, col)
 	var hh := HBoxContainer.new()
 	hh.add_theme_constant_override("separation", 6)
 	hdr_p.add_child(hh)
@@ -1821,7 +1822,7 @@ func _append_score_team(header_text: String, col: Color, rows: Array) -> void:
 			bg = Color(0.07, 0.20, 0.14, 0.68)
 		var border: Color = UITheme.GREEN if is_me else UITheme.SO2_LINE
 		var row_p := PanelContainer.new()
-		UITheme.apply_lite_glass(row_p, bg, border, 2, 1, 6)
+		UITheme.apply_lite_glass(row_p, bg, border, 2, 1, 5)
 		var rh := HBoxContainer.new()
 		rh.add_theme_constant_override("separation", 6)
 		row_p.add_child(rh)
@@ -2300,7 +2301,7 @@ func _on_hit(is_hs: bool, is_kill: bool, dmg: int, hit_pos: Vector3) -> void:
 	if is_kill:
 		_kill_icon_timer = 0.72
 		_kill_icon_hs = is_hs
-	if dmg > 0:
+	if dmg > 0 and (not is_instance_valid(GameSettings) or GameSettings.show_damage_numbers):
 		var p_txt: String = ("-%d HS" % dmg) if is_hs else ("-%d" % dmg)
 		var p_col: Color = Color("#ffcf56") if is_hs else (Color("#ff5442") if is_kill else Color.WHITE)
 		_dmg_popups.append({"pos": hit_pos + Vector3.UP * 0.22, "text": p_txt, "col": p_col, "life": 0.65})
@@ -2727,15 +2728,20 @@ func _draw() -> void:
 		draw_circle(center, 3.0, Color("#ff3b30"))
 	else:
 		# 2. Crisp Customizable Dynamic Crosshair
-		var c_col: Color = GameSettings.crosshair_color if is_instance_valid(GameSettings) else Color("#3de89a")
+		var c_raw: Color = GameSettings.crosshair_color if is_instance_valid(GameSettings) else Color("#3de89a")
+		var c_alpha: float = GameSettings.crosshair_alpha if is_instance_valid(GameSettings) else 0.95
+		var c_outline: bool = GameSettings.crosshair_outline if is_instance_valid(GameSettings) else true
+		var c_col: Color = Color(c_raw.r, c_raw.g, c_raw.b, c_alpha)
 		var c_sz: float = GameSettings.crosshair_size if is_instance_valid(GameSettings) else 7.0
 		var c_gap: float = (GameSettings.crosshair_gap if is_instance_valid(GameSettings) else 4.5) + (_bloom * 7.5 if GameSettings.crosshair_dynamic else 0.0)
 		var c_th: float = GameSettings.crosshair_thickness if is_instance_valid(GameSettings) else 2.0
 		for d in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
-			draw_line(center + d * c_gap, center + d * (c_gap + c_sz), Color(0, 0, 0, 0.7), c_th + 1.8)
+			if c_outline:
+				draw_line(center + d * c_gap, center + d * (c_gap + c_sz), Color(0, 0, 0, 0.72 * c_alpha), c_th + 1.8)
 			draw_line(center + d * c_gap, center + d * (c_gap + c_sz), c_col, c_th)
 		if GameSettings.crosshair_dot:
-			draw_circle(center, 2.2, Color(0, 0, 0, 0.75))
+			if c_outline:
+				draw_circle(center, 2.2, Color(0, 0, 0, 0.78 * c_alpha))
 			draw_circle(center, 1.3, c_col)
 
 	# 3. Crisp Hitmarker X (gold on headshot, red on kill)
@@ -3010,7 +3016,8 @@ func _draw_radar_canvas(canvas: Control) -> void:
 	var rot_pref: bool = GameSettings.radar_rotate if is_instance_valid(GameSettings) else true
 	var use_rotate: bool = rot_pref and not _radar_overview and is_instance_valid(viewer)
 	var is_poly_map: bool = is_instance_valid(mm) and is_instance_valid(mm.map_node) and mm.map_node.map_id == "polygon"
-	var view_r: float = 18.0 if is_poly_map else RADAR_VIEW_RADIUS
+	var r_zoom: float = clampf(GameSettings.radar_zoom, 0.70, 1.35) if is_instance_valid(GameSettings) else 1.0
+	var view_r: float = (18.0 if is_poly_map else RADAR_VIEW_RADIUS) / r_zoom
 	var v_pos: Vector3 = viewer.global_position if is_instance_valid(viewer) else Vector3(_radar_tex_origin.x + _radar_tex_span * 0.5, 0.0, _radar_tex_origin.y + _radar_tex_span * 0.5)
 	var v_basis: Basis = viewer.global_basis if is_instance_valid(viewer) else Basis.IDENTITY
 	var s_px: float = (minf(sz.x, sz.y) * 0.5) / view_r if use_rotate else minf(sz.x, sz.y) / maxf(_radar_tex_span, 0.01)
@@ -3281,6 +3288,8 @@ func _draw_world_markers(vs: Vector2) -> void:
 
 func _draw_dmg_popups() -> void:
 	if _dmg_popups.is_empty() or not is_instance_valid(player) or not is_instance_valid(player.camera):
+		return
+	if is_instance_valid(GameSettings) and not GameSettings.show_damage_numbers:
 		return
 	var cam: Camera3D = player.camera
 	var font: Font = UITheme.get_font_bold() if UITheme.get_font_bold() != null else ThemeDB.fallback_font

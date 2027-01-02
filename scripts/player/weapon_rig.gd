@@ -1022,7 +1022,14 @@ func update_motion(delta: float, horiz_speed: float, strafe_input: float, ground
 	var sprint_factor: float = 0.0 if showing_util else compute_sprint_factor(horiz_speed, scoped, _ads_target > 0.5, crouched, walking)
 	var sprint_offset := Vector3(0.0, -0.052, -0.026) * sprint_factor
 	var ads_off := Vector3(-0.075, 0.035, 0.03) * (_ads_factor if not showing_util else 0.0)
-	var active_base_pos: Vector3 = _utility_base_pos if showing_util else _base_pos
+	var vm_off := Vector3.ZERO
+	if not showing_util and is_instance_valid(GameSettings):
+		var vp: int = GameSettings.viewmodel_preset
+		if vp == 1:
+			vm_off = Vector3(0.025, -0.022, -0.035)
+		elif vp == 2:
+			vm_off = Vector3(0.04, -0.032, 0.025)
+	var active_base_pos: Vector3 = _utility_base_pos if showing_util else (_base_pos + vm_off)
 
 	position = active_base_pos + ads_off + sprint_offset + breath_offset + _anim_offset_pos + util_bob_pos + Vector3(
 		bob_x - _sway.x * 0.55 * bob_mult,

@@ -292,82 +292,189 @@ def make_gunshot(
     return buf
 
 
+def _load_cc0_mp3(filename: str, pitch_ratio: float = 1.0, max_dur: float = 1.2) -> list[float]:
+    """Decode owner-supplied CC0 MP3 via PyAV, trim leading encoder silence (<1ms onset), and pitch-shift."""
+    mp3_path = os.path.join(OUT, "weapons", "cc0", filename)
+    if not os.path.exists(mp3_path):
+        return []
+    try:
+        import av
+    except ImportError:
+        return []
+    try:
+        container = av.open(mp3_path)
+        resampler = av.AudioResampler(format="s16", layout="mono", rate=SR)
+        samples_i16: list[int] = []
+        for pkt in container.demux(audio=0):
+            try:
+                for frame in pkt.decode():
+                    for rf in resampler.resample(frame):
+                        raw = bytes(rf.planes[0])
+                        if raw:
+                            samples_i16.extend(struct.unpack(f"<{len(raw) // 2}h", raw))
+            except Exception:
+                # Skip malformed trailing MP3 padding frames cleanly
+                continue
+        container.close()
+    except Exception:
+        return []
+    if len(samples_i16) < 256:
+        return []
+    vals = [x / 32768.0 for x in samples_i16]
+    peak = max((abs(v) for v in vals), default=0.0)
+    if peak < 1e-4:
+        return []
+    # Trim leading encoder silence so every gunshot hits in <1ms
+    thresh = peak * 0.04
+    onset = 0
+    for i, v in enumerate(vals):
+        if abs(v) >= thresh:
+            onset = max(0, i - 16)
+            break
+    vals = vals[onset:]
+    # Remove DC offset & normalize source cleanly before processing
+    mean = sum(vals) / len(vals)
+    vals = [(v - mean) / peak for v in vals]
+    # Linear-interpolated resampling for authentic caliber shifting
+    ratio = max(0.55, min(1.85, pitch_ratio))
+    out_len = min(int(round(len(vals) / ratio)), int(SR * max_dur))
+    if out_len < 64:
+        return []
+    out = [0.0] * out_len
+    max_src = len(vals) - 1
+    for i in range(out_len):
+        pos = i * ratio
+        idx = int(pos)
+        if idx >= max_src:
+            out[i] = vals[max_src]
+        else:
+            frac = pos - idx
+            out[i] = vals[idx] * (1.0 - frac) + vals[idx + 1] * frac
+    # Ultra-short 0.35ms anti-click fade-in
+    fade_in = min(16, len(out))
+    for i in range(fade_in):
+        out[i] *= i / max(fade_in, 1)
+    return out
+
+
+def _build_cc0_gunshot(
+    cc0_file: str,
+    pitch_ratio: float,
+    dur: float,
+    seed: int,
+    lo_hz: float,
+    hi_hz: float,
+    thump_hz: float,
+    thump_gain: float,
+    mech_modes: list[tuple[float, float, float]],
+    mech_delay: float,
+    mech_gain: float,
+    tail_wet: float,
+    suppressed: bool = False,
+) -> list[float]:
+    raw = _load_cc0_mp3(cc0_file, pitch_ratio, dur)
+    if not raw:
+        return make_gunshot(
+            dur, seed, (max(800.0, lo_hz * 3.0), hi_hz), (lo_hz, min(3200.0, hi_hz)),
+            thump_hz, 0.036, min(dur * 0.25, 0.14), mech_modes,
+            1.2, 1.1, thump_gain, tail_wet, mech_delay, mech_gain, suppressed,
+        )
+    buf = make_buf(dur)
+    n = len(buf)
+    shaped = bandpass(raw, lo_hz, hi_hz)
+    # Mix dry crisp recording transient with caliber-shaped body
+    mix_into(buf, raw, 0.45 if suppressed else 0.58)
+    mix_into(buf, shaped, 0.72 if suppressed else 0.68)
+    # Tight chest sub-punch for rifles/snipers/shotgun/deagle
+    if thump_gain > 0.0:
+        mem_len = min(n, int(SR * 0.048))
+        dec = 0.022 if suppressed else 0.034
+        punch = [
+            math.sin(2.0 * math.pi * thump_hz * (i / SR)) * math.exp(-(i / SR) / dec)
+            for i in range(mem_len)
+        ]
+        mix_into(buf, punch, thump_gain)
+    # Short mechanical action / bolt transient
+    if mech_gain > 0.0:
+        mech = make_mech_transient(0.055, mech_modes, (1800.0, 7400.0), 9.5, seed + 41, 0.58, 0.55)
+        mix_into(buf, mech, mech_gain, mech_delay)
+    # Natural diffused courtyard reflection tail
+    if tail_wet > 0.0:
+        taps = [
+            (0.044, tail_wet * 0.42, 2400.0 if not suppressed else 1400.0),
+            (0.095, tail_wet * 0.30, 1750.0 if not suppressed else 1050.0),
+            (0.168, tail_wet * 0.20, 1250.0 if not suppressed else 850.0),
+            (0.265, tail_wet * 0.12, 880.0),
+        ]
+        buf = add_courtyard_tail(buf, taps)
+    # Smooth tail fade-out to avoid hard truncation
+    tail_fade = min(int(SR * 0.065), n // 4)
+    for i in range(tail_fade):
+        buf[-1 - i] *= i / max(tail_fade, 1)
+    return buf
+
+
 def generate_all() -> None:
-    # --- Weapons (calibrated RMS bands, peak <= -0.8 dBFS, <1ms start) ---
-    # Rifles / Shotgun / Heavy: -15.5 to -12.5 dB RMS
-    save_wav("weapons/ak47.wav", make_gunshot(
-        0.50, 101, (1450, 8200), (190, 2100), 115.0, 0.036, 0.082,
-        [(1320, 7.0, 0.45), (2750, 8.5, 0.35), (4100, 9.0, 0.22)],
-        crack_gain=1.35, body_gain=1.25, thump_gain=1.05, tail_wet=0.34, mech_delay=0.026, mech_gain=0.42
-    ), peak=0.90, target_rms_db=-13.8, drive_cap=2.8)
+    # --- Weapons (real owner-supplied CC0 firearm recordings + caliber EQ & courtyard tail, <1ms onset) ---
+    save_wav("weapons/ak47.wav", _build_cc0_gunshot(
+        "ak47.mp3", 0.96, 0.56, 101, 130.0, 9200.0, 96.0, 0.26,
+        [(1320, 7.0, 0.42), (2750, 8.5, 0.32), (4100, 9.0, 0.20)], 0.028, 0.28, 0.30
+    ), peak=0.90, target_rms_db=-13.8, drive_cap=2.6)
 
-    save_wav("weapons/m4a4.wav", make_gunshot(
-        0.42, 102, (2100, 9800), (300, 2900), 145.0, 0.028, 0.060,
-        [(1680, 7.5, 0.42), (3280, 9.0, 0.34), (4950, 10.0, 0.20)],
-        crack_gain=1.42, body_gain=1.08, thump_gain=0.88, tail_wet=0.28, mech_delay=0.022, mech_gain=0.44
-    ), peak=0.90, target_rms_db=-14.2, drive_cap=2.8)
+    save_wav("weapons/m4a4.wav", _build_cc0_gunshot(
+        "ak47.mp3", 1.12, 0.46, 102, 210.0, 10400.0, 122.0, 0.18,
+        [(1680, 7.5, 0.40), (3280, 9.0, 0.32), (4950, 10.0, 0.18)], 0.022, 0.30, 0.24
+    ), peak=0.90, target_rms_db=-14.2, drive_cap=2.6)
 
-    save_wav("weapons/famas.wav", make_gunshot(
-        0.36, 110, (2250, 10200), (360, 3100), 158.0, 0.026, 0.054,
-        [(1920, 8.0, 0.40), (3620, 9.5, 0.32), (5400, 10.5, 0.20)],
-        crack_gain=1.38, body_gain=1.04, thump_gain=0.82, tail_wet=0.25, mech_delay=0.020, mech_gain=0.46
-    ), peak=0.90, target_rms_db=-14.4, drive_cap=2.8)
+    save_wav("weapons/famas.wav", _build_cc0_gunshot(
+        "ak47.mp3", 1.22, 0.40, 110, 260.0, 10800.0, 136.0, 0.14,
+        [(1920, 8.0, 0.38), (3620, 9.5, 0.28), (5400, 10.5, 0.18)], 0.020, 0.30, 0.20
+    ), peak=0.90, target_rms_db=-14.4, drive_cap=2.6)
 
-    save_wav("weapons/awp.wav", make_gunshot(
-        1.08, 104, (920, 7400), (110, 1650), 82.0, 0.052, 0.195,
-        [(980, 6.0, 0.40), (2180, 7.5, 0.32), (3650, 8.0, 0.20)],
-        crack_gain=1.55, body_gain=1.48, thump_gain=1.35, tail_wet=0.52, mech_delay=0.032, mech_gain=0.28
-    ), peak=0.91, target_rms_db=-12.8, drive_cap=2.8)
+    save_wav("weapons/awp.wav", _build_cc0_gunshot(
+        "awp.mp3", 0.95, 1.12, 104, 75.0, 8800.0, 72.0, 0.36,
+        [(980, 6.0, 0.38), (2180, 7.5, 0.28), (3650, 8.0, 0.18)], 0.036, 0.22, 0.44
+    ), peak=0.90, target_rms_db=-12.8, drive_cap=2.6)
 
-    save_wav("weapons/ssg08.wav", make_gunshot(
-        0.78, 112, (1380, 9200), (185, 2400), 118.0, 0.038, 0.125,
-        [(1420, 7.2, 0.42), (2880, 8.5, 0.30), (4450, 9.0, 0.20)],
-        crack_gain=1.50, body_gain=1.24, thump_gain=1.02, tail_wet=0.44, mech_delay=0.028, mech_gain=0.38
-    ), peak=0.90, target_rms_db=-13.8, drive_cap=2.8)
+    save_wav("weapons/ssg08.wav", _build_cc0_gunshot(
+        "awp.mp3", 1.18, 0.82, 112, 145.0, 9800.0, 105.0, 0.24,
+        [(1420, 7.2, 0.38), (2880, 8.5, 0.28), (4450, 9.0, 0.18)], 0.030, 0.26, 0.34
+    ), peak=0.90, target_rms_db=-13.8, drive_cap=2.6)
 
-    save_wav("weapons/nova.wav", make_gunshot(
-        0.68, 109, (840, 6600), (95, 1750), 90.0, 0.048, 0.150,
-        [(1120, 6.5, 0.42), (2350, 7.5, 0.28), (3800, 8.0, 0.18)],
-        crack_gain=1.30, body_gain=1.52, thump_gain=1.28, tail_wet=0.42, mech_delay=0.030, mech_gain=0.25
-    ), peak=0.91, target_rms_db=-13.2, drive_cap=2.8)
+    save_wav("weapons/nova.wav", _build_cc0_gunshot(
+        "nova.mp3", 0.96, 0.72, 109, 80.0, 7800.0, 78.0, 0.34,
+        [(1120, 6.5, 0.38), (2350, 7.5, 0.26), (3800, 8.0, 0.16)], 0.032, 0.20, 0.38
+    ), peak=0.90, target_rms_db=-13.2, drive_cap=2.6)
 
-    save_wav("weapons/desert_eagle.wav", make_gunshot(
-        0.60, 105, (1280, 8900), (165, 2300), 112.0, 0.042, 0.105,
-        [(1540, 7.5, 0.44), (3120, 9.0, 0.34), (4780, 9.5, 0.22)],
-        crack_gain=1.42, body_gain=1.38, thump_gain=1.18, tail_wet=0.38, mech_delay=0.024, mech_gain=0.46
-    ), peak=0.90, target_rms_db=-13.6, drive_cap=2.8)
+    save_wav("weapons/desert_eagle.wav", _build_cc0_gunshot(
+        "deagle.mp3", 0.94, 0.66, 105, 115.0, 9600.0, 98.0, 0.30,
+        [(1540, 7.5, 0.42), (3120, 9.0, 0.32), (4780, 9.5, 0.20)], 0.024, 0.32, 0.34
+    ), peak=0.90, target_rms_db=-13.6, drive_cap=2.6)
 
-    # Pistols / SMGs: -16.5 to -14.5 dB RMS
-    save_wav("weapons/glock_18.wav", make_gunshot(
-        0.29, 106, (2300, 9800), (420, 3100), 195.0, 0.022, 0.040,
-        [(2150, 8.0, 0.45), (3920, 9.5, 0.32), (5600, 10.0, 0.18)],
-        crack_gain=1.18, body_gain=0.88, thump_gain=0.68, tail_wet=0.18, mech_delay=0.018, mech_gain=0.52
-    ), peak=0.88, target_rms_db=-15.4, drive_cap=2.8)
+    save_wav("weapons/glock_18.wav", _build_cc0_gunshot(
+        "deagle.mp3", 1.32, 0.34, 106, 300.0, 10400.0, 175.0, 0.12,
+        [(2150, 8.0, 0.42), (3920, 9.5, 0.30), (5600, 10.0, 0.16)], 0.018, 0.34, 0.16
+    ), peak=0.88, target_rms_db=-15.4, drive_cap=2.6)
 
-    save_wav("weapons/mp9.wav", make_gunshot(
-        0.25, 108, (2400, 9600), (390, 3200), 210.0, 0.020, 0.036,
-        [(2280, 8.5, 0.42), (4150, 9.5, 0.30), (5950, 11.0, 0.18)],
-        crack_gain=1.12, body_gain=0.92, thump_gain=0.66, tail_wet=0.15, mech_delay=0.016, mech_gain=0.54
-    ), peak=0.88, target_rms_db=-15.6, drive_cap=2.8)
+    save_wav("weapons/mp9.wav", _build_cc0_gunshot(
+        "smg.mp3", 1.06, 0.30, 108, 290.0, 10400.0, 185.0, 0.12,
+        [(2280, 8.5, 0.38), (4150, 9.5, 0.28), (5950, 11.0, 0.16)], 0.016, 0.36, 0.14
+    ), peak=0.88, target_rms_db=-15.6, drive_cap=2.6)
 
-    save_wav("weapons/p90.wav", make_gunshot(
-        0.22, 111, (2700, 10600), (480, 3600), 235.0, 0.018, 0.030,
-        [(2520, 8.5, 0.40), (4550, 10.0, 0.30), (6300, 11.0, 0.20)],
-        crack_gain=1.24, body_gain=0.85, thump_gain=0.58, tail_wet=0.13, mech_delay=0.015, mech_gain=0.58
-    ), peak=0.88, target_rms_db=-15.8, drive_cap=2.8)
+    save_wav("weapons/p90.wav", _build_cc0_gunshot(
+        "smg.mp3", 1.18, 0.28, 111, 340.0, 11000.0, 210.0, 0.10,
+        [(2520, 8.5, 0.36), (4550, 10.0, 0.28), (6300, 11.0, 0.18)], 0.015, 0.38, 0.12
+    ), peak=0.88, target_rms_db=-15.8, drive_cap=2.6)
 
-    # Suppressed: -18.5 to -16.5 dB RMS (authentic air-puff + crisp mechanical bolt snap)
-    save_wav("weapons/m4a1_s.wav", make_gunshot(
-        0.25, 103, (2800, 9200), (520, 3400), 165.0, 0.020, 0.034,
-        [(1820, 8.0, 0.55), (3420, 9.5, 0.40), (5120, 10.5, 0.26)],
-        crack_gain=0.85, body_gain=0.72, thump_gain=0.52, tail_wet=0.09, mech_delay=0.012, mech_gain=0.82, suppressed=True
-    ), peak=0.84, target_rms_db=-17.0, drive_cap=2.8)
+    save_wav("weapons/m4a1_s.wav", _build_cc0_gunshot(
+        "usp_s.mp3", 0.86, 0.36, 103, 240.0, 7600.0, 145.0, 0.18,
+        [(1820, 8.0, 0.50), (3420, 9.5, 0.38), (5120, 10.5, 0.24)], 0.012, 0.56, 0.08, suppressed=True
+    ), peak=0.84, target_rms_db=-17.0, drive_cap=2.6)
 
-    save_wav("weapons/usp_s.wav", make_gunshot(
-        0.21, 107, (3200, 10200), (680, 3900), 210.0, 0.016, 0.024,
-        [(2450, 8.5, 0.56), (4320, 10.0, 0.42), (6100, 11.0, 0.28)],
-        crack_gain=0.80, body_gain=0.62, thump_gain=0.40, tail_wet=0.06, mech_delay=0.010, mech_gain=0.88, suppressed=True
-    ), peak=0.82, target_rms_db=-17.6, drive_cap=2.8)
+    save_wav("weapons/usp_s.wav", _build_cc0_gunshot(
+        "usp_s.mp3", 1.04, 0.30, 107, 320.0, 8400.0, 185.0, 0.12,
+        [(2450, 8.5, 0.52), (4320, 10.0, 0.40), (6100, 11.0, 0.26)], 0.010, 0.60, 0.06, suppressed=True
+    ), peak=0.82, target_rms_db=-17.6, drive_cap=2.6)
 
     # Knife swing & hit
     k_swing = make_buf(0.22)
@@ -491,46 +598,42 @@ def generate_all() -> None:
     dry = make_mech_transient(0.065, [(2880, 10.5, 0.62), (5180, 11.5, 0.42)], (2400, 9600), 5.0, 348, 0.48, 0.92)
     save_wav("weapons/dry_fire.wav", dry, peak=0.68, target_rms_db=-20.2)
 
-    # --- Combat Feedback ---
-    # Iconic CS-style metallic helmet HEADSHOT DINK!
-    hs = make_buf(0.32)
-    n = len(hs)
-    for i in range(n):
-        t = i / SR
-        ping = (
-            math.sin(2 * math.pi * 2480 * t) * math.exp(-t / 0.065) * 0.7
-            + math.sin(2 * math.pi * 3720 * t) * math.exp(-t / 0.048) * 0.5
-            + math.sin(2 * math.pi * 5180 * t) * math.exp(-t / 0.032) * 0.32
-        )
-        crunch = math.sin(2 * math.pi * 195 * t) * math.exp(-t / 0.028) * 0.55
-        hs[i] = ping + crunch
-    hsn = bandpass(white_noise(0.10, 401), 2200, 9000)
-    hse = env_exp(len(hsn), 0.0004, 0.015)
-    mix_into(hs, [hsn[i] * hse[i] for i in range(len(hsn))], 0.75)
-    save_wav("combat/headshot_dink.wav", hs, 0.94)
+    # --- Combat Feedback (ballistic/metallic resonator synthesis — zero raw sine beeps!) ---
+    # Iconic CS-style ballistic helmet metallic ping via impulse-excited steel modes + impact crunch
+    hs = make_buf(0.28)
+    hs_modes: list[tuple[float, float, float]] = [
+        (2380.0, 14.0, 0.92),
+        (3610.0, 16.0, 0.68),
+        (5140.0, 18.0, 0.42),
+    ]
+    mix_into(hs, make_mech_transient(0.26, hs_modes, (2100.0, 9400.0), 42.0, 401, noise_gain=0.82, snap_gain=1.10), 1.0)
+    hs_punch = [math.sin(2.0 * math.pi * 145.0 * (i / SR)) * math.exp(-(i / SR) / 0.022) for i in range(int(SR * 0.06))]
+    mix_into(hs, hs_punch, 0.36)
+    save_wav("combat/headshot_dink.wav", hs, peak=0.86, target_rms_db=-16.5)
 
-    # Body hitmarker crisp tick + low thud
+    # Damped kevlar/body hit thud (no cartoon laser sweep)
     hm = make_buf(0.11)
-    mix_into(hm, pitch_sweep(0.08, 1200, 420, 0.018, 1.3), 0.55)
-    mix_into(hm, pitch_sweep(0.09, 180, 65, 0.032, 1.8), 0.75)
-    save_wav("combat/hit_body.wav", hm, 0.78)
+    hm_body = make_mech_transient(0.095, [(240.0, 2.8, 0.65), (980.0, 5.5, 0.42)], (350.0, 3200.0), 14.0, 403, noise_gain=0.90, snap_gain=0.85)
+    mix_into(hm, hm_body, 1.0)
+    hm_sub = [math.sin(2.0 * math.pi * 105.0 * (i / SR)) * math.exp(-(i / SR) / 0.024) for i in range(int(SR * 0.06))]
+    mix_into(hm, hm_sub, 0.55)
+    save_wav("combat/hit_body.wav", hm, peak=0.72, target_rms_db=-19.0)
 
-    # Kill confirm rising crisp double-tone
-    kc = make_buf(0.28)
-    for i in range(len(kc)):
-        t = i / SR
-        s1 = math.sin(2 * math.pi * 780 * t) * math.exp(-t / 0.08) * 0.5
-        s2 = (math.sin(2 * math.pi * 1170 * (t - 0.045)) * math.exp(-(t - 0.045) / 0.11) * 0.6) if t >= 0.045 else 0.0
-        kc[i] = s1 + s2
-    save_wav("combat/kill_confirm.wav", kc, 0.72)
+    # Tight modern FPS kill confirmation (damped sub-thump + filtered steel tap, no microwave double-beep)
+    kc = make_buf(0.15)
+    kc_tap = make_mech_transient(0.14, [(1180.0, 12.0, 0.72), (2420.0, 14.0, 0.38)], (900.0, 5600.0), 22.0, 405, noise_gain=0.38, snap_gain=0.70)
+    mix_into(kc, kc_tap, 0.92)
+    kc_sub = [math.sin(2.0 * math.pi * 76.0 * (i / SR)) * math.exp(-(i / SR) / 0.036) for i in range(int(SR * 0.09))]
+    mix_into(kc, kc_sub, 0.62)
+    save_wav("combat/kill_confirm.wav", kc, peak=0.74, target_rms_db=-18.5)
 
     # Hurt thump (player taking damage)
     hurt = make_buf(0.22)
-    mix_into(hurt, pitch_sweep(0.18, 130, 38, 0.065, 2.1), 1.0)
-    hun = bandpass(white_noise(0.10, 402), 500, 2600)
-    hue = env_exp(len(hun), 0.001, 0.025)
-    mix_into(hurt, [hun[i] * hue[i] for i in range(len(hun))], 0.55)
-    save_wav("combat/player_hurt.wav", hurt, 0.85)
+    mix_into(hurt, pitch_sweep(0.18, 125, 38, 0.058, 2.0), 0.95)
+    hun = bandpass(white_noise(0.10, 402), 420, 2200)
+    hue = env_exp(len(hun), 0.001, 0.024)
+    mix_into(hurt, [hun[i] * hue[i] for i in range(len(hun))], 0.58)
+    save_wav("combat/player_hurt.wav", hurt, peak=0.80, target_rms_db=-17.0)
 
     # --- Footsteps (sandstone/concrete grit variations) ---
     for idx in range(4):
@@ -596,26 +699,40 @@ def generate_all() -> None:
     mix_into(pl, make_metallic_click(0.10, 1400, 600, 640, 0.4), 0.5, 0.28)
     save_wav("combat/c4_plant.wav", pl, 0.80)
 
-    # Round win / loss stingers (subtle modern tactical brass/synth chords)
-    win = make_buf(0.95)
-    for f, off, dur_f in [(392.0, 0.0, 0.7), (493.88, 0.09, 0.75), (587.33, 0.18, 0.77)]:
-        for i in range(int(dur_f * SR)):
-            t = i / SR
-            idx = int(off * SR) + i
-            if idx < len(win):
-                ev = min(1.0, t / 0.025) * math.exp(-t / 0.34)
-                win[idx] += (math.sin(2 * math.pi * f * t) + 0.25 * math.sin(4 * math.pi * f * t)) * ev * 0.38
-    save_wav("combat/round_win.wav", win, 0.74)
+    # Helper for rich dark filtered tactical brass/pad chord stabs (zero toy sine triads!)
+    def _dark_stab(freqs: list[float], dur_tot: float, lp_hz: float, sub_hz: float, tail_wet: float = 0.30) -> list[float]:
+        n_s = int(dur_tot * SR)
+        raw_s = [0.0] * n_s
+        for idx_f, (freq, off_s, dlen) in enumerate(freqs):
+            st = int(off_s * SR)
+            m_len = int(dlen * SR)
+            for j in range(m_len):
+                pos = st + j
+                if pos >= n_s:
+                    break
+                tj = j / SR
+                ev = min(1.0, tj / 0.016) * math.exp(-tj / (dlen * 0.44))
+                # Detuned band-limited sawtooth-like harmonic stack (rich dark brass)
+                wave_v = 0.0
+                for det in (0.996, 1.004):
+                    ph = freq * det * tj
+                    wave_v += (
+                        math.sin(2.0 * math.pi * ph) * 0.50
+                        + math.sin(4.0 * math.pi * ph) * 0.28
+                        + math.sin(6.0 * math.pi * ph) * 0.16
+                        + math.sin(8.0 * math.pi * ph) * 0.08
+                    )
+                raw_s[pos] += wave_v * ev * (0.28 / max(1.0, idx_f * 0.18 + 1.0))
+        filt = one_pole_lp(one_pole_lp(raw_s, lp_hz), lp_hz * 1.15)
+        sub_b = [math.sin(2.0 * math.pi * (sub_hz + 42.0 * math.exp(-(i / SR) / 0.06)) * (i / SR)) * math.exp(-(i / SR) / 0.26) * 0.52 for i in range(min(n_s, int(SR * 0.65)))]
+        mix_into(filt, sub_b, 0.85)
+        hit_c = make_mech_transient(0.08, [(620.0, 5.0, 0.35), (1680.0, 7.0, 0.25)], (700.0, 4200.0), 14.0, 690, 0.45, 0.52)
+        mix_into(filt, hit_c, 0.38)
+        return add_courtyard_tail(filt, [(0.085, tail_wet * 0.45, 1900.0), (0.175, tail_wet * 0.28, 1250.0)])
 
-    lose = make_buf(0.95)
-    for f, off, dur_f in [(261.63, 0.0, 0.6), (233.08, 0.18, 0.75)]:
-        for i in range(int(dur_f * SR)):
-            t = i / SR
-            idx = int(off * SR) + i
-            if idx < len(lose):
-                ev = min(1.0, t / 0.03) * math.exp(-t / 0.38)
-                lose[idx] += (math.sin(2 * math.pi * f * t) + 0.3 * math.sin(3 * math.pi * f * t)) * ev * 0.42
-    save_wav("combat/round_lose.wav", lose, 0.72)
+    # Round win / loss cinematic dark stingers
+    save_wav("combat/round_win.wav", _dark_stab([(146.83, 0.0, 1.05), (220.0, 0.02, 1.05), (293.66, 0.07, 1.05), (349.23, 0.14, 0.95)], 1.25, 1350.0, 55.0, 0.34), peak=0.78, target_rms_db=-16.0)
+    save_wav("combat/round_lose.wav", _dark_stab([(130.81, 0.0, 0.95), (155.56, 0.05, 0.95), (116.54, 0.18, 0.92)], 1.18, 920.0, 46.0, 0.32), peak=0.76, target_rms_db=-16.5)
 
     # --- Molotov break + fire crackle + smoke extinguish steam hiss ---
     mb = make_buf(0.85)
@@ -696,52 +813,97 @@ def generate_all() -> None:
     mix_into(c4d, make_metallic_click(0.10, 980, 420, 840, 0.5), 0.55, 0.03)
     save_wav("combat/c4_drop.wav", c4d, 0.74)
 
-    c4p = make_buf(0.26)
-    for i in range(len(c4p)):
-        t = i / SR
-        c4p[i] = (math.sin(2 * math.pi * 660 * t) * math.exp(-t / 0.07) * 0.45 +
-                  (math.sin(2 * math.pi * 990 * (t - 0.055)) * math.exp(-(t - 0.055) / 0.09) * 0.55 if t >= 0.055 else 0.0))
-    save_wav("combat/c4_pickup.wav", c4p, 0.72)
+    # Tactical strap/clasp pickup (no sine chime)
+    c4p = make_buf(0.22)
+    mix_into(c4p, make_slide_friction(0.10, 720, 2600, 842, 0.45), 0.62, 0.0)
+    mix_into(c4p, make_mech_transient(0.08, [(780.0, 6.5, 0.58), (1860.0, 9.0, 0.45)], (1100.0, 5200.0), 11.0, 843, 0.65, 0.82), 0.95, 0.075)
+    save_wav("combat/c4_pickup.wav", c4p, peak=0.72, target_rms_db=-18.5)
 
-    # --- Kill-streak stingers (2K / 3K / 4K / ACE) ---
-    for name, notes, dur_tot in [
-        ("kill_double", [(523.25, 0.0, 0.34), (659.25, 0.08, 0.42)], 0.56),
-        ("kill_triple", [(523.25, 0.0, 0.32), (659.25, 0.075, 0.34), (783.99, 0.15, 0.48)], 0.72),
-        ("kill_quad", [(440.0, 0.0, 0.40), (554.37, 0.07, 0.40), (659.25, 0.14, 0.44), (880.0, 0.21, 0.56)], 0.88),
-        ("kill_ace", [(523.25, 0.0, 0.52), (659.25, 0.08, 0.52), (783.99, 0.16, 0.56), (1046.5, 0.25, 0.88)], 1.24),
-    ]:
-        sb = make_buf(dur_tot)
-        for freq, off, dlen in notes:
-            for i in range(int(dlen * SR)):
-                t = i / SR
-                idx = int(off * SR) + i
-                if idx < len(sb):
-                    ev = min(1.0, t / 0.014) * math.exp(-t / (dlen * 0.48))
-                    sb[idx] += (
-                        math.sin(2 * math.pi * freq * t) * 0.52
-                        + math.sin(2 * math.pi * freq * 2.0 * t) * 0.22
-                        + math.sin(2 * math.pi * freq * 0.5 * t) * 0.20
-                    ) * ev
-        save_wav(f"combat/{name}.wav", add_slapback(sb, 0.11, 0.24, 0.22, 3200.0), 0.76)
+    # --- Kill-streak dark tactical stabs (2K / 3K / 4K / ACE — no toy keyboard triads) ---
+    save_wav("combat/kill_double.wav", _dark_stab([(146.83, 0.0, 0.42), (220.0, 0.055, 0.46)], 0.56, 1250.0, 62.0, 0.24), peak=0.74, target_rms_db=-17.5)
+    save_wav("combat/kill_triple.wav", _dark_stab([(146.83, 0.0, 0.42), (220.0, 0.05, 0.46), (261.63, 0.11, 0.52)], 0.72, 1380.0, 58.0, 0.28), peak=0.76, target_rms_db=-17.0)
+    save_wav("combat/kill_quad.wav", _dark_stab([(146.83, 0.0, 0.46), (220.0, 0.05, 0.50), (261.63, 0.10, 0.52), (329.63, 0.16, 0.62)], 0.88, 1520.0, 54.0, 0.30), peak=0.78, target_rms_db=-16.5)
+    save_wav("combat/kill_ace.wav", _dark_stab([(146.83, 0.0, 0.65), (220.0, 0.06, 0.68), (293.66, 0.12, 0.72), (349.23, 0.19, 0.88)], 1.24, 1680.0, 48.0, 0.36), peak=0.80, target_rms_db=-16.0)
 
-    # --- C4 defuse start wire-snip + defused unlock chime ---
-    cds = make_buf(0.32)
-    mix_into(cds, make_metallic_click(0.09, 3200, 1100, 860, 0.65), 0.85, 0.0)
-    for i in range(int(0.14 * SR)):
-        t = i / SR
-        cds[int(0.08 * SR) + i] += math.sin(2 * math.pi * (1450.0 + 700.0 * (t / 0.14)) * t) * min(1.0, t / 0.01) * math.exp(-t / 0.065) * 0.5
-    save_wav("combat/c4_defuse_start.wav", cds, 0.76)
+    # --- C4 defuse start wire-snip + muted electronic lock release ---
+    cds = make_buf(0.28)
+    mix_into(cds, make_mech_transient(0.08, [(2880.0, 10.0, 0.72), (1180.0, 7.0, 0.55)], (1800.0, 8200.0), 8.0, 860, 0.68, 0.96), 0.95, 0.0)
+    mix_into(cds, make_mech_transient(0.07, [(1540.0, 11.0, 0.55)], (1200.0, 4600.0), 9.0, 861, 0.42, 0.65), 0.68, 0.095)
+    save_wav("combat/c4_defuse_start.wav", cds, peak=0.74, target_rms_db=-18.5)
 
-    cdf = make_buf(0.75)
-    for freq, off, dlen in [(587.33, 0.0, 0.34), (783.99, 0.11, 0.38), (1174.66, 0.22, 0.50)]:
-        for i in range(int(dlen * SR)):
-            t = i / SR
-            idx = int(off * SR) + i
-            if idx < len(cdf):
-                cdf[idx] += (math.sin(2 * math.pi * freq * t) + 0.2 * math.sin(4 * math.pi * freq * t)) * min(1.0, t / 0.015) * math.exp(-t / 0.24) * 0.44
-    save_wav("combat/c4_defused.wav", cdf, 0.76)
+    cdf = make_buf(0.72)
+    mix_into(cdf, make_mech_transient(0.09, [(980.0, 9.0, 0.55), (2180.0, 11.0, 0.42)], (1400.0, 6400.0), 14.0, 865, 0.45, 0.75), 0.75, 0.0)
+    mix_into(cdf, _dark_stab([(196.0, 0.05, 0.52), (293.66, 0.12, 0.56)], 0.72, 1280.0, 62.0, 0.25), 0.88, 0.0)
+    save_wav("combat/c4_defused.wav", cdf, peak=0.76, target_rms_db=-17.0)
 
-    print("Generated all layered FPS SFX into", OUT)
+    generate_ui_sfx()
+    print("Generated all CC0/tactile FPS & UI SFX into", OUT)
+
+
+def generate_ui_sfx() -> None:
+    """Ultra-crisp, tight CS2 Panorama / Standoff 2 tactile glass & carbon UI sounds (24-185ms)."""
+    # 1. Hover: whisper-soft matte glass micro-tick (24ms)
+    uh = make_mech_transient(0.024, [(2850.0, 11.0, 0.42), (4800.0, 12.0, 0.24)], (2400.0, 8200.0), 2.8, 901, 0.28, 0.46)
+    save_wav("ui/ui_hover.wav", uh, peak=0.38, target_rms_db=-26.5)
+
+    # 2. Click: precision carbon/ceramic detent click (36ms)
+    uc = make_buf(0.036)
+    mix_into(uc, make_mech_transient(0.032, [(920.0, 9.0, 0.60), (2620.0, 11.5, 0.52)], (1100.0, 6800.0), 4.2, 902, 0.42, 0.82), 1.0)
+    save_wav("ui/ui_click.wav", uc, peak=0.68, target_rms_db=-21.0)
+
+    # 3. Switch: sleek low-pass air glide + precision click (72ms, replaces 0.62s Kenney chime!)
+    usw = make_buf(0.072)
+    mix_into(usw, make_slide_friction(0.056, 700.0, 3200.0, 903, 0.28), 0.36, 0.0)
+    mix_into(usw, make_mech_transient(0.036, [(1120.0, 9.5, 0.58), (2940.0, 12.0, 0.44)], (1300.0, 6800.0), 5.0, 904, 0.38, 0.72), 0.88, 0.014)
+    save_wav("ui/ui_switch.wav", usw, peak=0.68, target_rms_db=-21.5)
+
+    # 4. Select: crisp mechanical selector notch + warm damped tap (52ms)
+    usl = make_buf(0.052)
+    mix_into(usl, make_mech_transient(0.044, [(1480.0, 10.0, 0.62), (3180.0, 12.0, 0.45)], (1400.0, 7400.0), 5.5, 905, 0.40, 0.80), 0.92)
+    usl_tap = [math.sin(2.0 * math.pi * 185.0 * (i / SR)) * math.exp(-(i / SR) / 0.014) for i in range(int(SR * 0.04))]
+    mix_into(usl, usl_tap, 0.36)
+    save_wav("ui/ui_select.wav", usl, peak=0.70, target_rms_db=-20.5)
+
+    # 5. Back: soft muted low-frequency release thud (58ms)
+    ub = make_buf(0.058)
+    mix_into(ub, make_mech_transient(0.042, [(420.0, 5.5, 0.55), (1240.0, 8.0, 0.32)], (480.0, 2800.0), 7.5, 906, 0.48, 0.55), 0.82)
+    mix_into(ub, pitch_sweep(0.048, 140.0, 82.0, 0.018, 1.2), 0.48)
+    save_wav("ui/ui_back.wav", ub, peak=0.62, target_rms_db=-22.0)
+
+    # 6. Confirm: authoritative sub-impact + steel lock click + soft filtered shimmer (165ms)
+    ucf = make_buf(0.165)
+    ucf_sub = [math.sin(2.0 * math.pi * (68.0 + 36.0 * math.exp(-(i / SR) / 0.025)) * (i / SR)) * math.exp(-(i / SR) / 0.052) for i in range(int(SR * 0.14))]
+    mix_into(ucf, ucf_sub, 0.78)
+    mix_into(ucf, make_mech_transient(0.060, [(1360.0, 10.5, 0.62), (2840.0, 12.0, 0.46)], (1200.0, 6800.0), 9.0, 907, 0.46, 0.88), 0.88, 0.0)
+    shimmer = bandpass(white_noise(0.12, 908), 1800.0, 5600.0)
+    shim_e = env_exp(len(shimmer), 0.008, 0.045)
+    mix_into(ucf, [shimmer[i] * shim_e[i] for i in range(len(shimmer))], 0.16, 0.012)
+    save_wav("ui/ui_confirm.wav", ucf, peak=0.76, target_rms_db=-18.5)
+
+    # 7. Buy: tactile magazine/gear lock clack + metallic bolt detent (185ms)
+    uby = make_buf(0.185)
+    mix_into(uby, make_mech_transient(0.058, [(680.0, 6.0, 0.65), (1680.0, 9.0, 0.52)], (900.0, 5600.0), 9.5, 909, 0.68, 0.90), 0.92, 0.0)
+    mix_into(uby, make_slide_friction(0.052, 1100.0, 4200.0, 910, 0.45), 0.40, 0.030)
+    mix_into(uby, make_mech_transient(0.062, [(1120.0, 9.5, 0.68), (2960.0, 12.0, 0.48)], (1500.0, 7400.0), 10.5, 911, 0.52, 0.84), 0.96, 0.072)
+    save_wav("ui/ui_buy.wav", uby, peak=0.76, target_rms_db=-18.5)
+
+    # 8. Error: two restrained muted low-end taps (115ms — no obnoxious buzzer)
+    uer = make_buf(0.115)
+    tap_e = make_mech_transient(0.045, [(260.0, 5.0, 0.60), (680.0, 7.0, 0.30)], (320.0, 1800.0), 8.5, 912, 0.42, 0.52)
+    tap_s = [math.sin(2.0 * math.pi * 125.0 * (i / SR)) * math.exp(-(i / SR) / 0.018) for i in range(int(SR * 0.045))]
+    mix_into(uer, tap_e, 0.72, 0.0)
+    mix_into(uer, tap_s, 0.55, 0.0)
+    mix_into(uer, tap_e, 0.62, 0.052)
+    mix_into(uer, tap_s, 0.48, 0.052)
+    save_wav("ui/ui_error.wav", uer, peak=0.66, target_rms_db=-20.5)
+
+    # 9. Keep hit_tick & kill_chime cleanly mastered in case referenced
+    ht = make_mech_transient(0.048, [(1620.0, 11.0, 0.58), (3480.0, 12.0, 0.36)], (1500.0, 7200.0), 6.0, 913, 0.38, 0.72)
+    save_wav("ui/hit_tick.wav", ht, peak=0.66, target_rms_db=-21.0)
+    kch = make_buf(0.13)
+    mix_into(kch, make_mech_transient(0.11, [(1240.0, 12.0, 0.68), (2480.0, 14.0, 0.38)], (900.0, 5800.0), 18.0, 914, 0.36, 0.68), 0.90)
+    mix_into(kch, [math.sin(2.0 * math.pi * 82.0 * (i / SR)) * math.exp(-(i / SR) / 0.032) for i in range(int(SR * 0.08))], 0.52)
+    save_wav("ui/kill_chime.wav", kch, peak=0.72, target_rms_db=-19.0)
 
 
 if __name__ == "__main__":
