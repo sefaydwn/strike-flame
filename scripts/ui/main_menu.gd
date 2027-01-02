@@ -689,7 +689,7 @@ func _make_page_root(id: String, with_backdrop: bool = true) -> Control:
 	if with_backdrop:
 		var bg := ColorRect.new()
 		bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		bg.material = UITheme.make_blur_material(Color(0.038, 0.048, 0.072, 0.86), Color(0, 0, 0, 0), 1.5, 0.0, 0.0, 0.02, Vector2(1206.0, 720.0))
+		bg.material = UITheme.make_blur_material(Color(0.03, 0.042, 0.07, 0.56), Color(0, 0, 0, 0), 2.2, 0.0, 0.0, 0.05, Vector2(1206.0, 720.0))
 		bg.mouse_filter = Control.MOUSE_FILTER_STOP
 		root.add_child(bg)
 	_ui.add_child(root)

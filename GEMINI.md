@@ -32,3 +32,9 @@ See [SKILL.md](./SKILL.md) for the full skill catalog and game-dev methodology.
   1. `git fetch origin main` (rebase cleanly if remote advanced) → `git push origin main`.
   2. `godot-validate.yml` runs automatically on push; confirm its status after pushing.
   3. Trigger `gh workflow run android-apk.yml -R sefaydwn/strike-flame --ref main` **only** when gameplay/UI/asset/export changes affect the APK (skip for docs/rules/skills/ignore-only commits).
+
+## UI Direction Note (Kullanıcı Yönergesi)
+- **Hedef:** Arayüz profesyonel bir **CS2 Mobile** uyarlaması gibi (blur/frosted glass) veya **Standoff 2** gibi hissettirmeli; "yapay zeka yapımı" görünümden kaçın.
+- **Sıra:** Envanter → Market/Shop → Clan → Ayarlar → HUD/Buy menüsü; her ekran ortak `UITheme` dilini (Obsidian-Graphite, `SO2_*`) ve blur katmanlarını kullanmalı.
+- **Kural:** Aktif HUD'da `apply_lite_glass`, blur yalnızca gizli modallarda (`make_fullscreen_blur`). Her ekran için gerçek `1280×720` ekran görüntüsü alıp gözle doğrula.
+- **Durum:** Ana sayfa/ayarlar/HUD yenilendi; mağaza/pazar/klan/envanter artık frosted-glass (blur arka plan + yarı saydam kartlar). Sıradaki: HUD buy menüsü ve ayarlar cilası.
