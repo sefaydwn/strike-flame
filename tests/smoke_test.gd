@@ -1322,6 +1322,10 @@ func _run() -> void:
 	_check(not bool(sp_pl.call("toggle_spectator_pov")), "toggle_spectator_pov switches back to 3rd person")
 	var death_blend_mid: float = float((load("res://scripts/player/player_controller.gd") as GDScript).call("get_death_camera_blend", 0.5))
 	_check(death_blend_mid > 0.45 and death_blend_mid < 0.55, "Death camera blend uses a smooth midpoint")
+	var spec_score_script: GDScript = load("res://scripts/player/player_controller.gd") as GDScript
+	var active_focus_score: float = float(spec_score_script.call("compute_spectator_focus_score", 7.0, 12.0, true))
+	var idle_focus_score: float = float(spec_score_script.call("compute_spectator_focus_score", 42.0, 3.0, false))
+	_check(active_focus_score < idle_focus_score, "Spectator focus scoring prefers an active, spotted engagement over an idle teammate")
 	var s_inf: Dictionary = sp_pl.call("get_spectator_info") as Dictionary
 	_check(str(s_inf.get("name", "")) == "ŞAHİN" and int(s_inf.get("health", 0)) == 74 and int(s_inf.get("armor", 0)) == 85 and bool(s_inf.get("has_helmet", false)) and bool(s_inf.get("has_defuse_kit", false)) and str(s_inf.get("weapon_id", "")) == "m4a1_s" and int(s_inf.get("money", 0)) == 4200, "PlayerController.get_spectator_info reports full bot telemetry")
 	sp_pl.free()
