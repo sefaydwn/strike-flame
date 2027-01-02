@@ -99,7 +99,9 @@ var _quick_buy_btn: Button
 var _buy_overlay: Control
 var _buy_panel: PanelContainer
 var _buy_money_lbl: Label
+var _buy_rebuy_btn: Button
 var _buy_grid: GridContainer
+var _buy_team_bar: HBoxContainer
 var _buy_tab_btns: Dictionary = {}
 var _buy_cat: String = "TÜFEK"
 var _score_overlay: Control
@@ -1028,9 +1030,16 @@ func _build_buy_panel() -> void:
 	cash_pill.add_child(_buy_money_lbl)
 	hdr.add_child(cash_pill)
 
+	_buy_rebuy_btn = Button.new()
+	_buy_rebuy_btn.text = "TEKRAR AL"
+	_buy_rebuy_btn.custom_minimum_size = Vector2(118, 38)
+	UITheme.style_button(_buy_rebuy_btn, Color(0.08, 0.16, 0.24, 0.90), Color(UITheme.SO2_ACCENT, 0.65), Color(0.12, 0.24, 0.34, 0.96), 2, 12, Color("#d8f4ff"))
+	_buy_rebuy_btn.pressed.connect(_buy_rebuy_loadout)
+	hdr.add_child(_buy_rebuy_btn)
+
 	var quick := Button.new()
 	quick.text = "HIZLI SET"
-	quick.custom_minimum_size = Vector2(124, 38)
+	quick.custom_minimum_size = Vector2(118, 38)
 	UITheme.style_button(quick, UITheme.SO2_GREEN_CTA, Color(0.5, 0.95, 0.6, 0.65), UITheme.SO2_GREEN_CTA.lightened(0.12), 2, 13, Color.WHITE)
 	quick.pressed.connect(_buy_quick_loadout)
 	hdr.add_child(quick)
@@ -1079,21 +1088,71 @@ func _build_buy_panel() -> void:
 	_buy_grid.add_theme_constant_override("v_separation", 12)
 	scroll.add_child(_buy_grid)
 
+	var team_foot := PanelContainer.new()
+	team_foot.custom_minimum_size = Vector2(0, 48)
+	UITheme.apply_lite_glass(team_foot, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, 3, 1, 6)
+	v.add_child(team_foot)
+	_buy_team_bar = HBoxContainer.new()
+	_buy_team_bar.add_theme_constant_override("separation", 8)
+	_buy_team_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	team_foot.add_child(_buy_team_bar)
+
 func _buy_quick_loadout() -> void:
 	if not is_instance_valid(mm) or not mm.can_buy_now() or not is_instance_valid(player):
 		return
-	mm.buy_gear("vesthelm")
-	if str(player.owned_slots.get("primary", "")).is_empty():
-		if mm.money >= 2900 and mm.attacking_team != player.team:
-			mm.buy_weapon("m4a1_s")
-		elif mm.money >= 2700:
-			mm.buy_weapon("ak47")
-		elif mm.money >= 1250:
-			mm.buy_weapon("mp9")
-	mm.buy_gear("smoke_grenade")
-	mm.buy_gear("he_grenade")
+	mm.buy_smart_quick_loadout()
 	_refresh_nade_pill()
 	_rebuild_buy_grid()
+
+func _buy_rebuy_loadout() -> void:
+	if not is_instance_valid(mm) or not mm.can_buy_now() or not is_instance_valid(player):
+		return
+	mm.rebuy_last_loadout()
+	_refresh_nade_pill()
+	_rebuild_buy_grid()
+
+func _refresh_buy_team_bar() -> void:
+	if is_instance_valid(_buy_rebuy_btn):
+		var can_re: bool = is_instance_valid(mm) and mm.has_rebuy_loadout()
+		_buy_rebuy_btn.disabled = not can_re
+		_buy_rebuy_btn.modulate.a = 1.0 if can_re else 0.45
+	if not is_instance_valid(_buy_team_bar):
+		return
+	for ch in _buy_team_bar.get_children():
+		ch.queue_free()
+	if not is_instance_valid(mm):
+		return
+	var snap: Array[Dictionary] = mm.get_team_economy_snapshot()
+	for entry in snap:
+		var is_pl: bool = bool(entry.get("is_player", false))
+		var chip := PanelContainer.new()
+		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		chip.custom_minimum_size = Vector2(130, 34)
+		UITheme.apply_lite_glass(chip, Color(0.07, 0.11, 0.16, 0.88) if is_pl else UITheme.SO2_PANEL, UITheme.SO2_ACCENT if is_pl else UITheme.SO2_LINE, 2, 1, 5)
+		var ch_row := HBoxContainer.new()
+		ch_row.add_theme_constant_override("separation", 5)
+		ch_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		chip.add_child(ch_row)
+		var nm_lbl: Label = UITheme.make_label(str(entry.get("name", "BOT")), 10, UITheme.SO2_ACCENT if is_pl else Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
+		ch_row.add_child(nm_lbl)
+		var wid_s: String = str(entry.get("weapon", ""))
+		var w_short: String = str(WeaponDB.get_weapon(wid_s).get("name", wid_s.to_upper())) if not wid_s.is_empty() else "—"
+		if w_short.length() > 7:
+			w_short = w_short.substr(0, 7)
+		ch_row.add_child(UITheme.make_label(w_short, 9, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_CENTER, false))
+		var cash_lbl: Label = UITheme.make_label("$%d" % int(entry.get("money", 0)), 10, UITheme.SO2_GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+		ch_row.add_child(cash_lbl)
+		var badge_txt: String = ""
+		if bool(entry.get("has_c4", false)):
+			badge_txt = "C4"
+		elif bool(entry.get("has_kit", false)):
+			badge_txt = "KİT"
+		elif int(entry.get("armor", 0)) >= 50:
+			badge_txt = "ZIRH"
+		if not badge_txt.is_empty():
+			var bcol: Color = UITheme.SO2_GOLD if badge_txt == "C4" else ALPHA_COL
+			ch_row.add_child(UITheme.make_label(badge_txt, 8, bcol, HORIZONTAL_ALIGNMENT_RIGHT))
+		_buy_team_bar.add_child(chip)
 
 func _refresh_buy_tabs() -> void:
 	for k in _buy_tab_btns:
@@ -1117,6 +1176,7 @@ func _is_item_owned(id: String, is_gear: bool) -> bool:
 	return str(player.owned_slots.get("primary", "")) == id or str(player.owned_slots.get("secondary", "")) == id
 
 func _rebuild_buy_grid() -> void:
+	_refresh_buy_team_bar()
 	for c in _buy_grid.get_children():
 		c.queue_free()
 	var items: Array = []
@@ -1884,6 +1944,21 @@ func _on_killfeed(k_name: String, k_team: int, v_name: String, v_team: int, w_id
 		tr.custom_minimum_size = Vector2(36, 16)
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		h.add_child(tr)
+	var k_tags: Array[String] = []
+	if is_instance_valid(mm):
+		k_tags = mm.last_kill_tags
+	for tag_id in k_tags:
+		var badge: Dictionary = MatchManager.format_kill_tag_badge(str(tag_id))
+		if badge.is_empty():
+			continue
+		var bcol: Color = badge["col"] as Color
+		var tp := PanelContainer.new()
+		tp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UITheme.apply_lite_glass(tp, Color(0.06, 0.08, 0.12, 0.92), bcol, 2, 1, 3)
+		var tl: Label = UITheme.make_label(str(badge["text"]), 9, bcol, HORIZONTAL_ALIGNMENT_CENTER)
+		tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tp.add_child(tl)
+		h.add_child(tp)
 	if is_hs:
 		var hs_tr := TextureRect.new()
 		hs_tr.texture = _hs_icon

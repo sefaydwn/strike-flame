@@ -2573,7 +2573,7 @@ func _fire_at_target(target: Node3D, dist: float, diff: int) -> void:
 func grant_spawn_protection(seconds: float = 1.2) -> void:
 	_spawn_protection_timer = maxf(_spawn_protection_timer, clampf(seconds, 0.0, 2.5))
 
-func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, is_headshot: bool = false, w_id: String = "ak47") -> void:
+func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, is_headshot: bool = false, w_id: String = "ak47", hit_tags: Array[String] = []) -> void:
 	if amount <= 0 or not _alive or attacker_team == team or _spawn_protection_timer > 0.0:
 		return
 	if hs_only_target and not is_headshot:
@@ -2657,5 +2657,5 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, i
 				dw.weapon_id = weapon_id
 				dw.position = mm.snap_to_floor(global_position) + Vector3(0.0, 0.03, 0.0)
 				get_tree().current_scene.add_child(dw)
-			mm.on_elimination(attacker, self, is_headshot, w_id)
+			mm.on_elimination(attacker, self, is_headshot, w_id, hit_tags)
 		bot_died.emit(self)

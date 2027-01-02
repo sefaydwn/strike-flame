@@ -164,6 +164,9 @@ var _inv_detail_tex: TextureRect
 var _inv_detail_name: Label
 var _inv_detail_cat: Label
 var _inv_stat_bars: Dictionary = {}
+var _inv_stat_vals: Dictionary = {}
+var _inv_ct_btn: Button
+var _inv_t_btn: Button
 var _inv_finish_row: HBoxContainer
 var _inv_equip_btn: Button
 
@@ -649,7 +652,7 @@ func _build_sidebar() -> void:
 	gap2.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(gap2)
 
-	var ver: Label = UITheme.make_label("v0.27", 10, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, false)
+	var ver: Label = UITheme.make_label("v0.28", 10, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, false)
 	ver.custom_minimum_size = Vector2(0, 24)
 	col.add_child(ver)
 
@@ -668,6 +671,7 @@ func _show_page(id: String) -> void:
 	if id == "play":
 		_refresh_home_summary()
 	elif id == "inv":
+		_refresh_inv_team_btns()
 		_rebuild_inventory_grid()
 		_refresh_inv_detail()
 	elif id == "shop":
@@ -1198,17 +1202,32 @@ func _build_page_inventory() -> void:
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(sp)
-	var op_b := Button.new()
-	op_b.text = "OPERATÖR DİZİLİMİ"
-	op_b.custom_minimum_size = Vector2(180, 36)
-	UITheme.style_button(op_b, UITheme.SO2_CARD, UITheme.SO2_LINE, UITheme.SO2_CARD.lightened(0.1), 2, 12, Color.WHITE)
-	op_b.pressed.connect(func():
+	var team_sw := HBoxContainer.new()
+	team_sw.add_theme_constant_override("separation", 6)
+	top.add_child(team_sw)
+	_inv_ct_btn = Button.new()
+	_inv_ct_btn.text = "CT • SAS"
+	_inv_ct_btn.custom_minimum_size = Vector2(104, 34)
+	_inv_ct_btn.pressed.connect(func():
 		AudioManager.play_ui("ui_switch")
-		_showcase_team = 1 - _showcase_team
+		_showcase_team = 0
 		_spawn_operator()
-		_show_toast("Aktif Operatör: " + ("ALPHA (SWAT)" if _showcase_team == 0 else "BRAVO (SAHA)"))
+		_refresh_inv_team_btns()
+		_show_toast("Aktif Operatör: CT • SAS")
 	)
-	top.add_child(op_b)
+	team_sw.add_child(_inv_ct_btn)
+	_inv_t_btn = Button.new()
+	_inv_t_btn.text = "T • PHOENIX"
+	_inv_t_btn.custom_minimum_size = Vector2(118, 34)
+	_inv_t_btn.pressed.connect(func():
+		AudioManager.play_ui("ui_switch")
+		_showcase_team = 1
+		_spawn_operator()
+		_refresh_inv_team_btns()
+		_show_toast("Aktif Operatör: T • PHOENIX")
+	)
+	team_sw.add_child(_inv_t_btn)
+	_refresh_inv_team_btns()
 	top.add_child(_make_currency_bar(true))
 	v.add_child(_make_divider())
 
@@ -1246,7 +1265,7 @@ func _build_page_inventory() -> void:
 
 	# Bottom weapon detail & procedural finish selector bar (NO prices, NO SO2 skins!)
 	var det := PanelContainer.new()
-	det.custom_minimum_size = Vector2(0, 126)
+	det.custom_minimum_size = Vector2(0, 140)
 	UITheme.apply_lite_glass(det, UITheme.SO2_PANEL, UITheme.SO2_LINE, 3, 1, 12)
 	UITheme.add_panel_grain(det, 0.05)
 	v.add_child(det)
@@ -1257,33 +1276,37 @@ func _build_page_inventory() -> void:
 	_inv_detail_tex = TextureRect.new()
 	_inv_detail_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_inv_detail_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_inv_detail_tex.custom_minimum_size = Vector2(186, 94)
+	_inv_detail_tex.custom_minimum_size = Vector2(186, 98)
 	dh.add_child(_inv_detail_tex)
 
 	var dinfo := VBoxContainer.new()
-	dinfo.custom_minimum_size = Vector2(210, 0)
+	dinfo.custom_minimum_size = Vector2(276, 0)
 	dinfo.alignment = BoxContainer.ALIGNMENT_CENTER
-	dinfo.add_theme_constant_override("separation", 5)
+	dinfo.add_theme_constant_override("separation", 4)
 	dh.add_child(dinfo)
 	_inv_detail_name = UITheme.make_label("AK-47", 20, Color.WHITE)
 	dinfo.add_child(_inv_detail_name)
-	_inv_detail_cat = UITheme.make_label("TÜFEK", 12, UITheme.SO2_ACCENT, HORIZONTAL_ALIGNMENT_LEFT, false)
+	_inv_detail_cat = UITheme.make_label("TÜFEK  •  OTOMATİK", 11, UITheme.SO2_ACCENT, HORIZONTAL_ALIGNMENT_LEFT, false)
 	dinfo.add_child(_inv_detail_cat)
-	for st in [["dmg", "HASAR"], ["rpm", "ATIŞ HIZI"], ["mag", "ŞARJÖR"]]:
+	for st in [["dmg", "HASAR"], ["rpm", "ATIŞ HIZI"], ["ap", "ZIRH DELME"], ["mag", "ŞARJÖR"]]:
 		var sh := HBoxContainer.new()
 		sh.add_theme_constant_override("separation", 8)
-		var sl: Label = UITheme.make_label(st[1], 11, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_LEFT, false)
-		sl.custom_minimum_size = Vector2(68, 14)
+		var sl: Label = UITheme.make_label(st[1], 10, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_LEFT, false)
+		sl.custom_minimum_size = Vector2(72, 13)
 		sh.add_child(sl)
 		var pb := ProgressBar.new()
-		pb.custom_minimum_size = Vector2(118, 8)
+		pb.custom_minimum_size = Vector2(124, 7)
 		pb.show_percentage = false
 		pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		pb.add_theme_stylebox_override("background", UITheme.panel(Color(0.06, 0.07, 0.12, 0.85), Color(0, 0, 0, 0), 2, 0, 0))
+		pb.add_theme_stylebox_override("background", UITheme.panel(Color(0.06, 0.08, 0.13, 0.90), Color(0, 0, 0, 0), 2, 0, 0))
 		pb.add_theme_stylebox_override("fill", UITheme.panel(UITheme.SO2_ACCENT, Color(0, 0, 0, 0), 2, 0, 0))
 		sh.add_child(pb)
+		var sv: Label = UITheme.make_label("0", 10, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT)
+		sv.custom_minimum_size = Vector2(56, 13)
+		sh.add_child(sv)
 		dinfo.add_child(sh)
 		_inv_stat_bars[st[0]] = pb
+		_inv_stat_vals[st[0]] = sv
 
 	var fcol := VBoxContainer.new()
 	fcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1299,7 +1322,7 @@ func _build_page_inventory() -> void:
 	_inv_equip_btn.text = "VİTRİNE KOY"
 	_inv_equip_btn.custom_minimum_size = Vector2(158, 48)
 	_inv_equip_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	UITheme.style_button(_inv_equip_btn, UITheme.SO2_GREEN_CTA, Color(0.5, 0.95, 0.6, 0.6), UITheme.SO2_GREEN_CTA.lightened(0.1), 3, 14, Color.WHITE)
+	UITheme.style_tactical_cta(_inv_equip_btn, UITheme.SO2_GREEN_CTA, Color("#6ef094"), 14, Color.WHITE)
 	_inv_equip_btn.pressed.connect(func():
 		AudioManager.play_ui("ui_confirm")
 		if is_instance_valid(ProfileData):
@@ -1307,6 +1330,7 @@ func _build_page_inventory() -> void:
 			ProfileData.save_profile()
 		_attach_showcase_weapon(_inv_selected_wpn)
 		_rebuild_inventory_grid()
+		_refresh_inv_detail()
 		_show_toast("Lobi operatörü silahı güncellendi")
 	)
 	dh.add_child(_inv_equip_btn)
@@ -1396,6 +1420,26 @@ func _rebuild_inventory_grid() -> void:
 		)
 		card.add_child(hit)
 
+func _refresh_inv_team_btns() -> void:
+	if is_instance_valid(_inv_ct_btn):
+		var ct_act: bool = (_showcase_team == 0)
+		UITheme.style_button(
+			_inv_ct_btn,
+			Color(0.08, 0.22, 0.30, 0.94) if ct_act else UITheme.SO2_DARK_OPT,
+			UITheme.SO2_ACCENT if ct_act else UITheme.SO2_LINE,
+			Color(0.12, 0.28, 0.38, 0.96), 2, 12,
+			Color.WHITE if ct_act else UITheme.TEXT_MID
+		)
+	if is_instance_valid(_inv_t_btn):
+		var t_act: bool = (_showcase_team == 1)
+		UITheme.style_button(
+			_inv_t_btn,
+			Color(0.28, 0.19, 0.07, 0.94) if t_act else UITheme.SO2_DARK_OPT,
+			UITheme.SO2_GOLD if t_act else UITheme.SO2_LINE,
+			Color(0.36, 0.24, 0.09, 0.96), 2, 12,
+			Color.WHITE if t_act else UITheme.TEXT_MID
+		)
+
 func _refresh_inv_detail() -> void:
 	if not is_instance_valid(_inv_detail_name):
 		return
@@ -1403,11 +1447,48 @@ func _refresh_inv_detail() -> void:
 	var img_path := "res://assets/ui/cards/w_%s.png" % _inv_selected_wpn
 	_inv_detail_tex.texture = ResourceLoader.load(img_path) as Texture2D if ResourceLoader.exists(img_path) else UITheme.load_icon("w_" + _inv_selected_wpn)
 	_inv_detail_name.text = str(wd.get("name", _inv_selected_wpn)).to_upper()
-	_inv_detail_cat.text = str(wd.get("category", ""))
-	(_inv_stat_bars["dmg"] as ProgressBar).value = clampf(float(wd.get("damage", 25)) / 115.0 * 100.0, 8.0, 100.0)
+	var cat_txt: String = str(wd.get("category", ""))
+	var trait_txt: String = "OTOMATİK" if bool(wd.get("auto", false)) else "YARI OTO"
+	if _inv_selected_wpn == "knife":
+		trait_txt = "YAKIN DÖVÜŞ"
+	elif bool(wd.get("suppressed", false)):
+		trait_txt = "SUSTURUCULU"
+	elif bool(wd.get("burst_capable", false)):
+		trait_txt = "3'LÜ SERİ"
+	elif bool(wd.get("scope", false)):
+		trait_txt = "2× DÜRBÜN"
+	elif int(wd.get("pellets", 1)) > 1:
+		trait_txt = "SAÇMA"
+	_inv_detail_cat.text = "%s  •  %s" % [cat_txt, trait_txt]
+
+	var dmg_v: int = int(wd.get("damage", 25))
 	var fr: float = maxf(float(wd.get("fire_rate", 0.2)), 0.05)
-	(_inv_stat_bars["rpm"] as ProgressBar).value = clampf((0.07 / fr) * 100.0, 10.0, 100.0)
-	(_inv_stat_bars["mag"] as ProgressBar).value = clampf(float(wd.get("mag", 10)) / 50.0 * 100.0, 4.0, 100.0)
+	var rpm_v: int = int(round(60.0 / fr))
+	var ap_pct: int = int(round(float(wd.get("armor_pen", 0.5)) * 100.0))
+	var mag_v: int = int(wd.get("mag", 0))
+	var res_v: int = int(wd.get("reserve", 0))
+
+	(_inv_stat_bars["dmg"] as ProgressBar).value = clampf(float(dmg_v) / 115.0 * 100.0, 8.0, 100.0)
+	(_inv_stat_bars["rpm"] as ProgressBar).value = clampf(float(rpm_v) / 860.0 * 100.0, 8.0, 100.0)
+	(_inv_stat_bars["ap"] as ProgressBar).value = clampf(float(ap_pct), 6.0, 100.0)
+	(_inv_stat_bars["mag"] as ProgressBar).value = clampf(float(mag_v) / 50.0 * 100.0, 4.0, 100.0) if mag_v > 0 else 0.0
+	if _inv_stat_vals.has("dmg"):
+		(_inv_stat_vals["dmg"] as Label).text = str(dmg_v)
+	if _inv_stat_vals.has("rpm"):
+		(_inv_stat_vals["rpm"] as Label).text = ("%d/dk" % rpm_v) if _inv_selected_wpn != "knife" else "—"
+	if _inv_stat_vals.has("ap"):
+		(_inv_stat_vals["ap"] as Label).text = "%d%%" % ap_pct
+	if _inv_stat_vals.has("mag"):
+		(_inv_stat_vals["mag"] as Label).text = ("%d/%d" % [mag_v, res_v]) if mag_v > 0 else "∞"
+
+	if is_instance_valid(_inv_equip_btn):
+		var is_shown: bool = is_instance_valid(ProfileData) and ProfileData.showcase_weapon == _inv_selected_wpn
+		if is_shown:
+			_inv_equip_btn.text = "VİTRİNDE ✓"
+			UITheme.style_button(_inv_equip_btn, Color(0.08, 0.24, 0.16, 0.90), UITheme.GREEN, Color(0.11, 0.30, 0.20, 0.96), 3, 14, UITheme.GREEN)
+		else:
+			_inv_equip_btn.text = "VİTRİNE KOY"
+			UITheme.style_tactical_cta(_inv_equip_btn, UITheme.SO2_GREEN_CTA, Color("#6ef094"), 14, Color.WHITE)
 
 	for ch in _inv_finish_row.get_children():
 		ch.queue_free()
@@ -2472,20 +2553,19 @@ func _rebuild_chat_view() -> void:
 		UITheme.apply_lite_glass(item, UITheme.SO2_CARD, UITheme.SO2_ACCENT, 2, 1, 10)
 		var iv := VBoxContainer.new()
 		iv.add_theme_constant_override("separation", 3)
-		iv.add_child(UITheme.make_label("STRIKE FLAME v0.27.0", 14, Color.WHITE))
-		iv.add_child(UITheme.make_label("Canlı dönen taktik radar, C4/PR düzeltmeleri ve çoklu öldürme/clutch şeridi", 11, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_LEFT, false))
+		iv.add_child(UITheme.make_label("STRIKE FLAME v0.28.0", 14, Color.WHITE))
+		iv.add_child(UITheme.make_label("Akıllı satın al, takım ekonomisi barı, killfeed rozetleri ve yeni cephanelik", 11, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_LEFT, false))
 		item.add_child(iv)
 		_chat_list_host.add_child(item)
 
 		_chat_detail_host.alignment = BoxContainer.ALIGNMENT_BEGIN
-		_chat_detail_host.add_child(UITheme.make_label("SİSTEM BİLDİRİMİ  •  v0.27.0", 20, UITheme.SO2_ACCENT))
+		_chat_detail_host.add_child(UITheme.make_label("SİSTEM BİLDİRİMİ  •  v0.28.0", 20, UITheme.SO2_ACCENT))
 		_chat_detail_host.add_child(_make_divider())
 		var note: Label = UITheme.make_label(
-			"• Taktiksel radar baştan kuruldu: siyah kutunun üstüne çizim, yüksek kontrast duvar hatları, dönen/sabit mod ve dokunarak tam harita görünümü.\n" +
-			"• Radar artık oyuncu görüş hattı, takım arkadaşı işaretlemesi, susturucusuz ateş halkası, sis ve son görülen konum izlerini canlı gösteriyor.\n" +
-			"• PR #18/#19/#20 düzeltmeleri entegre edildi: aynı kare C4 patlama/imha yarışı, bot süre kontrolü ve çoklu dokunma kullanma koruması.\n" +
-			"• İkili/Üçlü/Dörtlü/ACE ve 1vN Clutch bildirim şeridi (+$300 clutch bonusu) ile killfeed sol vurgu çizgisi eklendi.\n" +
-			"• Ana lobi, 2 sütunlu ayar stüdyosu ve merkezî satın al barı (v0.26.0) korundu.\n" +
+			"• Satın alma paneline TEKRAR AL tuşu, bütçe duyarlı HIZLI SET (eko/tabanca ↔ tam set) ve canlı takım ekonomisi şeridi eklendi.\n" +
+			"• Killfeed satırları artık DUVAR, SİS, DÜRBÜNSÜZ ve KÖR taktik rozetlerini renkli mikro etiketlerle gösteriyor.\n" +
+			"• Cephanelik (Envanter) yenilendi: CT • SAS / T • PHOENIX geçişi, 4 sayısal silah istatistiği ve VİTRİNDE ✓ durumu.\n" +
+			"• Canlı dönen taktik radar (DÖNEN / SABİT, dokunarak TÜM harita) ve çoklu öldürme / ACE / Clutch şeridi aktif.\n" +
 			"• Mağaza ve pazar fiyatları sonraki ekonomi güncellemeleri için boş bırakıldı.",
 			15, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, false
 		)

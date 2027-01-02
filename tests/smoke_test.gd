@@ -2140,6 +2140,88 @@ func _run() -> void:
 	_check(str((mm27_scr.call("get_multikill_callout", 4) as Dictionary).get("title", "")) == "DÖRTLÜ ÖLDÜRME", "Multikill 4 returns Turkish title")
 	_check(str((mm27_scr.call("get_multikill_callout", 5) as Dictionary).get("title", "")).begins_with("ACE"), "Multikill 5 returns ACE title")
 
+	# v0.28.0 checks: smart buy, rebuy, team economy snapshot, killfeed tags, Armory 4-stat UI
+	var mm28: Node = mm27_scr.new() as Node
+	var pl28: Node3D = pl27_scr.new() as Node3D
+	var bot28: CharacterBody3D = bot27_scr.new() as CharacterBody3D
+	pl28.set("team", 0)
+	bot28.set("team", 0)
+	bot28.set("bot_name", "VANGUARD")
+	bot28.set("weapon_id", "m4a1_s")
+	bot28.set("bot_money", 4200)
+	mm28.set("mode", "5v5")
+	mm28.set("state", "BUY")
+	mm28.set("attacking_team", 1)
+	mm28.set("player", pl28)
+	mm28.set("money", 800)
+	mm28.set("stats", {"SEN": {"team": 0, "kills": 0, "deaths": 0, "hs": 0, "assists": 0, "mvp": 0}, "VANGUARD": {"team": 0, "kills": 0, "deaths": 0, "hs": 0, "assists": 0, "mvp": 0}})
+	var b_arr28: Array = mm28.get("bots") as Array
+	b_arr28.append(bot28)
+	root.add_child(mm28)
+	root.add_child(pl28)
+	root.add_child(bot28)
+	pl28.set("armor", 0)
+	pl28.set("has_helmet", false)
+	pl28.set("has_defuse_kit", false)
+	pl28.set("owned_slots", {"primary": "", "secondary": "usp_s", "knife": "knife"})
+	var eco_bought: int = int(mm28.call("buy_smart_quick_loadout"))
+	_check(eco_bought >= 1 and int(pl28.get("armor")) == 100, "Smart quick buy purchases kevlar on $800 CT pistol round")
+
+	# Full buy ($5200 CT)
+	pl28.set("armor", 0)
+	pl28.set("has_helmet", false)
+	pl28.set("has_defuse_kit", false)
+	pl28.set("owned_slots", {"primary": "", "secondary": "usp_s", "knife": "knife"})
+	pl28.set("grenades", {"he_grenade": 0, "flashbang": 0, "smoke_grenade": 0, "molotov": 0})
+	mm28.set("money", 5200)
+	var full_bought: int = int(mm28.call("buy_smart_quick_loadout"))
+	var n28: Dictionary = pl28.get("grenades") as Dictionary
+	var n_sum28: int = int(n28.get("he_grenade", 0)) + int(n28.get("flashbang", 0)) + int(n28.get("smoke_grenade", 0)) + int(n28.get("molotov", 0))
+	_check(full_bought >= 4 and str((pl28.get("owned_slots") as Dictionary).get("primary", "")) == "m4a1_s", "Smart quick buy purchases m4a1_s on $5200 CT full buy")
+	_check(bool(pl28.get("has_helmet")) and bool(pl28.get("has_defuse_kit")) and n_sum28 >= 2, "Smart quick buy equips vesthelm, kit, and >=2 grenades")
+	_check(bool(mm28.call("has_rebuy_loadout")), "Purchases populate rebuy snapshot")
+
+	# Rebuy after losing gear
+	pl28.set("armor", 0)
+	pl28.set("has_helmet", false)
+	pl28.set("has_defuse_kit", false)
+	pl28.set("owned_slots", {"primary": "", "secondary": "usp_s", "knife": "knife"})
+	pl28.set("grenades", {"he_grenade": 0, "flashbang": 0, "smoke_grenade": 0, "molotov": 0})
+	mm28.set("money", 6000)
+	var re_cnt: int = int(mm28.call("rebuy_last_loadout"))
+	_check(re_cnt >= 3 and str((pl28.get("owned_slots") as Dictionary).get("primary", "")) == "m4a1_s" and int(pl28.get("armor")) == 100, "rebuy_last_loadout restores primary and armor")
+
+	var econ_snap: Array = mm28.call("get_team_economy_snapshot") as Array
+	_check(econ_snap.size() == 2 and str((econ_snap[0] as Dictionary).get("name", "")) == "SEN" and str((econ_snap[1] as Dictionary).get("name", "")) == "VANGUARD", "Team economy snapshot includes player and teammate bot")
+
+	# Killfeed tactical tags
+	_check(str((mm27_scr.call("format_kill_tag_badge", "wallbang") as Dictionary).get("text", "")) == "DUVAR", "Kill tag wallbang maps to DUVAR")
+	_check(str((mm27_scr.call("format_kill_tag_badge", "smoke") as Dictionary).get("text", "")) == "SİS", "Kill tag smoke maps to SİS")
+	_check(str((mm27_scr.call("format_kill_tag_badge", "noscope") as Dictionary).get("text", "")) == "DÜRBÜNSÜZ", "Kill tag noscope maps to DÜRBÜNSÜZ")
+	_check(str((mm27_scr.call("format_kill_tag_badge", "blind") as Dictionary).get("text", "")) == "KÖR", "Kill tag blind maps to KÖR")
+	mm28.set("state", "LIVE")
+	var sample_tags: Array[String] = ["wallbang", "noscope"]
+	mm28.call("on_elimination", pl28, bot28, true, "awp", sample_tags)
+	var saved_tags: Array = mm28.get("last_kill_tags") as Array
+	_check(saved_tags.size() == 2 and str(saved_tags[0]) == "wallbang" and str(saved_tags[1]) == "noscope", "on_elimination records last_kill_tags")
+	mm28.queue_free()
+	pl28.queue_free()
+	bot28.queue_free()
+	await process_frame
+
+	# Armory 4-stat detail + no stale ALPHA (SWAT) / BRAVO (SAHA) strings
+	var mm_src: String = FileAccess.get_file_as_string("res://scripts/ui/main_menu.gd")
+	_check(not mm_src.contains("ALPHA (SWAT)") and not mm_src.contains("BRAVO (SAHA)"), "main_menu.gd contains no stale ALPHA/BRAVO operator strings")
+	var menu28: Node = (load("res://scripts/ui/main_menu.gd") as GDScript).new() as Node
+	root.add_child(menu28)
+	await process_frame
+	var bars28: Dictionary = menu28.get("_inv_stat_bars") as Dictionary
+	var vals28: Dictionary = menu28.get("_inv_stat_vals") as Dictionary
+	_check(bars28.has("dmg") and bars28.has("rpm") and bars28.has("ap") and bars28.has("mag"), "Armory exposes 4 stat bars (dmg/rpm/ap/mag)")
+	_check(vals28.has("dmg") and vals28.has("rpm") and vals28.has("ap") and vals28.has("mag"), "Armory exposes 4 numeric stat labels")
+	menu28.queue_free()
+	await process_frame
+
 	_done = true
 	if _fails > 0:
 		push_error("Smoke tests finished with %d failure(s) out of %d checks." % [_fails, _checks])

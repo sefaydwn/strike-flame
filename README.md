@@ -2,7 +2,8 @@
 
 Godot 4.5.1 (GL Compatibility) ile Android için geliştirilmiş, çevrimdışı çalışan **CS2 / Standoff 2** tarzı taktiksel 3D FPS oyunu.
 
-## Öne Çıkan Özellikler (`v0.27.0`)
+## Öne Çıkan Özellikler (`v0.28.0`)
+- **Akıllı Satın Alma (`TEKRAR AL` & Takım Ekonomisi), Killfeed Etiketleri & Cephanelik:** Satın alma paneline tek dokunuşlu **`TEKRAR AL`**, ekonomiye duyarlı **`HIZLI SET`** (tabanca/eko ↔ tam set) ve canlı takım ekonomisi/teçhizat şeridi eklendi. Killfeed satırları artık **`DUVAR`**, **`SİS`**, **`DÜRBÜNSÜZ`** ve **`KÖR`** rozetlerini gösteriyor; Envanter (Cephanelik) ekranına `CT • SAS / T • PHOENIX` geçişi ve 4 sayısal silah istatistiği (`HASAR`, `ATIŞ HIZI`, `ZIRH DELME`, `ŞARJÖR`) getirildi.
 - **CS2 / SO2 Taktiksel Radar & Çoklu Öldürme / Clutch Bildirimleri:** Siyah kutu hatası giderildi; özel `RadarCanvas` katmanı, `256×256` yüksek kontrastlı duvar hatları, **Dönen / Sabit** mod ayarı, dokunarak tam harita geçişi (`TÜM`), görüş hattı / takım arkadaşı işaretlemesi, susturucusuz ateş halkası, sis ve son görülen konum (`?`) izleri eklendi. `İKİLİ/ÜÇLÜ/DÖRTLÜ/ACE`, `1vN` Clutch şeridi (`+$300` bonus), killfeed sol vurgu çizgisi ve PR #18–#20 C4/dokunma düzeltmeleri entegre edildi.
 - **Yeni Taktik Hangar Lobisi, Ayarlar Stüdyosu & Merkezî Satın Alma:** Karanlık beton/çelik hangar sahnesi, takım renkli ışıklı platformda 3D operatör, 5 modlu hızlı geçiş şeridi, 5 sekmeli / 2 sütunlu ayar stüdyosu (canlı harita arka planlı nişangah önizlemesi ve hazır profiller) ve alt merkeze alınan pratik `SATIN AL` / `HIZLI SET` tuşları.
 - **5 Kullanıcı Sağlanan 3D Harita (Mod Kategorili):**

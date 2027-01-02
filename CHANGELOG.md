@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.28.0
+
+- **Akıllı Satın Alma & Takım Ekonomisi Barı:** Satın alma paneline **`TEKRAR AL`** (önceki raunttan alınan silah/zırh/kit/bomba setini bütçe yettiğince geri al), bütçe duyarlı **`HIZLI SET`** (eko/tabanca raundunda çelik yelek + kit + sis/flaş; yüksek bütçede M4A1-S/AK-47/FAMAS/MP9 + zırh + bombalar) ve panel altında canlı takım ekonomisi/silah/C4 şeridi eklendi.
+- **Taktik Killfeed Rozetleri (`DUVAR`, `SİS`, `DÜRBÜNSÜZ`, `KÖR`):** Duvar arkası (`wallbang`), sis içinden (`smoke`), dürbünsüz nişancı (`noscope`) ve flaş körlüğünde (`blind`) alınan skorlar artık killfeed satırında renkli mikro rozetlerle gösteriliyor.
+- **Cephanelik (Envanter) Stüdyosu Yenilendi:** Eski `OPERATÖR DİZİLİMİ` düğmesi (`ALPHA (SWAT)`) kaldırılıp `CT • SAS` / `T • PHOENIX` geçişi eklendi; alt detay çubuğuna 4 sayısal istatistik (`HASAR`, `ATIŞ HIZI`, `ZIRH DELME`, `ŞARJÖR`), taktik silah etiketi (`SUSTURUCULU`, `3'LÜ SERİ`, `2× DÜRBÜN`, `SAÇMA`) ve `VİTRİNDE ✓` durumu getirildi.
+
 ## 0.27.0
 
 - **Taktiksel Radar Baştan Kuruldu:** Eski `_draw()` katman sırası nedeniyle siyah panel arkasında kalan radar özel `RadarCanvas` alt düğümüne taşındı; `256×256` keskin konturlu duvar dokusu, yürünebilir zemin tonu, `146×146` çerçeve, `DÖNEN` / `SABİT` mod ayarı ve dokunarak tam harita görünümü (`TÜM`) eklendi.

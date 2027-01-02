@@ -47,6 +47,9 @@ var _hud_emit_timer: float = 0.0
 var _round_player_kills: int = 0
 var _player_clutch_start_enemies: int = 0
 var _clutch_announced: bool = false
+var _last_bought_loadout: Dictionary = {}
+var _bought_this_round_gen: int = -1
+var last_kill_tags: Array[String] = []
 var _match_cr_earned: int = 0
 var _last_radio_msec: int = 0
 var last_killer_info: Dictionary = {} # {name, weapon, is_hs, hp_left}
@@ -391,6 +394,9 @@ func start_match(selected_mode: String, selected_map: String) -> void:
 	training_moving_targets = true
 	_arms_race_lvl.clear()
 	_arms_race_sub.clear()
+	_last_bought_loadout.clear()
+	_bought_this_round_gen = -1
+	last_kill_tags.clear()
 	var allowed_maps: Array[String] = ProfileData.get_maps_for_mode(mode)
 	map_id = selected_map if allowed_maps.has(selected_map) else allowed_maps[0]
 	per_team_size = 2 if mode == "2v2" else 5
@@ -557,7 +563,8 @@ func buy_weapon(w_id: String) -> bool:
 	var price := int(w.get("price", 0))
 	if mode != "training":
 		if money < price:
-			AudioManager.play_ui("ui_error")
+			if is_instance_valid(AudioManager):
+				AudioManager.play_ui("ui_error")
 			return false
 		money -= price
 	if (mode == "5v5" or mode == "2v2") and str(w.get("slot", "")) == "primary":
@@ -569,7 +576,9 @@ func buy_weapon(w_id: String) -> bool:
 			dw_old.position = snap_to_floor(player.global_position) + Vector3(0.0, 0.03, 0.0)
 			get_tree().current_scene.add_child(dw_old)
 	player.grant_weapon(w_id)
-	AudioManager.play_ui("ui_buy")
+	_record_player_purchase("weapon", w_id)
+	if is_instance_valid(AudioManager):
+		AudioManager.play_ui("ui_buy")
 	_emit_hud()
 	return true
 
@@ -581,16 +590,177 @@ func buy_gear(g_id: String) -> bool:
 		return false
 	var price := int(g.get("price", 0))
 	if mode != "training" and money < price:
-		AudioManager.play_ui("ui_error")
+		if is_instance_valid(AudioManager):
+			AudioManager.play_ui("ui_error")
 		return false
 	if not player.grant_gear(g_id):
-		AudioManager.play_ui("ui_error")
+		if is_instance_valid(AudioManager):
+			AudioManager.play_ui("ui_error")
 		return false
 	if mode != "training":
 		money -= price
-	AudioManager.play_ui("ui_buy")
+	_record_player_purchase("gear", g_id)
+	if is_instance_valid(AudioManager):
+		AudioManager.play_ui("ui_buy")
 	_emit_hud()
 	return true
+
+func _record_player_purchase(kind: String, id: String) -> void:
+	if mode == "training" or mode == "arms_race":
+		return
+	if _last_bought_loadout.is_empty():
+		_last_bought_loadout = {
+			"primary": "",
+			"secondary": "",
+			"armor": "",
+			"defusekit": false,
+			"grenades": [],
+		}
+	if _bought_this_round_gen != _round_generation:
+		_bought_this_round_gen = _round_generation
+		_last_bought_loadout["grenades"] = []
+	if kind == "weapon":
+		var slot: String = str(WeaponDB.get_weapon(id).get("slot", ""))
+		if slot == "primary":
+			_last_bought_loadout["primary"] = id
+		elif slot == "secondary":
+			_last_bought_loadout["secondary"] = id
+	elif kind == "gear":
+		if id == "vesthelm" or id == "kevlar":
+			_last_bought_loadout["armor"] = id
+		elif id == "defusekit":
+			_last_bought_loadout["defusekit"] = true
+		elif id in ["he_grenade", "flashbang", "smoke_grenade", "molotov"]:
+			var nades: Array = _last_bought_loadout.get("grenades", []) as Array
+			if not nades.has(id):
+				nades.append(id)
+			_last_bought_loadout["grenades"] = nades
+
+func has_rebuy_loadout() -> bool:
+	if _last_bought_loadout.is_empty():
+		return false
+	if not str(_last_bought_loadout.get("primary", "")).is_empty():
+		return true
+	if not str(_last_bought_loadout.get("secondary", "")).is_empty():
+		return true
+	if not str(_last_bought_loadout.get("armor", "")).is_empty():
+		return true
+	if bool(_last_bought_loadout.get("defusekit", false)):
+		return true
+	var nades: Array = _last_bought_loadout.get("grenades", []) as Array
+	return not nades.is_empty()
+
+func rebuy_last_loadout() -> int:
+	if not can_buy_now() or not has_rebuy_loadout() or not is_instance_valid(player):
+		return 0
+	var snap: Dictionary = _last_bought_loadout.duplicate(true)
+	var bought: int = 0
+	var armor_id: String = str(snap.get("armor", ""))
+	if armor_id == "vesthelm":
+		if buy_gear("vesthelm"):
+			bought += 1
+		elif player.armor < 100 and money >= 650:
+			if buy_gear("kevlar"):
+				bought += 1
+	elif armor_id == "kevlar":
+		if player.armor < 100 and buy_gear("kevlar"):
+			bought += 1
+	var prim_id: String = str(snap.get("primary", ""))
+	if not prim_id.is_empty() and str(player.owned_slots.get("primary", "")) != prim_id:
+		if buy_weapon(prim_id):
+			bought += 1
+	var sec_id: String = str(snap.get("secondary", ""))
+	if not sec_id.is_empty() and str(player.owned_slots.get("secondary", "")) != sec_id:
+		if buy_weapon(sec_id):
+			bought += 1
+	var is_ct_def: bool = (mode == "5v5" or mode == "2v2") and player.team != attacking_team
+	if bool(snap.get("defusekit", false)) and is_ct_def and not player.has_defuse_kit:
+		if buy_gear("defusekit"):
+			bought += 1
+	var nades: Array = snap.get("grenades", []) as Array
+	for g_raw in nades:
+		if buy_gear(str(g_raw)):
+			bought += 1
+	return bought
+
+func buy_smart_quick_loadout() -> int:
+	if not can_buy_now() or not is_instance_valid(player):
+		return 0
+	var bought: int = 0
+	var is_defuse: bool = (mode == "5v5" or mode == "2v2")
+	var is_ct_def: bool = is_defuse and player.team != attacking_team
+	var has_prim: bool = not str(player.owned_slots.get("primary", "")).is_empty()
+	if money < 1250 and not has_prim:
+		# Pistol / eco round recommendation
+		if player.armor < 100 and money >= 650:
+			if buy_gear("kevlar"):
+				bought += 1
+		if is_ct_def and not player.has_defuse_kit and money >= 400:
+			if buy_gear("defusekit"):
+				bought += 1
+		for u_eco in ["smoke_grenade", "flashbang"]:
+			if money >= 200 and buy_gear(u_eco):
+				bought += 1
+		return bought
+
+	# Mid / full buy recommendation
+	if money >= 1000 and (player.armor < 100 or not player.has_helmet):
+		if buy_gear("vesthelm"):
+			bought += 1
+	elif player.armor < 100 and money >= 650:
+		if buy_gear("kevlar"):
+			bought += 1
+	if not has_prim:
+		var pick: String = ""
+		if money >= 2900 and is_ct_def:
+			pick = "m4a1_s"
+		elif money >= 2700:
+			pick = "ak47"
+		elif money >= 2050:
+			pick = "famas"
+		elif money >= 1250:
+			pick = "mp9"
+		if not pick.is_empty() and buy_weapon(pick):
+			bought += 1
+	if is_ct_def and not player.has_defuse_kit and money >= 400:
+		if buy_gear("defusekit"):
+			bought += 1
+	for u_full in ["smoke_grenade", "flashbang", "he_grenade"]:
+		if buy_gear(u_full):
+			bought += 1
+	return bought
+
+func get_team_economy_snapshot() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var pt: int = player.team if is_instance_valid(player) else 0
+	if is_instance_valid(player):
+		var pw: String = str(player.owned_slots.get("primary", ""))
+		if pw.is_empty():
+			pw = str(player.owned_slots.get("secondary", ""))
+		out.append({
+			"name": "SEN",
+			"weapon": pw,
+			"money": money,
+			"armor": player.armor,
+			"has_helmet": player.has_helmet,
+			"has_kit": player.has_defuse_kit,
+			"has_c4": (bomb_carrier == player and not bomb_planted),
+			"is_player": true,
+		})
+	for bot in bots:
+		if not is_instance_valid(bot) or bot.team != pt:
+			continue
+		out.append({
+			"name": bot.bot_name,
+			"weapon": bot.weapon_id,
+			"money": bot.bot_money,
+			"armor": bot.armor,
+			"has_helmet": bot.has_helmet,
+			"has_kit": bot.has_defuse_kit,
+			"has_c4": (bomb_carrier == bot and not bomb_planted),
+			"is_player": false,
+		})
+	return out
 
 func snap_to_floor(pos: Vector3) -> Vector3:
 	if not is_instance_valid(player) or not is_instance_valid(player.get_world_3d()):
@@ -1181,7 +1351,19 @@ func _choose_tdm_spawn(team_i: int, spawns: Array[Vector3]) -> Vector3:
 			best_index = i
 	return spawns[best_index]
 
-func on_elimination(attacker: Node, victim: Node, is_hs: bool, w_id: String) -> void:
+static func format_kill_tag_badge(tag: String) -> Dictionary:
+	match tag:
+		"wallbang":
+			return {"text": "DUVAR", "col": Color("#ffab38")}
+		"smoke":
+			return {"text": "SİS", "col": Color("#a9c0d0")}
+		"noscope":
+			return {"text": "DÜRBÜNSÜZ", "col": Color("#3cd3e6")}
+		"blind":
+			return {"text": "KÖR", "col": Color("#f5f7fa")}
+	return {}
+
+func on_elimination(attacker: Node, victim: Node, is_hs: bool, w_id: String, kill_tags: Array[String] = []) -> void:
 	# Ignore delayed grenade/area damage after a round or match has already ended.
 	if state != "LIVE":
 		return
@@ -1252,6 +1434,7 @@ func on_elimination(attacker: Node, victim: Node, is_hs: bool, w_id: String) -> 
 		_round_assists[assist_nm] = int(_round_assists.get(assist_nm, 0)) + 1
 
 	var feed_k: String = ("%s + %s" % [k_name, assist_nm]) if not assist_nm.is_empty() else k_name
+	last_kill_tags = kill_tags.duplicate()
 	killfeed_event.emit(feed_k, k_team, v_name, v_team, w_id, is_hs)
 
 	if mode == "training":

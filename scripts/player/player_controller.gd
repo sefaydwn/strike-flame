@@ -1419,7 +1419,14 @@ func _fire_ray(w_id: String, w: Dictionary, spray_deg: Vector2, spread: float, m
 			if is_knife_backstab(-(actor as Node3D).global_basis.z, dir):
 				dmg = 150
 		var was_alive: bool = actor.has_method("is_alive") and actor.is_alive()
-		actor.apply_damage(dmg, team, self, is_hs, w_id)
+		var hit_tags: Array[String] = []
+		if not is_knife and bool(w.get("scope", false)) and _scope_level == 0:
+			hit_tags.append("noscope")
+		if _flash_alpha >= 0.35:
+			hit_tags.append("blind")
+		if not is_knife and _shot_passes_smoke(origin, hit_pos):
+			hit_tags.append("smoke")
+		actor.apply_damage(dmg, team, self, is_hs, w_id, hit_tags)
 		var killed: bool = was_alive and actor.has_method("is_alive") and not actor.is_alive()
 		if is_knife:
 			AudioManager.play_2d("knife_hit", -1.0, 0.05)
@@ -1476,7 +1483,14 @@ func _fire_ray(w_id: String, w: Dictionary, spray_deg: Vector2, spread: float, m
 							var wb_mult: float = 0.62 if (w_id == "awp" or w_id == "ssg08") else (0.50 if surf == "wood" else 0.36)
 							var wb_dmg: int = maxi(int(round(float(_calc_damage(w, origin.distance_to(wb_pos), wb_hs)) * wb_mult)), 1)
 							var was_al: bool = wb_actor.has_method("is_alive") and wb_actor.is_alive()
-							wb_actor.apply_damage(wb_dmg, team, self, wb_hs, w_id)
+							var wb_tags: Array[String] = ["wallbang"]
+							if bool(w.get("scope", false)) and _scope_level == 0:
+								wb_tags.append("noscope")
+							if _flash_alpha >= 0.35:
+								wb_tags.append("blind")
+							if _shot_passes_smoke(origin, wb_pos):
+								wb_tags.append("smoke")
+							wb_actor.apply_damage(wb_dmg, team, self, wb_hs, w_id, wb_tags)
 							var wb_kill: bool = was_al and wb_actor.has_method("is_alive") and not wb_actor.is_alive()
 							AudioManager.play_2d("headshot_dink" if wb_hs else "hit_body", -1.5, 0.04)
 							if wb_kill:
@@ -1487,6 +1501,22 @@ func _fire_ray(w_id: String, w: Dictionary, spray_deg: Vector2, spread: float, m
 							if is_instance_valid(GameSettings):
 								GameSettings.trigger_haptic("headshot" if wb_hs else ("kill" if wb_kill else "hit"), 38)
 							hit_event.emit(wb_hs, wb_kill, wb_dmg, wb_pos)
+
+func _shot_passes_smoke(a: Vector3, b: Vector3) -> bool:
+	if not is_inside_tree():
+		return false
+	var ab: Vector3 = b - a
+	var ab_len_sq: float = ab.length_squared()
+	if ab_len_sq < 0.001:
+		return false
+	for sc in get_tree().get_nodes_in_group("smoke_clouds"):
+		if not is_instance_valid(sc) or not (sc is Node3D):
+			continue
+		var c: Vector3 = (sc as Node3D).global_position
+		var t: float = clampf((c - a).dot(ab) / ab_len_sq, 0.0, 1.0)
+		if (a + ab * t).distance_to(c) < 3.8:
+			return true
+	return false
 
 func _calc_damage(w: Dictionary, dist: float, is_hs: bool) -> int:
 	var base := float(w.get("damage", 25))
@@ -1510,7 +1540,7 @@ func _find_damageable(n: Node) -> Node:
 func grant_spawn_protection(seconds: float = 1.2) -> void:
 	_spawn_protection_timer = maxf(_spawn_protection_timer, clampf(seconds, 0.0, 2.5))
 
-func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, is_headshot: bool = false, w_id: String = "ak47") -> void:
+func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, is_headshot: bool = false, w_id: String = "ak47", hit_tags: Array[String] = []) -> void:
 	if amount <= 0 or not is_alive() or attacker_team == team or _spawn_protection_timer > 0.0:
 		return
 	var dmg_res: Vector2i = WeaponDB.calc_armored_damage(amount, armor, has_helmet, is_headshot, w_id)
@@ -1561,7 +1591,7 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, i
 				dw.pickup_lock = 0.5
 				dw.position = mm.snap_to_floor(global_position) + Vector3(0.0, 0.03, 0.0)
 				get_tree().current_scene.add_child(dw)
-			mm.on_elimination(attacker, self, is_headshot, w_id)
+			mm.on_elimination(attacker, self, is_headshot, w_id, hit_tags)
 		_enter_spectator(attacker)
 		player_died.emit()
 
