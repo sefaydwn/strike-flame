@@ -24,13 +24,26 @@ static func _load_weapon_card_or_icon(w_id: String, fallback_icon: String = "") 
 	_card_tex_cache[cache_key] = tex
 	return tex
 
+class RadarCanvas extends Control:
+	var owner_hud: HUDController
+	func _draw() -> void:
+		if is_instance_valid(owner_hud):
+			owner_hud._draw_radar_canvas(self)
+
 var mm: MatchManager
 var player: PlayerController
 var touch_controls: TouchControls
 
 var _radar_data: Dictionary = {}
 var _radar_static_texture: ImageTexture
-const RADAR_STATIC_SIZE: int = 132
+const RADAR_STATIC_SIZE: int = 256
+const RADAR_VIEW_RADIUS: float = 26.0
+var _radar_canvas: RadarCanvas
+var _radar_zoom_btn: Button
+var _radar_overview: bool = false
+var _radar_tex_origin: Vector2 = Vector2.ZERO
+var _radar_tex_span: float = 1.0
+var _spot_scan_timer: float = 0.0
 var _top_bar: PanelContainer
 var _score_a_lbl: Label
 var _score_b_lbl: Label
@@ -53,6 +66,13 @@ var _banner_title: Label
 var _banner_sub: Label
 var _banner_timer: float = 0.0
 var _banner_tween: Tween
+var _streak_ribbon: PanelContainer
+var _streak_title: Label
+var _streak_sub: Label
+var _streak_pips_box: HBoxContainer
+var _streak_accent: ColorRect
+var _streak_timer: float = 0.0
+var _streak_tween: Tween
 var _hit_timer: float = 0.0
 var _hit_is_hs: bool = false
 var _hit_is_kill: bool = false
@@ -173,6 +193,7 @@ func _ready() -> void:
 	_build_radio_ui()
 	_build_spectator_bar()
 	_build_banner()
+	_build_streak_ribbon()
 	_build_defuse_ui()
 	_build_buy_panel()
 	_build_scoreboard()
@@ -230,8 +251,8 @@ func _ready() -> void:
 func _build_perf_indicator() -> void:
 	_perf_lbl = UITheme.make_label("FPS -- • -- ms", 10, Color("#a9c0d0"), HORIZONTAL_ALIGNMENT_LEFT)
 	_perf_lbl.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_perf_lbl.offset_left = 158.0
-	_perf_lbl.offset_right = 296.0
+	_perf_lbl.offset_left = 168.0
+	_perf_lbl.offset_right = 306.0
 	_perf_lbl.offset_top = 12.0
 	_perf_lbl.offset_bottom = 30.0
 	_perf_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -261,20 +282,46 @@ func _build_radar_bg() -> void:
 	rbg.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	rbg.offset_left = 12.0
 	rbg.offset_top = 12.0
-	rbg.offset_right = 148.0
-	rbg.offset_bottom = 148.0
-	rbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_lite_glass(rbg, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, 3, 1, 0)
+	rbg.offset_right = 158.0
+	rbg.offset_bottom = 158.0
+	rbg.mouse_filter = Control.MOUSE_FILTER_PASS
+	UITheme.apply_lite_glass(rbg, Color(0.045, 0.062, 0.095, 0.94), Color(UITheme.SO2_ACCENT, 0.48), 3, 1, 2)
 	add_child(rbg)
+
+	_radar_canvas = RadarCanvas.new()
+	_radar_canvas.owner_hud = self
+	_radar_canvas.clip_contents = true
+	_radar_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_radar_canvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_radar_canvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rbg.add_child(_radar_canvas)
+
+	_radar_zoom_btn = Button.new()
+	_radar_zoom_btn.flat = true
+	_radar_zoom_btn.focus_mode = Control.FOCUS_NONE
+	_radar_zoom_btn.tooltip_text = "RADAR GÖRÜNÜMÜ (YAKIN / TÜM HARİTA)"
+	_radar_zoom_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_radar_zoom_btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var empty_sb := StyleBoxEmpty.new()
+	for st_name in ["normal", "hover", "pressed", "focus", "disabled"]:
+		_radar_zoom_btn.add_theme_stylebox_override(st_name, empty_sb)
+	_radar_zoom_btn.pressed.connect(func():
+		_radar_overview = not _radar_overview
+		if is_instance_valid(AudioManager):
+			AudioManager.play_ui("ui_click")
+		if is_instance_valid(_radar_canvas):
+			_radar_canvas.queue_redraw()
+	)
+	rbg.add_child(_radar_zoom_btn)
 
 	# Callout location pill right below radar
 	var cp := PanelContainer.new()
 	_callout_panel = cp
 	cp.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	cp.offset_left = 12.0
-	cp.offset_top = 150.0
-	cp.offset_right = 148.0
-	cp.offset_bottom = 172.0
+	cp.offset_top = 160.0
+	cp.offset_right = 158.0
+	cp.offset_bottom = 182.0
 	cp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UITheme.apply_lite_glass(cp, UITheme.SO2_PANEL, UITheme.SO2_LINE, 2, 1, 2)
 	add_child(cp)
@@ -311,6 +358,7 @@ func bind_match(match_mgr: MatchManager, p: PlayerController, pause_ctrl: Contro
 	mm.hud_updated.connect(_on_hud_updated)
 	mm.killfeed_event.connect(_on_killfeed)
 	mm.round_banner.connect(_on_banner)
+	mm.combat_callout.connect(_on_combat_callout)
 	mm.match_over.connect(_on_match_over)
 	p.health_changed.connect(_on_health)
 	p.weapon_state_changed.connect(_on_weapon_state)
@@ -496,9 +544,9 @@ func _build_bottom_left() -> void:
 	_money_panel = mp
 	mp.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	mp.offset_left = 12.0
-	mp.offset_right = 148.0
-	mp.offset_top = 175.0
-	mp.offset_bottom = 201.0
+	mp.offset_right = 158.0
+	mp.offset_top = 185.0
+	mp.offset_bottom = 211.0
 	mp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UITheme.apply_lite_glass(mp, UITheme.SO2_DARK_OPT, UITheme.SO2_GOLD, 2, 1, 2)
 	add_child(mp)
@@ -875,6 +923,52 @@ func _build_banner() -> void:
 	v.add_child(_banner_title)
 	v.add_child(_banner_sub)
 	_banner_panel.add_child(v)
+
+func _build_streak_ribbon() -> void:
+	_streak_ribbon = PanelContainer.new()
+	_streak_ribbon.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_streak_ribbon.offset_left = -156.0
+	_streak_ribbon.offset_right = 156.0
+	_streak_ribbon.offset_top = 152.0
+	_streak_ribbon.offset_bottom = 200.0
+	_streak_ribbon.visible = false
+	_streak_ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UITheme.apply_lite_glass(_streak_ribbon, Color(0.045, 0.058, 0.088, 0.90), UITheme.SO2_GOLD, 3, 1, 0)
+	add_child(_streak_ribbon)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_streak_ribbon.add_child(row)
+
+	_streak_accent = ColorRect.new()
+	_streak_accent.custom_minimum_size = Vector2(4, 46)
+	_streak_accent.color = UITheme.SO2_GOLD
+	_streak_accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(_streak_accent)
+
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 1)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(v)
+
+	_streak_pips_box = HBoxContainer.new()
+	_streak_pips_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_streak_pips_box.add_theme_constant_override("separation", 5)
+	_streak_pips_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(_streak_pips_box)
+
+	_streak_title = UITheme.make_label("", 15, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	v.add_child(_streak_title)
+	_streak_sub = UITheme.make_label("", 10, UITheme.SO2_SILVER, HORIZONTAL_ALIGNMENT_CENTER, false)
+	v.add_child(_streak_sub)
+
+	var trail_pad := Control.new()
+	trail_pad.custom_minimum_size = Vector2(6, 0)
+	trail_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(trail_pad)
 
 func _build_defuse_ui() -> void:
 	_defuse_panel = PanelContainer.new()
@@ -1756,14 +1850,22 @@ func _on_damaged(attacker_pos: Vector3, amt: int) -> void:
 func _on_killfeed(k_name: String, k_team: int, v_name: String, v_team: int, w_id: String, is_hs: bool) -> void:
 	var pill := PanelContainer.new()
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var highlight: bool = is_hs or k_name == "SEN"
-	var border: Color = UITheme.SO2_GOLD if highlight else UITheme.SO2_LINE
+	var player_is_killer: bool = (k_name == "SEN" or k_name.begins_with("SEN +"))
+	var player_is_victim: bool = (v_name == "SEN")
+	var highlight: bool = is_hs or player_is_killer or player_is_victim
+	var accent_col: Color = UITheme.GREEN if player_is_killer else (UITheme.RED if player_is_victim else (UITheme.SO2_GOLD if is_hs else Color(0.32, 0.42, 0.54, 0.72)))
+	var border: Color = accent_col if highlight else UITheme.SO2_LINE
 	UITheme.apply_lite_glass(pill, UITheme.SO2_DARK_OPT, border, 2, 1, 5)
 	var h := HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_END
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_theme_constant_override("separation", 6)
 	pill.add_child(h)
+	var bar := ColorRect.new()
+	bar.custom_minimum_size = Vector2(3, 16)
+	bar.color = accent_col
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(bar)
 	h.add_child(UITheme.make_label(k_name, 12, ALPHA_COL if k_team == 0 else UITheme.SO2_GOLD))
 	var w: Dictionary = WeaponDB.get_weapon(w_id)
 	var ico_path: String = str(w.get("icon", ""))
@@ -1824,6 +1926,37 @@ func _on_banner(title: String, sub: String, col: Color) -> void:
 	_banner_tween.tween_property(_banner_panel, "offset_top", 74.0, 0.24)
 	_banner_tween.tween_property(_banner_panel, "offset_bottom", 148.0, 0.24)
 
+func _on_combat_callout(title: String, sub: String, count: int, col: Color) -> void:
+	if not is_instance_valid(_streak_ribbon):
+		return
+	_streak_title.text = title
+	_streak_title.add_theme_color_override("font_color", col)
+	_streak_sub.text = sub
+	if is_instance_valid(_streak_accent):
+		_streak_accent.color = col
+	var sb: StyleBoxFlat = _streak_ribbon.get_theme_stylebox("panel") as StyleBoxFlat
+	if sb != null:
+		sb.border_color = Color(col.r, col.g, col.b, 0.85)
+	if is_instance_valid(_streak_pips_box):
+		for ch in _streak_pips_box.get_children():
+			ch.queue_free()
+		var pip_count: int = clampi(count, 1, 5)
+		for _i in range(pip_count):
+			var pip: Label = UITheme.make_label("◆", 9, col, HORIZONTAL_ALIGNMENT_CENTER, false)
+			pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_streak_pips_box.add_child(pip)
+	_streak_ribbon.visible = true
+	_streak_timer = 2.4
+	if is_instance_valid(_streak_tween):
+		_streak_tween.kill()
+	_streak_ribbon.modulate.a = 0.0
+	_streak_ribbon.offset_top = 142.0
+	_streak_ribbon.offset_bottom = 190.0
+	_streak_tween = create_tween().set_parallel(true).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	_streak_tween.tween_property(_streak_ribbon, "modulate:a", 1.0, 0.20)
+	_streak_tween.tween_property(_streak_ribbon, "offset_top", 152.0, 0.20)
+	_streak_tween.tween_property(_streak_ribbon, "offset_bottom", 200.0, 0.20)
+
 func _on_match_over(won: bool, sa: int, sb: int) -> void:
 	_end_title.text = "ZAFER!" if won else "MAĞLUBİYET"
 	var p_col: Color = ALPHA_COL if (not is_instance_valid(player) or player.team == 0) else UITheme.SO2_GOLD
@@ -1867,6 +2000,11 @@ func _process(delta: float) -> void:
 		_banner_timer -= delta
 		if _banner_timer <= 0.0:
 			_banner_panel.visible = false
+	if _streak_timer > 0.0:
+		_streak_timer -= delta
+		if _streak_timer <= 0.0 and is_instance_valid(_streak_ribbon):
+			_streak_ribbon.visible = false
+	_update_player_radar_spotting(delta)
 	_hit_timer = maxf(_hit_timer - delta, 0.0)
 	_kill_icon_timer = maxf(_kill_icon_timer - delta, 0.0)
 	for i in range(_dmg_indicators.size() - 1, -1, -1):
@@ -2046,6 +2184,8 @@ func _process(delta: float) -> void:
 				tb_sb.set_border_width_all(1)
 	if is_instance_valid(_flash_rect) and is_instance_valid(player):
 		_flash_rect.color = Color(1, 1, 1, clampf(player._flash_alpha, 0.0, 1.0))
+	if is_instance_valid(_radar_canvas) and is_instance_valid(_radar_bg_panel) and _radar_bg_panel.visible:
+		_radar_canvas.queue_redraw()
 	queue_redraw()
 
 func _draw() -> void:
@@ -2133,9 +2273,6 @@ func _draw() -> void:
 		_draw_world_markers(vs)
 		_draw_dmg_popups()
 
-	if hud_vis >= 1:
-		_draw_radar(Rect2(14, 14, 132, 132))
-
 	# Alive team pips flanking slim 292px top scorebar
 	if hud_vis >= 1:
 		for i in range(_alive_a.size()):
@@ -2145,6 +2282,97 @@ func _draw() -> void:
 			var px: float = center.x + 158.0 + float(i) * 14.0
 			draw_rect(Rect2(px, 27, 8, 14), UITheme.SO2_GOLD if bool(_alive_b[i]) else Color(0.30, 0.27, 0.24, 0.42))
 
+static func project_world_to_radar(world_pos: Vector3, viewer_pos: Vector3, viewer_basis: Basis, canvas_size: Vector2, tex_origin: Vector2, tex_span: float, rotate_mode: bool, view_radius: float, clamp_margin: float = 7.0) -> Dictionary:
+	var raw: Vector2
+	var center: Vector2 = canvas_size * 0.5
+	if rotate_mode:
+		var fwd := Vector2(-viewer_basis.z.x, -viewer_basis.z.z)
+		if fwd.length_squared() < 0.0001:
+			fwd = Vector2(0.0, -1.0)
+		else:
+			fwd = fwd.normalized()
+		var right := Vector2(viewer_basis.x.x, viewer_basis.x.z)
+		if right.length_squared() < 0.0001:
+			right = Vector2(1.0, 0.0)
+		else:
+			right = right.normalized()
+		var delta := Vector2(world_pos.x - viewer_pos.x, world_pos.z - viewer_pos.z)
+		var scale_px: float = (minf(canvas_size.x, canvas_size.y) * 0.5) / maxf(view_radius, 1.0)
+		raw = center + Vector2(delta.dot(right), -delta.dot(fwd)) * scale_px
+	else:
+		var side: float = minf(canvas_size.x, canvas_size.y)
+		var off: Vector2 = (canvas_size - Vector2(side, side)) * 0.5
+		var span: float = maxf(tex_span, 0.01)
+		raw = off + Vector2((world_pos.x - tex_origin.x) / span, (world_pos.z - tex_origin.y) / span) * side
+
+	var max_x: float = maxf(clamp_margin, canvas_size.x - clamp_margin)
+	var max_y: float = maxf(clamp_margin, canvas_size.y - clamp_margin)
+	var clamped_pos := Vector2(clampf(raw.x, clamp_margin, max_x), clampf(raw.y, clamp_margin, max_y))
+	var was_clamped: bool = (clamped_pos.distance_squared_to(raw) > 0.01)
+	var dir_v: Vector2 = (raw - center)
+	if dir_v.length_squared() < 0.0001:
+		dir_v = Vector2(0.0, -1.0)
+	else:
+		dir_v = dir_v.normalized()
+	return {"pos": clamped_pos, "clamped": was_clamped, "dir": dir_v}
+
+func _segment_hits_smoke(a: Vector3, b: Vector3) -> bool:
+	if not is_inside_tree():
+		return false
+	var ab: Vector3 = b - a
+	var ab_len_sq: float = ab.length_squared()
+	if ab_len_sq < 0.001:
+		return false
+	for sc in get_tree().get_nodes_in_group("smoke_clouds"):
+		if not is_instance_valid(sc) or not (sc is Node3D):
+			continue
+		var c: Vector3 = (sc as Node3D).global_position
+		var t: float = clampf((c - a).dot(ab) / ab_len_sq, 0.0, 1.0)
+		var closest: Vector3 = a + ab * t
+		if closest.distance_to(c) < 3.8:
+			return true
+	return false
+
+func _update_player_radar_spotting(delta: float) -> void:
+	_spot_scan_timer -= delta
+	if _spot_scan_timer > 0.0:
+		return
+	_spot_scan_timer = 0.15
+	if not is_instance_valid(mm) or not is_instance_valid(player) or not player.is_alive() or player._spectating:
+		return
+	if not is_instance_valid(player.camera) or not is_instance_valid(player.get_world_3d()):
+		return
+	var space: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
+	if space == null:
+		return
+	var cam_pos: Vector3 = player.camera.global_position
+	var cam_fwd: Vector3 = -player.camera.global_basis.z
+	if cam_fwd.length_squared() < 0.001:
+		return
+	cam_fwd = cam_fwd.normalized()
+	for bot in mm.bots:
+		if not is_instance_valid(bot) or not bot.is_alive() or bot.team == player.team:
+			continue
+		var tgt_pos: Vector3 = bot.global_position + Vector3.UP * 1.15
+		var to_bot: Vector3 = tgt_pos - cam_pos
+		var dist: float = to_bot.length()
+		if dist > 55.0 or dist < 0.1:
+			continue
+		if cam_fwd.dot(to_bot / dist) < 0.38:
+			continue
+		if _segment_hits_smoke(cam_pos, tgt_pos):
+			continue
+		var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(cam_pos, tgt_pos)
+		q.collision_mask = 1 | 2
+		q.exclude = [player.get_rid()]
+		var hit: Dictionary = space.intersect_ray(q)
+		if hit.is_empty():
+			bot.mark_spotted(2.4)
+		else:
+			var col_obj: Variant = hit.get("collider", null)
+			if col_obj == bot:
+				bot.mark_spotted(2.4)
+
 func _build_radar_static_cache() -> void:
 	_radar_static_texture = null
 	if _radar_data.is_empty() or not _radar_data.has("bounds"):
@@ -2152,42 +2380,145 @@ func _build_radar_static_cache() -> void:
 	var bounds: Rect2 = _radar_data["bounds"]
 	if bounds.size.x <= 0.001 or bounds.size.y <= 0.001:
 		return
-	var image: Image = Image.create(RADAR_STATIC_SIZE, RADAR_STATIC_SIZE, false, Image.FORMAT_RGBA8)
-	image.fill(Color(0.0, 0.0, 0.0, 0.0))
 	var walls: Array = _radar_data.get("walls", [])
-	var wall_color: Color = Color(0.68, 0.76, 0.90, 0.62)
+	var fit_rect: Rect2 = bounds
+	# Polygon has a large open lane without walls; tighten static overview around active structures/spawns.
+	if is_instance_valid(mm) and is_instance_valid(mm.map_node) and mm.map_node.map_id == "polygon" and not walls.is_empty():
+		var min_x: float = INF
+		var max_x: float = -INF
+		var min_z: float = INF
+		var max_z: float = -INF
+		for wv in walls:
+			if wv is Rect2:
+				var wr: Rect2 = wv
+				min_x = minf(min_x, wr.position.x)
+				max_x = maxf(max_x, wr.position.x + wr.size.x)
+				min_z = minf(min_z, wr.position.y)
+				max_z = maxf(max_z, wr.position.y + wr.size.y)
+		for t_idx in [0, 1]:
+			for sp in mm.map_node.get_spawns(t_idx, 6):
+				min_x = minf(min_x, sp.x)
+				max_x = maxf(max_x, sp.x)
+				min_z = minf(min_z, sp.z)
+				max_z = maxf(max_z, sp.z)
+		if max_x > min_x and max_z > min_z:
+			fit_rect = Rect2(min_x - 4.0, min_z - 4.0, (max_x - min_x) + 8.0, (max_z - min_z) + 8.0)
+
+	var span: float = maxf(fit_rect.size.x, fit_rect.size.y)
+	_radar_tex_span = maxf(span, 1.0)
+	_radar_tex_origin = fit_rect.get_center() - Vector2(_radar_tex_span * 0.5, _radar_tex_span * 0.5)
+
+	var sz_i: int = RADAR_STATIC_SIZE
+	var image: Image = Image.create(sz_i, sz_i, false, Image.FORMAT_RGBA8)
+	image.fill(Color(0.0, 0.0, 0.0, 0.0))
+
+	# Paint playable walkable floor region + crisp perimeter
+	var fx0: int = clampi(int(floorf((fit_rect.position.x - _radar_tex_origin.x) / _radar_tex_span * float(sz_i))), 0, sz_i - 1)
+	var fy0: int = clampi(int(floorf((fit_rect.position.y - _radar_tex_origin.y) / _radar_tex_span * float(sz_i))), 0, sz_i - 1)
+	var fx1: int = clampi(int(ceilf((fit_rect.position.x + fit_rect.size.x - _radar_tex_origin.x) / _radar_tex_span * float(sz_i))), fx0 + 1, sz_i)
+	var fy1: int = clampi(int(ceilf((fit_rect.position.y + fit_rect.size.y - _radar_tex_origin.y) / _radar_tex_span * float(sz_i))), fy0 + 1, sz_i)
+	var floor_col := Color(0.11, 0.16, 0.23, 0.94)
+	var rim_col := Color(0.24, 0.36, 0.50, 0.85)
+	image.fill_rect(Rect2i(fx0, fy0, fx1 - fx0, fy1 - fy0), floor_col)
+	image.fill_rect(Rect2i(fx0, fy0, fx1 - fx0, 1), rim_col)
+	image.fill_rect(Rect2i(fx0, fy1 - 1, fx1 - fx0, 1), rim_col)
+	image.fill_rect(Rect2i(fx0, fy0, 1, fy1 - fy0), rim_col)
+	image.fill_rect(Rect2i(fx1 - 1, fy0, 1, fy1 - fy0), rim_col)
+
+	# Rasterize walls into a mask, then shade crisp interior + 4-neighbor blueprint outlines.
+	var wall_mask := PackedByteArray()
+	wall_mask.resize(sz_i * sz_i)
+	wall_mask.fill(0)
 	for wall_value in walls:
 		if not (wall_value is Rect2):
 			continue
 		var wall: Rect2 = wall_value
-		var px: float = (wall.position.x - bounds.position.x) / bounds.size.x * float(RADAR_STATIC_SIZE)
-		var py: float = (wall.position.y - bounds.position.y) / bounds.size.y * float(RADAR_STATIC_SIZE)
-		var pw: float = wall.size.x / bounds.size.x * float(RADAR_STATIC_SIZE)
-		var ph: float = wall.size.y / bounds.size.y * float(RADAR_STATIC_SIZE)
-		var left: int = clampi(int(floorf(px)), 0, RADAR_STATIC_SIZE)
-		var top: int = clampi(int(floorf(py)), 0, RADAR_STATIC_SIZE)
-		var right: int = clampi(int(ceilf(px + pw)), 0, RADAR_STATIC_SIZE)
-		var bottom: int = clampi(int(ceilf(py + ph)), 0, RADAR_STATIC_SIZE)
-		if right > left and bottom > top:
-			image.fill_rect(Rect2i(left, top, right - left, bottom - top), wall_color)
+		var px: float = (wall.position.x - _radar_tex_origin.x) / _radar_tex_span * float(sz_i)
+		var py: float = (wall.position.y - _radar_tex_origin.y) / _radar_tex_span * float(sz_i)
+		var pw: float = wall.size.x / _radar_tex_span * float(sz_i)
+		var ph: float = wall.size.y / _radar_tex_span * float(sz_i)
+		var left: int = clampi(int(floorf(px)), 0, sz_i)
+		var top: int = clampi(int(floorf(py)), 0, sz_i)
+		var right: int = clampi(int(ceilf(px + pw)), 0, sz_i)
+		var bottom: int = clampi(int(ceilf(py + ph)), 0, sz_i)
+		for y in range(top, bottom):
+			var row_off: int = y * sz_i
+			for x in range(left, right):
+				wall_mask[row_off + x] = 1
+
+	var wall_fill := Color(0.42, 0.54, 0.68, 0.96)
+	var wall_edge := Color(0.76, 0.88, 0.98, 1.0)
+	for y in range(sz_i):
+		var row_off: int = y * sz_i
+		for x in range(sz_i):
+			if wall_mask[row_off + x] == 0:
+				continue
+			var is_edge: bool = (x == 0 or x == sz_i - 1 or y == 0 or y == sz_i - 1)
+			if not is_edge:
+				is_edge = (
+					wall_mask[row_off + x - 1] == 0
+					or wall_mask[row_off + x + 1] == 0
+					or wall_mask[row_off - sz_i + x] == 0
+					or wall_mask[row_off + sz_i + x] == 0
+				)
+			image.set_pixel(x, y, wall_edge if is_edge else wall_fill)
+
 	_radar_static_texture = ImageTexture.create_from_image(image)
 
-func _draw_radar(rect: Rect2) -> void:
+func _draw_radar_canvas(canvas: Control) -> void:
 	if _radar_data.is_empty():
 		return
-	var b: Rect2 = _radar_data["bounds"]
+	var sz: Vector2 = canvas.size
+	if sz.x < 16.0 or sz.y < 16.0:
+		return
+	var center: Vector2 = sz * 0.5
 	var font: Font = UITheme.get_font_bold() if UITheme.get_font_bold() != null else ThemeDB.fallback_font
-	var map_to_ui := func(wp: Vector3) -> Vector2:
-		var nx: float = (wp.x - b.position.x) / b.size.x
-		var nz: float = (wp.z - b.position.y) / b.size.y
-		return rect.position + Vector2(clampf(nx, 0.0, 1.0), clampf(nz, 0.0, 1.0)) * rect.size
 
-	var map_xz := func(wp: Vector2) -> Vector2:
-		var nx: float = (wp.x - b.position.x) / b.size.x
-		var nz: float = (wp.y - b.position.y) / b.size.y
-		return rect.position + Vector2(clampf(nx, 0.0, 1.0), clampf(nz, 0.0, 1.0)) * rect.size
+	# Subtle tactical blueprint grid behind map layer
+	var grid_col := Color(0.28, 0.42, 0.56, 0.16)
+	canvas.draw_line(Vector2(center.x, 0.0), Vector2(center.x, sz.y), grid_col, 1.0)
+	canvas.draw_line(Vector2(0.0, center.y), Vector2(sz.x, center.y), grid_col, 1.0)
 
-	# Elevated floor decks, ramps & stairs blueprint layer
+	var viewer: Node3D = null
+	var spectating_view: bool = false
+	if is_instance_valid(player) and player.is_alive():
+		viewer = player
+	elif is_instance_valid(player) and player._spectating:
+		var stgt: Node3D = player.get_spectator_target()
+		if is_instance_valid(stgt):
+			viewer = stgt
+			spectating_view = true
+
+	var rot_pref: bool = GameSettings.radar_rotate if is_instance_valid(GameSettings) else true
+	var use_rotate: bool = rot_pref and not _radar_overview and is_instance_valid(viewer)
+	var is_poly_map: bool = is_instance_valid(mm) and is_instance_valid(mm.map_node) and mm.map_node.map_id == "polygon"
+	var view_r: float = 18.0 if is_poly_map else RADAR_VIEW_RADIUS
+	var v_pos: Vector3 = viewer.global_position if is_instance_valid(viewer) else Vector3(_radar_tex_origin.x + _radar_tex_span * 0.5, 0.0, _radar_tex_origin.y + _radar_tex_span * 0.5)
+	var v_basis: Basis = viewer.global_basis if is_instance_valid(viewer) else Basis.IDENTITY
+	var s_px: float = (minf(sz.x, sz.y) * 0.5) / view_r if use_rotate else minf(sz.x, sz.y) / maxf(_radar_tex_span, 0.01)
+
+	# 1. Baked high-contrast map blueprint texture (single draw call)
+	if _radar_static_texture != null:
+		if use_rotate:
+			var right_v := Vector2(v_basis.x.x, v_basis.x.z)
+			if right_v.length_squared() < 0.0001:
+				right_v = Vector2(1.0, 0.0)
+			else:
+				right_v = right_v.normalized()
+			var rot_theta: float = atan2(-right_v.y, right_v.x)
+			canvas.draw_set_transform(center, rot_theta, Vector2.ONE)
+			var top_left: Vector2 = (_radar_tex_origin - Vector2(v_pos.x, v_pos.z)) * s_px
+			canvas.draw_texture_rect(_radar_static_texture, Rect2(top_left, Vector2(_radar_tex_span, _radar_tex_span) * s_px), false)
+			canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		else:
+			var side: float = minf(sz.x, sz.y)
+			var off: Vector2 = (sz - Vector2(side, side)) * 0.5
+			canvas.draw_texture_rect(_radar_static_texture, Rect2(off, Vector2(side, side)), false)
+
+	var proj := func(wp: Vector3, margin: float = 8.0) -> Dictionary:
+		return project_world_to_radar(wp, v_pos, v_basis, sz, _radar_tex_origin, _radar_tex_span, use_rotate, view_r, margin)
+
+	# Optional non-JSON floor/angled polygons if present on a map
 	var floors: Array = _radar_data.get("floors", [])
 	for fl in floors:
 		var fdict: Dictionary = fl
@@ -2195,75 +2526,151 @@ func _draw_radar(rect: Rect2) -> void:
 		if fpoly.size() >= 3:
 			var ui_pts := PackedVector2Array()
 			for pt in fpoly:
-				ui_pts.append(map_xz.call(pt))
-			draw_colored_polygon(ui_pts, fdict["color"])
-
-	# Static wall geometry is baked once per map into a tiny texture.
-	# Dynamic player/bomb/fire markers remain in the live HUD draw pass.
-	if _radar_static_texture != null:
-		draw_texture_rect(_radar_static_texture, rect, false)
-
-	# Angled walls & buildings
+				var fp_res: Dictionary = proj.call(Vector3(pt.x, 0.0, pt.y), 0.0)
+				ui_pts.append(fp_res["pos"] as Vector2)
+			canvas.draw_colored_polygon(ui_pts, fdict["color"])
 	var polys: Array = _radar_data.get("polys", [])
 	for pl in polys:
 		var poly: PackedVector2Array = pl
 		if poly.size() >= 3:
 			var ui_poly := PackedVector2Array()
 			for pt in poly:
-				ui_poly.append(map_xz.call(pt))
-			draw_colored_polygon(ui_poly, Color(0.68, 0.76, 0.90, 0.62))
+				var pp_res: Dictionary = proj.call(Vector3(pt.x, 0.0, pt.y), 0.0)
+				ui_poly.append(pp_res["pos"] as Vector2)
+			canvas.draw_colored_polygon(ui_poly, Color(0.55, 0.68, 0.84, 0.90))
 
-	# A / B site badges
-	var sites: Dictionary = _radar_data["sites"]
+	if use_rotate:
+		canvas.draw_arc(center, minf(sz.x, sz.y) * 0.34, 0.0, TAU, 36, Color(0.45, 0.66, 0.86, 0.16), 1.0)
+
+	# 2. Active smoke clouds & Molotov fire zones
+	if is_inside_tree():
+		for sc in get_tree().get_nodes_in_group("smoke_clouds"):
+			if is_instance_valid(sc) and sc is Node3D:
+				var sr_res: Dictionary = proj.call((sc as Node3D).global_position, 4.0)
+				if not bool(sr_res["clamped"]):
+					var sp_c: Vector2 = sr_res["pos"] as Vector2
+					var smoke_r: float = clampf(3.8 * s_px, 6.0, 18.0)
+					canvas.draw_circle(sp_c, smoke_r, Color(0.68, 0.75, 0.82, 0.56))
+					canvas.draw_arc(sp_c, smoke_r, 0.0, TAU, 16, Color(0.86, 0.92, 0.98, 0.62), 1.0)
+		for fz in get_tree().get_nodes_in_group("fire_zones"):
+			if is_instance_valid(fz) and fz is Node3D:
+				var fr_res: Dictionary = proj.call((fz as Node3D).global_position, 4.0)
+				if not bool(fr_res["clamped"]):
+					var fp_c: Vector2 = fr_res["pos"] as Vector2
+					var fire_r: float = clampf(3.2 * s_px, 5.2, 14.0)
+					var fpulse: float = 0.70 + 0.30 * sin(Time.get_ticks_msec() * 0.012)
+					canvas.draw_circle(fp_c, fire_r, Color(1.0, 0.42, 0.12, 0.52 * fpulse))
+					canvas.draw_arc(fp_c, fire_r, 0.0, TAU, 14, Color(1.0, 0.76, 0.24, 0.85), 1.1)
+
+	# 3. A / B bombsite badges (clamped to rim when off-radar)
+	var sites: Dictionary = _radar_data.get("sites", {}) as Dictionary
 	for sk in sites:
-		var sp: Vector2 = map_to_ui.call(sites[sk])
+		var s_res: Dictionary = proj.call(sites[sk] as Vector3, 10.0)
+		var sp: Vector2 = s_res["pos"] as Vector2
 		var sc: Color = UITheme.SO2_GOLD if str(sk) == "A" else ALPHA_COL
-		draw_circle(sp, 6.5, Color(sc, 0.35))
-		draw_string(font, sp + Vector2(-4, 4), str(sk), HORIZONTAL_ALIGNMENT_CENTER, -1, 11, sc)
+		var bg_a: float = 0.86 if not bool(s_res["clamped"]) else 0.72
+		canvas.draw_circle(sp, 7.6, Color(0.04, 0.06, 0.10, bg_a))
+		canvas.draw_arc(sp, 7.6, 0.0, TAU, 16, Color(sc, 0.92), 1.3)
+		canvas.draw_string(font, sp + Vector2(-4.0, 4.0), str(sk), HORIZONTAL_ALIGNMENT_CENTER, -1, 11, sc)
 
-	# Teammates & spotted enemies
+	# 4. Teammates, C4, and spotted/last-known enemies
 	if is_instance_valid(mm):
+		var p_team: int = player.team if is_instance_valid(player) else 0
+		var now_ms: int = Time.get_ticks_msec()
 		for bot in mm.bots:
 			if not is_instance_valid(bot) or not bot.is_alive():
 				continue
-			var p_team: int = player.team if is_instance_valid(player) else 0
+			if bot == viewer and spectating_view:
+				continue
 			if bot.team == p_team:
-				draw_circle(map_to_ui.call(bot.global_position), 3.6, ALPHA_COL if bot.team == 0 else UITheme.SO2_GOLD)
+				var a_res: Dictionary = proj.call(bot.global_position, 7.0)
+				var ap: Vector2 = a_res["pos"] as Vector2
+				var acol: Color = ALPHA_COL if bot.team == 0 else UITheme.SO2_GOLD
+				if bool(a_res["clamped"]):
+					var adir: Vector2 = a_res["dir"] as Vector2
+					var aperp := Vector2(-adir.y, adir.x)
+					var tri := PackedVector2Array([ap + adir * 4.2, ap - adir * 3.0 + aperp * 3.4, ap - adir * 3.0 - aperp * 3.4])
+					canvas.draw_colored_polygon(tri, Color(acol, 0.92))
+				else:
+					var b_fwd: Vector3 = -bot.global_basis.z
+					var tick_end_res: Dictionary = proj.call(bot.global_position + b_fwd * 3.5, 2.0)
+					var tdir: Vector2 = ((tick_end_res["pos"] as Vector2) - ap)
+					if tdir.length_squared() > 0.01:
+						canvas.draw_line(ap, ap + tdir.normalized() * 6.8, Color(acol, 0.82), 1.6)
+					if mm.bomb_carrier == bot and not mm.bomb_planted:
+						canvas.draw_arc(ap, 6.2, 0.0, TAU, 16, UITheme.SO2_GOLD, 1.4)
+					canvas.draw_circle(ap, 4.6, Color(0.03, 0.05, 0.08, 0.90))
+					canvas.draw_circle(ap, 3.5, acol)
 			elif mm.mode == "training" or bot.is_spotted():
-				draw_circle(map_to_ui.call(bot.global_position), 3.8, UITheme.RED)
+				var e_res: Dictionary = proj.call(bot.global_position, 7.0)
+				var ep: Vector2 = e_res["pos"] as Vector2
+				var fping: float = bot.get_fire_ping_alpha()
+				if fping > 0.01:
+					var ring_r: float = 5.0 + (1.0 - fping) * 10.0
+					canvas.draw_arc(ep, ring_r, 0.0, TAU, 16, Color(1.0, 0.28, 0.20, fping * 0.92), 1.6)
+				canvas.draw_circle(ep, 4.9, Color(0.98, 0.98, 0.98, 0.92))
+				canvas.draw_circle(ep, 3.6, Color("#ff3b30"))
+			elif bot.has_last_spotted_marker():
+				var l_res: Dictionary = proj.call(bot.get_last_spotted_pos(), 8.0)
+				var lp: Vector2 = l_res["pos"] as Vector2
+				var la: float = bot.get_last_spotted_alpha() * 0.78
+				canvas.draw_arc(lp, 4.8, 0.0, TAU, 14, Color(1.0, 0.30, 0.24, la), 1.4)
+				canvas.draw_string(font, lp + Vector2(-3.0, 3.5), "?", HORIZONTAL_ALIGNMENT_CENTER, -1, 9, Color(1.0, 0.56, 0.50, la))
+
 		if mm.bomb_planted:
-			var bp: Vector2 = map_to_ui.call(mm.bomb_pos)
-			var pulse_t: float = fmod(Time.get_ticks_msec() * 0.0022, 1.0)
-			draw_arc(bp, 4.0 + pulse_t * 9.0, 0.0, TAU, 16, Color(1.0, 0.25, 0.20, 1.0 - pulse_t), 1.6)
-			draw_circle(bp, 4.4, Color("#ff3b30"))
+			var b_res: Dictionary = proj.call(mm.bomb_pos, 8.0)
+			var bp: Vector2 = b_res["pos"] as Vector2
+			var pulse_t: float = fmod(now_ms * 0.0022, 1.0)
+			canvas.draw_arc(bp, 4.5 + pulse_t * 9.5, 0.0, TAU, 16, Color(1.0, 0.25, 0.20, 1.0 - pulse_t), 1.8)
+			canvas.draw_circle(bp, 4.6, Color("#ff3b30"))
+			canvas.draw_arc(bp, 4.6, 0.0, TAU, 12, Color.WHITE, 1.0)
 		elif mm.bomb_dropped:
-			var dp: Vector2 = map_to_ui.call(mm.dropped_bomb_pos)
-			var dp_t: float = 0.55 + 0.45 * sin(Time.get_ticks_msec() * 0.01)
-			draw_rect(Rect2(dp - Vector2(4.2, 4.2), Vector2(8.4, 8.4)), Color(UITheme.SO2_GOLD, dp_t), true)
-			draw_rect(Rect2(dp - Vector2(4.5, 4.5), Vector2(9.0, 9.0)), Color.WHITE, false, 1.0)
+			var d_res: Dictionary = proj.call(mm.dropped_bomb_pos, 8.0)
+			var dp: Vector2 = d_res["pos"] as Vector2
+			var dp_t: float = 0.55 + 0.45 * sin(now_ms * 0.01)
+			canvas.draw_rect(Rect2(dp - Vector2(4.4, 4.4), Vector2(8.8, 8.8)), Color(UITheme.SO2_GOLD, dp_t), true)
+			canvas.draw_rect(Rect2(dp - Vector2(4.8, 4.8), Vector2(9.6, 9.6)), Color.WHITE, false, 1.1)
 
-	# Active Molotov fire pools on tactical radar
-	for fz in get_tree().get_nodes_in_group("fire_zones"):
-		if is_instance_valid(fz) and fz is Node3D:
-			var fp: Vector2 = map_to_ui.call((fz as Node3D).global_position)
-			draw_circle(fp, 5.2, Color(1.0, 0.42, 0.12, 0.52))
-			draw_arc(fp, 5.2, 0.0, TAU, 12, Color(1.0, 0.72, 0.22, 0.80), 1.0)
+	# 5. Player / Spectator FOV cone + crisp directional chevron
+	if is_instance_valid(viewer):
+		var vp_res: Dictionary = proj.call(viewer.global_position, 7.0)
+		var vp: Vector2 = center if use_rotate else (vp_res["pos"] as Vector2)
+		var vdir: Vector2 = Vector2(0.0, -1.0)
+		if not use_rotate:
+			var vfwd3: Vector3 = -viewer.global_basis.z
+			var vf2 := Vector2(vfwd3.x, vfwd3.z)
+			if vf2.length_squared() > 0.0001:
+				vdir = vf2.normalized()
+		var cone_ang: float = vdir.angle()
+		var half_fov: float = deg_to_rad(32.0)
+		var cone_len: float = 28.0 if use_rotate else 22.0
+		var cone_pts := PackedVector2Array([vp])
+		for ci in range(9):
+			var a: float = lerpf(cone_ang - half_fov, cone_ang + half_fov, float(ci) / 8.0)
+			cone_pts.append(vp + Vector2(cos(a), sin(a)) * cone_len)
+		var cone_col: Color = Color(0.92, 0.96, 1.0, 0.14) if spectating_view else Color(0.24, 0.92, 0.62, 0.16)
+		canvas.draw_colored_polygon(cone_pts, cone_col)
+		var vperp := Vector2(-vdir.y, vdir.x)
+		var tip: Vector2 = vp + vdir * 7.2
+		var bl: Vector2 = vp - vdir * 4.8 - vperp * 5.2
+		var br: Vector2 = vp - vdir * 4.8 + vperp * 5.2
+		var notch: Vector2 = vp - vdir * 2.2
+		var chev := PackedVector2Array([tip, br, notch, bl])
+		var chev_col: Color = Color.WHITE if spectating_view else UITheme.GREEN
+		canvas.draw_colored_polygon(chev, chev_col)
+		canvas.draw_polyline(PackedVector2Array([tip, br, notch, bl, tip]), Color(0.03, 0.05, 0.08, 0.92), 1.3)
+		if spectating_view:
+			canvas.draw_arc(vp, 8.2, 0.0, TAU, 16, Color(1.0, 1.0, 1.0, 0.85), 1.3)
 
-	# Player position + facing cone (or watched spectator target)
-	if is_instance_valid(player) and player.is_alive():
-		var pp: Vector2 = map_to_ui.call(player.global_position)
-		var fwd: Vector3 = -player.global_basis.z
-		var f2: Vector2 = Vector2(fwd.x, fwd.z).normalized()
-		draw_line(pp, pp + f2 * 13.0, Color(0.24, 0.91, 0.60, 0.90), 2.0)
-		draw_circle(pp, 4.2, UITheme.GREEN)
-	elif is_instance_valid(player) and player._spectating:
-		var stgt: Node3D = player.get_spectator_target()
-		if is_instance_valid(stgt):
-			var sp_pos: Vector2 = map_to_ui.call(stgt.global_position)
-			var sfwd: Vector3 = -stgt.global_basis.z
-			var sf2: Vector2 = Vector2(sfwd.x, sfwd.z).normalized()
-			draw_line(sp_pos, sp_pos + sf2 * 14.0, Color(1.0, 1.0, 1.0, 0.92), 2.0)
-			draw_arc(sp_pos, 6.8, 0.0, TAU, 16, Color.WHITE, 1.8)
+	# 6. Rotating-mode North indicator ("N") & overview mode tag ("TÜM")
+	if use_rotate:
+		var n_res: Dictionary = proj.call(v_pos + Vector3(0.0, 0.0, -900.0), 9.0)
+		var np: Vector2 = n_res["pos"] as Vector2
+		canvas.draw_circle(np, 6.2, Color(0.04, 0.06, 0.10, 0.86))
+		canvas.draw_string(font, np + Vector2(-3.5, 3.5), "N", HORIZONTAL_ALIGNMENT_CENTER, -1, 9, Color(0.86, 0.94, 1.0, 0.90))
+	if _radar_overview:
+		canvas.draw_rect(Rect2(sz.x - 32.0, sz.y - 16.0, 30.0, 14.0), Color(0.04, 0.06, 0.10, 0.86), true)
+		canvas.draw_string(font, Vector2(sz.x - 28.0, sz.y - 5.5), "TÜM", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, UITheme.SO2_ACCENT)
 
 func _draw_vignette(vs: Vector2) -> void:
 	var low_hp_a: float = 0.0

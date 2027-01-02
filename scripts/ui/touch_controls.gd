@@ -419,7 +419,9 @@ func _handle_btn(key: String, down: bool) -> void:
 			if down:
 				player.start_inspect()
 		"use":
-			player.try_bomb_action(down)
+			# Keep the plant/defuse channel alive until the final simultaneous use touch releases.
+			if down or not _btn_touches.values().has("use"):
+				player.try_bomb_action(down)
 		"quick_switch":
 			if down:
 				player.quick_switch()

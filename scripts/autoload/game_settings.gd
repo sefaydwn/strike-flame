@@ -69,6 +69,7 @@ var effect_detail := 2 # 0=Düşük, 1=Orta, 2=Yüksek
 var fps_target := 60 # 30, 60, 90, 120
 var show_perf_overlay: bool = false
 var hud_visibility := 2 # 0=Minimal, 1=Dengeli, 2=Tam
+var radar_rotate: bool = true
 var aim_smoothing := 0.25 # 0.0 - 1.0
 var bot_difficulty := 1 # 0=Kolay, 1=Normal, 2=Zor
 
@@ -182,6 +183,7 @@ func load_settings() -> void:
 	if not (fps_target in [30, 60, 90, 120]):
 		fps_target = 60
 	hud_visibility = clampi(int(cfg.get_value("gameplay", "hud_visibility", hud_visibility)), 0, 2)
+	radar_rotate = bool(cfg.get_value("gameplay", "radar_rotate", radar_rotate))
 	bot_difficulty = clampi(int(cfg.get_value("gameplay", "bot_difficulty", bot_difficulty)), 0, 2)
 
 func save_settings() -> void:
@@ -216,6 +218,7 @@ func save_settings() -> void:
 	cfg.set_value("graphics", "fps_target", fps_target)
 	cfg.set_value("graphics", "show_perf_overlay", show_perf_overlay)
 	cfg.set_value("gameplay", "hud_visibility", hud_visibility)
+	cfg.set_value("gameplay", "radar_rotate", radar_rotate)
 	cfg.set_value("gameplay", "bot_difficulty", bot_difficulty)
 	cfg.save(SAVE_PATH)
 	apply_audio()
@@ -253,6 +256,7 @@ func reset_defaults() -> void:
 	fps_target = 60
 	show_perf_overlay = false
 	hud_visibility = 2
+	radar_rotate = true
 	bot_difficulty = 1
 	save_settings()
 

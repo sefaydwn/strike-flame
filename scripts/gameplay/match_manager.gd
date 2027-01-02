@@ -10,6 +10,7 @@ class_name MatchManager
 signal hud_updated(state: Dictionary)
 signal killfeed_event(killer_name: String, killer_team: int, victim_name: String, victim_team: int, weapon_id: String, is_headshot: bool)
 signal round_banner(title: String, subtitle: String, color: Color)
+signal combat_callout(title: String, subtitle: String, count: int, color: Color)
 signal match_over(won: bool, score_a: int, score_b: int)
 signal loading_progress_changed(progress: float, status: String)
 
@@ -44,6 +45,8 @@ var stats := {} # actor_name -> {team, kills, deaths, hs}
 var _loss_streak: int = 0
 var _hud_emit_timer: float = 0.0
 var _round_player_kills: int = 0
+var _player_clutch_start_enemies: int = 0
+var _clutch_announced: bool = false
 var _match_cr_earned: int = 0
 var _last_radio_msec: int = 0
 var last_killer_info: Dictionary = {} # {name, weapon, is_hs, hp_left}
@@ -608,9 +611,23 @@ func snap_to_floor(pos: Vector3) -> Vector3:
 static func should_keep_player_gear(player_alive: bool, first_round: bool, pistol_round: bool, halftime: bool) -> bool:
 	return player_alive and not first_round and not pistol_round and not halftime
 
+static func get_multikill_callout(round_kills: int) -> Dictionary:
+	match round_kills:
+		2:
+			return {"title": "İKİLİ ÖLDÜRME", "sub": "2 RAKİP ELENDİ", "col": Color("#59c8df")}
+		3:
+			return {"title": "ÜÇLÜ ÖLDÜRME", "sub": "3 RAKİP ELENDİ", "col": Color("#3de89a")}
+		4:
+			return {"title": "DÖRTLÜ ÖLDÜRME", "sub": "4 RAKİP ELENDİ", "col": Color("#f07828")}
+	if round_kills >= 5:
+		return {"title": "ACE • 5'TE 5!", "sub": "TÜM TAKIMI TEK BAŞINA SİLDİN", "col": Color("#ffcf56")}
+	return {}
+
 func _begin_round(first: bool = false, is_halftime: bool = false) -> void:
 	_round_generation += 1
 	_round_player_kills = 0
+	_player_clutch_start_enemies = 0
+	_clutch_announced = false
 	last_killer_info.clear()
 	if first:
 		_match_cr_earned = 0
@@ -876,8 +893,18 @@ func _process(delta: float) -> void:
 					AudioManager.play_music("c4_tension", -6.5, false, 0.35)
 			if is_instance_valid(bomb_entity):
 				bomb_entity.update_timer(bomb_timer, delta)
+			# An expired fuse resolves before defuse progress on the same frame.
+			if bomb_timer <= 0.0:
+				defusing = false
+				defuse_progress = 0.0
+				_defuse_actor = null
+				if is_instance_valid(bomb_entity):
+					bomb_entity.set_defusing(false)
+					bomb_entity.trigger_explosion()
+				_end_round(attacking_team, "BOMBA PATLADI")
+				return
 			if defusing:
-				defuse_progress += delta / defuse_duration
+				defuse_progress += delta / maxf(defuse_duration, 0.001)
 				if defuse_progress >= 1.0:
 					defusing = false
 					var defuser_node: Node = _defuse_actor
@@ -897,11 +924,6 @@ func _process(delta: float) -> void:
 					AudioManager.play_2d("c4_defused", -1.5, 0.0)
 					_end_round(1 - attacking_team, "BOMBA İMHA EDİLDİ")
 					return
-			if bomb_timer <= 0.0:
-				if is_instance_valid(bomb_entity):
-					bomb_entity.trigger_explosion()
-				_end_round(attacking_team, "BOMBA PATLADI")
-				return
 		elif mode == "5v5" or mode == "2v2":
 			if planting:
 				plant_progress += delta / plant_duration
@@ -1176,19 +1198,18 @@ func on_elimination(attacker: Node, victim: Node, is_hs: bool, w_id: String) -> 
 				_round_player_kills += 1
 				ProfileData.record_kill(is_hs)
 				if mode != "tdm":
+					var mk_info: Dictionary = get_multikill_callout(_round_player_kills)
 					match _round_player_kills:
 						2:
 							AudioManager.play_2d("kill_double", -2.5, 0.0)
-							round_banner.emit("İKİLİ ÖLDÜRME!", "Harika tempo — devam et!", Color("#3cd3e6"))
 						3:
 							AudioManager.play_2d("kill_triple", -2.0, 0.0)
-							round_banner.emit("ÜÇLÜ SERİ!", "Raunt kontrolü sende!", Color("#a78bfa"))
 						4:
 							AudioManager.play_2d("kill_quad", -1.5, 0.0)
-							round_banner.emit("DÖRTLÜ SERİ!", "Bir kişi kaldı!", Color("#ffab38"))
 						5:
 							AudioManager.play_2d("kill_ace", -1.0, 0.0)
-							round_banner.emit("ACE!", "Tüm rakip takımı eledin!", Color("#ffcf56"))
+					if not mk_info.is_empty():
+						combat_callout.emit(str(mk_info["title"]), str(mk_info["sub"]), _round_player_kills, mk_info["col"] as Color)
 		elif attacker is CombatBot:
 			var ab := attacker as CombatBot
 			k_name = ab.bot_name
@@ -1356,6 +1377,15 @@ func on_elimination(attacker: Node, victim: Node, is_hs: bool, w_id: String) -> 
 	if state == "LIVE":
 		var a_alive: int = _count_alive(0)
 		var b_alive: int = _count_alive(1)
+		if (mode == "5v5" or mode == "2v2") and not _clutch_announced and is_instance_valid(player) and player.is_alive():
+			var ally_alive: int = a_alive if player.team == 0 else b_alive
+			var enemy_alive: int = b_alive if player.team == 0 else a_alive
+			if ally_alive == 1 and enemy_alive >= 2:
+				_clutch_announced = true
+				_player_clutch_start_enemies = enemy_alive
+				if is_instance_valid(AudioManager):
+					AudioManager.play_ui("ui_click")
+				combat_callout.emit("SON OYUNCU • 1v%d" % enemy_alive, "TAKIMIN SANA GÜVENİYOR", enemy_alive, Color("#ffab38"))
 		if b_alive == 0 and (not bomb_planted or attacking_team == 0):
 			_end_round(0, "CT • SAS EKİBİ KAZANDI")
 		elif a_alive == 0 and (not bomb_planted or attacking_team == 1):
@@ -1425,6 +1455,10 @@ func _end_round(winner_team: int, reason: String) -> void:
 
 	var player_won_round: bool = (winner_team == player.team)
 	var win_label: String = "RAUND CT • SAS'IN" if winner_team == 0 else "RAUND T • PHOENIX'İN"
+	if _player_clutch_start_enemies >= 2 and is_instance_valid(player) and player_won_round:
+		money = mini(money + 300, 16000)
+		_match_cr_earned += 40
+		combat_callout.emit("CLUTCH ZAFERİ! • 1v%d" % _player_clutch_start_enemies, "+$300 EKSTRA ÖDÜL", _player_clutch_start_enemies, Color("#ffcf56"))
 	if player_won_round:
 		_loss_streak = 0
 		money = mini(money + 3250, 16000)

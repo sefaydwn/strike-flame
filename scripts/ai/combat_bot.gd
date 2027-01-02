@@ -66,6 +66,9 @@ var _blind_timer: float = 0.0
 var _spawn_protection_timer: float = 0.0
 var _is_defusing: bool = false
 var _spotted_timer: float = 0.0 # for radar blip visibility
+var _last_spotted_pos: Vector3 = Vector3.ZERO
+var _last_spotted_timer: float = 0.0
+var _radar_fire_ping_timer: float = 0.0
 var _death_tween: Tween
 var _flinch_tween: Tween
 var _has_nade: bool = true
@@ -224,6 +227,26 @@ func get_spectator_forward() -> Vector3:
 
 func is_spotted() -> bool:
 	return _spotted_timer > 0.0
+
+func mark_spotted(duration: float = 2.0, known_pos: Vector3 = Vector3.INF) -> void:
+	_spotted_timer = maxf(_spotted_timer, duration)
+	if known_pos == Vector3.INF:
+		_last_spotted_pos = global_position if is_inside_tree() else position
+	else:
+		_last_spotted_pos = known_pos
+	_last_spotted_timer = maxf(_last_spotted_timer, duration + 3.2)
+
+func has_last_spotted_marker() -> bool:
+	return _alive and _spotted_timer <= 0.0 and _last_spotted_timer > 0.0
+
+func get_last_spotted_pos() -> Vector3:
+	return _last_spotted_pos
+
+func get_last_spotted_alpha() -> float:
+	return clampf(_last_spotted_timer / 3.2, 0.0, 1.0)
+
+func get_fire_ping_alpha() -> float:
+	return clampf(_radar_fire_ping_timer / 0.65, 0.0, 1.0)
 
 func get_headshot_height() -> float:
 	return 1.38 - 0.34 * _crouch_blend
@@ -481,6 +504,11 @@ func _get_post_plant_anchor(bomb_p: Vector3, is_attacker: bool, delta: float = 0
 			_advance_post_plant_patrol(bomb_p, is_attacker)
 	return _post_plant_goal
 
+func has_enough_defuse_time(remaining_fuse: float, safety_margin: float = 0.35) -> bool:
+	# Never commit to a defuse that cannot finish before the C4 detonates.
+	var required_time: float = 5.0 if has_defuse_kit else 10.0
+	return remaining_fuse > required_time + maxf(safety_margin, 0.0)
+
 func _pick_designated_defuser(mm: MatchManager) -> CombatBot:
 	if not is_instance_valid(mm):
 		return self
@@ -489,12 +517,14 @@ func _pick_designated_defuser(mm: MatchManager) -> CombatBot:
 	for b in mm.bots:
 		if not is_instance_valid(b) or not b.is_alive() or b.team == mm.attacking_team:
 			continue
+		if not b.has_enough_defuse_time(mm.bomb_timer):
+			continue
 		var d: float = b.global_position.distance_to(mm.bomb_pos)
 		var sc: float = d - (8.0 if b.has_defuse_kit else 0.0)
 		if best == null or sc < best_score - 0.01 or (absf(sc - best_score) <= 0.01 and b.squad_slot < best.squad_slot):
 			best_score = sc
 			best = b
-	return best if best != null else self
+	return best
 
 func _find_upgrade_weapon() -> DroppedWeapon:
 	if _is_defusing or _plant_timer > 0.0 or passive_target or stationary_target or not is_inside_tree():
@@ -548,6 +578,9 @@ func reset_bot(spawn_pos: Vector3, yaw: float, new_weapon: String, buy_cfg: Dict
 	_blind_timer = 0.0
 	_is_defusing = false
 	_spotted_timer = 0.0
+	_last_spotted_pos = Vector3.ZERO
+	_last_spotted_timer = 0.0
+	_radar_fire_ping_timer = 0.0
 	_shot_timer = randf_range(0.55, 1.1)
 	_burst_left = 0
 	_crouch_blend = 0.0
@@ -895,6 +928,10 @@ func _equip_weapon_visual(w_id: String) -> void:
 
 func _process(delta: float) -> void:
 	_spotted_timer = maxf(_spotted_timer - delta, 0.0)
+	_last_spotted_timer = maxf(_last_spotted_timer - delta, 0.0)
+	_radar_fire_ping_timer = maxf(_radar_fire_ping_timer - delta, 0.0)
+	if _alive and _spotted_timer > 0.0 and is_inside_tree():
+		_last_spotted_pos = global_position
 	if _flash_timer > 0.0:
 		_flash_timer -= delta
 		if _flash_timer <= 0.0 and is_instance_valid(_muzzle_flash):
@@ -1302,7 +1339,9 @@ func _physics_process(delta: float) -> void:
 			_combat_crouch = false
 	elif has_enemy_los:
 		_plant_timer = 0.0
-		_spotted_timer = 1.6
+		mark_spotted(1.6)
+		if is_instance_valid(_target) and _target is CombatBot:
+			(_target as CombatBot).mark_spotted(2.2)
 		var tpos: Vector3 = _target.global_position
 		_last_seen_target_pos = tpos
 		_last_seen_target_valid = true
@@ -2157,7 +2196,7 @@ func _handle_bomb_objective(mm: MatchManager) -> void:
 	if not is_instance_valid(mm) or (mm.mode != "5v5" and mm.mode != "2v2"):
 		return
 	if team != mm.attacking_team and mm.bomb_planted and not _is_defusing and not mm.defusing:
-		if global_position.distance_to(mm.bomb_pos) < 3.4:
+		if global_position.distance_to(mm.bomb_pos) < 3.4 and has_enough_defuse_time(mm.bomb_timer):
 			var allow_defuse: bool = (_pick_designated_defuser(mm) == self)
 			if not allow_defuse:
 				allow_defuse = true
@@ -2496,8 +2535,12 @@ func _fire_at_target(target: Node3D, dist: float, diff: int) -> void:
 		_flash_timer = 0.045
 	AudioManager.play_3d(str(w.get("sfx", "ak47")), muzzle, -4.5, 0.06, 56.0)
 	if is_instance_valid(mm_grenade):
-		var snd_r: float = 20.0 if bool(w.get("silenced", false)) else 36.0
+		var is_suppressed: bool = bool(w.get("suppressed", false))
+		var snd_r: float = 18.0 if is_suppressed else 36.0
 		mm_grenade.broadcast_sound(muzzle, snd_r, team, self)
+		if not is_suppressed:
+			mark_spotted(1.75)
+			_radar_fire_ping_timer = 0.65
 
 	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(muzzle, dest)
 	q.collision_mask = 1 | 2
@@ -2537,7 +2580,7 @@ func apply_damage(amount: int, attacker_team: int = -1, attacker: Node = null, i
 		if is_inside_tree():
 			AudioManager.play_3d("impact_metal", global_position + Vector3.UP * 1.1, -9.0, 0.05, 18.0)
 		return
-	_spotted_timer = 2.5
+	mark_spotted(2.5)
 	var fall_back: bool = true
 	_flinch_dir_x = randf_range(-0.6, 0.6)
 	if is_instance_valid(attacker) and attacker is Node3D:

@@ -2010,6 +2010,136 @@ func _run() -> void:
 	mm26_m.queue_free()
 	await process_frame
 
+	# v0.27.0 checks: PR #18-#20 fixes, RadarCanvas & projection, spotting, multikill callouts
+	var mm27_scr: GDScript = load("res://scripts/gameplay/match_manager.gd") as GDScript
+	var bot27_scr: GDScript = load("res://scripts/ai/combat_bot.gd") as GDScript
+	var tc27_scr: GDScript = load("res://scripts/ui/touch_controls.gd") as GDScript
+	var hud27_scr: GDScript = load("res://scripts/ui/hud_controller.gd") as GDScript
+	var pl27_scr: GDScript = load("res://scripts/player/player_controller.gd") as GDScript
+
+	# 1. C4 same-frame expiry vs defuse race (PR #19)
+	var race_mm: Node = mm27_scr.new() as Node
+	var race_pl: Node3D = pl27_scr.new() as Node3D
+	race_pl.set("team", 0)
+	race_mm.set("mode", "5v5")
+	race_mm.set("player", race_pl)
+	race_mm.set("attacking_team", 1)
+	race_mm.set("state", "LIVE")
+	race_mm.set("bomb_planted", true)
+	race_mm.set("bomb_timer", 0.01)
+	race_mm.set("defusing", true)
+	race_mm.set("defuse_team", 0)
+	race_mm.set("defuse_duration", 0.01)
+	race_mm.set("defuse_progress", 0.99)
+	root.add_child(race_mm)
+	root.add_child(race_pl)
+	race_mm.call("_process", 0.02)
+	_check(str(race_mm.get("state")) == "ROUND_END", "Expired C4 resolves before same-frame defuse completion")
+	_check(int(race_mm.get("score_bravo")) == 1, "C4 detonation awards round to attacking team")
+	_check(not bool(race_mm.get("defusing")), "C4 detonation clears defusing flag")
+	race_mm.queue_free()
+	race_pl.queue_free()
+	await process_frame
+
+	# 2. Bot fuse-window check (PR #18) & spotting transition
+	var spot_bot: CharacterBody3D = bot27_scr.new() as CharacterBody3D
+	spot_bot.set("team", 1)
+	root.add_child(spot_bot)
+	spot_bot.set("has_defuse_kit", true)
+	_check(bool(spot_bot.call("has_enough_defuse_time", 5.4)), "Defuse-kit bot accepts safe 5s fuse window")
+	_check(not bool(spot_bot.call("has_enough_defuse_time", 5.3)), "Defuse-kit bot rejects unsafe 5s fuse window")
+	spot_bot.set("has_defuse_kit", false)
+	_check(bool(spot_bot.call("has_enough_defuse_time", 10.4)), "No-kit bot accepts safe 10s fuse window")
+	_check(not bool(spot_bot.call("has_enough_defuse_time", 10.3)), "No-kit bot rejects unsafe 10s fuse window")
+	spot_bot.global_position = Vector3(12.0, 0.0, -8.0)
+	spot_bot.call("mark_spotted", 1.0)
+	_check(bool(spot_bot.call("is_spotted")), "mark_spotted activates live radar blip")
+	spot_bot.set("_spotted_timer", 0.0)
+	_check(bool(spot_bot.call("has_last_spotted_marker")), "Expired spotted blip transitions to last-known marker")
+	_check((spot_bot.call("get_last_spotted_pos") as Vector3).distance_to(Vector3(12.0, 0.0, -8.0)) < 0.05, "Last-known marker retains spotted world position")
+	spot_bot.queue_free()
+	await process_frame
+
+	# 3. Simultaneous multi-touch use release guard (PR #20)
+	var mt_mm: Node = mm27_scr.new() as Node
+	var mt_pl: Node3D = pl27_scr.new() as Node3D
+	var mt_tc: Control = tc27_scr.new() as Control
+	mt_pl.set("team", 0)
+	mt_pl.set("_defusing", true)
+	mt_mm.set("player", mt_pl)
+	mt_mm.set("state", "LIVE")
+	mt_mm.set("bomb_planted", true)
+	mt_mm.set("attacking_team", 1)
+	mt_mm.set("defusing", true)
+	mt_mm.set("defuse_team", 0)
+	root.add_child(mt_mm)
+	mt_mm.add_to_group("match_manager")
+	root.add_child(mt_pl)
+	mt_tc.set("player", mt_pl)
+	root.add_child(mt_tc)
+	var bt_map: Dictionary = mt_tc.get("_btn_touches") as Dictionary
+	bt_map[1] = "use"
+	bt_map[2] = "use"
+	bt_map.erase(1)
+	mt_tc.call("_handle_btn", "use", false)
+	_check(bool(mt_mm.get("defusing")), "First released use touch preserves active defuse channel")
+	bt_map.erase(2)
+	mt_tc.call("_handle_btn", "use", false)
+	_check(not bool(mt_mm.get("defusing")), "Final released use touch cancels defuse channel")
+	mt_tc.queue_free()
+	mt_pl.queue_free()
+	mt_mm.queue_free()
+	await process_frame
+
+	# 4. Radar settings, RadarCanvas hierarchy, projection math, baking & JSON coverage
+	_check(bool(gs.get("radar_rotate")), "GameSettings.radar_rotate defaults to true")
+	var fwd_proj: Dictionary = hud27_scr.call("project_world_to_radar", Vector3(0.0, 0.0, -10.0), Vector3.ZERO, Basis.IDENTITY, Vector2(142.0, 142.0), Vector2(-46.0, -46.0), 92.0, true, 26.0, 7.0) as Dictionary
+	var right_proj: Dictionary = hud27_scr.call("project_world_to_radar", Vector3(10.0, 0.0, 0.0), Vector3.ZERO, Basis.IDENTITY, Vector2(142.0, 142.0), Vector2(-46.0, -46.0), 92.0, true, 26.0, 7.0) as Dictionary
+	var far_proj: Dictionary = hud27_scr.call("project_world_to_radar", Vector3(200.0, 0.0, 0.0), Vector3.ZERO, Basis.IDENTITY, Vector2(142.0, 142.0), Vector2(-46.0, -46.0), 92.0, true, 26.0, 7.0) as Dictionary
+	_check((fwd_proj["pos"] as Vector2).y < 71.0 and not bool(fwd_proj["clamped"]), "Rotating radar maps forward target upward")
+	_check((right_proj["pos"] as Vector2).x > 71.0 and not bool(right_proj["clamped"]), "Rotating radar maps right target to right")
+	_check(bool(far_proj["clamped"]), "Rotating radar clamps distant target to perimeter")
+	var stat_p1: Dictionary = hud27_scr.call("project_world_to_radar", Vector3(0.0, 0.0, 0.0), Vector3.ZERO, Basis.IDENTITY, Vector2(140.0, 140.0), Vector2(-50.0, -50.0), 100.0, false, 26.0, 4.0) as Dictionary
+	var stat_p2: Dictionary = hud27_scr.call("project_world_to_radar", Vector3(20.0, 0.0, 20.0), Vector3.ZERO, Basis.IDENTITY, Vector2(140.0, 140.0), Vector2(-50.0, -50.0), 100.0, false, 26.0, 4.0) as Dictionary
+	var sdiff: Vector2 = (stat_p2["pos"] as Vector2) - (stat_p1["pos"] as Vector2)
+	_check(is_equal_approx(sdiff.x, sdiff.y), "Static radar overview preserves uniform aspect ratio")
+
+	var hud27: Control = hud27_scr.new() as Control
+	root.add_child(hud27)
+	var rbg27: PanelContainer = hud27.get("_radar_bg_panel") as PanelContainer
+	var rc27: Control = hud27.get("_radar_canvas") as Control
+	_check(is_instance_valid(rbg27) and is_instance_valid(rc27) and rc27.get_parent() == rbg27, "RadarCanvas sits as child inside _radar_bg_panel (renders above dark bg)")
+	_check(is_instance_valid(rc27) and rc27.clip_contents, "RadarCanvas clips rotated content cleanly inside frame")
+	for m_id in ALL_MAPS:
+		var rpath: String = "res://assets/maps/%s_radar.json" % m_id
+		var rparsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(rpath)) if FileAccess.file_exists(rpath) else null
+		var rwalls: Array = (rparsed as Dictionary).get("walls", []) as Array if rparsed is Dictionary else []
+		_check(rwalls.size() > 0, "Radar JSON has wall geometry for map %s (%d walls)" % [m_id, rwalls.size()])
+	var ss_parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://assets/maps/sandstone_radar.json"))
+	var ss_walls: Array[Rect2] = []
+	for wi in ((ss_parsed as Dictionary).get("walls", []) as Array):
+		var wa: Array = wi as Array
+		ss_walls.append(Rect2(float(wa[0]), float(wa[1]), float(wa[2]), float(wa[3])))
+	hud27.set("_radar_data", {"bounds": Rect2(-44.0, -42.0, 92.5, 85.0), "walls": ss_walls, "polys": [], "floors": [], "sites": {"A": Vector3(-22.5, 0.0, 23.0), "B": Vector3(-13.5, 0.0, -28.0)}})
+	hud27.call("_build_radar_static_cache")
+	var rtex27: ImageTexture = hud27.get("_radar_static_texture") as ImageTexture
+	var rimg27: Image = rtex27.get_image() if rtex27 != null else null
+	var bright_px: int = 0
+	if rimg27 != null:
+		for ry in range(0, rimg27.get_height(), 4):
+			for rx in range(0, rimg27.get_width(), 4):
+				if rimg27.get_pixel(rx, ry).r > 0.65:
+					bright_px += 1
+	_check(bright_px > 25, "Sandstone radar texture bakes outlined bright wall pixels (%d sampled)" % bright_px)
+	hud27.queue_free()
+	await process_frame
+
+	# 5. Multikill / Ace Turkish callout mapping
+	_check(str((mm27_scr.call("get_multikill_callout", 2) as Dictionary).get("title", "")) == "İKİLİ ÖLDÜRME", "Multikill 2 returns Turkish title")
+	_check(str((mm27_scr.call("get_multikill_callout", 3) as Dictionary).get("title", "")) == "ÜÇLÜ ÖLDÜRME", "Multikill 3 returns Turkish title")
+	_check(str((mm27_scr.call("get_multikill_callout", 4) as Dictionary).get("title", "")) == "DÖRTLÜ ÖLDÜRME", "Multikill 4 returns Turkish title")
+	_check(str((mm27_scr.call("get_multikill_callout", 5) as Dictionary).get("title", "")).begins_with("ACE"), "Multikill 5 returns ACE title")
+
 	_done = true
 	if _fails > 0:
 		push_error("Smoke tests finished with %d failure(s) out of %d checks." % [_fails, _checks])

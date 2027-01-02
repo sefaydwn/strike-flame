@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.27.0
+
+- **Taktiksel Radar Baştan Kuruldu:** Eski `_draw()` katman sırası nedeniyle siyah panel arkasında kalan radar özel `RadarCanvas` alt düğümüne taşındı; `256×256` keskin konturlu duvar dokusu, yürünebilir zemin tonu, `146×146` çerçeve, `DÖNEN` / `SABİT` mod ayarı ve dokunarak tam harita görünümü (`TÜM`) eklendi.
+- **Canlı Radar İşaretleme & Taktik Katmanlar:** Oyuncu görüş hattı (`smoke_clouds` sis kontrolüyle), takım arkadaşı işaretlemesi, susturucusuz ateş eden düşmanlarda genişleyen kırmızı ping halkası (`suppressed` anahtar hatası düzeltildi), son görülen konum izi (`?`), sis/Molotov bölgeleri, `A`/`B` alan rozetleri, `C4` vurgusu ve `N` kuzey işareti eklendi.
+- **PR #18–#20 İyileştirmeleri Entegre Edildi:** Aynı karede C4 süresi biterse patlamanın imhaya öncelik kazanması (PR #19), botların kalan süre yetmiyorsa imkansız imhaya girmemesi (`has_enough_defuse_time`, PR #18) ve çoklu dokunmada son parmak kalkana kadar `use` kanalının korunması (PR #20) eklendi; eski çakışan PR'lar temizlendi.
+- **Çoklu Öldürme, ACE & Clutch (`1vN`) Şeridi:** Üst-ortada elmas rozetli bildirim şeridi, `SON OYUNCU • 1vN` uyarısı, kazanılan clutch rauntlarına `+$300` bonus (+40 XP) ve killfeed satırlarına `SEN` için sol vurgu çizgisi eklendi.
+
 ## 0.26.0
 
 - **Ana Lobi Baştan Tasarlandı:** Morumsu kutulu düzen kaldırılarak CS2 Panorama / modern Standoff 2 çizgisinde karanlık **Obsidian-Graphite** taktik palete ve yeni 3D hangar sahnesine (`assets/ui/lobby_bg.jpg`, beton zemin, takım renkli ışıklı dairesel platform ve temas gölgesi) geçildi; yan menü `74px` inceliğine indirildi.

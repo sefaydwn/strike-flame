@@ -649,7 +649,7 @@ func _build_sidebar() -> void:
 	gap2.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(gap2)
 
-	var ver: Label = UITheme.make_label("v0.26", 10, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, false)
+	var ver: Label = UITheme.make_label("v0.27", 10, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, false)
 	ver.custom_minimum_size = Vector2(0, 24)
 	col.add_child(ver)
 
@@ -1964,6 +1964,10 @@ func _rebuild_settings_rows() -> void:
 				GameSettings.hud_visibility = i
 				GameSettings.save_settings()
 			, left_c)
+			_add_segment_row("Radar Modu", ["DÖNEN", "SABİT"], 0 if GameSettings.radar_rotate else 1, func(i: int):
+				GameSettings.radar_rotate = (i == 0)
+				GameSettings.save_settings()
+			, left_c)
 			_add_segment_row("FPS / Gecikme Göstergesi", ["KAPALI", "AÇIK"], 1 if GameSettings.show_perf_overlay else 0, func(i: int):
 				GameSettings.show_perf_overlay = (i == 1)
 				GameSettings.save_settings()
@@ -2468,20 +2472,20 @@ func _rebuild_chat_view() -> void:
 		UITheme.apply_lite_glass(item, UITheme.SO2_CARD, UITheme.SO2_ACCENT, 2, 1, 10)
 		var iv := VBoxContainer.new()
 		iv.add_theme_constant_override("separation", 3)
-		iv.add_child(UITheme.make_label("STRIKE FLAME v0.26.0", 14, Color.WHITE))
-		iv.add_child(UITheme.make_label("Yeni hangar lobisi, 2 sütunlu ayar stüdyosu ve merkezî satın al arayüzü", 11, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_LEFT, false))
+		iv.add_child(UITheme.make_label("STRIKE FLAME v0.27.0", 14, Color.WHITE))
+		iv.add_child(UITheme.make_label("Canlı dönen taktik radar, C4/PR düzeltmeleri ve çoklu öldürme/clutch şeridi", 11, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_LEFT, false))
 		item.add_child(iv)
 		_chat_list_host.add_child(item)
 
 		_chat_detail_host.alignment = BoxContainer.ALIGNMENT_BEGIN
-		_chat_detail_host.add_child(UITheme.make_label("SİSTEM BİLDİRİMİ  •  v0.26.0", 20, UITheme.SO2_ACCENT))
+		_chat_detail_host.add_child(UITheme.make_label("SİSTEM BİLDİRİMİ  •  v0.27.0", 20, UITheme.SO2_ACCENT))
 		_chat_detail_host.add_child(_make_divider())
 		var note: Label = UITheme.make_label(
-			"• Ana lobi yenilendi: karanlık taktik hangar sahnesi, zemin platformu ve temiz 3D operatör vitrini.\n" +
-			"• Mod ve harita seçimi tek dokunuşlu 5 mod şeridiyle sağ alt dock'a taşındı.\n" +
-			"• Ayarlar sayfası 5 ana sekmeli 2 sütunlu taktik stüdyoya ve canlı harita arka planlı nişangah önizlemesine dönüştürüldü.\n" +
-			"• Maç içi SATIN AL ve HIZLI SET tuşları alt merkeze, başparmak erişimine alındı.\n" +
-			"• Bombalar elde kuşanılıyor; uzun/kısa çift atış ve M4A1-S/USP-S sökülebilir susturucu aktif.\n" +
+			"• Taktiksel radar baştan kuruldu: siyah kutunun üstüne çizim, yüksek kontrast duvar hatları, dönen/sabit mod ve dokunarak tam harita görünümü.\n" +
+			"• Radar artık oyuncu görüş hattı, takım arkadaşı işaretlemesi, susturucusuz ateş halkası, sis ve son görülen konum izlerini canlı gösteriyor.\n" +
+			"• PR #18/#19/#20 düzeltmeleri entegre edildi: aynı kare C4 patlama/imha yarışı, bot süre kontrolü ve çoklu dokunma kullanma koruması.\n" +
+			"• İkili/Üçlü/Dörtlü/ACE ve 1vN Clutch bildirim şeridi (+$300 clutch bonusu) ile killfeed sol vurgu çizgisi eklendi.\n" +
+			"• Ana lobi, 2 sütunlu ayar stüdyosu ve merkezî satın al barı (v0.26.0) korundu.\n" +
 			"• Mağaza ve pazar fiyatları sonraki ekonomi güncellemeleri için boş bırakıldı.",
 			15, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, false
 		)
