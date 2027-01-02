@@ -37,4 +37,4 @@ See [SKILL.md](./SKILL.md) for the full skill catalog and game-dev methodology.
 - **Hedef:** Arayüz profesyonel bir **CS2 Mobile** uyarlaması gibi (blur/frosted glass) veya **Standoff 2** gibi hissettirmeli; "yapay zeka yapımı" görünümden kaçın.
 - **Sıra:** Envanter → Market/Shop → Clan → Ayarlar → HUD/Buy menüsü; her ekran ortak `UITheme` dilini (Obsidian-Graphite, `SO2_*`) ve blur katmanlarını kullanmalı.
 - **Kural:** Aktif HUD'da `apply_lite_glass`, blur yalnızca gizli modallarda (`make_fullscreen_blur`). Her ekran için gerçek `1280×720` ekran görüntüsü alıp gözle doğrula.
-- **Durum:** Ana sayfa/ayarlar/HUD yenilendi; mağaza/pazar/klan/envanter artık frosted-glass (blur arka plan + yarı saydam kartlar). Sıradaki: HUD buy menüsü ve ayarlar cilası.
+- **Durum (v0.30.0):** 5-tap frosted-glass shader, 3 bölgeli Ekipman Marketi (canlı ekipman + tek dokunuşlu hızlı ekipman), Skor Tablosu, Takım Seçimi, Duraklat, Ayarlar, Envanter (13 silah kırpılmadan) ve lobi modalları ortak `UITheme` cam dilinde birleştirildi; aktif HUD'da `SO2_HUD_BG` ile okunabilirlik korundu.

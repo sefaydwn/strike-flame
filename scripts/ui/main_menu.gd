@@ -570,7 +570,7 @@ func _build_sidebar() -> void:
 	sb.offset_right = SIDEBAR_W
 	sb.offset_top = 0.0
 	sb.offset_bottom = 0.0
-	UITheme.apply_glass_panel(sb, UITheme.SO2_SIDEBAR, Color(0, 0, 0, 0), 0, 0, 0, 1.3, 0.03)
+	UITheme.apply_glass_panel(sb, UITheme.SO2_SIDEBAR, Color(0, 0, 0, 0), 0, 0, 0, 2.0, 0.05)
 	_ui.add_child(sb)
 
 	var edge := ColorRect.new()
@@ -652,7 +652,7 @@ func _build_sidebar() -> void:
 	gap2.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(gap2)
 
-	var ver: Label = UITheme.make_label("v0.29", 10, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, false)
+	var ver: Label = UITheme.make_label("v0.30", 10, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, false)
 	ver.custom_minimum_size = Vector2(0, 24)
 	col.add_child(ver)
 
@@ -1186,9 +1186,9 @@ func _build_page_inventory() -> void:
 	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	v.offset_left = 22.0
 	v.offset_right = -22.0
-	v.offset_top = 14.0
-	v.offset_bottom = -16.0
-	v.add_theme_constant_override("separation", 10)
+	v.offset_top = 12.0
+	v.offset_bottom = -12.0
+	v.add_theme_constant_override("separation", 8)
 	root.add_child(v)
 
 	# Top bar
@@ -1238,7 +1238,7 @@ func _build_page_inventory() -> void:
 	for c in ["TÜMÜ", "TÜFEK", "NİŞANCI", "SMG", "POMPALI", "TABANCA", "BIÇAK"]:
 		var cb := Button.new()
 		cb.text = c
-		cb.custom_minimum_size = Vector2(96, 32)
+		cb.custom_minimum_size = Vector2(96, 30)
 		UITheme.style_so2_segment(cb, c == _inv_cat, 12)
 		var cat_val: String = c
 		cb.pressed.connect(func():
@@ -1260,14 +1260,14 @@ func _build_page_inventory() -> void:
 	_inv_grid.columns = 5
 	_inv_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_inv_grid.add_theme_constant_override("h_separation", 10)
-	_inv_grid.add_theme_constant_override("v_separation", 10)
+	_inv_grid.add_theme_constant_override("v_separation", 8)
 	scroll.add_child(_inv_grid)
 
 	# Bottom weapon detail & procedural finish selector bar (NO prices, NO SO2 skins!)
 	var det := PanelContainer.new()
-	det.custom_minimum_size = Vector2(0, 140)
-	UITheme.apply_lite_glass(det, UITheme.SO2_PANEL, UITheme.SO2_LINE, 3, 1, 12)
-	UITheme.add_panel_grain(det, 0.05)
+	det.custom_minimum_size = Vector2(0, 130)
+	UITheme.apply_frosted_card(det, UITheme.SO2_PANEL, UITheme.SO2_GLASS_BORDER, 4, 12, Color(UITheme.SO2_ACCENT.r, UITheme.SO2_ACCENT.g, UITheme.SO2_ACCENT.b, 0.45))
+	UITheme.add_panel_grain(det, 0.04)
 	v.add_child(det)
 	var dh := HBoxContainer.new()
 	dh.add_theme_constant_override("separation", 16)
@@ -1351,9 +1351,9 @@ func _rebuild_inventory_grid() -> void:
 		var is_sel: bool = (wid == _inv_selected_wpn)
 		var is_show: bool = is_instance_valid(ProfileData) and ProfileData.showcase_weapon == wid
 
-		var border: Color = Color.WHITE if is_sel else UITheme.SO2_LINE
+		var border: Color = Color.WHITE if is_sel else UITheme.SO2_GLASS_BORDER
 		var card: Panel = _make_free_card(UITheme.SO2_CARD, border, 3, 2 if is_sel else 1)
-		card.custom_minimum_size = Vector2(210, 146)
+		card.custom_minimum_size = Vector2(210, 126)
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_inv_grid.add_child(card)
 
@@ -1362,13 +1362,13 @@ func _rebuild_inventory_grid() -> void:
 		tr.texture = ResourceLoader.load(img_path) as Texture2D if ResourceLoader.exists(img_path) else UITheme.load_icon("w_" + wid)
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tr.position = Vector2(12, 16)
-		tr.size = Vector2(186, 86)
+		tr.position = Vector2(12, 10)
+		tr.size = Vector2(186, 74)
 		tr.set_anchors_preset(Control.PRESET_TOP_WIDE)
 		tr.offset_left = 10.0
 		tr.offset_right = -10.0
-		tr.offset_top = 12.0
-		tr.offset_bottom = 102.0
+		tr.offset_top = 8.0
+		tr.offset_bottom = 84.0
 		card.add_child(tr)
 
 		if is_show:
@@ -2013,7 +2013,8 @@ func _make_settings_card(parent: Control, title: String, accent: Color = UITheme
 	else:
 		pan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pan.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	UITheme.apply_lite_glass(pan, UITheme.SO2_PANEL, UITheme.SO2_LINE, 4, 1, 16)
+	UITheme.apply_frosted_card(pan, UITheme.SO2_PANEL, UITheme.SO2_GLASS_BORDER, 4, 16, Color(accent.r, accent.g, accent.b, 0.55))
+	UITheme.add_panel_grain(pan, 0.035)
 	parent.add_child(pan)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 6)
@@ -2047,10 +2048,6 @@ func _rebuild_settings_rows() -> void:
 			, left_c)
 			_add_segment_row("Radar Modu", ["DÖNEN", "SABİT"], 0 if GameSettings.radar_rotate else 1, func(i: int):
 				GameSettings.radar_rotate = (i == 0)
-				GameSettings.save_settings()
-			, left_c)
-			_add_segment_row("FPS / Gecikme Göstergesi", ["KAPALI", "AÇIK"], 1 if GameSettings.show_perf_overlay else 0, func(i: int):
-				GameSettings.show_perf_overlay = (i == 1)
 				GameSettings.save_settings()
 			, left_c)
 			var tip_g: Label = UITheme.make_label("HUD görünümü Minimal seçildiğinde radar ve takım çubuğu sadeleşir.", 11, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, false)
@@ -2553,20 +2550,20 @@ func _rebuild_chat_view() -> void:
 		UITheme.apply_lite_glass(item, UITheme.SO2_CARD, UITheme.SO2_ACCENT, 2, 1, 10)
 		var iv := VBoxContainer.new()
 		iv.add_theme_constant_override("separation", 3)
-		iv.add_child(UITheme.make_label("STRIKE FLAME v0.29.0", 14, Color.WHITE))
-		iv.add_child(UITheme.make_label("CS2 kalitesinde hacimli sis bombası, ekran içi sis ve ergonomi rötuşu", 11, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_LEFT, false))
+		iv.add_child(UITheme.make_label("STRIKE FLAME v0.30.0", 14, Color.WHITE))
+		iv.add_child(UITheme.make_label("CS2 Mobil / SO2 frosted-glass arayüz, 3 bölgeli market ve modal cilası", 11, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_LEFT, false))
 		item.add_child(iv)
 		_chat_list_host.add_child(item)
 
 		_chat_detail_host.alignment = BoxContainer.ALIGNMENT_BEGIN
-		_chat_detail_host.add_child(UITheme.make_label("SİSTEM BİLDİRİMİ  •  v0.29.0", 20, UITheme.SO2_ACCENT))
+		_chat_detail_host.add_child(UITheme.make_label("SİSTEM BİLDİRİMİ  •  v0.30.0", 20, UITheme.SO2_ACCENT))
 		_chat_detail_host.add_child(_make_divider())
 		var note: Label = UITheme.make_label(
-			"• Sis bombası baştan yapıldı: billboard ölçek hatası (billboard_keep_scale) giderildi; artık 4.6m yarıçaplı yoğun bir duvar oluşturuyor.\n" +
-			"• 3 katmanlı hacimli duman: zemine sabitlenen 4 opak çekirdek küre, 14–24 dev yoğun bulut katmanı ve 17.5 sn ömür.\n" +
-			"• Sis içine girildiğinde ekranı kaplayan yoğun sis sisi, bot/oyuncu görüş ve radar opaklık senkronu aktif.\n" +
-			"• Sağ-üstteki YÜRÜ tuşu killfeed satırlarıyla çakışmaması için aşağı kaydırıldı.\n" +
-			"• Akıllı satın alma (TEKRAR AL / HIZLI SET), takım ekonomisi şeridi ve killfeed rozetleri (v0.28.0) aktif.",
+			"• 5 dokunuşlu (5-tap) ipeksi buzlu cam shader'ı ve ortak UITheme cam kart dili tüm ekranlara uygulandı.\n" +
+			"• Ekipman Marketi baştan yapıldı: sol kategori rayı, 2 sütunlu ferah kartlar, canlı MEVCUT EKİPMAN ve tek dokunuşlu HIZLI EKİPMAN.\n" +
+			"• Skor Tablosu, Takım Seçimi, Duraklat menüsü (✕ tuşu), Ayarlar ve lobi modalları aynı cam estetiğinde birleştirildi.\n" +
+			"• Envanter kart yüksekliği ayarlandı: 13 silahın tamamı 1280×720 ekranda kırpılmadan görünüyor.\n" +
+			"• Hacimli 4.6m sis duvarı ve sis içi görüş efekti (v0.29.0) aktif.",
 			15, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, false
 		)
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD
@@ -2601,7 +2598,7 @@ func _build_mode_overlay() -> void:
 	_mode_overlay.visible = false
 	_mode_overlay.z_index = 40
 	_ui.add_child(_mode_overlay)
-	_mode_overlay.add_child(UITheme.make_fullscreen_blur(Color(0.05, 0.06, 0.12, 0.76), 1.7))
+	_mode_overlay.add_child(UITheme.make_fullscreen_blur(Color(0.024, 0.036, 0.064, 0.54), 2.2))
 
 	var card := PanelContainer.new()
 	card.set_anchors_preset(Control.PRESET_CENTER)
@@ -2609,8 +2606,8 @@ func _build_mode_overlay() -> void:
 	card.offset_right = 450.0
 	card.offset_top = -270.0
 	card.offset_bottom = 270.0
-	UITheme.apply_lite_glass(card, UITheme.SO2_PANEL, UITheme.SO2_ACCENT, 4, 1, 22)
-	UITheme.add_panel_grain(card, 0.06)
+	UITheme.apply_frosted_card(card, UITheme.SO2_PANEL, UITheme.SO2_GLASS_BORDER, 6, 22, UITheme.SO2_ACCENT)
+	UITheme.add_panel_grain(card, 0.04)
 	_mode_overlay.add_child(card)
 
 	var v := VBoxContainer.new()
@@ -2749,7 +2746,7 @@ func _build_missions_overlay() -> void:
 	_missions_overlay.visible = false
 	_missions_overlay.z_index = 42
 	_ui.add_child(_missions_overlay)
-	_missions_overlay.add_child(UITheme.make_fullscreen_blur(Color(0.05, 0.06, 0.12, 0.78), 1.7))
+	_missions_overlay.add_child(UITheme.make_fullscreen_blur(Color(0.024, 0.036, 0.064, 0.54), 2.2))
 
 	var card := PanelContainer.new()
 	card.set_anchors_preset(Control.PRESET_CENTER)
@@ -2757,8 +2754,8 @@ func _build_missions_overlay() -> void:
 	card.offset_right = 430.0
 	card.offset_top = -275.0
 	card.offset_bottom = 275.0
-	UITheme.apply_lite_glass(card, UITheme.SO2_PANEL, UITheme.SO2_ACCENT, 4, 1, 22)
-	UITheme.add_panel_grain(card, 0.06)
+	UITheme.apply_frosted_card(card, UITheme.SO2_PANEL, UITheme.SO2_GLASS_BORDER, 6, 22, UITheme.SO2_ACCENT)
+	UITheme.add_panel_grain(card, 0.04)
 	_missions_overlay.add_child(card)
 
 	var v := VBoxContainer.new()

@@ -15,11 +15,14 @@ const TEXT_MID := Color("#a8bccd")
 const TEXT_DIM := Color("#6a8093")
 
 # Obsidian-Graphite Tactical palette (CS2 Panorama × Standoff 2 2025 feel)
-const SO2_SIDEBAR := Color(0.043, 0.054, 0.076, 0.92)
-const SO2_PANEL := Color(0.064, 0.080, 0.110, 0.60)
-const SO2_CARD := Color(0.102, 0.126, 0.172, 0.66)
+const SO2_SIDEBAR := Color(0.038, 0.050, 0.074, 0.76)
+const SO2_PANEL := Color(0.056, 0.072, 0.104, 0.62)
+const SO2_CARD := Color(0.095, 0.120, 0.168, 0.68)
 const SO2_ACCENT := Color("#5ec8e5")
-const SO2_DARK_OPT := Color(0.042, 0.052, 0.074, 0.78)
+const SO2_DARK_OPT := Color(0.042, 0.054, 0.078, 0.78)
+const SO2_HUD_BG := Color(0.043, 0.056, 0.082, 0.82)
+const SO2_GLASS_BORDER := Color(0.86, 0.93, 1.0, 0.17)
+const SO2_GLASS_TOP := Color(0.92, 0.97, 1.0, 0.28)
 const SO2_GREEN_CTA := Color("#23a84c")
 const SO2_GOLD := Color("#f0b849")
 const SO2_SILVER := Color("#d4dde9")
@@ -73,6 +76,53 @@ static func apply_lite_glass(target: PanelContainer, tint: Color = BG_GLASS, bor
 	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.22)
 	sb.shadow_size = 4
 	target.add_theme_stylebox_override("panel", sb)
+
+static func _draw_top_accent(target: PanelContainer) -> void:
+	if not is_instance_valid(target):
+		return
+	var col: Color = target.get_meta("_top_accent_col", Color(0, 0, 0, 0))
+	if col.a <= 0.01:
+		return
+	var w: float = maxf(target.size.x - 2.0, 0.0)
+	target.draw_rect(Rect2(1.0, 0.0, w, 2.0), col, true)
+
+static func apply_frosted_card(target: PanelContainer, tint: Color = SO2_PANEL, border: Color = SO2_GLASS_BORDER, radius: int = 4, pad: int = 12, top_accent: Color = Color(0, 0, 0, 0)) -> void:
+	# Zero-shader layered acrylic card with subtle top specular rim and soft drop shadow
+	var sb := panel(tint, border, radius, 1, pad)
+	sb.border_width_top = 2
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.28)
+	sb.shadow_size = 6
+	target.add_theme_stylebox_override("panel", sb)
+	target.set_meta("_top_accent_col", top_accent)
+	if not target.has_meta("_top_accent_wired"):
+		target.set_meta("_top_accent_wired", true)
+		target.draw.connect(_draw_top_accent.bind(target))
+	target.queue_redraw()
+
+static func style_rail_btn(btn: Button, active: bool, accent: Color = SO2_ACCENT, font_size: int = 13) -> void:
+	# Zero-shader frosted vertical category rail button with left accent indicator
+	var norm_bg: Color = Color(accent.r, accent.g, accent.b, 0.18) if active else Color(0.040, 0.055, 0.082, 0.42)
+	var norm_bd: Color = accent if active else SO2_LINE
+	var norm := panel(norm_bg, norm_bd, 3, 1, 8)
+	norm.border_width_left = 3 if active else 1
+	norm.border_width_top = 1
+	norm.border_width_right = 1
+	norm.border_width_bottom = 1
+	var hov := panel(Color(accent.r, accent.g, accent.b, 0.24) if active else Color(0.085, 0.115, 0.165, 0.62), accent if active else SO2_GLASS_BORDER, 3, 1, 8)
+	hov.border_width_left = 3 if active else 2
+	var prs := panel(norm_bg.lightened(0.08), accent, 3, 1, 8)
+	prs.border_width_left = 3
+	btn.add_theme_stylebox_override("normal", norm)
+	btn.add_theme_stylebox_override("hover", hov)
+	btn.add_theme_stylebox_override("pressed", prs)
+	btn.add_theme_stylebox_override("disabled", norm)
+	var fb: Font = get_font_bold()
+	if fb != null:
+		btn.add_theme_font_override("font", fb)
+	btn.add_theme_font_size_override("font_size", font_size)
+	btn.add_theme_color_override("font_color", Color.WHITE if active else Color("#98a9be"))
+	btn.add_theme_color_override("font_hover_color", Color.WHITE)
+	btn.focus_mode = Control.FOCUS_NONE
 
 static func apply_glass_panel(target: PanelContainer, tint: Color = BG_GLASS, border: Color = BORDER_GLASS, radius: int = 12, bw: int = 1, pad: int = 12, blur_lod: float = 1.5, sheen: float = 0.06) -> void:
 	# Clear solid background stylebox so the frosted shader behind it renders cleanly

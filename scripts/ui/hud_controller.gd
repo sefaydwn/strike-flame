@@ -104,6 +104,11 @@ var _buy_grid: GridContainer
 var _buy_team_bar: HBoxContainer
 var _buy_tab_btns: Dictionary = {}
 var _buy_cat: String = "TÜFEK"
+var _buy_team_pill: PanelContainer
+var _buy_team_lbl: Label
+var _buy_timer_lbl: Label
+var _buy_loadout_box: VBoxContainer
+var _buy_quick_gear_box: VBoxContainer
 var _score_overlay: Control
 var _score_panel: PanelContainer
 var _score_hdr_lbl: Label
@@ -241,7 +246,7 @@ func _ready() -> void:
 	_buy_btn.icon = UITheme.load_icon("buy")
 	_buy_btn.expand_icon = true
 	_buy_btn.custom_minimum_size = Vector2(216, 48)
-	UITheme.style_tactical_cta(_buy_btn, Color(0.14, 0.11, 0.05, 0.92), UITheme.SO2_GOLD, 15, UITheme.SO2_GOLD)
+	UITheme.style_tactical_cta(_buy_btn, Color(0.055, 0.072, 0.105, 0.86), UITheme.SO2_GOLD, 15, UITheme.SO2_GOLD)
 	_buy_btn.pressed.connect(_toggle_buy)
 	_buy_prompt_bar.add_child(_buy_btn)
 
@@ -327,7 +332,7 @@ func _build_radar_bg() -> void:
 	cp.offset_right = 158.0
 	cp.offset_bottom = 182.0
 	cp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_lite_glass(cp, UITheme.SO2_PANEL, UITheme.SO2_LINE, 2, 1, 2)
+	UITheme.apply_lite_glass(cp, UITheme.SO2_HUD_BG, UITheme.SO2_GLASS_BORDER, 2, 1, 2)
 	add_child(cp)
 	_callout_lbl = UITheme.make_label("ORTA (MID)", 10, UITheme.SO2_SILVER, HORIZONTAL_ALIGNMENT_CENTER)
 	cp.add_child(_callout_lbl)
@@ -337,7 +342,7 @@ func _make_top_icon_btn(icon_key: String, l: float, r: float, t: float, bt: floa
 	b.icon = UITheme.load_icon(icon_key)
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.expand_icon = true
-	UITheme.style_button(b, UITheme.SO2_PANEL, UITheme.SO2_LINE, UITheme.SO2_CARD, 2, 12, UITheme.SO2_SILVER)
+	UITheme.style_button(b, UITheme.SO2_HUD_BG, UITheme.SO2_GLASS_BORDER, UITheme.SO2_CARD, 2, 12, UITheme.SO2_SILVER)
 	b.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	b.offset_left = l
 	b.offset_right = r
@@ -428,7 +433,7 @@ func _build_top_bar() -> void:
 	_top_bar.offset_top = 10.0
 	_top_bar.offset_bottom = 60.0
 	_top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_lite_glass(_top_bar, UITheme.SO2_PANEL, UITheme.SO2_LINE, 3, 1, 5)
+	UITheme.apply_lite_glass(_top_bar, UITheme.SO2_HUD_BG, UITheme.SO2_GLASS_BORDER, 3, 1, 5)
 	add_child(_top_bar)
 
 	var h := HBoxContainer.new()
@@ -470,7 +475,7 @@ func _build_training_bar() -> void:
 	_train_bar.offset_top = 72.0
 	_train_bar.offset_bottom = 108.0
 	_train_bar.visible = false
-	UITheme.apply_lite_glass(_train_bar, UITheme.SO2_PANEL, UITheme.SO2_ACCENT, 3, 1, 5)
+	UITheme.apply_lite_glass(_train_bar, UITheme.SO2_HUD_BG, UITheme.SO2_ACCENT, 3, 1, 5)
 	add_child(_train_bar)
 
 	var h := HBoxContainer.new()
@@ -516,7 +521,7 @@ func _build_bottom_left() -> void:
 	box.offset_top = -66.0
 	box.offset_bottom = -12.0
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_lite_glass(box, UITheme.SO2_PANEL, UITheme.SO2_LINE, 3, 1, 7)
+	UITheme.apply_lite_glass(box, UITheme.SO2_HUD_BG, UITheme.SO2_GLASS_BORDER, 3, 1, 7)
 	add_child(box)
 
 	var v := VBoxContainer.new()
@@ -584,7 +589,7 @@ func _build_bottom_right() -> void:
 	panel.offset_top = -66.0
 	panel.offset_bottom = -12.0
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_lite_glass(panel, UITheme.SO2_PANEL, UITheme.SO2_LINE, 3, 1, 7)
+	UITheme.apply_lite_glass(panel, UITheme.SO2_HUD_BG, UITheme.SO2_GLASS_BORDER, 3, 1, 7)
 	add_child(panel)
 
 	var v := VBoxContainer.new()
@@ -995,6 +1000,42 @@ func _build_defuse_ui() -> void:
 	_defuse_bar.custom_minimum_size = Vector2(260, 8)
 	v.add_child(_defuse_bar)
 
+func _buy_header_team_accent() -> Color:
+	if is_instance_valid(player) and player.team == 1:
+		return UITheme.SO2_GOLD
+	return ALPHA_COL
+
+func _get_weapon_role_tag(wd: Dictionary, w_id: String) -> String:
+	if w_id == "knife":
+		return "YAKIN DÖVÜŞ"
+	if bool(wd.get("suppressed", false)):
+		return "SUSTURUCULU"
+	if bool(wd.get("scope", false)):
+		return "DÜRBÜNLÜ"
+	if bool(wd.get("burst_capable", false)):
+		return "3'LÜ SERİ"
+	if int(wd.get("pellets", 1)) > 1:
+		return "SAÇMA"
+	return "OTOMATİK" if bool(wd.get("auto", false)) else "YARI OTO"
+
+func _get_gear_subtitle(g_id: String) -> String:
+	match g_id:
+		"kevlar":
+			return "ZIRH 100"
+		"vesthelm":
+			return "ZIRH + KASK"
+		"defusekit":
+			return "İMHA %50 HIZ"
+		"he_grenade":
+			return "ALAN HASARI"
+		"flashbang":
+			return "KÖR EDER"
+		"smoke_grenade":
+			return "GÖRÜŞ DUVARI"
+		"molotov":
+			return "ALEV ALANI"
+	return "EKİPMAN"
+
 func _build_buy_panel() -> void:
 	_buy_overlay = Control.new()
 	_buy_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1002,102 +1043,208 @@ func _build_buy_panel() -> void:
 	_buy_overlay.z_index = 40
 	add_child(_buy_overlay)
 
-	var blur_bg: ColorRect = UITheme.make_fullscreen_blur(Color(0.03, 0.04, 0.07, 0.78), 1.7)
+	var blur_bg: ColorRect = UITheme.make_fullscreen_blur(Color(0.024, 0.036, 0.064, 0.54), 2.3)
 	_buy_overlay.add_child(blur_bg)
 
 	_buy_panel = PanelContainer.new()
-	_buy_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_buy_panel.offset_left = -480.0
-	_buy_panel.offset_right = 480.0
-	_buy_panel.offset_top = -280.0
-	_buy_panel.offset_bottom = 280.0
-	UITheme.apply_lite_glass(_buy_panel, UITheme.SO2_PANEL, UITheme.SO2_LINE, 4, 1, 16)
+	_buy_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_buy_panel.offset_left = 24.0
+	_buy_panel.offset_right = -24.0
+	_buy_panel.offset_top = 16.0
+	_buy_panel.offset_bottom = -16.0
+	UITheme.apply_frosted_card(_buy_panel, Color(0.045, 0.060, 0.090, 0.58), UITheme.SO2_GLASS_BORDER, 6, 14, ALPHA_COL)
+	UITheme.add_panel_grain(_buy_panel, 0.035)
 	_buy_overlay.add_child(_buy_panel)
 
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	_buy_panel.add_child(v)
 
+	# Sleek frosted top header
 	var hdr := HBoxContainer.new()
+	hdr.custom_minimum_size = Vector2(0, 48)
 	hdr.add_theme_constant_override("separation", 10)
 	v.add_child(hdr)
-	var title: Label = UITheme.make_label("SİLAH & EKİPMAN MARKETİ", 22, Color.WHITE)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	_buy_team_pill = PanelContainer.new()
+	_buy_team_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	UITheme.apply_frosted_card(_buy_team_pill, Color(0.06, 0.14, 0.21, 0.72), Color(ALPHA_COL, 0.55), 3, 6, ALPHA_COL)
+	_buy_team_lbl = UITheme.make_label("CT • SAS", 12, ALPHA_COL, HORIZONTAL_ALIGNMENT_CENTER)
+	_buy_team_lbl.custom_minimum_size = Vector2(88, 22)
+	_buy_team_pill.add_child(_buy_team_lbl)
+	hdr.add_child(_buy_team_pill)
+
+	var title: Label = UITheme.make_label("EKİPMAN MARKETİ", 20, Color.WHITE)
+	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hdr.add_child(title)
 
+	var timer_pill := PanelContainer.new()
+	timer_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	UITheme.apply_lite_glass(timer_pill, UITheme.SO2_DARK_OPT, UITheme.SO2_GLASS_BORDER, 3, 1, 5)
+	_buy_timer_lbl = UITheme.make_label("0:15", 14, UITheme.SO2_GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	_buy_timer_lbl.custom_minimum_size = Vector2(54, 22)
+	timer_pill.add_child(_buy_timer_lbl)
+	hdr.add_child(timer_pill)
+
+	var h_sp := Control.new()
+	h_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hdr.add_child(h_sp)
+
 	var cash_pill := PanelContainer.new()
-	UITheme.apply_lite_glass(cash_pill, UITheme.SO2_DARK_OPT, UITheme.SO2_GOLD, 2, 1, 6)
-	_buy_money_lbl = UITheme.make_label("$800", 19, UITheme.SO2_GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	_buy_money_lbl.custom_minimum_size = Vector2(96, 0)
+	cash_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	UITheme.apply_frosted_card(cash_pill, Color(0.055, 0.062, 0.082, 0.74), Color(UITheme.SO2_GOLD, 0.48), 3, 6, UITheme.SO2_GOLD)
+	_buy_money_lbl = UITheme.make_label("$800", 20, UITheme.SO2_GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	_buy_money_lbl.custom_minimum_size = Vector2(102, 24)
 	cash_pill.add_child(_buy_money_lbl)
 	hdr.add_child(cash_pill)
 
 	_buy_rebuy_btn = Button.new()
 	_buy_rebuy_btn.text = "TEKRAR AL"
-	_buy_rebuy_btn.custom_minimum_size = Vector2(118, 38)
-	UITheme.style_button(_buy_rebuy_btn, Color(0.08, 0.16, 0.24, 0.90), Color(UITheme.SO2_ACCENT, 0.65), Color(0.12, 0.24, 0.34, 0.96), 2, 12, Color("#d8f4ff"))
+	_buy_rebuy_btn.custom_minimum_size = Vector2(116, 38)
+	_buy_rebuy_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	UITheme.style_button(_buy_rebuy_btn, Color(0.075, 0.145, 0.220, 0.78), Color(UITheme.SO2_ACCENT, 0.58), Color(0.11, 0.22, 0.32, 0.90), 3, 12, Color("#d8f4ff"))
 	_buy_rebuy_btn.pressed.connect(_buy_rebuy_loadout)
 	hdr.add_child(_buy_rebuy_btn)
 
 	var quick := Button.new()
 	quick.text = "HIZLI SET"
-	quick.custom_minimum_size = Vector2(118, 38)
-	UITheme.style_button(quick, UITheme.SO2_GREEN_CTA, Color(0.5, 0.95, 0.6, 0.65), UITheme.SO2_GREEN_CTA.lightened(0.12), 2, 13, Color.WHITE)
+	quick.custom_minimum_size = Vector2(116, 38)
+	quick.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	UITheme.style_tactical_cta(quick, UITheme.SO2_GREEN_CTA, Color("#6ef094"), 13, Color.WHITE)
 	quick.pressed.connect(_buy_quick_loadout)
 	hdr.add_child(quick)
 
 	var close := Button.new()
-	close.text = "KAPAT ✕"
-	close.custom_minimum_size = Vector2(106, 38)
-	UITheme.style_button(close, Color(0.24, 0.09, 0.12, 0.80), Color(0.95, 0.34, 0.30, 0.50), Color(0.36, 0.13, 0.16, 0.94), 2, 13, Color("#ffd9d4"))
+	close.text = "✕"
+	close.custom_minimum_size = Vector2(42, 38)
+	close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	UITheme.style_button(close, Color(0.06, 0.08, 0.12, 0.72), UITheme.SO2_GLASS_BORDER, Color(0.28, 0.12, 0.15, 0.88), 3, 16, Color("#e8f0fa"))
 	close.pressed.connect(func():
 		_close_buy()
 		AudioManager.play_ui("ui_click")
 	)
 	hdr.add_child(close)
 
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 4)
-	v.add_child(tabs)
+	# 3-zone body: Left Category Rail | Center 2-Col Showcase Grid | Right Active Loadout & 1-Tap Quick Gear
+	var body := HBoxContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 12)
+	v.add_child(body)
+
+	var rail_pan := PanelContainer.new()
+	rail_pan.custom_minimum_size = Vector2(162, 0)
+	UITheme.apply_frosted_card(rail_pan, Color(0.038, 0.052, 0.080, 0.56), UITheme.SO2_GLASS_BORDER, 4, 8)
+	body.add_child(rail_pan)
+
+	var rail_v := VBoxContainer.new()
+	rail_v.add_theme_constant_override("separation", 6)
+	rail_pan.add_child(rail_v)
+
+	var cat_icons: Dictionary = {
+		"TABANCA": "w_usp_s",
+		"SMG": "w_mp9",
+		"POMPALI": "w_nova",
+		"TÜFEK": "w_ak47",
+		"NİŞANCI": "w_awp",
+		"EKİPMAN": "armor",
+	}
+	var cat_idx: int = 1
 	for cat in WeaponDB.CATEGORIES:
 		var c_str: String = str(cat)
 		var tb := Button.new()
-		tb.text = c_str
+		tb.text = ""
+		tb.custom_minimum_size = Vector2(146, 56)
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tb.custom_minimum_size = Vector2(0, 38)
+		var rh := HBoxContainer.new()
+		rh.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		rh.offset_left = 10.0
+		rh.offset_right = -8.0
+		rh.offset_top = 4.0
+		rh.offset_bottom = -4.0
+		rh.add_theme_constant_override("separation", 7)
+		rh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tb.add_child(rh)
+
+		var ic := TextureRect.new()
+		ic.name = "RailIcon"
+		ic.texture = UITheme.load_icon(str(cat_icons.get(c_str, "armor")))
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.custom_minimum_size = Vector2(28, 20)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rh.add_child(ic)
+
+		var tl: Label = UITheme.make_label(c_str, 12, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
+		tl.name = "RailTitle"
+		tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rh.add_child(tl)
+
+		var nl: Label = UITheme.make_label(str(cat_idx), 10, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT)
+		nl.name = "RailNum"
+		nl.custom_minimum_size = Vector2(12, 0)
+		nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rh.add_child(nl)
+
 		tb.pressed.connect(func():
 			AudioManager.play_ui("ui_select")
 			_buy_cat = c_str
 			_refresh_buy_tabs()
 			_rebuild_buy_grid()
 		)
-		tabs.add_child(tb)
+		rail_v.add_child(tb)
 		_buy_tab_btns[c_str] = tb
-	_refresh_buy_tabs()
-
-	var div := ColorRect.new()
-	div.custom_minimum_size = Vector2(0, 1)
-	div.color = UITheme.SO2_LINE
-	v.add_child(div)
+		cat_idx += 1
 
 	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(scroll)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	body.add_child(scroll)
 	_buy_grid = GridContainer.new()
-	_buy_grid.columns = 3
+	_buy_grid.columns = 2
 	_buy_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_buy_grid.add_theme_constant_override("h_separation", 12)
 	_buy_grid.add_theme_constant_override("v_separation", 12)
 	scroll.add_child(_buy_grid)
 
+	# Right active loadout & 1-tap quick-gear sidebar
+	var side_pan := PanelContainer.new()
+	side_pan.custom_minimum_size = Vector2(268, 0)
+	UITheme.apply_frosted_card(side_pan, Color(0.038, 0.052, 0.080, 0.56), UITheme.SO2_GLASS_BORDER, 4, 10)
+	body.add_child(side_pan)
+
+	var side_v := VBoxContainer.new()
+	side_v.add_theme_constant_override("separation", 8)
+	side_pan.add_child(side_v)
+
+	side_v.add_child(UITheme.make_section_header("MEVCUT EKİPMAN", UITheme.SO2_ACCENT))
+	_buy_loadout_box = VBoxContainer.new()
+	_buy_loadout_box.add_theme_constant_override("separation", 6)
+	side_v.add_child(_buy_loadout_box)
+
+	var side_gap := Control.new()
+	side_gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	side_v.add_child(side_gap)
+
+	side_v.add_child(UITheme.make_section_header("HIZLI EKİPMAN", UITheme.SO2_GOLD))
+	_buy_quick_gear_box = VBoxContainer.new()
+	_buy_quick_gear_box.add_theme_constant_override("separation", 6)
+	side_v.add_child(_buy_quick_gear_box)
+
+	# Bottom frosted team economy strip
 	var team_foot := PanelContainer.new()
-	team_foot.custom_minimum_size = Vector2(0, 48)
-	UITheme.apply_lite_glass(team_foot, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, 3, 1, 6)
+	team_foot.custom_minimum_size = Vector2(0, 46)
+	UITheme.apply_frosted_card(team_foot, Color(0.035, 0.048, 0.074, 0.56), UITheme.SO2_GLASS_BORDER, 4, 5)
 	v.add_child(team_foot)
 	_buy_team_bar = HBoxContainer.new()
 	_buy_team_bar.add_theme_constant_override("separation", 8)
 	_buy_team_bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	team_foot.add_child(_buy_team_bar)
+
+	_refresh_buy_tabs()
+	_refresh_buy_loadout_sidebar()
 
 func _buy_quick_loadout() -> void:
 	if not is_instance_valid(mm) or not mm.can_buy_now() or not is_instance_valid(player):
@@ -1124,18 +1271,25 @@ func _refresh_buy_team_bar() -> void:
 		ch.queue_free()
 	if not is_instance_valid(mm):
 		return
+	var team_acc: Color = _buy_header_team_accent()
 	var snap: Array[Dictionary] = mm.get_team_economy_snapshot()
 	for entry in snap:
 		var is_pl: bool = bool(entry.get("is_player", false))
 		var chip := PanelContainer.new()
 		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		chip.custom_minimum_size = Vector2(130, 34)
-		UITheme.apply_lite_glass(chip, Color(0.07, 0.11, 0.16, 0.88) if is_pl else UITheme.SO2_PANEL, UITheme.SO2_ACCENT if is_pl else UITheme.SO2_LINE, 2, 1, 5)
+		chip.custom_minimum_size = Vector2(130, 32)
+		UITheme.apply_frosted_card(
+			chip,
+			Color(team_acc.r * 0.16, team_acc.g * 0.18, team_acc.b * 0.24, 0.72) if is_pl else Color(0.055, 0.072, 0.105, 0.56),
+			Color(team_acc, 0.72) if is_pl else UITheme.SO2_LINE,
+			3, 5,
+			team_acc if is_pl else Color(0, 0, 0, 0)
+		)
 		var ch_row := HBoxContainer.new()
 		ch_row.add_theme_constant_override("separation", 5)
 		ch_row.alignment = BoxContainer.ALIGNMENT_CENTER
 		chip.add_child(ch_row)
-		var nm_lbl: Label = UITheme.make_label(str(entry.get("name", "BOT")), 10, UITheme.SO2_ACCENT if is_pl else Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
+		var nm_lbl: Label = UITheme.make_label(str(entry.get("name", "BOT")), 10, team_acc if is_pl else Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
 		ch_row.add_child(nm_lbl)
 		var wid_s: String = str(entry.get("weapon", ""))
 		var w_short: String = str(WeaponDB.get_weapon(wid_s).get("name", wid_s.to_upper())) if not wid_s.is_empty() else "—"
@@ -1157,9 +1311,202 @@ func _refresh_buy_team_bar() -> void:
 		_buy_team_bar.add_child(chip)
 
 func _refresh_buy_tabs() -> void:
+	var acc: Color = _buy_header_team_accent()
 	for k in _buy_tab_btns:
 		var sel: bool = (str(k) == _buy_cat)
-		UITheme.style_so2_tab(_buy_tab_btns[k], sel, 14)
+		var tb: Button = _buy_tab_btns[k] as Button
+		UITheme.style_rail_btn(tb, sel, acc, 12)
+		var ic: TextureRect = tb.find_child("RailIcon", true, false) as TextureRect
+		if is_instance_valid(ic):
+			ic.modulate = Color.WHITE if sel else Color(0.68, 0.76, 0.86, 0.72)
+		var tl: Label = tb.find_child("RailTitle", true, false) as Label
+		if is_instance_valid(tl):
+			tl.add_theme_color_override("font_color", Color.WHITE if sel else Color("#98a9be"))
+		var nl: Label = tb.find_child("RailNum", true, false) as Label
+		if is_instance_valid(nl):
+			nl.add_theme_color_override("font_color", acc if sel else UITheme.TEXT_DIM)
+
+func _make_loadout_slot_card(slot_tag: String, wid: String, min_h: float, accent: Color) -> PanelContainer:
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(0, min_h)
+	var has_w: bool = not wid.is_empty()
+	UITheme.apply_frosted_card(
+		card,
+		Color(0.080, 0.106, 0.152, 0.62) if has_w else Color(0.036, 0.048, 0.072, 0.44),
+		UITheme.SO2_GLASS_BORDER if has_w else UITheme.SO2_LINE,
+		3, 6,
+		accent if has_w else Color(0, 0, 0, 0)
+	)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	card.add_child(h)
+
+	var tr := TextureRect.new()
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.custom_minimum_size = Vector2(64, 34)
+	tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if has_w:
+		var wd: Dictionary = WeaponDB.get_weapon(wid)
+		tr.texture = _load_weapon_card_or_icon(wid, str(wd.get("icon", "")))
+	else:
+		tr.modulate = Color(1, 1, 1, 0.18)
+	h.add_child(tr)
+
+	var info := VBoxContainer.new()
+	info.alignment = BoxContainer.ALIGNMENT_CENTER
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.add_theme_constant_override("separation", 1)
+	h.add_child(info)
+	info.add_child(UITheme.make_label(slot_tag, 9, accent if has_w else UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, false))
+	var w_nm: String = str(WeaponDB.get_weapon(wid).get("name", wid.to_upper())) if has_w else (slot_tag + " BOŞ")
+	info.add_child(UITheme.make_label(w_nm, 13, Color.WHITE if has_w else UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT))
+	return card
+
+func _refresh_buy_loadout_sidebar() -> void:
+	var acc: Color = _buy_header_team_accent()
+	var is_t: bool = is_instance_valid(player) and player.team == 1
+	if is_instance_valid(_buy_team_pill) and is_instance_valid(_buy_team_lbl):
+		_buy_team_lbl.text = "T • PHOENIX" if is_t else "CT • SAS"
+		_buy_team_lbl.add_theme_color_override("font_color", acc)
+		UITheme.apply_frosted_card(
+			_buy_team_pill,
+			Color(acc.r * 0.16, acc.g * 0.14, acc.b * 0.12, 0.72),
+			Color(acc, 0.55),
+			3, 6, acc
+		)
+	if is_instance_valid(_buy_panel):
+		_buy_panel.set_meta("_top_accent_col", acc)
+		_buy_panel.queue_redraw()
+
+	if is_instance_valid(_buy_loadout_box):
+		for ch in _buy_loadout_box.get_children():
+			ch.queue_free()
+		var p_id: String = str(player.owned_slots.get("primary", "")) if is_instance_valid(player) else ""
+		var s_id: String = str(player.owned_slots.get("secondary", "")) if is_instance_valid(player) else ""
+		_buy_loadout_box.add_child(_make_loadout_slot_card("BİRİNCİL", p_id, 54.0, acc))
+		_buy_loadout_box.add_child(_make_loadout_slot_card("İKİNCİL", s_id, 50.0, UITheme.SO2_SILVER))
+
+		var status_row := HBoxContainer.new()
+		status_row.add_theme_constant_override("separation", 6)
+		_buy_loadout_box.add_child(status_row)
+
+		var arm_v: int = player.armor if is_instance_valid(player) else 0
+		var has_h: bool = is_instance_valid(player) and player.has_helmet
+		var arm_txt: String = ("ZIRH %d + KASK" % arm_v) if (arm_v > 0 and has_h) else ("ZIRH %d" % arm_v)
+		var arm_pill := PanelContainer.new()
+		arm_pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		arm_pill.custom_minimum_size = Vector2(0, 26)
+		UITheme.apply_lite_glass(
+			arm_pill,
+			Color(0.06, 0.15, 0.21, 0.72) if arm_v > 0 else Color(0.036, 0.048, 0.072, 0.50),
+			Color(ALPHA_COL, 0.55) if arm_v > 0 else UITheme.SO2_LINE,
+			3, 1, 4
+		)
+		arm_pill.add_child(UITheme.make_label(arm_txt, 10, ALPHA_COL if arm_v > 0 else UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER))
+		status_row.add_child(arm_pill)
+
+		var show_kit_badge: bool = is_instance_valid(mm) and mm.mode != "training" and mm.mode != "tdm" and is_instance_valid(player) and player.team != mm.attacking_team
+		if show_kit_badge:
+			var has_k: bool = player.has_defuse_kit
+			var kit_pill := PanelContainer.new()
+			kit_pill.custom_minimum_size = Vector2(82, 26)
+			UITheme.apply_lite_glass(
+				kit_pill,
+				Color(0.07, 0.20, 0.14, 0.74) if has_k else Color(0.036, 0.048, 0.072, 0.50),
+				Color(UITheme.GREEN, 0.60) if has_k else UITheme.SO2_LINE,
+				3, 1, 4
+			)
+			kit_pill.add_child(UITheme.make_label("İMHA KİTİ" if has_k else "KİT YOK", 10, UITheme.GREEN if has_k else UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER))
+			status_row.add_child(kit_pill)
+
+		var nade_row := HBoxContainer.new()
+		nade_row.add_theme_constant_override("separation", 4)
+		_buy_loadout_box.add_child(nade_row)
+		for ns in [["he_grenade", "HE"], ["flashbang", "FLAŞ"], ["smoke_grenade", "SİS"], ["molotov", "MOL"]]:
+			var gid_n: String = str(ns[0])
+			var cnt: int = int(player.grenades.get(gid_n, 0)) if is_instance_valid(player) else 0
+			var np := PanelContainer.new()
+			np.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			np.custom_minimum_size = Vector2(0, 26)
+			UITheme.apply_lite_glass(
+				np,
+				Color(0.07, 0.19, 0.14, 0.72) if cnt > 0 else Color(0.036, 0.048, 0.072, 0.44),
+				Color(UITheme.GREEN, 0.55) if cnt > 0 else UITheme.SO2_LINE,
+				3, 1, 2
+			)
+			var n_lbl_txt: String = ("%s ×%d" % [str(ns[1]), cnt]) if cnt > 0 else str(ns[1])
+			np.add_child(UITheme.make_label(n_lbl_txt, 9, UITheme.GREEN if cnt > 0 else UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER))
+			nade_row.add_child(np)
+
+	if is_instance_valid(_buy_quick_gear_box):
+		for ch in _buy_quick_gear_box.get_children():
+			ch.queue_free()
+		# Full-width armor + helmet quick buy
+		_buy_quick_gear_box.add_child(_make_quick_gear_btn("vesthelm", "YELEK + KASK", 42.0))
+		# Defuse kit only for CT in bomb modes
+		var allow_kit: bool = not (is_instance_valid(mm) and (mm.mode == "training" or mm.mode == "tdm" or (is_instance_valid(player) and player.team == mm.attacking_team)))
+		if allow_kit:
+			_buy_quick_gear_box.add_child(_make_quick_gear_btn("defusekit", "İMHA KİTİ", 38.0))
+		# 2x2 grenade quick-buy grid
+		var ggrid := GridContainer.new()
+		ggrid.columns = 2
+		ggrid.add_theme_constant_override("h_separation", 6)
+		ggrid.add_theme_constant_override("v_separation", 6)
+		_buy_quick_gear_box.add_child(ggrid)
+		for gs in [["smoke_grenade", "SİS"], ["flashbang", "FLAŞ"], ["he_grenade", "HE"], ["molotov", "MOL"]]:
+			ggrid.add_child(_make_quick_gear_btn(str(gs[0]), str(gs[1]), 44.0, true))
+
+func _make_quick_gear_btn(g_id: String, short_title: String, min_h: float, compact: bool = false) -> Button:
+	var g: Dictionary = WeaponDB.get_gear(g_id)
+	var price: int = int(g.get("price", 0))
+	var owned: bool = _is_item_owned(g_id, true)
+	var afford: bool = _cur_money >= price
+	var b := Button.new()
+	b.text = ""
+	b.custom_minimum_size = Vector2(0, min_h)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var bg_c: Color = Color(0.07, 0.21, 0.14, 0.74) if owned else (Color(0.085, 0.115, 0.165, 0.68) if afford else Color(0.04, 0.055, 0.082, 0.46))
+	var bd_c: Color = Color(UITheme.GREEN, 0.68) if owned else (UITheme.SO2_GLASS_BORDER if afford else Color(1, 1, 1, 0.07))
+	UITheme.style_button(b, bg_c, bd_c, bg_c.lightened(0.08), 3, 11)
+
+	var h := HBoxContainer.new()
+	h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	h.offset_left = 8.0
+	h.offset_right = -8.0
+	h.add_theme_constant_override("separation", 6)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(h)
+
+	var ic := TextureRect.new()
+	ic.texture = UITheme.load_icon(str(g.get("icon", "")).get_file().get_basename())
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.custom_minimum_size = Vector2(18 if compact else 20, 18 if compact else 20)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ic.modulate = Color.WHITE if (owned or afford) else Color(0.65, 0.70, 0.78, 0.55)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(ic)
+
+	var nm: Label = UITheme.make_label(short_title, 11, Color.WHITE if (owned or afford) else UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT)
+	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(nm)
+
+	var right_txt: String = "✓" if (owned and compact) else ("SAHİP ✓" if owned else ("$%d" % price))
+	var right_col: Color = UITheme.GREEN if owned else (UITheme.SO2_GOLD if afford else Color("#c96b63"))
+	var pr: Label = UITheme.make_label(right_txt, 11, right_col, HORIZONTAL_ALIGNMENT_RIGHT)
+	pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(pr)
+
+	b.pressed.connect(func():
+		if not is_instance_valid(mm):
+			return
+		mm.buy_gear(g_id)
+		_refresh_nade_pill()
+		_rebuild_buy_grid()
+	)
+	return b
 
 func _is_item_owned(id: String, is_gear: bool) -> bool:
 	if not is_instance_valid(player):
@@ -1178,11 +1525,16 @@ func _is_item_owned(id: String, is_gear: bool) -> bool:
 	return str(player.owned_slots.get("primary", "")) == id or str(player.owned_slots.get("secondary", "")) == id
 
 func _rebuild_buy_grid() -> void:
+	_refresh_buy_tabs()
+	_refresh_buy_loadout_sidebar()
 	_refresh_buy_team_bar()
+	if not is_instance_valid(_buy_grid):
+		return
 	for c in _buy_grid.get_children():
 		c.queue_free()
+	var is_gear_tab: bool = (_buy_cat == "EKİPMAN")
 	var items: Array = []
-	if _buy_cat == "EKİPMAN":
+	if is_gear_tab:
 		for gid in WeaponDB.GEAR:
 			var gid_s: String = str(gid)
 			if gid_s == "defusekit" and is_instance_valid(mm):
@@ -1195,8 +1547,8 @@ func _rebuild_buy_grid() -> void:
 				"name": str(g["name"]),
 				"price": int(g["price"]),
 				"icon": str(g["icon"]),
-				"dmg": 0,
-				"stat": "EKİPMAN",
+				"badge": _get_gear_subtitle(gid_s),
+				"chips": [],
 			})
 	else:
 		for wid in WeaponDB.BUY_ORDER:
@@ -1204,15 +1556,18 @@ func _rebuild_buy_grid() -> void:
 			if str(w.get("category", "")) == _buy_cat:
 				var dmg_i: int = int(w["damage"])
 				var ap_pct: int = int(round(float(w.get("armor_pen", 0.5)) * 100.0))
+				var mag_i: int = int(w.get("mag", 0))
+				var res_i: int = int(w.get("reserve", 0))
 				items.append({
 					"id": str(wid),
 					"gear": false,
 					"name": str(w["name"]),
 					"price": int(w["price"]),
 					"icon": str(w["icon"]),
-					"dmg": dmg_i,
-					"stat": "HSR %d  •  ZIRH %d%%" % [dmg_i, ap_pct],
+					"badge": _get_weapon_role_tag(w, str(wid)),
+					"chips": ["HSR %d" % dmg_i, "ZIRH %%%d" % ap_pct, "%d/%d" % [mag_i, res_i]],
 				})
+
 	for it in items:
 		var captured: Dictionary = it
 		var item_id: String = str(captured["id"])
@@ -1221,62 +1576,92 @@ func _rebuild_buy_grid() -> void:
 		var owned: bool = _is_item_owned(item_id, is_gear)
 		var afford: bool = _cur_money >= price
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(272, 136)
+		btn.custom_minimum_size = Vector2(280, 116 if is_gear else 172)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var bg_c: Color = Color(0.10, 0.24, 0.16, 0.82) if owned else (UITheme.SO2_CARD if afford else UITheme.SO2_DARK_OPT)
-		var bd_c: Color = UITheme.SO2_GREEN_CTA if owned else (UITheme.SO2_LINE if afford else Color(1.0, 0.34, 0.28, 0.28))
-		UITheme.style_button(btn, bg_c, bd_c, UITheme.SO2_CARD.lightened(0.08), 3, 14)
+		var bg_c: Color = Color(0.07, 0.22, 0.14, 0.72) if owned else (Color(0.085, 0.115, 0.165, 0.62) if afford else Color(0.04, 0.055, 0.082, 0.44))
+		var bd_c: Color = UITheme.GREEN if owned else (UITheme.SO2_GLASS_BORDER if afford else Color(1, 1, 1, 0.07))
+		var hov_c: Color = bg_c.lightened(0.10)
+		UITheme.style_button(btn, bg_c, bd_c, hov_c, 4, 14)
+
+		var scrim: TextureRect = UITheme.make_gradient_scrim(Color(1.0, 1.0, 1.0, 0.045), Color(0.0, 0.0, 0.0, 0.18))
+		btn.add_child(scrim)
 
 		var lay := VBoxContainer.new()
 		lay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		lay.offset_left = 10.0
-		lay.offset_right = -10.0
-		lay.offset_top = 8.0
-		lay.offset_bottom = -8.0
+		lay.offset_left = 12.0
+		lay.offset_right = -12.0
+		lay.offset_top = 10.0
+		lay.offset_bottom = -10.0
 		lay.add_theme_constant_override("separation", 4)
 		lay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		btn.add_child(lay)
 
 		var top_row := HBoxContainer.new()
+		top_row.add_theme_constant_override("separation", 8)
 		top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		lay.add_child(top_row)
-		var nm: Label = UITheme.make_label(str(captured["name"]), 15, Color.WHITE if (owned or afford) else UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT)
+		var nm: Label = UITheme.make_label(str(captured["name"]), 17 if not is_gear else 15, Color.WHITE if (owned or afford) else UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT)
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		top_row.add_child(nm)
-		var st_lbl: Label = UITheme.make_label(str(captured["stat"]), 10, UITheme.SO2_ACCENT if (owned or afford) else UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT, false)
-		st_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		top_row.add_child(st_lbl)
+
+		var badge_txt: String = "SAHİP ✓" if owned else str(captured["badge"])
+		var badge_pill := PanelContainer.new()
+		badge_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UITheme.apply_lite_glass(
+			badge_pill,
+			Color(0.07, 0.24, 0.15, 0.80) if owned else Color(0.04, 0.06, 0.09, 0.60),
+			Color(UITheme.GREEN, 0.65) if owned else (Color(UITheme.SO2_ACCENT, 0.40) if afford else Color(1, 1, 1, 0.08)),
+			2, 1, 4
+		)
+		var b_lbl: Label = UITheme.make_label(badge_txt, 9, UITheme.GREEN if owned else (UITheme.SO2_ACCENT if afford else UITheme.TEXT_DIM), HORIZONTAL_ALIGNMENT_CENTER)
+		b_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge_pill.add_child(b_lbl)
+		top_row.add_child(badge_pill)
 
 		var ico := TextureRect.new()
 		ico.texture = _load_weapon_card_or_icon(item_id, str(captured["icon"]))
 		ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ico.custom_minimum_size = Vector2(160, 64)
+		ico.custom_minimum_size = Vector2(48, 48) if is_gear else Vector2(200, 84)
 		ico.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		ico.modulate = Color.WHITE if (owned or afford) else Color(0.62, 0.64, 0.70, 0.62)
+		ico.modulate = Color.WHITE if (owned or afford) else Color(0.62, 0.66, 0.74, 0.56)
 		lay.add_child(ico)
 
 		var foot := HBoxContainer.new()
-		foot.add_theme_constant_override("separation", 8)
+		foot.add_theme_constant_override("separation", 5)
 		foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		lay.add_child(foot)
-		var dmg: int = int(captured["dmg"])
-		if dmg > 0:
-			var dbar: ProgressBar = _make_bar(UITheme.SO2_ACCENT if (owned or afford) else UITheme.TEXT_DIM, 115.0)
-			dbar.value = minf(float(dmg), 115.0)
-			dbar.custom_minimum_size = Vector2(60, 4)
-			dbar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			foot.add_child(dbar)
+
+		var chips: Array = captured["chips"] as Array
+		if not chips.is_empty():
+			for ch_txt_raw in chips:
+				var cp := PanelContainer.new()
+				cp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				UITheme.apply_lite_glass(cp, Color(0.036, 0.050, 0.078, 0.62), Color(1, 1, 1, 0.09), 2, 1, 3)
+				var cl: Label = UITheme.make_label(str(ch_txt_raw), 9, UITheme.SO2_SILVER if (owned or afford) else UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, false)
+				cl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				cp.add_child(cl)
+				foot.add_child(cp)
 		else:
-			var sp := Control.new()
-			sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			foot.add_child(sp)
+			var count_txt: String = ""
+			if is_gear and item_id in ["he_grenade", "flashbang", "smoke_grenade", "molotov"] and is_instance_valid(player):
+				var cur_n: int = int(player.grenades.get(item_id, 0))
+				var max_n: int = 2 if item_id == "flashbang" else 1
+				count_txt = "%d/%d" % [cur_n, max_n]
+			var gl: Label = UITheme.make_label(count_txt if not count_txt.is_empty() else str(captured["badge"]), 10, UITheme.TEXT_MID if (owned or afford) else UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, false)
+			gl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			foot.add_child(gl)
+
+		var f_sp := Control.new()
+		f_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		f_sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		foot.add_child(f_sp)
+
 		var price_txt: String = "SAHİP ✓" if owned else ("$%d" % price)
-		var price_col: Color = UITheme.SO2_GREEN_CTA if owned else (UITheme.SO2_GOLD if afford else UITheme.RED)
-		var pr: Label = UITheme.make_label(price_txt, 14, price_col, HORIZONTAL_ALIGNMENT_RIGHT)
+		var price_col: Color = UITheme.GREEN if owned else (UITheme.SO2_GOLD if afford else Color("#d96b63"))
+		var pr: Label = UITheme.make_label(price_txt, 16, price_col, HORIZONTAL_ALIGNMENT_RIGHT)
 		pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		foot.add_child(pr)
 
@@ -1299,17 +1684,17 @@ func _build_scoreboard() -> void:
 	_score_overlay.z_index = 45
 	add_child(_score_overlay)
 
-	var blur_bg: ColorRect = UITheme.make_fullscreen_blur(Color(0.05, 0.06, 0.12, 0.72), 1.7)
+	var blur_bg: ColorRect = UITheme.make_fullscreen_blur(Color(0.025, 0.038, 0.066, 0.54), 2.2)
 	_score_overlay.add_child(blur_bg)
 
 	_score_panel = PanelContainer.new()
 	_score_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_score_panel.offset_left = -430.0
-	_score_panel.offset_right = 430.0
-	_score_panel.offset_top = -244.0
-	_score_panel.offset_bottom = 244.0
-	UITheme.apply_lite_glass(_score_panel, UITheme.SO2_PANEL, UITheme.SO2_LINE, 3, 1, 18)
-	UITheme.add_panel_grain(_score_panel, 0.06)
+	_score_panel.offset_left = -455.0
+	_score_panel.offset_right = 455.0
+	_score_panel.offset_top = -260.0
+	_score_panel.offset_bottom = 260.0
+	UITheme.apply_frosted_card(_score_panel, Color(0.048, 0.064, 0.095, 0.62), UITheme.SO2_GLASS_BORDER, 6, 18, UITheme.SO2_ACCENT)
+	UITheme.add_panel_grain(_score_panel, 0.04)
 	_score_overlay.add_child(_score_panel)
 
 	var v := VBoxContainer.new()
@@ -1324,15 +1709,15 @@ func _build_scoreboard() -> void:
 	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_box.add_theme_constant_override("separation", 1)
 	_score_hdr_lbl = UITheme.make_label("SKOR TABLOSU", 21, Color.WHITE)
-	_score_sub_lbl = UITheme.make_label("ALPHA  0 : 0  BRAVO", 12, UITheme.SO2_ACCENT)
+	_score_sub_lbl = UITheme.make_label("CT • SAS  0  :  0  T • PHOENIX", 12, UITheme.SO2_ACCENT)
 	title_box.add_child(_score_hdr_lbl)
 	title_box.add_child(_score_sub_lbl)
 	hdr.add_child(title_box)
 
 	var close := Button.new()
-	close.text = "KAPAT ✕"
-	close.custom_minimum_size = Vector2(106, 36)
-	UITheme.style_button(close, Color(0.24, 0.09, 0.12, 0.80), Color(0.95, 0.34, 0.30, 0.50), Color(0.36, 0.13, 0.16, 0.94), 2, 13, Color("#ffd9d4"))
+	close.text = "✕"
+	close.custom_minimum_size = Vector2(40, 36)
+	UITheme.style_button(close, Color(0.06, 0.08, 0.12, 0.72), UITheme.SO2_GLASS_BORDER, Color(0.28, 0.12, 0.15, 0.88), 3, 15, Color("#e8f0fa"))
 	close.pressed.connect(_toggle_scoreboard)
 	hdr.add_child(close)
 
@@ -1368,7 +1753,7 @@ func _refresh_scoreboard(st: Dictionary) -> void:
 	var sa: int = int(st.get("score_a", 0))
 	var sb: int = int(st.get("score_b", 0))
 	_score_hdr_lbl.text = "SKOR TABLOSU  •  %s" % map_name if not map_name.is_empty() else "SKOR TABLOSU"
-	_score_sub_lbl.text = "ALPHA  %d  :  %d  BRAVO   •   %s" % [sa, sb, str(st.get("mode", "5v5")).to_upper()]
+	_score_sub_lbl.text = "CT • SAS  %d  :  %d  T • PHOENIX   •   %s" % [sa, sb, str(st.get("mode", "5v5")).to_upper()]
 
 	var stats_dict: Dictionary = st.get("stats", {}) as Dictionary
 	var team_a: Array = []
@@ -1413,7 +1798,7 @@ func _refresh_scoreboard(st: Dictionary) -> void:
 
 func _append_score_team(header_text: String, col: Color, rows: Array) -> void:
 	var hdr_p := PanelContainer.new()
-	UITheme.apply_lite_glass(hdr_p, Color(col.r * 0.22, col.g * 0.22, col.b * 0.22, 0.78), Color(col, 0.55), 2, 1, 6)
+	UITheme.apply_frosted_card(hdr_p, Color(col.r * 0.18, col.g * 0.19, col.b * 0.22, 0.62), Color(col, 0.48), 3, 6, col)
 	var hh := HBoxContainer.new()
 	hh.add_theme_constant_override("separation", 6)
 	hdr_p.add_child(hh)
@@ -1431,8 +1816,10 @@ func _append_score_team(header_text: String, col: Color, rows: Array) -> void:
 		var nm: String = str(r["name"])
 		var is_me: bool = (nm == "SEN")
 		var alive: bool = bool(r["alive"])
-		var bg: Color = UITheme.SO2_CARD if (i % 2 == 0) else UITheme.SO2_DARK_OPT
-		var border: Color = UITheme.SO2_GREEN_CTA if is_me else UITheme.SO2_LINE
+		var bg: Color = Color(0.085, 0.115, 0.165, 0.56) if (i % 2 == 0) else Color(0.035, 0.048, 0.072, 0.52)
+		if is_me:
+			bg = Color(0.07, 0.20, 0.14, 0.68)
+		var border: Color = UITheme.GREEN if is_me else UITheme.SO2_LINE
 		var row_p := PanelContainer.new()
 		UITheme.apply_lite_glass(row_p, bg, border, 2, 1, 6)
 		var rh := HBoxContainer.new()
@@ -1463,7 +1850,7 @@ func _build_end_panel() -> void:
 	_end_overlay.z_index = 60
 	add_child(_end_overlay)
 
-	var blur_bg: ColorRect = UITheme.make_fullscreen_blur(Color(0.05, 0.06, 0.12, 0.76), 1.8)
+	var blur_bg: ColorRect = UITheme.make_fullscreen_blur(Color(0.025, 0.038, 0.066, 0.56), 2.2)
 	_end_overlay.add_child(blur_bg)
 
 	_end_panel = PanelContainer.new()
@@ -1472,8 +1859,8 @@ func _build_end_panel() -> void:
 	_end_panel.offset_right = 300.0
 	_end_panel.offset_top = -185.0
 	_end_panel.offset_bottom = 185.0
-	UITheme.apply_lite_glass(_end_panel, UITheme.SO2_PANEL, UITheme.SO2_GOLD, 3, 2, 24)
-	UITheme.add_panel_grain(_end_panel, 0.06)
+	UITheme.apply_frosted_card(_end_panel, Color(0.048, 0.064, 0.095, 0.64), UITheme.SO2_GLASS_BORDER, 6, 24, UITheme.SO2_GOLD)
+	UITheme.add_panel_grain(_end_panel, 0.04)
 	_end_overlay.add_child(_end_panel)
 
 	var v := VBoxContainer.new()
@@ -1487,7 +1874,7 @@ func _build_end_panel() -> void:
 	v.add_child(_end_score)
 
 	var stat_card := PanelContainer.new()
-	UITheme.apply_lite_glass(stat_card, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, 2, 1, 10)
+	UITheme.apply_lite_glass(stat_card, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, 3, 1, 10)
 	_end_summary_lbl = UITheme.make_label("", 14, UITheme.SO2_SILVER, HORIZONTAL_ALIGNMENT_CENTER)
 	stat_card.add_child(_end_summary_lbl)
 	v.add_child(stat_card)
@@ -1500,7 +1887,7 @@ func _build_end_panel() -> void:
 	var again := Button.new()
 	again.text = "TEKRAR OYNA"
 	again.custom_minimum_size = Vector2(194, 50)
-	UITheme.style_button(again, UITheme.SO2_GREEN_CTA, Color(0.5, 0.95, 0.6, 0.65), UITheme.SO2_GREEN_CTA.lightened(0.12), 2, 16, Color.WHITE)
+	UITheme.style_tactical_cta(again, UITheme.SO2_GREEN_CTA, Color("#6ef094"), 16, Color.WHITE)
 	again.pressed.connect(func():
 		AudioManager.stop_all_3d()
 		AudioManager.play_ui("ui_confirm")
@@ -1511,7 +1898,7 @@ func _build_end_panel() -> void:
 	var menu := Button.new()
 	menu.text = "ANA MENÜ"
 	menu.custom_minimum_size = Vector2(174, 50)
-	UITheme.style_button(menu, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, UITheme.SO2_CARD, 2, 16)
+	UITheme.style_button(menu, UITheme.SO2_DARK_OPT, UITheme.SO2_GLASS_BORDER, UITheme.SO2_CARD, 3, 16)
 	menu.pressed.connect(func():
 		AudioManager.stop_all_3d()
 		AudioManager.play_ui("ui_back")
@@ -1526,7 +1913,7 @@ func _build_team_select_overlay() -> void:
 	_team_overlay.visible = false
 	_team_overlay.z_index = 86
 	add_child(_team_overlay)
-	_team_overlay.add_child(UITheme.make_fullscreen_blur(Color(0.04, 0.05, 0.11, 0.80), 1.7))
+	_team_overlay.add_child(UITheme.make_fullscreen_blur(Color(0.024, 0.036, 0.062, 0.54), 2.2))
 
 	var card := PanelContainer.new()
 	card.set_anchors_preset(Control.PRESET_CENTER)
@@ -1534,8 +1921,8 @@ func _build_team_select_overlay() -> void:
 	card.offset_right = 410.0
 	card.offset_top = -235.0
 	card.offset_bottom = 235.0
-	UITheme.apply_lite_glass(card, UITheme.SO2_PANEL, UITheme.SO2_ACCENT, 4, 1, 22)
-	UITheme.add_panel_grain(card, 0.06)
+	UITheme.apply_frosted_card(card, Color(0.048, 0.064, 0.095, 0.60), UITheme.SO2_GLASS_BORDER, 6, 22, UITheme.SO2_ACCENT)
+	UITheme.add_panel_grain(card, 0.04)
 	_team_overlay.add_child(card)
 
 	var v := VBoxContainer.new()
@@ -1563,7 +1950,7 @@ func _build_team_select_overlay() -> void:
 	var auto_btn := Button.new()
 	auto_btn.text = "OTOMATİK SEÇ (EŞİT DAĞIT)"
 	auto_btn.custom_minimum_size = Vector2(0, 48)
-	UITheme.style_button(auto_btn, UITheme.SO2_GREEN_CTA, Color(0.5, 0.95, 0.6, 0.62), UITheme.SO2_GREEN_CTA.lightened(0.12), 2, 16, Color.WHITE)
+	UITheme.style_tactical_cta(auto_btn, UITheme.SO2_GREEN_CTA, Color("#6ef094"), 16, Color.WHITE)
 	auto_btn.pressed.connect(func(): _pick_team(-1))
 	v.add_child(auto_btn)
 
@@ -1571,7 +1958,7 @@ func _make_team_card(title: String, subtitle: String, role_txt: String, btn_txt:
 	var pc := PanelContainer.new()
 	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	UITheme.apply_lite_glass(pc, Color(accent.r * 0.14, accent.g * 0.14, accent.b * 0.16, 0.88), accent, 3, 2, 18)
+	UITheme.apply_frosted_card(pc, Color(accent.r * 0.14, accent.g * 0.16, accent.b * 0.22, 0.58), Color(accent, 0.45), 4, 18, accent)
 
 	var cv := VBoxContainer.new()
 	cv.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1581,7 +1968,7 @@ func _make_team_card(title: String, subtitle: String, role_txt: String, btn_txt:
 	cv.add_child(UITheme.make_label(title, 26, accent, HORIZONTAL_ALIGNMENT_CENTER))
 	cv.add_child(UITheme.make_label(subtitle, 12, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER))
 	var badge := PanelContainer.new()
-	UITheme.apply_lite_glass(badge, Color(0.05, 0.07, 0.12, 0.72), Color(accent, 0.5), 2, 1, 8)
+	UITheme.apply_lite_glass(badge, Color(0.04, 0.06, 0.10, 0.62), Color(accent, 0.45), 3, 1, 8)
 	badge.add_child(UITheme.make_label(role_txt, 12, UITheme.SO2_SILVER, HORIZONTAL_ALIGNMENT_CENTER))
 	cv.add_child(badge)
 
@@ -1592,7 +1979,7 @@ func _make_team_card(title: String, subtitle: String, role_txt: String, btn_txt:
 	var b := Button.new()
 	b.text = btn_txt
 	b.custom_minimum_size = Vector2(0, 44)
-	UITheme.style_button(b, Color(accent.r * 0.25, accent.g * 0.25, accent.b * 0.28, 0.92), accent, Color(accent.r * 0.36, accent.g * 0.36, accent.b * 0.40, 1.0), 2, 14, Color.WHITE)
+	UITheme.style_tactical_cta(b, Color(accent.r * 0.24, accent.g * 0.24, accent.b * 0.28, 0.88), accent, 14, Color.WHITE)
 	b.pressed.connect(func(): _pick_team(team_id))
 	cv.add_child(b)
 	return pc
@@ -1775,6 +2162,14 @@ func _on_hud_updated(st: Dictionary) -> void:
 	_money_lbl.text = "$%d" % _cur_money
 	if is_instance_valid(_buy_money_lbl):
 		_buy_money_lbl.text = "$%d" % _cur_money
+	if is_instance_valid(_buy_timer_lbl):
+		if md == "training":
+			_buy_timer_lbl.text = "∞"
+			_buy_timer_lbl.add_theme_color_override("font_color", UITheme.SO2_ACCENT)
+		else:
+			var bt: int = int(ceil(maxf(float(st["timer"]), 0.0)))
+			_buy_timer_lbl.text = "%d:%02d" % [bt / 60, bt % 60]
+			_buy_timer_lbl.add_theme_color_override("font_color", UITheme.RED if bt <= 5 else UITheme.SO2_GOLD)
 	var can_buy_now_flag: bool = bool(st["can_buy"])
 	var is_spec_now: bool = is_instance_valid(player) and player._spectating
 	if is_instance_valid(_buy_btn):
@@ -1786,6 +2181,8 @@ func _on_hud_updated(st: Dictionary) -> void:
 		_buy_prompt_bar.visible = can_buy_now_flag and not is_spec_now
 	if not can_buy_now_flag and is_instance_valid(_buy_overlay) and _buy_overlay.visible:
 		_close_buy()
+	elif is_instance_valid(_buy_overlay) and _buy_overlay.visible:
+		_refresh_buy_loadout_sidebar()
 	_alive_a = st["a_alive"]
 	_alive_b = st["b_alive"]
 	var planting_now: bool = bool(st.get("planting", false))

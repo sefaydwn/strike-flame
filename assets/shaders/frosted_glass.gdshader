@@ -27,16 +27,22 @@ void fragment() {
 		discard;
 	}
 
-	// Single fast mipmap lookup = silky light blur with minimal mobile GPU cost
-	vec3 col = textureLod(screen_tex, SCREEN_UV, blur_lod).rgb;
+	// Lightweight 5-tap diagonal mipmap blur for silky Panorama/SO2 glass without blockiness
+	vec2 px = SCREEN_PIXEL_SIZE * (1.25 + blur_lod * 1.45);
+	vec3 col = textureLod(screen_tex, SCREEN_UV, blur_lod).rgb * 0.36;
+	col += textureLod(screen_tex, SCREEN_UV + vec2( px.x,  px.y), blur_lod).rgb * 0.16;
+	col += textureLod(screen_tex, SCREEN_UV + vec2(-px.x,  px.y), blur_lod).rgb * 0.16;
+	col += textureLod(screen_tex, SCREEN_UV + vec2( px.x, -px.y), blur_lod).rgb * 0.16;
+	col += textureLod(screen_tex, SCREEN_UV + vec2(-px.x, -px.y), blur_lod).rgb * 0.16;
 
-	// Glass tint + subtle top-edge sheen
+	// Glass tint + vertical obsidian depth gradient + subtle top-edge sheen
+	vec3 depth_tint = mix(tint_color.rgb * 1.12 + vec3(0.012, 0.018, 0.028), tint_color.rgb * 0.84, clamp(UV.y, 0.0, 1.0));
 	float sheen = clamp(1.0 - UV.y * 1.5, 0.0, 1.0) * sheen_strength;
-	vec3 glass = mix(col, tint_color.rgb, tint_color.a) + vec3(sheen);
+	vec3 glass = mix(col, depth_tint, tint_color.a) + vec3(sheen);
 
 	// Crisp specular glass rim border
-	float rim = smoothstep(-border_width - 0.8, -border_width + 0.4, dist);
-	float top_boost = mix(0.55, 1.2, clamp(1.0 - UV.y, 0.0, 1.0));
+	float rim = border_width > 0.01 ? smoothstep(-border_width - 0.8, -border_width + 0.4, dist) : 0.0;
+	float top_boost = mix(0.55, 1.25, clamp(1.0 - UV.y, 0.0, 1.0));
 	vec3 final_col = mix(glass, border_color.rgb, rim * border_color.a * top_boost);
 
 	COLOR = vec4(final_col, mask);

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.30.0
+
+- **5-Tap Buzlu Cam (Frosted Glass) Shader & Ortak `UITheme` Dili:** `frosted_glass.gdshader` tek dokunuşlu mipmap yerine hafif 5 dokunuşlu çapraz bulanıklık ve üstten alta derinlik geçişine yükseltildi; `UITheme` içine `SO2_HUD_BG`, `SO2_GLASS_BORDER`, `apply_frosted_card()` ve `style_rail_btn()` eklendi. Aktif savaş HUD panelleri parlak haritalarda yüksek okunabilirlik için shader'sız `SO2_HUD_BG` ile güncellendi.
+- **3 Bölgeli Yeni Ekipman Marketi (Buy Menu):** Tam ekran bulanık sahne üzerinde sol kategori rayı (6 silah/ekipman sekmesi), 2 sütunlu ferah 3D kart ızgarası (rol rozeti + `HSR`/`ZIRH`/`ŞARJÖR` mikro çipleri), sağda canlı **`MEVCUT EKİPMAN`** özeti + tek dokunuşlu **`HIZLI EKİPMAN`** satın alma (yelek+kask, kit, 2×2 bombalar), canlı satın alma geri sayımı ve altta takım ekonomisi şeridi eklendi.
+- **Skor Tablosu, Takım Seçimi, Duraklat, Ayarlar & Envanter Cilası:** Tüm maç içi ve lobi modalları ortak buzlu cam + üst vurgu çizgisiyle birleştirildi; Skor Tablosu başlığındaki eski `ALPHA : BRAVO` metni `CT • SAS : T • PHOENIX` yapıldı, Duraklat menüsüne sağ üst `✕` kapatma tuşu eklendi, Ayarlar `GENEL` sekmesindeki çift FPS göstergesi temizlendi ve Envanter kartları (`126px`) 1280×720'de 3 satırın tamamı kırpılmadan sığacak şekilde ayarlandı.
+
 ## 0.29.0
 
 - **Hacimli Sis Bombası Baştan Yapıldı:** Godot 4'te `BILLBOARD_PARTICLES` ile `billboard_keep_scale = false` kullanıldığı için tüm duman parçaları `1m` boyutuna küçülüp şeffaf kalıyordu; sorun kökten düzeltildi (`FXPool` patlama dumanları dahil).

@@ -2269,6 +2269,71 @@ func _run() -> void:
 	_check(is_zero_approx(imm_fade), "compute_smoke_immersion returns 0 when smoke opacity is 0")
 	_check(bool(bot27_scr.call("segment_intersects_smoke", Vector3(-8.0, 1.5, 0.0), Vector3(8.0, 1.5, 0.0), Vector3(0.0, 1.65, 0.0), 4.6)), "CombatBot LOS blocked across 4.6m volumetric smoke cloud")
 
+	# v0.30.0 checks: 5-tap frosted shader, UITheme acrylic primitives, 3-zone Buy Menu, CT/T scoreboard, PauseMenu
+	var sh30: String = FileAccess.get_file_as_string("res://assets/shaders/frosted_glass.gdshader")
+	_check(sh30.contains("SCREEN_PIXEL_SIZE"), "frosted_glass.gdshader uses multi-tap SCREEN_PIXEL_SIZE blur")
+	var ui30_scr: GDScript = load("res://scripts/ui/ui_theme.gd") as GDScript
+	_check((ui30_scr.get("SO2_HUD_BG") as Color).a >= 0.78, "UITheme.SO2_HUD_BG keeps readable combat HUD opacity (>= 0.78)")
+	var ui30_methods: Array = ui30_scr.get_script_method_list()
+	var has_fc: bool = false
+	var has_rb: bool = false
+	for md30 in ui30_methods:
+		var mn30: String = str((md30 as Dictionary).get("name", ""))
+		if mn30 == "apply_frosted_card":
+			has_fc = true
+		elif mn30 == "style_rail_btn":
+			has_rb = true
+	_check(has_fc and has_rb, "UITheme exposes static apply_frosted_card and style_rail_btn")
+
+	var hud30: Control = hud27_scr.new() as Control
+	var mm30: Node = (load("res://scripts/gameplay/match_manager.gd") as GDScript).new() as Node
+	var pl30: Node3D = (load("res://scripts/player/player_controller.gd") as GDScript).new() as Node3D
+	var pm30: Control = (load("res://scripts/ui/pause_menu.gd") as GDScript).new() as Control
+	root.add_child(mm30)
+	root.add_child(pl30)
+	root.add_child(hud30)
+	root.add_child(pm30)
+	pl30.set("team", 0)
+	pl30.set("health", 100)
+	pl30.set("armor", 100)
+	pl30.set("has_helmet", true)
+	pl30.set("_spectating", false)
+	mm30.set("mode", "5v5")
+	mm30.set("state", "BUY")
+	mm30.set("attacking_team", 1)
+	mm30.set("money", 4800)
+	mm30.set("player", pl30)
+	mm30.set("stats", {"SEN": {"team": 0, "kills": 2, "deaths": 0, "hs": 1, "assists": 0, "mvp": 1}})
+	hud30.call("bind_match", mm30, pl30, pm30)
+	hud30.call("_toggle_buy")
+	await process_frame
+	var bg30: GridContainer = hud30.get("_buy_grid") as GridContainer
+	var bt30: Dictionary = hud30.get("_buy_tab_btns") as Dictionary
+	var lo30: VBoxContainer = hud30.get("_buy_loadout_box") as VBoxContainer
+	var qg30: VBoxContainer = hud30.get("_buy_quick_gear_box") as VBoxContainer
+	var tm30: Label = hud30.get("_buy_timer_lbl") as Label
+	_check(is_instance_valid(bg30) and bg30.columns == 2, "3-zone Buy Menu uses 2-column grid")
+	_check(bt30.size() == 6, "3-zone Buy Menu rail exposes all 6 WeaponDB categories")
+	_check(is_instance_valid(lo30) and lo30.get_child_count() > 0, "Buy Menu active loadout sidebar populated")
+	_check(is_instance_valid(qg30) and qg30.get_child_count() > 0, "Buy Menu 1-tap quick gear sidebar populated")
+	_check(is_instance_valid(tm30), "Buy Menu exposes live _buy_timer_lbl")
+	var slot_btns30: Dictionary = hud30.get("_slot_btns") as Dictionary
+	var no_inflated_slots: bool = true
+	for sk30 in slot_btns30:
+		var sb30: Button = slot_btns30[sk30] as Button
+		if is_instance_valid(sb30) and (sb30.icon != null or sb30.custom_minimum_size.y > 64.0):
+			no_inflated_slots = false
+	_check(no_inflated_slots, "HUD slot strip keeps zero Button.icon inflation")
+	hud30.call("_refresh_scoreboard", {"score_a": 3, "score_b": 2, "mode": "5v5", "stats": mm30.get("stats")})
+	var sub30: Label = hud30.get("_score_sub_lbl") as Label
+	_check(is_instance_valid(sub30) and sub30.text.contains("CT • SAS") and sub30.text.contains("T • PHOENIX"), "Scoreboard subtitle displays CT • SAS / T • PHOENIX")
+	_check(is_instance_valid(pm30.get("_exit_dialog") as ConfirmationDialog), "PauseMenu keeps exit confirmation dialog intact")
+	hud30.queue_free()
+	pm30.queue_free()
+	mm30.queue_free()
+	pl30.queue_free()
+	await process_frame
+
 	_done = true
 	if _fails > 0:
 		push_error("Smoke tests finished with %d failure(s) out of %d checks." % [_fails, _checks])

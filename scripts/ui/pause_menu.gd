@@ -31,24 +31,35 @@ func _ready() -> void:
 	)
 	add_child(_exit_dialog)
 
-	var dim: ColorRect = UITheme.make_fullscreen_blur(Color(0.05, 0.06, 0.12, 0.74), 1.6)
+	var dim: ColorRect = UITheme.make_fullscreen_blur(Color(0.025, 0.038, 0.066, 0.54), 2.2)
 	add_child(dim)
 
 	var card := PanelContainer.new()
 	card.set_anchors_preset(Control.PRESET_CENTER)
-	card.offset_left = -310.0
-	card.offset_right = 310.0
+	card.offset_left = -340.0
+	card.offset_right = 340.0
 	card.offset_top = -290.0
 	card.offset_bottom = 290.0
-	UITheme.apply_lite_glass(card, UITheme.SO2_PANEL, UITheme.SO2_LINE, 4, 1, 20)
+	UITheme.apply_frosted_card(card, Color(0.050, 0.066, 0.098, 0.64), UITheme.SO2_GLASS_BORDER, 6, 20, UITheme.SO2_ACCENT)
+	UITheme.add_panel_grain(card, 0.04)
 	add_child(card)
 
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	card.add_child(v)
 
-	var header: Label = UITheme.make_label("DURAKLATILDI & AYARLAR", 21, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	v.add_child(header)
+	var hdr := HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 8)
+	v.add_child(hdr)
+	var header: Label = UITheme.make_label("DURAKLATILDI & AYARLAR", 20, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
+	header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hdr.add_child(header)
+	var close_btn := Button.new()
+	close_btn.text = "✕"
+	close_btn.custom_minimum_size = Vector2(38, 34)
+	UITheme.style_button(close_btn, Color(0.06, 0.08, 0.12, 0.72), UITheme.SO2_GLASS_BORDER, Color(0.28, 0.12, 0.15, 0.88), 3, 15, Color("#e8f0fa"))
+	close_btn.pressed.connect(_resume_match)
+	hdr.add_child(close_btn)
 
 	var tab_row := HBoxContainer.new()
 	tab_row.add_theme_constant_override("separation", 4)
