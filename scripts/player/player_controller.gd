@@ -1960,13 +1960,35 @@ func get_spectator_info() -> Dictionary:
 		}
 	return {}
 
+static func compute_spectator_focus_score(nearest_enemy_distance: float, target_distance: float, spotted: bool) -> float:
+	# Prefer a teammate already near an engagement, with a small bias toward
+	# targets currently visible on the tactical radar. Keep the score bounded.
+	var engagement_distance: float = clampf(nearest_enemy_distance, 0.0, 60.0)
+	return absf(engagement_distance - 8.0) * 0.70 + maxf(target_distance, 0.0) * 0.06 - (3.0 if spotted else 0.0)
+
 func _pick_spectator_target() -> Node3D:
 	var ally_grp: String = "team_alpha" if team == 0 else "team_bravo"
 	var enemy_grp: String = "team_bravo" if team == 0 else "team_alpha"
 	for grp in [ally_grp, enemy_grp]:
-		for c in get_tree().get_nodes_in_group(grp):
-			if c != self and c is Node3D and c.has_method("is_alive") and c.is_alive():
-				return c as Node3D
+		var opponents: Array = get_tree().get_nodes_in_group(enemy_grp if grp == ally_grp else ally_grp)
+		var best_target: Node3D = null
+		var best_score: float = INF
+		for candidate in get_tree().get_nodes_in_group(grp):
+			if candidate == self or not (candidate is Node3D) or not candidate.has_method("is_alive") or not candidate.is_alive():
+				continue
+			var target: Node3D = candidate as Node3D
+			var nearest_enemy_distance: float = 60.0
+			for opponent in opponents:
+				if opponent == self or not (opponent is Node3D) or not opponent.has_method("is_alive") or not opponent.is_alive():
+					continue
+				nearest_enemy_distance = minf(nearest_enemy_distance, target.global_position.distance_to((opponent as Node3D).global_position))
+			var spotted: bool = target.has_method("is_spotted") and bool(target.call("is_spotted"))
+			var score: float = compute_spectator_focus_score(nearest_enemy_distance, global_position.distance_to(target.global_position), spotted)
+			if score < best_score:
+				best_score = score
+				best_target = target
+		if is_instance_valid(best_target):
+			return best_target
 	return null
 
 func _update_spectator(delta: float) -> void:
