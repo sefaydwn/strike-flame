@@ -92,6 +92,21 @@ static func compute_damage_arc_angle(player_pos: Vector3, player_basis: Basis, a
 		return 0.0
 	var local_dir: Vector3 = player_basis.inverse() * to_a
 	return atan2(local_dir.x, -local_dir.z)
+
+static func compute_scope_geometry(viewport_size: Vector2, scope_level: int) -> Dictionary:
+	var center: Vector2 = viewport_size * 0.5
+	var radius: float = minf(viewport_size.x, viewport_size.y) * 0.495
+	var zoom_label: String = "4.5×" if scope_level >= 2 else "2.2×"
+	return {
+		"center": center,
+		"radius": radius,
+		"zoom_label": zoom_label,
+		"left_w": maxf(center.x - radius + 5.0, 0.0),
+		"right_x": center.x + radius - 1.0,
+		"top_h": maxf(center.y - radius + 5.0, 0.0),
+		"bot_y": center.y + radius - 1.0,
+	}
+
 var _scope_level: int = 0
 var _buy_prompt_bar: HBoxContainer
 var _buy_btn: Button
@@ -2704,28 +2719,89 @@ func _process(delta: float) -> void:
 		_radar_canvas.queue_redraw()
 	queue_redraw()
 
+func _draw_sniper_scope(vs: Vector2) -> void:
+	var sg: Dictionary = compute_scope_geometry(vs, _scope_level)
+	var center: Vector2 = sg["center"] as Vector2
+	var r: float = float(sg["radius"])
+	var r_mask: float = r - 0.5
+
+	# 1. 4 outer solid-black bleed slabs (zero gaps on 16:9 or ultrawide 20:9/21:9)
+	draw_rect(Rect2(-4.0, -4.0, maxf(center.x - r_mask + 6.0, 0.0), vs.y + 8.0), Color.BLACK)
+	draw_rect(Rect2(center.x + r_mask - 2.0, -4.0, maxf(vs.x - (center.x + r_mask) + 6.0, 0.0), vs.y + 8.0), Color.BLACK)
+	draw_rect(Rect2(-4.0, -4.0, vs.x + 8.0, maxf(center.y - r_mask + 6.0, 0.0)), Color.BLACK)
+	draw_rect(Rect2(-4.0, center.y + r_mask - 2.0, vs.x + 8.0, maxf(vs.y - (center.y + r_mask) + 6.0, 0.0)), Color.BLACK)
+
+	# 2. 4 quadrant corner spandrel triangle fans (96 convex triangles sealing all 4 square corners)
+	var segs: int = 24
+	for q_spec in [
+		[0.0, PI * 0.5, Vector2(1.0, 1.0)],
+		[PI * 0.5, PI, Vector2(-1.0, 1.0)],
+		[PI, PI * 1.5, Vector2(-1.0, -1.0)],
+		[PI * 1.5, TAU, Vector2(1.0, -1.0)],
+	]:
+		var a_start: float = float(q_spec[0])
+		var a_end: float = float(q_spec[1])
+		var dir_sign: Vector2 = q_spec[2] as Vector2
+		var corner: Vector2 = center + dir_sign * (r_mask + 4.0)
+		var step: float = (a_end - a_start) / float(segs)
+		for s in range(segs):
+			var a0: float = a_start + float(s) * step - 0.004
+			var a1: float = a_start + float(s + 1) * step + 0.004
+			var p0: Vector2 = center + Vector2(cos(a0), sin(a0)) * r_mask
+			var p1: Vector2 = center + Vector2(cos(a1), sin(a1)) * r_mask
+			draw_colored_polygon(PackedVector2Array([corner, p0, p1]), Color.BLACK)
+
+	# 3. Silky 20-step exponential inner lens vignette + subtle metallic rim bevel
+	for vi in range(20):
+		var t: float = float(vi) / 19.0
+		var v_rad: float = r - 1.5 - t * 48.0
+		var v_alpha: float = pow(1.0 - t, 2.5) * 0.68
+		draw_arc(center, v_rad, 0.0, TAU, 96, Color(0.0, 0.0, 0.0, v_alpha), 3.4, true)
+	draw_arc(center, r, 0.0, TAU, 96, Color(0.18, 0.24, 0.30, 0.48), 1.6, true)
+
+	# 4. Movement-speed reticle blur lines (CS2 optical feedback while moving scoped)
+	var spd: float = Vector2(player.velocity.x, player.velocity.z).length() if is_instance_valid(player) else 0.0
+	var blur_a: float = clampf((spd - 0.6) / 3.5, 0.0, 0.32)
+	if blur_a > 0.02:
+		var blur_col := Color(0.0, 0.0, 0.0, blur_a * 0.55)
+		var blur_w: float = 5.5 + blur_a * 8.0
+		draw_line(Vector2(center.x - r, center.y), Vector2(center.x + r, center.y), blur_col, blur_w)
+		draw_line(Vector2(center.x, center.y - r), Vector2(center.x, center.y + r), blur_col, blur_w)
+
+	# 5. Main fine crosshair + thickened outer duplex posts (Left, Right, Bottom)
+	var line_w: float = 1.6 if _scope_level == 1 else 1.3
+	draw_line(Vector2(center.x - r, center.y), Vector2(center.x + r, center.y), Color(0.0, 0.0, 0.0, 0.92), line_w)
+	draw_line(Vector2(center.x, center.y - r), Vector2(center.x, center.y + r), Color(0.0, 0.0, 0.0, 0.92), line_w)
+	draw_line(Vector2(center.x - r, center.y), Vector2(center.x - r * 0.62, center.y), Color(0.0, 0.0, 0.0, 0.96), 4.5)
+	draw_line(Vector2(center.x + r * 0.62, center.y), Vector2(center.x + r, center.y), Color(0.0, 0.0, 0.0, 0.96), 4.5)
+	draw_line(Vector2(center.x, center.y + r * 0.62), Vector2(center.x, center.y + r), Color(0.0, 0.0, 0.0, 0.96), 4.5)
+
+	# 6. Precision Mil-Dot ticks along both axes
+	for i in range(-5, 6):
+		if i == 0:
+			continue
+		var off: float = float(i) * (r * 0.105)
+		var is_major: bool = (absi(i) % 2 == 0)
+		var half_len: float = 6.5 if is_major else 3.8
+		var tick_w: float = 1.6 if is_major else 1.2
+		draw_line(Vector2(center.x + off, center.y - half_len), Vector2(center.x + off, center.y + half_len), Color(0.0, 0.0, 0.0, 0.88), tick_w)
+		draw_line(Vector2(center.x - half_len, center.y + off), Vector2(center.x + half_len, center.y + off), Color(0.0, 0.0, 0.0, 0.88), tick_w)
+
+	# 7. Fine center red aiming dot + subtle high-contrast zoom stage label inside lower-right lens
+	draw_circle(center, 1.8, Color(1.0, 0.23, 0.19, 0.88))
+	var font: Font = UITheme.get_font_bold() if UITheme.get_font_bold() != null else ThemeDB.fallback_font
+	var zl_pos: Vector2 = center + Vector2(r * 0.34, r * 0.56)
+	var zl_txt: String = str(sg["zoom_label"])
+	draw_string(font, zl_pos + Vector2(1.0, 1.0), zl_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.0, 0.0, 0.0, 0.82))
+	draw_string(font, zl_pos, zl_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.92, 0.96, 1.0, 0.90))
+
 func _draw() -> void:
-	var vs: Vector2 = get_viewport_rect().size
+	var vs: Vector2 = size if (size.x > 1.0 and size.y > 1.0) else get_viewport_rect().size
 	var center: Vector2 = vs * 0.5
 
-	# 1. AWP Full-Screen Sniper Scope Overlay
+	# 1. Full-Screen Circular Sniper Scope Overlay
 	if _scope_level > 0:
-		var r: float = minf(vs.x, vs.y) * 0.44
-		draw_rect(Rect2(0, 0, vs.x, center.y - r), Color.BLACK)
-		draw_rect(Rect2(0, center.y + r, vs.x, vs.y - (center.y + r)), Color.BLACK)
-		draw_rect(Rect2(0, 0, center.x - r, vs.y), Color.BLACK)
-		draw_rect(Rect2(center.x + r, 0, vs.x - (center.x + r), vs.y), Color.BLACK)
-		draw_arc(center, r, 0, TAU, 72, Color.BLACK, 24.0)
-		draw_arc(center, r, 0, TAU, 72, Color(ALPHA_COL, 0.35), 2.0)
-		draw_line(Vector2(center.x - r, center.y), Vector2(center.x + r, center.y), Color(0, 0, 0, 0.9), 2.0)
-		draw_line(Vector2(center.x, center.y - r), Vector2(center.x, center.y + r), Color(0, 0, 0, 0.9), 2.0)
-		for i in range(-4, 5):
-			if i == 0:
-				continue
-			var off: float = float(i) * (r * 0.16)
-			draw_line(Vector2(center.x + off, center.y - 6), Vector2(center.x + off, center.y + 6), Color(0, 0, 0, 0.85), 1.5)
-			draw_line(Vector2(center.x - 6, center.y + off), Vector2(center.x + 6, center.y + off), Color(0, 0, 0, 0.85), 1.5)
-		draw_circle(center, 3.0, Color("#ff3b30"))
+		_draw_sniper_scope(vs)
 	else:
 		# 2. Crisp Customizable Dynamic Crosshair
 		var c_raw: Color = GameSettings.crosshair_color if is_instance_valid(GameSettings) else Color("#3de89a")

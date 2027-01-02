@@ -851,7 +851,7 @@ func _build_sidebar() -> void:
 	gap2.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(gap2)
 
-	var ver: Label = UITheme.make_label("v0.32", 10, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, false)
+	var ver: Label = UITheme.make_label("v0.33", 10, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, false)
 	ver.custom_minimum_size = Vector2(0, 24)
 	col.add_child(ver)
 
@@ -3564,20 +3564,19 @@ func _rebuild_chat_view() -> void:
 		UITheme.apply_lite_glass(item, UITheme.SO2_CARD, UITheme.SO2_ACCENT, 3, 1, 10)
 		var iv := VBoxContainer.new()
 		iv.add_theme_constant_override("separation", 3)
-		iv.add_child(UITheme.make_label("STRIKE FLAME v0.32.0", 14, Color.WHITE))
-		iv.add_child(UITheme.make_label("HandPoseIK silah tutuşu ve 13 silahlık şarjör animasyon yenilemesi", 11, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_LEFT, false))
+		iv.add_child(UITheme.make_label("STRIKE FLAME v0.33.0", 14, Color.WHITE))
+		iv.add_child(UITheme.make_label("Tam ekran yuvarlak keskin nişancı dürbünü ve Mil-Dot artı", 11, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_LEFT, false))
 		item.add_child(iv)
 		_chat_list_host.add_child(item)
 
 		_chat_detail_host.alignment = BoxContainer.ALIGNMENT_BEGIN
-		_chat_detail_host.add_child(UITheme.make_label("SİSTEM BİLDİRİMİ  •  v0.32.0", 20, UITheme.SO2_ACCENT))
+		_chat_detail_host.add_child(UITheme.make_label("SİSTEM BİLDİRİMİ  •  v0.33.0", 20, UITheme.SO2_ACCENT))
 		_chat_detail_host.add_child(_make_divider())
 		var note: Label = UITheme.make_label(
-			"• Lobi operatörü, birinci şahıs kolları ve botlar ortak HandPoseIK (2 kemikli IK + %55 ön kol burgu paylaşımı) sistemine geçirildi.\n" +
-			"• Metakarpalları ezmeden çalışan parmak pozlama profilleri (tetik, kundak, dikey tutamak, bıçak, serbest) eklendi.\n" +
-			"• Ana menüde ve botlarda silahlar göğüs/kol içinden geçmeyecek şekilde öne alındı; nefes sırasında eller kabzaya kilitleniyor.\n" +
-			"• 13 silahın şarjör değişimi 5 özel koreografiye yükseltildi; ak47/m4a4/m4a1_s şarjör merkezi ve sağ/sol sürgü elleri düzeltildi.\n" +
-			"• Nova pompalısına görünür kırmızı-pirinç 12 kalibre fişek doldurma animasyonu eklendi.",
+			"• AWP ve SSG 08 dürbünü artık kare köşe açıklıkları olmadan tam ekran yüksekliğini (%99) kaplayan dairesel siyah çerçeveyle açılıyor.\n" +
+			"• 16:9 ve ultra geniş (20:9 / 21:9) telefon ekranlarında sızdırmaz 4 çeyrek kavis üçgen maskesi kullanılıyor.\n" +
+			"• 4 katmanlı yumuşak lens vinyeti, ince metalik çerçeve, kalın dış duplex + hassas Mil-Dot artı ve ince kırmızı merkez nokta eklendi.\n" +
+			"• Hareket hâlinde dürbün çizgi bulanıklığı ve sağ alt lens içinde 2.2× / 4.5× yakınlaştırma etiketi gösteriliyor.",
 			14, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, false
 		)
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD

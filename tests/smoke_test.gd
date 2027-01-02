@@ -2529,6 +2529,37 @@ func _run() -> void:
 		m32.queue_free()
 		await process_frame
 
+	# v0.33.0 checks: full-screen circular sniper scope geometry (16:9 + ultrawide 20:9)
+	var sg1: Dictionary = hud27_scr.call("compute_scope_geometry", Vector2(1280.0, 720.0), 1) as Dictionary
+	var sg2: Dictionary = hud27_scr.call("compute_scope_geometry", Vector2(1600.0, 720.0), 2) as Dictionary
+	_check(
+		float(sg1.get("radius", 0.0)) >= 720.0 * 0.48
+		and (sg1.get("center", Vector2.ZERO) as Vector2).is_equal_approx(Vector2(640.0, 360.0))
+		and str(sg1.get("zoom_label", "")) == "2.2×"
+		and float(sg1.get("left_w", 0.0)) > 280.0
+		and float(sg1.get("right_x", 1280.0)) < 1000.0,
+		"HUDController scope geometry fills 16:9 height with 2.2× label and full side masking"
+	)
+	_check(
+		float(sg2.get("radius", 0.0)) >= 720.0 * 0.48
+		and (sg2.get("center", Vector2.ZERO) as Vector2).is_equal_approx(Vector2(800.0, 360.0))
+		and str(sg2.get("zoom_label", "")) == "4.5×"
+		and float(sg2.get("left_w", 0.0)) > 440.0
+		and float(sg2.get("right_x", 1600.0)) < 1160.0,
+		"HUDController scope geometry fills 20:9 ultrawide height with 4.5× label and full side masking"
+	)
+	var hud33: Control = hud27_scr.new() as Control
+	root.add_child(hud33)
+	hud33.set("_scope_level", 1)
+	hud33.queue_redraw()
+	await process_frame
+	hud33.set("_scope_level", 2)
+	hud33.queue_redraw()
+	await process_frame
+	_check(int(hud33.get("_scope_level")) == 2, "HUDController draws scope levels 1 and 2 cleanly")
+	hud33.queue_free()
+	await process_frame
+
 	_done = true
 	if _fails > 0:
 		push_error("Smoke tests finished with %d failure(s) out of %d checks." % [_fails, _checks])

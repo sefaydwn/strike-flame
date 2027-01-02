@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.33.0
+
+- **Tam Ekran Yuvarlak Keskin Nişancı Dürbünü (`AWP` / `SSG 08`):** Kare kesim köşe boşluklarını tamamen kapatan tam ekran yüksekliğinde (`%99`) siyah dış çerçeve + 4 çeyrek kavis üçgen maskesi eklendi (`16:9` ve ultra geniş `20:9`/`21:9` ekranlarda sızdırmaz). 4 katmanlı yumuşak lens vinyeti, metalik kenar çizgisi, ince Mil-Dot + kalın dış duplex artı, kırmızı merkez noktası, hareket bulanıklığı tepkisi ve `2.2×` / `4.5×` yakınlaştırma göstergesi getirildi.
+
 ## 0.32.0
 
 - **Ortak `HandPoseIK` Sistemi (Lobi, FPS & Botlar):** Tüm 4 CS2 PBR karakter iskeletinin (`fps_arms_ct`, `fps_arms_t`, `alpha_swat`, `bravo_soldier`) paylaşılan el/avuç içi eksenleri ve `~8.7cm` bilek-kavrama mesafesi kullanılarak 2 kemikli analitik IK, **%55 ön kol burgu paylaşımı** (`±72°` sınırlı) ve metakarpalları ezmeden parmak boğumlarına göre çalışan parmak pozlama (`trigger_grip`, `cradle_grip`, `vertical_grip`, `knife_grip`, `open_pinch`, `relaxed`) devreye alındı.
