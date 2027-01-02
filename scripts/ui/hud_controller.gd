@@ -30,7 +30,7 @@ var touch_controls: TouchControls
 
 var _radar_data: Dictionary = {}
 var _radar_static_texture: ImageTexture
-const RADAR_STATIC_SIZE: int = 138
+const RADAR_STATIC_SIZE: int = 132
 var _top_bar: PanelContainer
 var _score_a_lbl: Label
 var _score_b_lbl: Label
@@ -73,7 +73,9 @@ static func compute_damage_arc_angle(player_pos: Vector3, player_basis: Basis, a
 	var local_dir: Vector3 = player_basis.inverse() * to_a
 	return atan2(local_dir.x, -local_dir.z)
 var _scope_level: int = 0
+var _buy_prompt_bar: HBoxContainer
 var _buy_btn: Button
+var _quick_buy_btn: Button
 var _buy_overlay: Control
 var _buy_panel: PanelContainer
 var _buy_money_lbl: Label
@@ -188,31 +190,50 @@ func _ready() -> void:
 	add_child(_hud_editor)
 	_build_flash()
 
-	# Quick top-right action buttons (Market, Score, Pause)
-	var pause_btn: Button = _make_top_icon_btn("pause", -58.0, -14.0, 12.0, 54.0, func(): _toggle_pause())
+	# Unified top-right micro-toolbar (Radio at -138..-100, Score, Menu)
+	var pause_btn: Button = _make_top_icon_btn("pause", -50.0, -12.0, 12.0, 48.0, func(): _toggle_pause())
+	pause_btn.tooltip_text = "MENÜ"
 	add_child(pause_btn)
-	var sb_btn: Button = _make_top_icon_btn("scoreboard", -110.0, -66.0, 12.0, 54.0, func(): _toggle_scoreboard())
+	var sb_btn: Button = _make_top_icon_btn("scoreboard", -94.0, -56.0, 12.0, 48.0, func(): _toggle_scoreboard())
+	sb_btn.tooltip_text = "SKOR"
 	add_child(sb_btn)
+
+	# Practical centered Buy & Quick-Set prompt bar right above weapon slot strip (reachable by either thumb)
+	_buy_prompt_bar = HBoxContainer.new()
+	_buy_prompt_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_buy_prompt_bar.offset_left = -172.0
+	_buy_prompt_bar.offset_right = 172.0
+	_buy_prompt_bar.offset_top = -120.0
+	_buy_prompt_bar.offset_bottom = -72.0
+	_buy_prompt_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	_buy_prompt_bar.add_theme_constant_override("separation", 8)
+	_buy_prompt_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_buy_prompt_bar.visible = false
+	add_child(_buy_prompt_bar)
+
 	_buy_btn = Button.new()
-	_buy_btn.text = "MARKET"
+	_buy_btn.text = "SATIN AL  •  $800"
 	_buy_btn.icon = UITheme.load_icon("buy")
 	_buy_btn.expand_icon = true
-	UITheme.style_button(_buy_btn, UITheme.SO2_DARK_OPT, UITheme.SO2_GOLD, UITheme.SO2_CARD, 3, 13, UITheme.SO2_GOLD)
-	_buy_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_buy_btn.offset_left = -246.0
-	_buy_btn.offset_right = -118.0
-	_buy_btn.offset_top = 12.0
-	_buy_btn.offset_bottom = 54.0
+	_buy_btn.custom_minimum_size = Vector2(216, 48)
+	UITheme.style_tactical_cta(_buy_btn, Color(0.14, 0.11, 0.05, 0.92), UITheme.SO2_GOLD, 15, UITheme.SO2_GOLD)
 	_buy_btn.pressed.connect(_toggle_buy)
-	add_child(_buy_btn)
+	_buy_prompt_bar.add_child(_buy_btn)
+
+	_quick_buy_btn = Button.new()
+	_quick_buy_btn.text = "HIZLI SET"
+	_quick_buy_btn.custom_minimum_size = Vector2(114, 48)
+	UITheme.style_tactical_cta(_quick_buy_btn, Color(0.08, 0.22, 0.13, 0.92), UITheme.GREEN, 13, Color("#d8ffec"))
+	_quick_buy_btn.pressed.connect(_buy_quick_loadout)
+	_buy_prompt_bar.add_child(_quick_buy_btn)
 
 func _build_perf_indicator() -> void:
-	_perf_lbl = UITheme.make_label("FPS -- • -- ms", 10, Color("#a9c0d0"), HORIZONTAL_ALIGNMENT_RIGHT)
-	_perf_lbl.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_perf_lbl.offset_left = -142.0
-	_perf_lbl.offset_right = -14.0
-	_perf_lbl.offset_top = -30.0
-	_perf_lbl.offset_bottom = -12.0
+	_perf_lbl = UITheme.make_label("FPS -- • -- ms", 10, Color("#a9c0d0"), HORIZONTAL_ALIGNMENT_LEFT)
+	_perf_lbl.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_perf_lbl.offset_left = 158.0
+	_perf_lbl.offset_right = 296.0
+	_perf_lbl.offset_top = 12.0
+	_perf_lbl.offset_bottom = 30.0
 	_perf_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_perf_lbl.visible = false
 	add_child(_perf_lbl)
@@ -238,26 +259,26 @@ func _build_radar_bg() -> void:
 	var rbg := PanelContainer.new()
 	_radar_bg_panel = rbg
 	rbg.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	rbg.offset_left = 14.0
+	rbg.offset_left = 12.0
 	rbg.offset_top = 12.0
-	rbg.offset_right = 156.0
-	rbg.offset_bottom = 154.0
+	rbg.offset_right = 148.0
+	rbg.offset_bottom = 148.0
 	rbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_lite_glass(rbg, UITheme.SO2_DARK_OPT, UITheme.SO2_ACCENT, 3, 1, 0)
+	UITheme.apply_lite_glass(rbg, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, 3, 1, 0)
 	add_child(rbg)
 
 	# Callout location pill right below radar
 	var cp := PanelContainer.new()
 	_callout_panel = cp
 	cp.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	cp.offset_left = 14.0
-	cp.offset_top = 158.0
-	cp.offset_right = 156.0
-	cp.offset_bottom = 184.0
+	cp.offset_left = 12.0
+	cp.offset_top = 150.0
+	cp.offset_right = 148.0
+	cp.offset_bottom = 172.0
 	cp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UITheme.apply_lite_glass(cp, UITheme.SO2_PANEL, UITheme.SO2_LINE, 2, 1, 2)
 	add_child(cp)
-	_callout_lbl = UITheme.make_label("ORTA (MID)", 11, UITheme.SO2_SILVER, HORIZONTAL_ALIGNMENT_CENTER)
+	_callout_lbl = UITheme.make_label("ORTA (MID)", 10, UITheme.SO2_SILVER, HORIZONTAL_ALIGNMENT_CENTER)
 	cp.add_child(_callout_lbl)
 
 func _make_top_icon_btn(icon_key: String, l: float, r: float, t: float, bt: float, cb: Callable) -> Button:
@@ -265,7 +286,7 @@ func _make_top_icon_btn(icon_key: String, l: float, r: float, t: float, bt: floa
 	b.icon = UITheme.load_icon(icon_key)
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.expand_icon = true
-	UITheme.style_button(b, UITheme.SO2_PANEL, UITheme.SO2_LINE, UITheme.SO2_CARD, 3, 12, UITheme.SO2_SILVER)
+	UITheme.style_button(b, UITheme.SO2_PANEL, UITheme.SO2_LINE, UITheme.SO2_CARD, 2, 12, UITheme.SO2_SILVER)
 	b.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	b.offset_left = l
 	b.offset_right = r
@@ -350,42 +371,42 @@ func _sync_modal_block() -> void:
 func _build_top_bar() -> void:
 	_top_bar = PanelContainer.new()
 	_top_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_top_bar.offset_left = -152.0
-	_top_bar.offset_right = 152.0
+	_top_bar.offset_left = -146.0
+	_top_bar.offset_right = 146.0
 	_top_bar.offset_top = 10.0
-	_top_bar.offset_bottom = 66.0
+	_top_bar.offset_bottom = 60.0
 	_top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_lite_glass(_top_bar, UITheme.SO2_PANEL, UITheme.SO2_LINE, 3, 1, 6)
+	UITheme.apply_lite_glass(_top_bar, UITheme.SO2_PANEL, UITheme.SO2_LINE, 3, 1, 5)
 	add_child(_top_bar)
 
 	var h := HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
-	h.add_theme_constant_override("separation", 12)
+	h.add_theme_constant_override("separation", 10)
 	_top_bar.add_child(h)
 
 	var a_box := PanelContainer.new()
-	a_box.custom_minimum_size = Vector2(56, 38)
+	a_box.custom_minimum_size = Vector2(52, 36)
 	a_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_lite_glass(a_box, Color(0.08, 0.14, 0.22, 0.72), Color(ALPHA_COL, 0.45), 2, 1, 2)
-	_score_a_lbl = UITheme.make_label("0", 25, ALPHA_COL, HORIZONTAL_ALIGNMENT_CENTER)
+	UITheme.apply_lite_glass(a_box, Color(0.06, 0.14, 0.21, 0.78), Color(ALPHA_COL, 0.50), 2, 1, 2)
+	_score_a_lbl = UITheme.make_label("0", 23, ALPHA_COL, HORIZONTAL_ALIGNMENT_CENTER)
 	a_box.add_child(_score_a_lbl)
 	h.add_child(a_box)
 
 	var mid := VBoxContainer.new()
 	mid.alignment = BoxContainer.ALIGNMENT_CENTER
 	mid.add_theme_constant_override("separation", 0)
-	_timer_lbl = UITheme.make_label("1:55", 20, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	_timer_lbl.custom_minimum_size = Vector2(108, 24)
+	_timer_lbl = UITheme.make_label("1:55", 19, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	_timer_lbl.custom_minimum_size = Vector2(100, 22)
 	mid.add_child(_timer_lbl)
-	_round_lbl = UITheme.make_label("RAUND 1", 10, UITheme.SO2_ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
+	_round_lbl = UITheme.make_label("RAUND 1", 9, UITheme.SO2_ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
 	mid.add_child(_round_lbl)
 	h.add_child(mid)
 
 	var b_box := PanelContainer.new()
-	b_box.custom_minimum_size = Vector2(56, 38)
+	b_box.custom_minimum_size = Vector2(52, 36)
 	b_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_lite_glass(b_box, Color(0.18, 0.14, 0.08, 0.72), Color(UITheme.SO2_GOLD, 0.45), 2, 1, 2)
-	_score_b_lbl = UITheme.make_label("0", 25, UITheme.SO2_GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	UITheme.apply_lite_glass(b_box, Color(0.18, 0.13, 0.06, 0.78), Color(UITheme.SO2_GOLD, 0.50), 2, 1, 2)
+	_score_b_lbl = UITheme.make_label("0", 23, UITheme.SO2_GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	b_box.add_child(_score_b_lbl)
 	h.add_child(b_box)
 
@@ -438,49 +459,50 @@ func _build_bottom_left() -> void:
 	var box := PanelContainer.new()
 	_bottom_left_panel = box
 	box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	box.offset_left = 18.0
-	box.offset_right = 278.0
-	box.offset_top = -92.0
-	box.offset_bottom = -14.0
+	box.offset_left = 14.0
+	box.offset_right = 234.0
+	box.offset_top = -66.0
+	box.offset_bottom = -12.0
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_lite_glass(box, UITheme.SO2_PANEL, UITheme.SO2_LINE, 3, 1, 10)
+	UITheme.apply_lite_glass(box, UITheme.SO2_PANEL, UITheme.SO2_LINE, 3, 1, 7)
 	add_child(box)
 
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
+	v.add_theme_constant_override("separation", 2)
 	box.add_child(v)
 
 	var row1 := HBoxContainer.new()
-	row1.add_theme_constant_override("separation", 10)
+	row1.add_theme_constant_override("separation", 8)
 	v.add_child(row1)
-	_hp_lbl = UITheme.make_label("100", 26, UITheme.GREEN)
-	_hp_lbl.custom_minimum_size = Vector2(48, 28)
+	_hp_lbl = UITheme.make_label("100", 24, UITheme.GREEN)
+	_hp_lbl.custom_minimum_size = Vector2(44, 22)
 	row1.add_child(_hp_lbl)
 	_hp_bar = _make_bar(UITheme.GREEN, 100.0)
+	_hp_bar.custom_minimum_size = Vector2(96, 6)
 	row1.add_child(_hp_bar)
 
 	var row2 := HBoxContainer.new()
-	row2.add_theme_constant_override("separation", 8)
+	row2.add_theme_constant_override("separation", 6)
 	v.add_child(row2)
-	_armor_lbl = UITheme.make_label("0", 12, ALPHA_COL)
-	_armor_lbl.custom_minimum_size = Vector2(106, 16)
+	_armor_lbl = UITheme.make_label("0", 11, ALPHA_COL)
+	_armor_lbl.custom_minimum_size = Vector2(98, 14)
 	row2.add_child(_armor_lbl)
 	_armor_bar = _make_bar(ALPHA_COL, 100.0)
-	_armor_bar.custom_minimum_size = Vector2(88, 6)
+	_armor_bar.custom_minimum_size = Vector2(72, 5)
 	row2.add_child(_armor_bar)
 
-	# Round tactical buy cash pill beside radar
+	# Round tactical buy cash pill stacked cleanly under radar & callout (frees claw-fire area)
 	var mp := PanelContainer.new()
 	_money_panel = mp
 	mp.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	mp.offset_left = 166.0
-	mp.offset_right = 274.0
-	mp.offset_top = 12.0
-	mp.offset_bottom = 48.0
+	mp.offset_left = 12.0
+	mp.offset_right = 148.0
+	mp.offset_top = 175.0
+	mp.offset_bottom = 201.0
 	mp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_lite_glass(mp, UITheme.SO2_DARK_OPT, UITheme.SO2_GOLD, 3, 1, 4)
+	UITheme.apply_lite_glass(mp, UITheme.SO2_DARK_OPT, UITheme.SO2_GOLD, 2, 1, 2)
 	add_child(mp)
-	_money_lbl = UITheme.make_label("$800", 17, UITheme.SO2_GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	_money_lbl = UITheme.make_label("$800", 14, UITheme.SO2_GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	mp.add_child(_money_lbl)
 
 func _make_bar(col: Color, max_v: float) -> ProgressBar:
@@ -490,9 +512,9 @@ func _make_bar(col: Color, max_v: float) -> ProgressBar:
 	pb.show_percentage = false
 	pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	pb.custom_minimum_size = Vector2(110, 7)
+	pb.custom_minimum_size = Vector2(110, 6)
 	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.0, 0.0, 0.0, 0.48)
+	bg.bg_color = Color(0.0, 0.0, 0.0, 0.52)
 	bg.set_corner_radius_all(2)
 	var fg := StyleBoxFlat.new()
 	fg.bg_color = col
@@ -505,46 +527,46 @@ func _build_bottom_right() -> void:
 	var panel := PanelContainer.new()
 	_bottom_right_panel = panel
 	panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	panel.offset_left = -246.0
-	panel.offset_right = -18.0
-	panel.offset_top = -92.0
-	panel.offset_bottom = -14.0
+	panel.offset_left = -228.0
+	panel.offset_right = -14.0
+	panel.offset_top = -66.0
+	panel.offset_bottom = -12.0
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_lite_glass(panel, UITheme.SO2_PANEL, UITheme.SO2_LINE, 3, 1, 10)
+	UITheme.apply_lite_glass(panel, UITheme.SO2_PANEL, UITheme.SO2_LINE, 3, 1, 7)
 	add_child(panel)
 
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 2)
+	v.add_theme_constant_override("separation", 0)
 	panel.add_child(v)
-	_wpn_name_lbl = UITheme.make_label("USP-S", 12, UITheme.SO2_ACCENT, HORIZONTAL_ALIGNMENT_RIGHT)
+	_wpn_name_lbl = UITheme.make_label("USP-S", 11, UITheme.SO2_ACCENT, HORIZONTAL_ALIGNMENT_RIGHT)
 	v.add_child(_wpn_name_lbl)
 	var ammo_row := HBoxContainer.new()
 	ammo_row.alignment = BoxContainer.ALIGNMENT_END
-	ammo_row.add_theme_constant_override("separation", 6)
+	ammo_row.add_theme_constant_override("separation", 5)
 	v.add_child(ammo_row)
-	_ammo_mag_lbl = UITheme.make_label("12", 30, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT)
-	_ammo_res_lbl = UITheme.make_label("/ 36", 15, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_RIGHT)
+	_ammo_mag_lbl = UITheme.make_label("12", 26, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT)
+	_ammo_res_lbl = UITheme.make_label("/ 36", 14, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_RIGHT)
 	ammo_row.add_child(_ammo_mag_lbl)
 	ammo_row.add_child(_ammo_res_lbl)
 
 	# Bottom-center weapon slot cards using child TextureRect (avoids 420x240 Button.icon inflation!)
 	_slot_strip = HBoxContainer.new()
 	_slot_strip.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_slot_strip.offset_left = -274.0
-	_slot_strip.offset_right = 274.0
-	_slot_strip.offset_top = -64.0
-	_slot_strip.offset_bottom = -14.0
+	_slot_strip.offset_left = -242.0
+	_slot_strip.offset_right = 242.0
+	_slot_strip.offset_top = -60.0
+	_slot_strip.offset_bottom = -12.0
 	_slot_strip.alignment = BoxContainer.ALIGNMENT_CENTER
-	_slot_strip.add_theme_constant_override("separation", 8)
+	_slot_strip.add_theme_constant_override("separation", 6)
 	add_child(_slot_strip)
 
 	var slot_num: Dictionary = {"primary": "1", "secondary": "2", "knife": "3"}
 	for slot in ["primary", "secondary", "knife"]:
 		var s_key: String = str(slot)
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(108, 50)
+		b.custom_minimum_size = Vector2(94, 48)
 		b.icon = null
-		UITheme.style_button(b, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, UITheme.SO2_CARD, 3, 11)
+		UITheme.style_button(b, UITheme.SO2_DARK_OPT, UITheme.SO2_LINE, UITheme.SO2_CARD, 2, 11)
 		b.pressed.connect(func():
 			if is_instance_valid(player):
 				if player.is_holding_grenade():
@@ -557,8 +579,8 @@ func _build_bottom_right() -> void:
 
 		var tr := TextureRect.new()
 		tr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		tr.offset_left = 6.0
-		tr.offset_right = -6.0
+		tr.offset_left = 5.0
+		tr.offset_right = -5.0
 		tr.offset_top = 4.0
 		tr.offset_bottom = -4.0
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -566,12 +588,12 @@ func _build_bottom_right() -> void:
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(tr)
 
-		var num_lbl: Label = UITheme.make_label(str(slot_num[s_key]), 10, UITheme.SO2_ACCENT)
+		var num_lbl: Label = UITheme.make_label(str(slot_num[s_key]), 9, UITheme.SO2_ACCENT)
 		num_lbl.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		num_lbl.offset_left = 5.0
 		num_lbl.offset_top = 2.0
 		num_lbl.offset_right = 18.0
-		num_lbl.offset_bottom = 16.0
+		num_lbl.offset_bottom = 14.0
 		num_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(num_lbl)
 
@@ -580,10 +602,10 @@ func _build_bottom_right() -> void:
 		_slot_texs[s_key] = tr
 
 	_drop_btn = Button.new()
-	_drop_btn.custom_minimum_size = Vector2(64, 50)
+	_drop_btn.custom_minimum_size = Vector2(54, 48)
 	_drop_btn.text = "BIRAK"
 	_drop_btn.visible = false
-	UITheme.style_button(_drop_btn, Color(0.24, 0.11, 0.10, 0.80), Color(1.0, 0.56, 0.24, 0.72), Color(0.34, 0.15, 0.12, 0.94), 3, 12, Color("#ffd4a8"))
+	UITheme.style_button(_drop_btn, Color(0.24, 0.11, 0.10, 0.84), Color(1.0, 0.56, 0.24, 0.72), Color(0.34, 0.15, 0.12, 0.94), 2, 11, Color("#ffd4a8"))
 	_drop_btn.pressed.connect(func():
 		if is_instance_valid(player):
 			player.drop_primary_weapon()
@@ -591,11 +613,11 @@ func _build_bottom_right() -> void:
 	_slot_strip.add_child(_drop_btn)
 
 	_nade_btn = Button.new()
-	_nade_btn.custom_minimum_size = Vector2(74, 50)
+	_nade_btn.custom_minimum_size = Vector2(68, 48)
 	_nade_btn.expand_icon = true
 	_nade_btn.text = "1"
 	_nade_btn.visible = false
-	UITheme.style_button(_nade_btn, Color(0.08, 0.17, 0.14, 0.80), UITheme.GREEN, Color(0.12, 0.28, 0.20, 0.94), 3, 13, UITheme.GREEN)
+	UITheme.style_button(_nade_btn, Color(0.08, 0.17, 0.14, 0.84), UITheme.GREEN, Color(0.12, 0.28, 0.20, 0.94), 2, 12, UITheme.GREEN)
 	_nade_btn.pressed.connect(func():
 		if is_instance_valid(player):
 			player.cycle_grenade()
@@ -632,24 +654,25 @@ func _build_killfeed() -> void:
 	_killfeed_box = VBoxContainer.new()
 	_killfeed_box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_killfeed_box.offset_left = -356.0
-	_killfeed_box.offset_right = -14.0
-	_killfeed_box.offset_top = 64.0
-	_killfeed_box.offset_bottom = 248.0
+	_killfeed_box.offset_right = -12.0
+	_killfeed_box.offset_top = 56.0
+	_killfeed_box.offset_bottom = 240.0
 	_killfeed_box.add_theme_constant_override("separation", 5)
 	_killfeed_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_killfeed_box)
 
 func _build_radio_ui() -> void:
 	_radio_btn = Button.new()
-	_radio_btn.text = "TELSİZ"
 	_radio_btn.icon = UITheme.load_icon("radio")
+	_radio_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_radio_btn.expand_icon = true
-	UITheme.style_button(_radio_btn, UITheme.SO2_DARK_OPT, UITheme.SO2_ACCENT, UITheme.SO2_CARD, 3, 12, UITheme.SO2_SILVER)
-	_radio_btn.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_radio_btn.offset_left = 166.0
-	_radio_btn.offset_right = 274.0
-	_radio_btn.offset_top = 56.0
-	_radio_btn.offset_bottom = 92.0
+	_radio_btn.tooltip_text = "TELSİZ"
+	UITheme.style_button(_radio_btn, UITheme.SO2_PANEL, UITheme.SO2_LINE, UITheme.SO2_CARD, 2, 12, UITheme.SO2_SILVER)
+	_radio_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_radio_btn.offset_left = -138.0
+	_radio_btn.offset_right = -100.0
+	_radio_btn.offset_top = 12.0
+	_radio_btn.offset_bottom = 48.0
 	_radio_btn.pressed.connect(func():
 		if is_instance_valid(_radio_panel):
 			_radio_panel.visible = not _radio_panel.visible
@@ -659,11 +682,11 @@ func _build_radio_ui() -> void:
 	add_child(_radio_btn)
 
 	_radio_panel = PanelContainer.new()
-	_radio_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_radio_panel.offset_left = 166.0
-	_radio_panel.offset_right = 312.0
-	_radio_panel.offset_top = 98.0
-	_radio_panel.offset_bottom = 226.0
+	_radio_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_radio_panel.offset_left = -186.0
+	_radio_panel.offset_right = -12.0
+	_radio_panel.offset_top = 54.0
+	_radio_panel.offset_bottom = 176.0
 	_radio_panel.visible = false
 	_radio_panel.z_index = 25
 	UITheme.apply_lite_glass(_radio_panel, UITheme.SO2_PANEL, UITheme.SO2_ACCENT, 3, 1, 8)
@@ -855,14 +878,14 @@ func _build_banner() -> void:
 
 func _build_defuse_ui() -> void:
 	_defuse_panel = PanelContainer.new()
-	_defuse_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_defuse_panel.offset_left = -150.0
-	_defuse_panel.offset_right = 150.0
-	_defuse_panel.offset_top = 56.0
-	_defuse_panel.offset_bottom = 114.0
+	_defuse_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_defuse_panel.offset_left = -165.0
+	_defuse_panel.offset_right = 165.0
+	_defuse_panel.offset_top = -186.0
+	_defuse_panel.offset_bottom = -134.0
 	_defuse_panel.visible = false
 	_defuse_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UITheme.apply_lite_glass(_defuse_panel, UITheme.SO2_PANEL, ALPHA_COL, 3, 1, 10)
+	UITheme.apply_lite_glass(_defuse_panel, UITheme.SO2_PANEL, ALPHA_COL, 3, 1, 8)
 	add_child(_defuse_panel)
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -871,7 +894,7 @@ func _build_defuse_ui() -> void:
 	_defuse_lbl = UITheme.make_label("BOMBA İMHA EDİLİYOR...", 13, ALPHA_COL, HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(_defuse_lbl)
 	_defuse_bar = _make_bar(ALPHA_COL, 1.0)
-	_defuse_bar.custom_minimum_size = Vector2(248, 9)
+	_defuse_bar.custom_minimum_size = Vector2(260, 8)
 	v.add_child(_defuse_bar)
 
 func _build_buy_panel() -> void:
@@ -881,17 +904,16 @@ func _build_buy_panel() -> void:
 	_buy_overlay.z_index = 40
 	add_child(_buy_overlay)
 
-	var blur_bg: ColorRect = UITheme.make_fullscreen_blur(Color(0.05, 0.06, 0.12, 0.72), 1.7)
+	var blur_bg: ColorRect = UITheme.make_fullscreen_blur(Color(0.03, 0.04, 0.07, 0.78), 1.7)
 	_buy_overlay.add_child(blur_bg)
 
 	_buy_panel = PanelContainer.new()
 	_buy_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_buy_panel.offset_left = -460.0
-	_buy_panel.offset_right = 460.0
-	_buy_panel.offset_top = -276.0
-	_buy_panel.offset_bottom = 276.0
-	UITheme.apply_lite_glass(_buy_panel, UITheme.SO2_PANEL, UITheme.SO2_LINE, 3, 1, 16)
-	UITheme.add_panel_grain(_buy_panel, 0.06)
+	_buy_panel.offset_left = -480.0
+	_buy_panel.offset_right = 480.0
+	_buy_panel.offset_top = -280.0
+	_buy_panel.offset_bottom = 280.0
+	UITheme.apply_lite_glass(_buy_panel, UITheme.SO2_PANEL, UITheme.SO2_LINE, 4, 1, 16)
 	_buy_overlay.add_child(_buy_panel)
 
 	var v := VBoxContainer.new()
@@ -1573,7 +1595,14 @@ func _on_hud_updated(st: Dictionary) -> void:
 	if is_instance_valid(_buy_money_lbl):
 		_buy_money_lbl.text = "$%d" % _cur_money
 	var can_buy_now_flag: bool = bool(st["can_buy"])
-	_buy_btn.visible = can_buy_now_flag
+	var is_spec_now: bool = is_instance_valid(player) and player._spectating
+	if is_instance_valid(_buy_btn):
+		_buy_btn.text = "SATIN AL  •  $%d" % _cur_money
+		_buy_btn.visible = can_buy_now_flag
+	if is_instance_valid(_quick_buy_btn):
+		_quick_buy_btn.visible = can_buy_now_flag and (md != "training")
+	if is_instance_valid(_buy_prompt_bar):
+		_buy_prompt_bar.visible = can_buy_now_flag and not is_spec_now
 	if not can_buy_now_flag and is_instance_valid(_buy_overlay) and _buy_overlay.visible:
 		_close_buy()
 	_alive_a = st["a_alive"]
@@ -1975,6 +2004,17 @@ func _process(delta: float) -> void:
 			_bottom_right_panel.visible = not spectating
 		if is_instance_valid(_slot_strip):
 			_slot_strip.visible = not spectating
+		if is_instance_valid(_buy_prompt_bar):
+			var can_b_vis: bool = is_instance_valid(mm) and mm.can_buy_now()
+			_buy_prompt_bar.visible = can_b_vis and not spectating and not _end_overlay.visible
+			if _buy_prompt_bar.visible and is_instance_valid(_buy_btn):
+				var sb_buy: StyleBoxFlat = _buy_btn.get_theme_stylebox("normal") as StyleBoxFlat
+				if sb_buy != null:
+					if mm.state == "BUY":
+						var bp: float = 0.65 + 0.35 * sin(Time.get_ticks_msec() * 0.008)
+						sb_buy.border_color = Color(UITheme.SO2_GOLD.r, UITheme.SO2_GOLD.g, UITheme.SO2_GOLD.b, bp)
+					else:
+						sb_buy.border_color = UITheme.SO2_GOLD
 		if is_instance_valid(_radio_btn):
 			_radio_btn.visible = not spectating and not _end_overlay.visible
 		if spectating and is_instance_valid(_radio_panel) and _radio_panel.visible:
@@ -2094,16 +2134,16 @@ func _draw() -> void:
 		_draw_dmg_popups()
 
 	if hud_vis >= 1:
-		_draw_radar(Rect2(16, 14, 138, 138))
+		_draw_radar(Rect2(14, 14, 132, 132))
 
-	# Alive team pips flanking widened 304px top scorebar
+	# Alive team pips flanking slim 292px top scorebar
 	if hud_vis >= 1:
 		for i in range(_alive_a.size()):
-			var px: float = center.x - 174.0 - float(i) * 15.0
-			draw_rect(Rect2(px, 31, 10, 14), ALPHA_COL if bool(_alive_a[i]) else Color(0.24, 0.28, 0.36, 0.42))
+			var px: float = center.x - 166.0 - float(i) * 14.0
+			draw_rect(Rect2(px, 27, 8, 14), ALPHA_COL if bool(_alive_a[i]) else Color(0.24, 0.28, 0.36, 0.42))
 		for i in range(_alive_b.size()):
-			var px: float = center.x + 164.0 + float(i) * 15.0
-			draw_rect(Rect2(px, 31, 10, 14), UITheme.SO2_GOLD if bool(_alive_b[i]) else Color(0.30, 0.27, 0.24, 0.42))
+			var px: float = center.x + 158.0 + float(i) * 14.0
+			draw_rect(Rect2(px, 27, 8, 14), UITheme.SO2_GOLD if bool(_alive_b[i]) else Color(0.30, 0.27, 0.24, 0.42))
 
 func _build_radar_static_cache() -> void:
 	_radar_static_texture = null

@@ -2,7 +2,8 @@
 
 Godot 4.5.1 (GL Compatibility) ile Android için geliştirilmiş, çevrimdışı çalışan **CS2 / Standoff 2** tarzı taktiksel 3D FPS oyunu.
 
-## Öne Çıkan Özellikler (`v0.25.0`)
+## Öne Çıkan Özellikler (`v0.26.0`)
+- **Yeni Taktik Hangar Lobisi, Ayarlar Stüdyosu & Merkezî Satın Alma:** Karanlık beton/çelik hangar sahnesi, takım renkli ışıklı platformda 3D operatör, 5 modlu hızlı geçiş şeridi, 5 sekmeli / 2 sütunlu ayar stüdyosu (canlı harita arka planlı nişangah önizlemesi ve hazır profiller) ve alt merkeze alınan pratik `SATIN AL` / `HIZLI SET` tuşları.
 - **5 Kullanıcı Sağlanan 3D Harita (Mod Kategorili):**
   - **5v5 Rekabetçi:** `Sandstone` *(varsayılan — düzeltilmiş CT/T doğuşları)*, `Sakura`.
   - **2v2 Yoldaş (Tek Bölge):** `Dust II Short`, `Stornig`.

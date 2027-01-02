@@ -14,10 +14,26 @@ func _ready() -> void:
 func _build_ui() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var background := ColorRect.new()
-	background.color = Color("#080e16")
+	background.color = Color("#080c13")
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(background)
+
+	var map_id_bg: String = str(ProfileData.selected_map) if is_instance_valid(ProfileData) else "sandstone"
+	if map_id_bg.is_empty():
+		map_id_bg = "sandstone"
+	var map_img_path: String = "res://assets/ui/map_%s.jpg" % map_id_bg
+	if ResourceLoader.exists(map_img_path):
+		var map_bg := TextureRect.new()
+		map_bg.texture = ResourceLoader.load(map_img_path) as Texture2D
+		map_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		map_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		map_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		map_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		map_bg.modulate = Color(0.82, 0.88, 0.96, 0.62)
+		add_child(map_bg)
+
+	add_child(UITheme.make_gradient_scrim(Color(0.03, 0.04, 0.07, 0.56), Color(0.03, 0.04, 0.07, 0.94)))
 
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -25,52 +41,38 @@ func _build_ui() -> void:
 	add_child(center)
 
 	var content := VBoxContainer.new()
-	content.custom_minimum_size = Vector2(380.0, 0.0)
-	content.add_theme_constant_override("separation", 13)
+	content.custom_minimum_size = Vector2(420.0, 0.0)
+	content.add_theme_constant_override("separation", 12)
 	content.alignment = BoxContainer.ALIGNMENT_CENTER
 	center.add_child(content)
 
 	var mark := TextureRect.new()
 	mark.texture = load("res://assets/icons/brand_mark.svg") as Texture2D
-	mark.custom_minimum_size = Vector2(92.0, 92.0)
+	mark.custom_minimum_size = Vector2(82.0, 82.0)
 	mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	mark.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	content.add_child(mark)
 
-	var title := Label.new()
-	title.text = "STRIKE FLAME"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 34)
-	title.add_theme_color_override("font_color", Color("#f4f7fb"))
+	var title: Label = UITheme.make_label("STRIKE FLAME", 38, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, true)
 	content.add_child(title)
 
-	var tagline := Label.new()
-	tagline.text = "TAKTİKSEL FPS"
-	tagline.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	tagline.add_theme_font_size_override("font_size", 12)
-	tagline.add_theme_color_override("font_color", Color("#3cd3e6"))
+	var tagline: Label = UITheme.make_label("TAKTİKSEL FPS", 12, UITheme.SO2_ACCENT, HORIZONTAL_ALIGNMENT_CENTER, true)
 	content.add_child(tagline)
 
-	var map_label := Label.new()
-	map_label.text = str(ProfileData.selected_map).to_upper()
-	map_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	map_label.add_theme_font_size_override("font_size", 17)
-	map_label.add_theme_color_override("font_color", Color("#c7d3df"))
+	var map_label: Label = UITheme.make_label(map_id_bg.replace("_", " ").to_upper(), 20, UITheme.SO2_SILVER, HORIZONTAL_ALIGNMENT_CENTER, true)
 	content.add_child(map_label)
 
-	_status_label = Label.new()
-	_status_label.text = "HARİTA DOSYALARI YÜKLENİYOR..."
-	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_status_label.add_theme_font_size_override("font_size", 13)
-	_status_label.add_theme_color_override("font_color", Color("#8fa6b8"))
+	_status_label = UITheme.make_label("HARİTA DOSYALARI YÜKLENİYOR...", 13, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_CENTER, false)
 	content.add_child(_status_label)
 
 	_progress_bar = ProgressBar.new()
-	_progress_bar.custom_minimum_size = Vector2(340.0, 10.0)
+	_progress_bar.custom_minimum_size = Vector2(360.0, 8.0)
 	_progress_bar.show_percentage = false
 	_progress_bar.value = 0.0
 	_progress_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_progress_bar.add_theme_stylebox_override("background", UITheme.panel(Color(0.08, 0.10, 0.14, 0.88), UITheme.SO2_LINE, 2, 1, 0))
+	_progress_bar.add_theme_stylebox_override("fill", UITheme.panel(UITheme.SO2_ACCENT, Color(0, 0, 0, 0), 2, 0, 0))
 	content.add_child(_progress_bar)
 
 func _load_match() -> void:

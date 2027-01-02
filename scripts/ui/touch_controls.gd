@@ -38,7 +38,7 @@ const BTN_DEFS := {
 	"crouch": {"pos": Vector2(0.70, 0.80), "r": 0.060, "icon": "crouch", "accent": Color("#e8f2fa")},
 	"reload": {"pos": Vector2(0.78, 0.32), "r": 0.058, "icon": "reload", "accent": Color("#e8f2fa")},
 	"grenade": {"pos": Vector2(0.65, 0.39), "r": 0.055, "icon": "grenade", "accent": Color("#3de89a")},
-	"inspect": {"pos": Vector2(0.58, 0.82), "r": 0.048, "icon": "inspect", "accent": Color("#a9c0d0")},
+	"inspect": {"pos": Vector2(0.31, 0.78), "r": 0.048, "icon": "inspect", "accent": Color("#a9c0d0")},
 	"use": {"pos": Vector2(0.58, 0.61), "r": 0.064, "icon": "use", "accent": Color("#ffab38")},
 	"quick_switch": {"pos": Vector2(0.65, 0.50), "r": 0.052, "icon": "switch_wpn", "accent": Color("#3cd3e6")},
 	"knife": {"pos": Vector2(0.60, 0.72), "r": 0.052, "icon": "w_knife", "accent": Color("#ffcf56")},
@@ -245,10 +245,10 @@ func _on_touch_down(idx: int, pos: Vector2) -> void:
 	if _is_over_hud_button(pos):
 		return
 	var vp: Vector2 = get_viewport_rect().size
-	# Ignore touches inside top-right HUD button strip or bottom-center weapon/grenade strip
-	if pos.y < 64.0 and pos.x > vp.x - 270.0:
+	# Ignore touches inside top-right micro-toolbar or bottom-center weapon/grenade strip
+	if pos.y < 54.0 and pos.x > vp.x - 148.0:
 		return
-	if pos.y > vp.y - 72.0 and pos.x > vp.x * 0.5 - 245.0 and pos.x < vp.x * 0.5 + 245.0:
+	if pos.y > vp.y - 64.0 and pos.x > vp.x * 0.5 - 246.0 and pos.x < vp.x * 0.5 + 246.0:
 		return
 
 	var sr: Rect2 = SAFE.get_rect(vp)
@@ -476,7 +476,7 @@ func _draw() -> void:
 	# Sleek Standoff 2 slate-indigo glassmorphic movement joystick
 	var j_center: Vector2 = _joy_origin if _joy_touch != -1 else _btn_center("joy", sr)
 	var j_rad: float = _btn_rad("joy", sr)
-	draw_circle(j_center, j_rad, Color(0.065, 0.078, 0.138, 0.34 * j_op))
+	draw_circle(j_center, j_rad, Color(0.048, 0.058, 0.082, 0.38 * j_op))
 	draw_arc(j_center, j_rad, 0.0, TAU, 48, Color(UITheme.SO2_ACCENT, 0.42 * j_op), 2.2)
 	draw_arc(j_center, j_rad - 2.0, -PI * 0.85, -PI * 0.15, 24, Color(1.0, 1.0, 1.0, 0.28 * j_op), 1.6)
 	var thumb: Vector2 = j_center + _joy_vec * j_rad
@@ -521,13 +521,13 @@ func _draw() -> void:
 			accent = Color("#3de89a")
 		elif holding_nade and key == "aim":
 			accent = Color("#ffcf56")
-		var bg_a: float = (0.64 if active else (0.42 if is_fire else 0.34)) * op
+		var bg_a: float = (0.64 if active else (0.44 if is_fire else 0.36)) * op
 		# Pulsing beacon halo around active C4 KUR / İMHA / AL button
 		if key == "use":
 			draw_arc(c, r + 5.0 + pulse_u * 6.0, 0.0, TAU, 36, Color(accent, (1.0 - pulse_u) * 0.65 * op), 2.5)
 		# Soft outer shadow ring for depth
 		draw_circle(c, r + 2.5, Color(0.0, 0.0, 0.0, 0.24 * op))
-		draw_circle(c, r, Color(0.14, 0.20, 0.34, 0.64 * op) if (key == "aim" and ads_on) else (Color(0.10, 0.26, 0.20, 0.62 * op) if (key == "grenade" and holding_nade) else Color(0.075, 0.088, 0.152, bg_a)))
+		draw_circle(c, r, Color(0.08, 0.16, 0.24, 0.66 * op) if (key == "aim" and ads_on) else (Color(0.08, 0.22, 0.17, 0.64 * op) if (key == "grenade" and holding_nade) else Color(0.048, 0.058, 0.082, bg_a)))
 		# Top specular glass crescent highlight
 		draw_arc(c, r - 2.0, -PI * 0.84, -PI * 0.16, 22, Color(1.0, 1.0, 1.0, (0.34 if not active else 0.58) * op), 1.8)
 		draw_arc(c, r, 0.0, TAU, 40, Color(accent, (0.96 if (active or is_fire or key == "use") else 0.44) * op), 2.8 if (active or is_fire or key == "use") else 1.8)

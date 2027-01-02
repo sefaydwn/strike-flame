@@ -1949,6 +1949,67 @@ func _run() -> void:
 	util_p.queue_free()
 	await process_frame
 
+	# v0.26.0: Tactical UI overhaul (obsidian theme, home mode strip, 5-tab settings, centered buy bar)
+	var uit_scr: GDScript = load("res://scripts/ui/ui_theme.gd") as GDScript
+	_check(uit_scr.call("get_slider_grabber", false) != null and uit_scr.call("get_slider_grabber", true) != null, "UITheme generates normal and highlighted slider grabbers")
+	var mm_scr_26: GDScript = load("res://scripts/ui/main_menu.gd") as GDScript
+	var mm_consts: Dictionary = mm_scr_26.get_script_constant_map()
+	_check(float(mm_consts.get("SIDEBAR_W", 999.0)) <= 80.0, "MainMenu sidebar width <= 80px")
+	var menu_ps26: PackedScene = ResourceLoader.load("res://scenes/main_menu.tscn") as PackedScene
+	if menu_ps26 != null:
+		var m26: Node = menu_ps26.instantiate()
+		root.add_child(m26)
+		await process_frame
+		var h_modes: Dictionary = m26.get("_home_mode_btns") as Dictionary
+		var s_tabs: Dictionary = m26.get("_set_main_btns") as Dictionary
+		_check(h_modes.size() == 5 and h_modes.has("5v5") and h_modes.has("2v2") and h_modes.has("tdm") and h_modes.has("arms_race") and h_modes.has("training"), "Home lobby exposes all 5 instant mode buttons")
+		_check(s_tabs.size() == 5 and s_tabs.has("game") and s_tabs.has("video") and s_tabs.has("controls") and s_tabs.has("crosshair") and s_tabs.has("audio"), "Settings studio exposes 5 top-level tabs")
+		_check(m26.get("_stage_rim_mat") != null, "3D hangar stage builds emissive rim material")
+		m26.queue_free()
+		await process_frame
+
+	var hud26: Control = (load("res://scripts/ui/hud_controller.gd") as GDScript).new() as Control
+	var mm26_m: Node = (load("res://scripts/gameplay/match_manager.gd") as GDScript).new() as Node
+	var pl26: Node3D = (load("res://scripts/player/player_controller.gd") as GDScript).new() as Node3D
+	var pm26: Control = (load("res://scripts/ui/pause_menu.gd") as GDScript).new() as Control
+	root.add_child(mm26_m)
+	root.add_child(pl26)
+	root.add_child(hud26)
+	root.add_child(pm26)
+	pl26.set("team", 0)
+	pl26.set("health", 100)
+	pl26.set("_spectating", false)
+	mm26_m.set("mode", "5v5")
+	mm26_m.set("state", "BUY")
+	mm26_m.set("attacking_team", 1)
+	mm26_m.set("player", pl26)
+	mm26_m.set("stats", {"SEN": {"team": 0, "kills": 0, "deaths": 0, "hs": 0, "assists": 0, "mvp": 0}, "KOBRA": {"team": 1, "kills": 0, "deaths": 0, "hs": 0, "assists": 0, "mvp": 0}})
+	hud26.call("bind_match", mm26_m, pl26, pm26)
+	var bp26: HBoxContainer = hud26.get("_buy_prompt_bar") as HBoxContainer
+	var bb26: Button = hud26.get("_buy_btn") as Button
+	var qb26: Button = hud26.get("_quick_buy_btn") as Button
+	_check(is_instance_valid(bp26) and is_equal_approx(bp26.anchor_left, 0.5) and is_equal_approx(bp26.anchor_top, 1.0), "Buy prompt bar is anchored bottom-center")
+	_check(is_instance_valid(bb26) and is_instance_valid(qb26), "Buy prompt bar exposes SATIN AL and HIZLI SET buttons")
+	mm26_m.call("_emit_hud")
+	_check(bp26.visible and bb26.visible and qb26.visible, "Buy prompt buttons visible in BUY phase")
+	mm26_m.set("state", "LIVE")
+	mm26_m.call("_emit_hud")
+	_check(not bp26.visible and not bb26.visible and not qb26.visible, "Buy prompt buttons hide when buy phase closes")
+	var slot_btns26: Dictionary = hud26.get("_slot_btns") as Dictionary
+	var max_h26: float = 0.0
+	for sk26 in slot_btns26:
+		var sb26: Button = slot_btns26[sk26] as Button
+		if sb26 != null:
+			max_h26 = maxf(max_h26, sb26.get_combined_minimum_size().y)
+	_check(max_h26 > 0.0 and max_h26 <= 64.0, "Compacted HUD slot strip min height <= 64px (got %.1f)" % max_h26)
+	var ins_pos: Vector2 = ((load("res://scripts/ui/touch_controls.gd") as GDScript).call("get_default_norm_pos", "inspect")) as Vector2
+	_check(ins_pos.x < 0.40, "TouchControls inspect button stays clear of bottom-center Buy bar (x=%.2f)" % ins_pos.x)
+	hud26.queue_free()
+	pm26.queue_free()
+	pl26.queue_free()
+	mm26_m.queue_free()
+	await process_frame
+
 	_done = true
 	if _fails > 0:
 		push_error("Smoke tests finished with %d failure(s) out of %d checks." % [_fails, _checks])

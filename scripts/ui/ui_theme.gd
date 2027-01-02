@@ -2,10 +2,10 @@ extends RefCounted
 class_name UITheme
 ## Unified CS2 Panorama / Standoff 2 frosted-glass dark tactical design system.
 
-const BG_GLASS := Color(0.048, 0.072, 0.105, 0.52)
-const BG_PANEL := Color(0.045, 0.068, 0.098, 0.72)
-const BG_CARD := Color(0.095, 0.135, 0.185, 0.58)
-const BORDER_GLASS := Color(0.84, 0.93, 1.0, 0.22)
+const BG_GLASS := Color(0.043, 0.055, 0.078, 0.72)
+const BG_PANEL := Color(0.051, 0.067, 0.094, 0.88)
+const BG_CARD := Color(0.094, 0.118, 0.161, 0.84)
+const BORDER_GLASS := Color(0.84, 0.90, 0.98, 0.14)
 const CYAN := Color("#3cd3e6")
 const AMBER := Color("#ffab38")
 const GREEN := Color("#3de89a")
@@ -14,16 +14,17 @@ const TEXT_HI := Color("#f3f8fc")
 const TEXT_MID := Color("#a8bccd")
 const TEXT_DIM := Color("#6a8093")
 
-# Standoff 2-inspired slate-indigo frosted glass palette (original branding)
-const SO2_SIDEBAR := Color(0.086, 0.098, 0.165, 0.68)
-const SO2_PANEL := Color(0.114, 0.129, 0.212, 0.72)
-const SO2_CARD := Color(0.157, 0.173, 0.268, 0.74)
-const SO2_ACCENT := Color("#8da4d0")
-const SO2_DARK_OPT := Color(0.068, 0.078, 0.128, 0.88)
-const SO2_GREEN_CTA := Color("#299e44")
-const SO2_GOLD := Color("#e9be56")
-const SO2_SILVER := Color("#c6d1e0")
-const SO2_LINE := Color(0.76, 0.84, 1.0, 0.14)
+# Obsidian-Graphite Tactical palette (CS2 Panorama × Standoff 2 2025 feel)
+const SO2_SIDEBAR := Color(0.043, 0.054, 0.076, 0.92)
+const SO2_PANEL := Color(0.064, 0.080, 0.110, 0.88)
+const SO2_CARD := Color(0.102, 0.126, 0.172, 0.90)
+const SO2_ACCENT := Color("#5ec8e5")
+const SO2_DARK_OPT := Color(0.042, 0.052, 0.074, 0.94)
+const SO2_GREEN_CTA := Color("#23a84c")
+const SO2_GOLD := Color("#f0b849")
+const SO2_SILVER := Color("#d4dde9")
+const SO2_LINE := Color(0.80, 0.88, 0.98, 0.11)
+const TACTICAL_ORANGE := Color("#f07828")
 
 const BLUR_SHADER_PATH := "res://assets/shaders/frosted_glass.gdshader"
 const FONT_BOLD_PATH := "res://assets/fonts/condensed_bold.ttf"
@@ -167,14 +168,14 @@ static func make_label(text: String, size: int = 16, color: Color = TEXT_HI, ali
 static func style_so2_tab(btn: Button, active: bool, font_size: int = 15) -> void:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.0, 0.0, 0.0, 0.0)
-	sb.border_width_bottom = 3 if active else 0
-	sb.border_color = Color.WHITE if active else Color(0, 0, 0, 0)
+	sb.border_width_bottom = 2 if active else 0
+	sb.border_color = SO2_ACCENT if active else Color(0, 0, 0, 0)
 	sb.content_margin_left = 14.0
 	sb.content_margin_right = 14.0
 	sb.content_margin_top = 8.0
 	sb.content_margin_bottom = 8.0
 	var hov := sb.duplicate() as StyleBoxFlat
-	hov.bg_color = Color(1.0, 1.0, 1.0, 0.06)
+	hov.bg_color = Color(1.0, 1.0, 1.0, 0.05)
 	btn.add_theme_stylebox_override("normal", sb)
 	btn.add_theme_stylebox_override("hover", hov)
 	btn.add_theme_stylebox_override("pressed", hov)
@@ -183,15 +184,15 @@ static func style_so2_tab(btn: Button, active: bool, font_size: int = 15) -> voi
 	if fb != null:
 		btn.add_theme_font_override("font", fb)
 	btn.add_theme_font_size_override("font_size", font_size)
-	btn.add_theme_color_override("font_color", Color.WHITE if active else Color("#a7b3cc"))
+	btn.add_theme_color_override("font_color", Color.WHITE if active else Color("#8a9bb0"))
 	btn.add_theme_color_override("font_hover_color", Color.WHITE)
 	btn.focus_mode = Control.FOCUS_NONE
 
 static func style_so2_segment(btn: Button, active: bool, font_size: int = 13) -> void:
 	var bg: Color = SO2_ACCENT if active else SO2_DARK_OPT
-	var bcol: Color = Color(0.86, 0.92, 1.0, 0.55) if active else SO2_LINE
-	var norm := panel(bg, bcol, 2, 1, 8)
-	var hov := panel(bg.lightened(0.10), Color.WHITE, 2, 1, 8)
+	var bcol: Color = SO2_ACCENT.lightened(0.28) if active else SO2_LINE
+	var norm := panel(bg, bcol, 2, 1, 7)
+	var hov := panel(bg.lightened(0.10), Color(0.88, 0.96, 1.0, 0.85), 2, 1, 7)
 	btn.add_theme_stylebox_override("normal", norm)
 	btn.add_theme_stylebox_override("hover", hov)
 	btn.add_theme_stylebox_override("pressed", hov)
@@ -199,9 +200,131 @@ static func style_so2_segment(btn: Button, active: bool, font_size: int = 13) ->
 	if fb != null:
 		btn.add_theme_font_override("font", fb)
 	btn.add_theme_font_size_override("font_size", font_size)
-	btn.add_theme_color_override("font_color", Color("#111524") if active else TEXT_HI)
-	btn.add_theme_color_override("font_hover_color", Color("#0b0e18") if active else Color.WHITE)
+	btn.add_theme_color_override("font_color", Color("#090d14") if active else Color("#98a9be"))
+	btn.add_theme_color_override("font_hover_color", Color("#05080d") if active else Color.WHITE)
 	btn.focus_mode = Control.FOCUS_NONE
+
+static var _slider_grabber: Texture2D = null
+static var _slider_grabber_hl: Texture2D = null
+static var _slider_track_bg: StyleBoxFlat = null
+static var _slider_track_fill: StyleBoxFlat = null
+
+static func get_slider_grabber(highlight: bool = false) -> Texture2D:
+	if highlight and _slider_grabber_hl != null:
+		return _slider_grabber_hl
+	if not highlight and _slider_grabber != null:
+		return _slider_grabber
+	var sz: int = 18
+	var img: Image = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	var center: Vector2 = Vector2(float(sz - 1) * 0.5, float(sz - 1) * 0.5)
+	var ring_col: Color = SO2_ACCENT if highlight else Color(0.70, 0.82, 0.94, 0.92)
+	var rim_col: Color = Color(0.03, 0.05, 0.08, 0.95)
+	var core_col: Color = Color.WHITE if highlight else Color(0.95, 0.98, 1.0, 0.98)
+	for y in range(sz):
+		for x in range(sz):
+			var d: float = Vector2(float(x), float(y)).distance_to(center)
+			var col: Color = Color(0.0, 0.0, 0.0, 0.0)
+			if d <= 8.5:
+				var outer_a: float = clampf(8.5 - d, 0.0, 1.0)
+				if d <= 4.3:
+					col = core_col
+				elif d <= 6.8:
+					var t: float = clampf((d - 4.3) / 0.8, 0.0, 1.0)
+					col = core_col.lerp(ring_col, t)
+				else:
+					var t2: float = clampf((d - 6.8) / 0.8, 0.0, 1.0)
+					col = ring_col.lerp(rim_col, t2)
+				col.a *= outer_a
+			img.set_pixel(x, y, col)
+	var tex: ImageTexture = ImageTexture.create_from_image(img)
+	if highlight:
+		_slider_grabber_hl = tex
+	else:
+		_slider_grabber = tex
+	return tex
+
+static func style_slider(slider: HSlider) -> void:
+	if _slider_track_bg == null:
+		_slider_track_bg = StyleBoxFlat.new()
+		_slider_track_bg.bg_color = Color(0.14, 0.18, 0.25, 0.95)
+		_slider_track_bg.set_corner_radius_all(3)
+		_slider_track_bg.content_margin_top = 3.0
+		_slider_track_bg.content_margin_bottom = 3.0
+	if _slider_track_fill == null:
+		_slider_track_fill = StyleBoxFlat.new()
+		_slider_track_fill.bg_color = SO2_ACCENT
+		_slider_track_fill.set_corner_radius_all(3)
+		_slider_track_fill.content_margin_top = 3.0
+		_slider_track_fill.content_margin_bottom = 3.0
+	slider.add_theme_stylebox_override("slider", _slider_track_bg)
+	slider.add_theme_stylebox_override("grabber_area", _slider_track_fill)
+	slider.add_theme_stylebox_override("grabber_area_highlight", _slider_track_fill)
+	slider.add_theme_icon_override("grabber", get_slider_grabber(false))
+	slider.add_theme_icon_override("grabber_highlight", get_slider_grabber(true))
+	slider.focus_mode = Control.FOCUS_NONE
+
+static func make_gradient_scrim(top_col: Color, bot_col: Color, horizontal: bool = false) -> TextureRect:
+	var grad := Gradient.new()
+	grad.colors = PackedColorArray([top_col, bot_col])
+	var gtex := GradientTexture2D.new()
+	gtex.gradient = grad
+	gtex.width = 64
+	gtex.height = 64
+	gtex.fill_from = Vector2(0.0, 0.0)
+	gtex.fill_to = Vector2(1.0, 0.0) if horizontal else Vector2(0.0, 1.0)
+	var tr := TextureRect.new()
+	tr.texture = gtex
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_SCALE
+	tr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return tr
+
+static func style_tactical_cta(btn: Button, bg: Color, border_col: Color, font_size: int = 24, font_color: Color = Color.WHITE) -> void:
+	var norm := panel(bg, border_col, 2, 1, 10)
+	norm.border_width_top = 2
+	norm.shadow_color = Color(0.0, 0.0, 0.0, 0.34)
+	norm.shadow_size = 6
+	var hov := panel(bg.lightened(0.10), border_col.lightened(0.22), 2, 1, 10)
+	hov.border_width_top = 2
+	hov.shadow_color = Color(border_col.r, border_col.g, border_col.b, 0.28)
+	hov.shadow_size = 8
+	var prs := panel(bg.darkened(0.16), border_col.lightened(0.32), 2, 1, 10)
+	prs.border_width_top = 2
+	var dis := panel(Color(0.05, 0.07, 0.09, 0.48), Color(1, 1, 1, 0.08), 2, 1, 10)
+	btn.add_theme_stylebox_override("normal", norm)
+	btn.add_theme_stylebox_override("hover", hov)
+	btn.add_theme_stylebox_override("pressed", prs)
+	btn.add_theme_stylebox_override("disabled", dis)
+	var fb: Font = get_font_bold()
+	if fb != null:
+		btn.add_theme_font_override("font", fb)
+	btn.add_theme_font_size_override("font_size", font_size)
+	btn.add_theme_color_override("font_color", font_color)
+	btn.add_theme_color_override("font_hover_color", Color.WHITE)
+	btn.add_theme_color_override("font_disabled_color", TEXT_DIM)
+	btn.focus_mode = Control.FOCUS_NONE
+
+static func make_section_header(title: String, accent: Color = SO2_ACCENT) -> Control:
+	var h := HBoxContainer.new()
+	h.custom_minimum_size = Vector2(0, 22)
+	h.add_theme_constant_override("separation", 8)
+	var bar := ColorRect.new()
+	bar.color = accent
+	bar.custom_minimum_size = Vector2(3, 14)
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(bar)
+	var lbl: Label = make_label(title.to_upper(), 12, SO2_SILVER, HORIZONTAL_ALIGNMENT_LEFT, true)
+	h.add_child(lbl)
+	var line := ColorRect.new()
+	line.color = SO2_LINE
+	line.custom_minimum_size = Vector2(0, 1)
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(line)
+	return h
 
 static func add_panel_grain(target: Control, alpha: float = 0.08) -> void:
 	var tex: Texture2D = get_grain_texture()

@@ -36,23 +36,22 @@ func _ready() -> void:
 
 	var card := PanelContainer.new()
 	card.set_anchors_preset(Control.PRESET_CENTER)
-	card.offset_left = -280.0
-	card.offset_right = 280.0
+	card.offset_left = -310.0
+	card.offset_right = 310.0
 	card.offset_top = -290.0
 	card.offset_bottom = 290.0
-	UITheme.apply_lite_glass(card, UITheme.SO2_PANEL, UITheme.SO2_ACCENT, 3, 1, 20)
-	UITheme.add_panel_grain(card, 0.06)
+	UITheme.apply_lite_glass(card, UITheme.SO2_PANEL, UITheme.SO2_LINE, 4, 1, 20)
 	add_child(card)
 
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	card.add_child(v)
 
-	var header: Label = UITheme.make_label("DURAKLATILDI & AYARLAR", 22, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	var header: Label = UITheme.make_label("DURAKLATILDI & AYARLAR", 21, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(header)
 
 	var tab_row := HBoxContainer.new()
-	tab_row.add_theme_constant_override("separation", 6)
+	tab_row.add_theme_constant_override("separation", 4)
 	v.add_child(tab_row)
 	for td in [["menu", "MENÜ"], ["controls", "KONTROLLER"], ["crosshair", "NİŞANGAH"], ["av", "GÖRÜNTÜ / SES"]]:
 		var tid: String = str(td[0])
@@ -85,7 +84,7 @@ func _ready() -> void:
 	_footer_resume = Button.new()
 	_footer_resume.text = "DEVAM ET"
 	_footer_resume.custom_minimum_size = Vector2(0, 44)
-	UITheme.style_button(_footer_resume, UITheme.SO2_GREEN_CTA, Color(0.5, 0.95, 0.6, 0.62), UITheme.SO2_GREEN_CTA.lightened(0.12), 2, 15, Color.WHITE)
+	UITheme.style_tactical_cta(_footer_resume, UITheme.SO2_GREEN_CTA, Color("#6ef094"), 15, Color.WHITE)
 	_footer_resume.pressed.connect(_resume_match)
 	v.add_child(_footer_resume)
 
@@ -111,7 +110,7 @@ func _switch_tab(tab_id: String) -> void:
 	for raw_k in _tab_btns:
 		var k: String = str(raw_k)
 		var b: Button = _tab_btns[raw_k] as Button
-		UITheme.style_so2_segment(b, k == tab_id, 11)
+		UITheme.style_so2_tab(b, k == tab_id, 12)
 	if is_instance_valid(_footer_resume):
 		_footer_resume.visible = (tab_id != "menu")
 	if not is_instance_valid(_content_box):
@@ -344,6 +343,8 @@ func _slider_row(label: String, min_v: float, max_v: float, step_v: float, cur: 
 	s.step = step_v
 	s.value = cur
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	UITheme.style_slider(s)
 	s.value_changed.connect(func(v: float):
 		val_lbl.text = fmt % v
 		cb.call(v)

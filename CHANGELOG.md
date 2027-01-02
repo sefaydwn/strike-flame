@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.26.0
+
+- **Ana Lobi Baştan Tasarlandı:** Morumsu kutulu düzen kaldırılarak CS2 Panorama / modern Standoff 2 çizgisinde karanlık **Obsidian-Graphite** taktik palete ve yeni 3D hangar sahnesine (`assets/ui/lobby_bg.jpg`, beton zemin, takım renkli ışıklı dairesel platform ve temas gölgesi) geçildi; yan menü `74px` inceliğine indirildi.
+- Gereksiz boş kutular (`Arkadaşlar`, `Strike Pass`, `Etkinlikler Yakında`) temizlendi; üstte kompakt profil + yardımcı ikon barı, sol altta `CT/T` geçişi + donanımlı silah kartı + aktif görev çubuğu, sağ altta canlı harita kartı + 5 modlu tek dokunuş şeridi ve keskin `OYNA` butonu konumlandırıldı.
+- **Ayarlar Stüdyosu Yenilendi:** 5 ana sekme (`GENEL / GÖRÜNTÜ / KONTROLLER / NİŞANGAH / SES`) altında 2 sütunlu düzenli kart yapısı, özel yuvarlak sürgü başlıkları, `FPS Hedefi` çipleri, **Sandstone/Sakura/Karanlık** arka planlı canlı nişangah önizlemesi, 4 hazır nişangah profili ve canlı ses testi eklendi; Duraklat menüsü ve Yükleme ekranı aynı tasarım diliyle güncellendi.
+- **Maç İçi HUD Pratikleştirildi:** `SATIN AL` ve `HIZLI SET` tuşları üst köşeden alınıp alt merkeze, başparmakların kolayca ulaştığı alana taşındı; nakit göstergesi radar altına, `TELSİZ` ikonu sağ üst mikro araç çubuğuna, `FPS/ms` sayacı radar yanına alındı ve ince alt panellerle ekran açıldı (`İNCELE` tuşu çakışmayı önlemek için sola kaydırıldı).
+
 ## 0.25.0
 
 - Bomba seçme akışı düzeltildi ve CS2/Standoff 2 standardına taşındı: bomba seçildiğinde (çarktan veya alt bardaki bomba simgesinden) silah gizlenir ve seçili bomba (`HE`, `Flaş`, `Sis`, alevli `Molotov`) doğrudan ele gelir.
