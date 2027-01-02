@@ -2222,6 +2222,53 @@ func _run() -> void:
 	menu28.queue_free()
 	await process_frame
 
+	# v0.29.0 checks: CS2-grade volumetric smoke wall, billboard_keep_scale, dense texture, immersion & LOS
+	var fx29_scr: GDScript = load("res://scripts/gameplay/fx_pool.gd") as GDScript
+	var dense_tex: ImageTexture = fx29_scr.call("get_dense_smoke_texture") as ImageTexture
+	var d_img: Image = dense_tex.get_image() if dense_tex != null else null
+	_check(d_img != null and d_img.get_pixel(64, 64).a >= 0.98, "Dense smoke texture center pixel is opaque (>= 0.98)")
+	_check(d_img != null and d_img.get_pixel(0, 0).a <= 0.05, "Dense smoke texture corner pixel is transparent (<= 0.05)")
+
+	var sg_scr: GDScript = load("res://scripts/gameplay/grenade_entity.gd") as GDScript
+	var sg: RigidBody3D = sg_scr.new() as RigidBody3D
+	sg.set("kind", "smoke_grenade")
+	root.add_child(sg)
+	sg.call("_spawn_smoke_cloud", Vector3.ZERO)
+	await process_frame
+	var smoke_nodes29: Array[Node] = get_nodes_in_group("smoke_clouds")
+	_check(smoke_nodes29.size() >= 1, "Smoke grenade spawns ActiveSmokeCloud in smoke_clouds group")
+	if not smoke_nodes29.is_empty():
+		var sc29: Node3D = smoke_nodes29[smoke_nodes29.size() - 1] as Node3D
+		_check(float(sc29.get_meta("radius", 0.0)) >= 4.5, "Smoke cloud radius >= 4.5m")
+		var sphere_cnt: int = 0
+		var quad_cnt: int = 0
+		var all_keep_scale: bool = true
+		for ch in sc29.get_children():
+			if ch is MeshInstance3D:
+				var mi: MeshInstance3D = ch as MeshInstance3D
+				if mi.mesh is SphereMesh:
+					sphere_cnt += 1
+				elif mi.mesh is QuadMesh:
+					quad_cnt += 1
+					var smat: StandardMaterial3D = mi.material_override as StandardMaterial3D
+					if smat == null or smat.billboard_mode != BaseMaterial3D.BILLBOARD_ENABLED or not smat.billboard_keep_scale or mi.scale.x < 4.0:
+						all_keep_scale = false
+		_check(sphere_cnt >= 4, "Smoke cloud includes >= 4 volumetric core spheres (got %d)" % sphere_cnt)
+		_check(quad_cnt >= 14, "Smoke cloud includes >= 14 outer billboard quads (got %d)" % quad_cnt)
+		_check(all_keep_scale, "All smoke billboard quads enable BILLBOARD_ENABLED + billboard_keep_scale with scale >= 4.0")
+		sc29.remove_from_group("smoke_clouds")
+		sc29.queue_free()
+	sg.queue_free()
+	await process_frame
+
+	var imm_in: float = float(hud27_scr.call("compute_smoke_immersion", Vector3(0.0, 1.5, 0.0), [Vector3.ZERO], [4.6], [1.0]))
+	var imm_out: float = float(hud27_scr.call("compute_smoke_immersion", Vector3(6.5, 1.5, 0.0), [Vector3.ZERO], [4.6], [1.0]))
+	var imm_fade: float = float(hud27_scr.call("compute_smoke_immersion", Vector3(0.0, 1.5, 0.0), [Vector3.ZERO], [4.6], [0.0]))
+	_check(imm_in >= 0.90, "compute_smoke_immersion returns dense fog inside smoke core (got %.2f)" % imm_in)
+	_check(is_zero_approx(imm_out), "compute_smoke_immersion returns 0 outside smoke radius")
+	_check(is_zero_approx(imm_fade), "compute_smoke_immersion returns 0 when smoke opacity is 0")
+	_check(bool(bot27_scr.call("segment_intersects_smoke", Vector3(-8.0, 1.5, 0.0), Vector3(8.0, 1.5, 0.0), Vector3(0.0, 1.65, 0.0), 4.6)), "CombatBot LOS blocked across 4.6m volumetric smoke cloud")
+
 	_done = true
 	if _fails > 0:
 		push_error("Smoke tests finished with %d failure(s) out of %d checks." % [_fails, _checks])

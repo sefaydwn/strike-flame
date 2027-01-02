@@ -16,6 +16,7 @@ static var _shared_wick_mat: StandardMaterial3D = null
 static var _shared_nade_scene: PackedScene = null
 static var _shared_nade_mats: Dictionary = {}
 static var _shared_smoke_quad: QuadMesh = null
+static var _shared_smoke_core_sphere: SphereMesh = null
 
 @export var kind: String = "he_grenade" # "he_grenade", "flashbang", "smoke_grenade", "molotov"
 var owner_actor: Node = null
@@ -23,6 +24,7 @@ var owner_team: int = 0
 var _fuse: float = 1.65
 var _age: float = 0.0
 var _detonated: bool = false
+var _has_bounced: bool = false
 var _bounced_recently: float = 0.0
 
 static func _ensure_shared_resources() -> void:
@@ -65,6 +67,12 @@ static func _ensure_shared_resources() -> void:
 	if _shared_smoke_quad == null:
 		_shared_smoke_quad = QuadMesh.new()
 		_shared_smoke_quad.size = Vector2(1.0, 1.0)
+	if _shared_smoke_core_sphere == null:
+		_shared_smoke_core_sphere = SphereMesh.new()
+		_shared_smoke_core_sphere.radius = 1.0
+		_shared_smoke_core_sphere.height = 2.0
+		_shared_smoke_core_sphere.radial_segments = 14
+		_shared_smoke_core_sphere.rings = 10
 	if _shared_nade_scene == null:
 		var path: String = "res://assets/weapons/grenade.glb"
 		if ResourceLoader.exists(path):
@@ -87,7 +95,7 @@ func _ready() -> void:
 		"flashbang":
 			_fuse = 1.55
 		"smoke_grenade":
-			_fuse = 1.85
+			_fuse = 2.15
 		"molotov":
 			_fuse = 2.8
 
@@ -128,12 +136,16 @@ func _physics_process(delta: float) -> void:
 	if _detonated:
 		return
 	_fuse -= delta
+	if kind == "smoke_grenade" and _has_bounced and _age >= 0.55 and linear_velocity.length() < 1.35:
+		_detonate()
+		return
 	if _fuse <= 0.0:
 		_detonate()
 
 func _on_bounce(_body: Node) -> void:
 	if _detonated:
 		return
+	_has_bounced = true
 	if kind == "molotov" and _age > 0.10:
 		# Shatter instantly when striking a flat floor surface (CS2 authentic!)
 		if absf(linear_velocity.y) < 3.5 or _age > 0.38:
@@ -239,62 +251,153 @@ func _spawn_smoke_cloud(pos: Vector3) -> void:
 		if is_instance_valid(oldest_s):
 			oldest_s.remove_from_group("smoke_clouds")
 			oldest_s.queue_free()
+
+	# Snap smoke base down to floor so there is never an open gap underneath.
+	var floor_pos: Vector3 = pos
+	if is_inside_tree() and get_world_3d() != null:
+		var space_sm: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+		if space_sm != null:
+			var q_floor := PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 0.45, pos + Vector3.DOWN * 5.0)
+			q_floor.collision_mask = 1
+			var hit_f: Dictionary = space_sm.intersect_ray(q_floor)
+			if not hit_f.is_empty():
+				floor_pos = hit_f.get("position", pos) as Vector3
+
+	var parent_host: Node = get_tree().current_scene if get_tree().current_scene != null else get_tree().root
 	var cloud := Node3D.new()
 	cloud.name = "ActiveSmokeCloud"
 	cloud.add_to_group("smoke_clouds")
-	cloud.set_meta("radius", 4.35)
-	get_tree().current_scene.add_child(cloud)
-	cloud.global_position = pos + Vector3.UP * 1.05
+	cloud.set_meta("radius", 4.6)
+	cloud.set_meta("center_y_offset", 1.65)
+	cloud.set_meta("opacity", 1.0)
+	parent_host.add_child(cloud)
+	cloud.global_position = floor_pos
+
 	# CS2 signature: popping smoke instantly extinguishes overlapping Molotov fire!
 	for fz in get_tree().get_nodes_in_group("fire_zones"):
 		if is_instance_valid(fz) and fz is Node3D and fz.has_method("extinguish"):
-			if pos.distance_to((fz as Node3D).global_position) < 5.2:
+			if floor_pos.distance_to((fz as Node3D).global_position) < 5.8:
 				fz.extinguish()
 
-	var puff_tex: ImageTexture = FXPool.get_soft_puff_texture()
+	# Layer A — Opaque volumetric inner core cluster (prevents any see-through gap!)
+	var core_mat := StandardMaterial3D.new()
+	core_mat.albedo_color = Color(0.75, 0.79, 0.84, 0.99)
+	core_mat.roughness = 0.96
+	core_mat.metallic = 0.0
+	core_mat.emission_enabled = true
+	core_mat.emission = Color(0.58, 0.63, 0.69)
+	core_mat.emission_energy_multiplier = 0.42
+	core_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	core_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 
-	# Two shared tint palettes (cool CS2 upper highlight + softer lower shadow) for depth & fast rendering
-	var upper_mat := StandardMaterial3D.new()
-	upper_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	upper_mat.albedo_texture = puff_tex
-	upper_mat.albedo_color = Color(0.84, 0.88, 0.90, 0.94)
-	upper_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	upper_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	upper_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	var main_dome := MeshInstance3D.new()
+	main_dome.mesh = _shared_smoke_core_sphere
+	main_dome.position = Vector3(0.0, 1.45, 0.0)
+	main_dome.scale = Vector3(2.65, 2.05, 2.65)
+	main_dome.material_override = core_mat
+	main_dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cloud.add_child(main_dome)
+	for lobe_i in range(3):
+		var la: float = float(lobe_i) * (TAU / 3.0) + randf_range(-0.18, 0.18)
+		var lobe := MeshInstance3D.new()
+		lobe.mesh = _shared_smoke_core_sphere
+		lobe.position = Vector3(cos(la) * 1.55, 1.15, sin(la) * 1.55)
+		lobe.scale = Vector3(2.15, 1.65, 2.15)
+		lobe.material_override = core_mat
+		lobe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cloud.add_child(lobe)
 
-	var lower_mat := StandardMaterial3D.new()
-	lower_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	lower_mat.albedo_texture = puff_tex
-	lower_mat.albedo_color = Color(0.56, 0.62, 0.67, 0.92)
-	lower_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	lower_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	lower_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	# Layer B — Thick 3-tier billowing outer shell (BILLBOARD_ENABLED + billboard_keep_scale = true!)
+	var dense_tex: ImageTexture = FXPool.get_dense_smoke_texture()
+	var top_mat := StandardMaterial3D.new()
+	top_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	top_mat.albedo_texture = dense_tex
+	top_mat.albedo_color = Color(0.87, 0.90, 0.92, 0.98)
+	top_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	top_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	top_mat.billboard_keep_scale = true
+	top_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 
-	# Overlapping soft volumetric billboard puffs arranged in a natural billowing dome
+	var mid_mat := StandardMaterial3D.new()
+	mid_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mid_mat.albedo_texture = dense_tex
+	mid_mat.albedo_color = Color(0.72, 0.76, 0.80, 0.98)
+	mid_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mid_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mid_mat.billboard_keep_scale = true
+	mid_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+
+	var low_mat := StandardMaterial3D.new()
+	low_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	low_mat.albedo_texture = dense_tex
+	low_mat.albedo_color = Color(0.55, 0.59, 0.64, 0.98)
+	low_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	low_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	low_mat.billboard_keep_scale = true
+	low_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+
 	var lv: int = GameSettings.effect_detail if is_instance_valid(GameSettings) else 2
-	var puff_count: int = 8 if lv == 0 else (11 if lv == 1 else 16)
-	var sz_mult: float = 1.18 if lv == 0 else (1.08 if lv == 1 else 1.0)
+	var puff_count: int = 14 if lv == 0 else (18 if lv == 1 else 24)
+	var sz_mult: float = 1.14 if lv == 0 else (1.06 if lv == 1 else 1.0)
+	var skirt_end: int = int(round(float(puff_count) * 0.40))
+	var mid_end: int = int(round(float(puff_count) * 0.80))
+	var crown_count: int = maxi(puff_count - mid_end, 1)
+
 	for i in range(puff_count):
-		var angle: float = float(i) * (TAU / float(puff_count)) + randf_range(-0.22, 0.22)
-		var ring_r: float = randf_range(0.0, 2.35) if i < int(puff_count * 0.7) else randf_range(0.4, 1.35)
-		var y_off: float = randf_range(-0.35, 1.15) if i < int(puff_count * 0.7) else randf_range(1.15, 2.15)
-		var sz: float = randf_range(3.6, 5.1) * sz_mult
+		var angle: float = 0.0
+		var ring_r: float = 0.0
+		var y_off: float = 0.0
+		var sz: float = 5.0
+		var mat_use: StandardMaterial3D = mid_mat
+		if i < skirt_end:
+			angle = float(i) * (TAU / maxf(float(skirt_end), 1.0)) + randf_range(-0.18, 0.18)
+			ring_r = randf_range(1.65, 3.25)
+			y_off = randf_range(0.75, 1.35)
+			sz = randf_range(4.8, 5.9) * sz_mult
+			mat_use = low_mat
+		elif i < mid_end:
+			var mi: int = i - skirt_end
+			var mcnt: int = maxi(mid_end - skirt_end, 1)
+			angle = float(mi) * (TAU / float(mcnt)) + 0.35 + randf_range(-0.20, 0.20)
+			ring_r = randf_range(0.85, 3.15)
+			y_off = randf_range(1.65, 2.65)
+			sz = randf_range(5.1, 6.4) * sz_mult
+			mat_use = mid_mat
+		else:
+			var ci: int = i - mid_end
+			angle = float(ci) * (TAU / float(crown_count)) + 0.72 + randf_range(-0.24, 0.24)
+			ring_r = randf_range(0.0, 1.95)
+			y_off = randf_range(2.75, 3.65)
+			sz = randf_range(4.5, 5.7) * sz_mult
+			mat_use = top_mat
 		var m := MeshInstance3D.new()
 		m.mesh = _shared_smoke_quad
 		m.scale = Vector3(sz, sz, 1.0)
-		m.material_override = upper_mat if y_off > 0.45 else lower_mat
+		m.material_override = mat_use
 		m.position = Vector3(cos(angle) * ring_r, y_off, sin(angle) * ring_r)
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		cloud.add_child(m)
 
-	# Authentic ~15.2s CS2 smoke lifecycle: fast 0.85s bloom, 12.2s hold, 2.2s smooth dissolve
-	cloud.scale = Vector3.ONE * 0.16
+	# Authentic ~17.5s CS2 smoke lifecycle: fast 0.78s bloom, 14.1s hold, 2.6s smooth dissolve
+	cloud.scale = Vector3.ONE * 0.14
+	cloud.set_meta("opacity", 0.15)
 	var rot_tw: Tween = cloud.create_tween()
-	rot_tw.tween_property(cloud, "rotation:y", randf_range(0.45, 0.85), 15.2)
+	rot_tw.tween_property(cloud, "rotation:y", randf_range(0.36, 0.62), 17.5)
 
 	var life_tw: Tween = cloud.create_tween()
-	life_tw.tween_property(cloud, "scale", Vector3.ONE, 0.85).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	life_tw.tween_interval(12.15)
-	life_tw.tween_property(upper_mat, "albedo_color:a", 0.0, 2.2)
-	life_tw.parallel().tween_property(lower_mat, "albedo_color:a", 0.0, 2.2)
+	life_tw.tween_property(cloud, "scale", Vector3.ONE, 0.78).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	life_tw.parallel().tween_method(func(v: float):
+		if is_instance_valid(cloud):
+			cloud.set_meta("opacity", v)
+	, 0.15, 1.0, 0.42)
+	life_tw.tween_interval(14.1)
+	life_tw.tween_property(core_mat, "albedo_color:a", 0.0, 2.6)
+	life_tw.parallel().tween_property(top_mat, "albedo_color:a", 0.0, 2.6)
+	life_tw.parallel().tween_property(mid_mat, "albedo_color:a", 0.0, 2.6)
+	life_tw.parallel().tween_property(low_mat, "albedo_color:a", 0.0, 2.6)
+	life_tw.parallel().tween_property(cloud, "position:y", floor_pos.y + 0.35, 2.6)
+	life_tw.parallel().tween_method(func(v: float):
+		if is_instance_valid(cloud):
+			cloud.set_meta("opacity", v)
+	, 1.0, 0.0, 2.6)
 	life_tw.tween_callback(cloud.queue_free)

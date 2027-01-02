@@ -2453,8 +2453,10 @@ func _has_los(target: Node3D) -> bool:
 		for sc in smoke_nodes:
 			if not is_instance_valid(sc) or not (sc is Node3D):
 				continue
-			var center: Vector3 = (sc as Node3D).global_position
-			var radius: float = float(sc.get_meta("radius", 4.0))
+			if float(sc.get_meta("opacity", 1.0)) < 0.35:
+				continue
+			var center: Vector3 = (sc as Node3D).global_position + Vector3.UP * float(sc.get_meta("center_y_offset", 1.65))
+			var radius: float = float(sc.get_meta("radius", 4.6))
 			if segment_intersects_smoke(from_p, aim_pt, center, radius):
 				blocked_by_smoke = true
 				break

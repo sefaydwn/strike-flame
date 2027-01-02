@@ -131,7 +131,9 @@ func _ready() -> void:
 	# If tossed into an already-active smoke cloud, extinguish immediately!
 	for sc in get_tree().get_nodes_in_group("smoke_clouds"):
 		if is_instance_valid(sc) and sc is Node3D:
-			var sr: float = float(sc.get_meta("radius", 4.35))
+			if float(sc.get_meta("opacity", 1.0)) < 0.25:
+				continue
+			var sr: float = float(sc.get_meta("radius", 4.6))
 			if global_position.distance_to((sc as Node3D).global_position) < sr + 1.4:
 				extinguish()
 				return
@@ -190,7 +192,9 @@ func _process(delta: float) -> void:
 		_smoke_check_timer = 0.22
 		for sc in get_tree().get_nodes_in_group("smoke_clouds"):
 			if is_instance_valid(sc) and sc is Node3D:
-				var sr: float = float(sc.get_meta("radius", 4.35))
+				if float(sc.get_meta("opacity", 1.0)) < 0.25:
+					continue
+				var sr: float = float(sc.get_meta("radius", 4.6))
 				if global_position.distance_to((sc as Node3D).global_position) < sr + 1.2:
 					extinguish()
 					return

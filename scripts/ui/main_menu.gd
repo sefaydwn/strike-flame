@@ -652,7 +652,7 @@ func _build_sidebar() -> void:
 	gap2.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(gap2)
 
-	var ver: Label = UITheme.make_label("v0.28", 10, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, false)
+	var ver: Label = UITheme.make_label("v0.29", 10, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, false)
 	ver.custom_minimum_size = Vector2(0, 24)
 	col.add_child(ver)
 
@@ -2553,20 +2553,20 @@ func _rebuild_chat_view() -> void:
 		UITheme.apply_lite_glass(item, UITheme.SO2_CARD, UITheme.SO2_ACCENT, 2, 1, 10)
 		var iv := VBoxContainer.new()
 		iv.add_theme_constant_override("separation", 3)
-		iv.add_child(UITheme.make_label("STRIKE FLAME v0.28.0", 14, Color.WHITE))
-		iv.add_child(UITheme.make_label("Akıllı satın al, takım ekonomisi barı, killfeed rozetleri ve yeni cephanelik", 11, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_LEFT, false))
+		iv.add_child(UITheme.make_label("STRIKE FLAME v0.29.0", 14, Color.WHITE))
+		iv.add_child(UITheme.make_label("CS2 kalitesinde hacimli sis bombası, ekran içi sis ve ergonomi rötuşu", 11, UITheme.TEXT_MID, HORIZONTAL_ALIGNMENT_LEFT, false))
 		item.add_child(iv)
 		_chat_list_host.add_child(item)
 
 		_chat_detail_host.alignment = BoxContainer.ALIGNMENT_BEGIN
-		_chat_detail_host.add_child(UITheme.make_label("SİSTEM BİLDİRİMİ  •  v0.28.0", 20, UITheme.SO2_ACCENT))
+		_chat_detail_host.add_child(UITheme.make_label("SİSTEM BİLDİRİMİ  •  v0.29.0", 20, UITheme.SO2_ACCENT))
 		_chat_detail_host.add_child(_make_divider())
 		var note: Label = UITheme.make_label(
-			"• Satın alma paneline TEKRAR AL tuşu, bütçe duyarlı HIZLI SET (eko/tabanca ↔ tam set) ve canlı takım ekonomisi şeridi eklendi.\n" +
-			"• Killfeed satırları artık DUVAR, SİS, DÜRBÜNSÜZ ve KÖR taktik rozetlerini renkli mikro etiketlerle gösteriyor.\n" +
-			"• Cephanelik (Envanter) yenilendi: CT • SAS / T • PHOENIX geçişi, 4 sayısal silah istatistiği ve VİTRİNDE ✓ durumu.\n" +
-			"• Canlı dönen taktik radar (DÖNEN / SABİT, dokunarak TÜM harita) ve çoklu öldürme / ACE / Clutch şeridi aktif.\n" +
-			"• Mağaza ve pazar fiyatları sonraki ekonomi güncellemeleri için boş bırakıldı.",
+			"• Sis bombası baştan yapıldı: billboard ölçek hatası (billboard_keep_scale) giderildi; artık 4.6m yarıçaplı yoğun bir duvar oluşturuyor.\n" +
+			"• 3 katmanlı hacimli duman: zemine sabitlenen 4 opak çekirdek küre, 14–24 dev yoğun bulut katmanı ve 17.5 sn ömür.\n" +
+			"• Sis içine girildiğinde ekranı kaplayan yoğun sis sisi, bot/oyuncu görüş ve radar opaklık senkronu aktif.\n" +
+			"• Sağ-üstteki YÜRÜ tuşu killfeed satırlarıyla çakışmaması için aşağı kaydırıldı.\n" +
+			"• Akıllı satın alma (TEKRAR AL / HIZLI SET), takım ekonomisi şeridi ve killfeed rozetleri (v0.28.0) aktif.",
 			15, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, false
 		)
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD

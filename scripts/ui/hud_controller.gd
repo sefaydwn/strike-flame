@@ -113,6 +113,8 @@ var _defuse_panel: PanelContainer
 var _defuse_bar: ProgressBar
 var _defuse_lbl: Label
 var _flash_rect: ColorRect
+var _smoke_rect: ColorRect
+var _smoke_immersion: float = 0.0
 var _end_overlay: Control
 var _end_panel: PanelContainer
 var _end_title: Label
@@ -1621,12 +1623,37 @@ func _show_team_select(show: bool) -> void:
 	_sync_modal_block()
 
 func _build_flash() -> void:
+	_smoke_rect = ColorRect.new()
+	_smoke_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_smoke_rect.color = Color(0.56, 0.61, 0.66, 0.0)
+	_smoke_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_smoke_rect.z_index = 88
+	add_child(_smoke_rect)
+
 	_flash_rect = ColorRect.new()
 	_flash_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_flash_rect.color = Color(1, 1, 1, 0)
 	_flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_flash_rect.z_index = 90
 	add_child(_flash_rect)
+
+static func compute_smoke_immersion(cam_pos: Vector3, smoke_bases: Array, smoke_radii: Array, smoke_opacities: Array) -> float:
+	var best: float = 0.0
+	var count: int = mini(smoke_bases.size(), mini(smoke_radii.size(), smoke_opacities.size()))
+	for i in range(count):
+		var op: float = clampf(float(smoke_opacities[i]), 0.0, 1.0)
+		if op <= 0.02:
+			continue
+		var base: Vector3 = smoke_bases[i] as Vector3
+		var r: float = maxf(float(smoke_radii[i]), 0.5)
+		var dy: float = cam_pos.y - base.y
+		if dy < -0.6 or dy > 4.5:
+			continue
+		var v_factor: float = 1.0 if dy <= 3.2 else clampf((4.5 - dy) / 1.3, 0.0, 1.0)
+		var hd: float = Vector2(cam_pos.x - base.x, cam_pos.z - base.z).length()
+		var h_factor: float = clampf((r + 0.45 - hd) / maxf(r * 0.32 + 0.45, 0.1), 0.0, 1.0)
+		best = maxf(best, h_factor * v_factor * op * 0.96)
+	return best
 
 func _close_buy() -> void:
 	if is_instance_valid(_buy_overlay):
@@ -2257,6 +2284,22 @@ func _process(delta: float) -> void:
 				tb_sb.bg_color = UITheme.SO2_PANEL
 				tb_sb.border_color = UITheme.SO2_LINE
 				tb_sb.set_border_width_all(1)
+	if is_instance_valid(_smoke_rect) and is_instance_valid(player):
+		var target_imm: float = 0.0
+		if is_inside_tree():
+			var s_bases: Array[Vector3] = []
+			var s_radii: Array[float] = []
+			var s_ops: Array[float] = []
+			for sc in get_tree().get_nodes_in_group("smoke_clouds"):
+				if is_instance_valid(sc) and sc is Node3D:
+					s_bases.append((sc as Node3D).global_position)
+					s_radii.append(float(sc.get_meta("radius", 4.6)))
+					s_ops.append(float(sc.get_meta("opacity", 1.0)))
+			if not s_bases.is_empty():
+				var cam_p: Vector3 = player.camera.global_position if is_instance_valid(player.camera) else (player.global_position + Vector3.UP * 1.5)
+				target_imm = compute_smoke_immersion(cam_p, s_bases, s_radii, s_ops)
+		_smoke_immersion = move_toward(_smoke_immersion, target_imm, delta * 3.8)
+		_smoke_rect.color = Color(0.56, 0.61, 0.66, _smoke_immersion)
 	if is_instance_valid(_flash_rect) and is_instance_valid(player):
 		_flash_rect.color = Color(1, 1, 1, clampf(player._flash_alpha, 0.0, 1.0))
 	if is_instance_valid(_radar_canvas) and is_instance_valid(_radar_bg_panel) and _radar_bg_panel.visible:
@@ -2401,10 +2444,13 @@ func _segment_hits_smoke(a: Vector3, b: Vector3) -> bool:
 	for sc in get_tree().get_nodes_in_group("smoke_clouds"):
 		if not is_instance_valid(sc) or not (sc is Node3D):
 			continue
-		var c: Vector3 = (sc as Node3D).global_position
+		if float(sc.get_meta("opacity", 1.0)) < 0.35:
+			continue
+		var c: Vector3 = (sc as Node3D).global_position + Vector3.UP * float(sc.get_meta("center_y_offset", 1.65))
+		var sr: float = float(sc.get_meta("radius", 4.6))
 		var t: float = clampf((c - a).dot(ab) / ab_len_sq, 0.0, 1.0)
 		var closest: Vector3 = a + ab * t
-		if closest.distance_to(c) < 3.8:
+		if closest.distance_to(c) < sr:
 			return true
 	return false
 
@@ -2621,12 +2667,16 @@ func _draw_radar_canvas(canvas: Control) -> void:
 	if is_inside_tree():
 		for sc in get_tree().get_nodes_in_group("smoke_clouds"):
 			if is_instance_valid(sc) and sc is Node3D:
+				var s_op: float = clampf(float(sc.get_meta("opacity", 1.0)), 0.0, 1.0)
+				if s_op <= 0.05:
+					continue
 				var sr_res: Dictionary = proj.call((sc as Node3D).global_position, 4.0)
 				if not bool(sr_res["clamped"]):
 					var sp_c: Vector2 = sr_res["pos"] as Vector2
-					var smoke_r: float = clampf(3.8 * s_px, 6.0, 18.0)
-					canvas.draw_circle(sp_c, smoke_r, Color(0.68, 0.75, 0.82, 0.56))
-					canvas.draw_arc(sp_c, smoke_r, 0.0, TAU, 16, Color(0.86, 0.92, 0.98, 0.62), 1.0)
+					var s_rad: float = float(sc.get_meta("radius", 4.6))
+					var smoke_r: float = clampf(s_rad * s_px, 6.5, 22.0)
+					canvas.draw_circle(sp_c, smoke_r, Color(0.72, 0.78, 0.84, 0.68 * s_op))
+					canvas.draw_arc(sp_c, smoke_r, 0.0, TAU, 16, Color(0.90, 0.94, 0.98, 0.76 * s_op), 1.1)
 		for fz in get_tree().get_nodes_in_group("fire_zones"):
 			if is_instance_valid(fz) and fz is Node3D:
 				var fr_res: Dictionary = proj.call((fz as Node3D).global_position, 4.0)

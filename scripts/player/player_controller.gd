@@ -1512,9 +1512,12 @@ func _shot_passes_smoke(a: Vector3, b: Vector3) -> bool:
 	for sc in get_tree().get_nodes_in_group("smoke_clouds"):
 		if not is_instance_valid(sc) or not (sc is Node3D):
 			continue
-		var c: Vector3 = (sc as Node3D).global_position
+		if float(sc.get_meta("opacity", 1.0)) < 0.35:
+			continue
+		var c: Vector3 = (sc as Node3D).global_position + Vector3.UP * float(sc.get_meta("center_y_offset", 1.65))
+		var sr: float = float(sc.get_meta("radius", 4.6))
 		var t: float = clampf((c - a).dot(ab) / ab_len_sq, 0.0, 1.0)
-		if (a + ab * t).distance_to(c) < 3.8:
+		if (a + ab * t).distance_to(c) < sr:
 			return true
 	return false
 

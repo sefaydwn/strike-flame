@@ -33,7 +33,7 @@ const BTN_DEFS := {
 	"fire": {"pos": Vector2(0.86, 0.68), "r": 0.088, "icon": "fire", "accent": Color("#ff9b2f")},
 	"fire_l": {"pos": Vector2(0.19, 0.24), "r": 0.058, "icon": "fire", "accent": Color("#ff9b2f")},
 	"aim": {"pos": Vector2(0.91, 0.43), "r": 0.064, "icon": "aim", "accent": Color("#3cd3e6")},
-	"walk": {"pos": Vector2(0.95, 0.18), "r": 0.048, "icon": "walk", "accent": Color("#79c9d2")},
+	"walk": {"pos": Vector2(0.94, 0.26), "r": 0.048, "icon": "walk", "accent": Color("#79c9d2")},
 	"jump": {"pos": Vector2(0.74, 0.52), "r": 0.060, "icon": "jump", "accent": Color("#e8f2fa")},
 	"crouch": {"pos": Vector2(0.70, 0.80), "r": 0.060, "icon": "crouch", "accent": Color("#e8f2fa")},
 	"reload": {"pos": Vector2(0.78, 0.32), "r": 0.058, "icon": "reload", "accent": Color("#e8f2fa")},

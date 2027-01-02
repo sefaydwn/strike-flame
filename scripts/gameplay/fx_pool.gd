@@ -14,6 +14,7 @@ const MAX_DUST_PUFFS: int = 24
 const MAX_ACTIVE_IMPACT_PARTICLES: int = 14
 
 static var _soft_tex: ImageTexture = null
+static var _dense_smoke_tex: ImageTexture = null
 static var _ring_tex: ImageTexture = null
 static var _muzzle_tex: ImageTexture = null
 static var _flame_tex: ImageTexture = null
@@ -130,6 +131,30 @@ static func get_soft_puff_texture() -> ImageTexture:
 			img.set_pixel(x, y, Color(shade, shade, shade, a))
 	_soft_tex = ImageTexture.create_from_image(img)
 	return _soft_tex
+
+static func get_dense_smoke_texture() -> ImageTexture:
+	if _dense_smoke_tex != null:
+		return _dense_smoke_tex
+	var sz: int = 128
+	var img: Image = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	var half: float = float(sz) * 0.5
+	for y in range(sz):
+		for x in range(sz):
+			var dx: float = (float(x) - half + 0.5) / half
+			var dy: float = (float(y) - half + 0.5) / half
+			var r: float = sqrt(dx * dx + dy * dy)
+			var n1: float = (_fbm(dx * 2.4 + 3.1, dy * 2.4 + 7.3) - 0.5) * 0.28
+			var n2: float = (_fbm(dx * 5.2 - 1.7, dy * 5.2 + 2.9) - 0.5) * 0.14
+			var edge_r: float = r + n1 + n2
+			# Solid opaque cloud core out to r~0.54, billowing smooth edge to r=0.96
+			var a: float = clampf(1.0 - smoothstep(0.54, 0.96, edge_r), 0.0, 1.0)
+			a = pow(a, 0.85)
+			var billow: float = _fbm(dx * 3.0 + 1.4, dy * 3.0 - 0.8)
+			var top_lit: float = clampf((1.0 - dy) * 0.5, 0.0, 1.0)
+			var shade: float = clampf(0.62 + top_lit * 0.24 + billow * 0.18 - r * 0.06, 0.56, 0.99)
+			img.set_pixel(x, y, Color(shade, shade, shade, a))
+	_dense_smoke_tex = ImageTexture.create_from_image(img)
+	return _dense_smoke_tex
 
 static func get_flame_texture() -> ImageTexture:
 	if _flame_tex != null:
@@ -692,6 +717,7 @@ func spawn_explosion(pos: Vector3, radius: float = 4.5, is_flash: bool = false) 
 	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	fm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	fm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	fm.billboard_keep_scale = true
 	flash.material_override = fm
 	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	host.add_child(flash)
@@ -757,6 +783,7 @@ func spawn_explosion(pos: Vector3, radius: float = 4.5, is_flash: bool = false) 
 		sm.albedo_color = Color(1.0, 0.44, 0.12, 0.90) if is_fire else Color(0.18, 0.17, 0.16, 0.82)
 		sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		sm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		sm.billboard_keep_scale = true
 		s.material_override = sm
 		s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		host.add_child(s)

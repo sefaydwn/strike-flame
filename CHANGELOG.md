@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.29.0
+
+- **Hacimli Sis Bombası Baştan Yapıldı:** Godot 4'te `BILLBOARD_PARTICLES` ile `billboard_keep_scale = false` kullanıldığı için tüm duman parçaları `1m` boyutuna küçülüp şeffaf kalıyordu; sorun kökten düzeltildi (`FXPool` patlama dumanları dahil).
+- **3 Katmanlı Gerçek Sis Duvarı (`4.6m` yarıçap, `17.5 sn`):** Yeni yüksek yoğunluklu `128×128` bulut dokusu, zemin altına boşluk bırakmayan raycast sabitlemesi, yuvarlanıp durduğunda açılma, **4 opak hacimli çekirdek küre** + **3 kademeli (`14/18/24`) dev billboard katmanı** eklendi; sis içine girildiğinde ekranı kaplayan yoğun gri sis geçişi ve radar/bot/oyuncu opaklık senkronizasyonu devreye alındı.
+- **Ergonomi Rötuşu:** Sağ üstteki `YÜRÜ` dokunmatik tuşunun varsayılan konumu killfeed satırlarıyla çakışmaması için hafifçe aşağı (`y = 0.26`) taşındı.
+
 ## 0.28.0
 
 - **Akıllı Satın Alma & Takım Ekonomisi Barı:** Satın alma paneline **`TEKRAR AL`** (önceki raunttan alınan silah/zırh/kit/bomba setini bütçe yettiğince geri al), bütçe duyarlı **`HIZLI SET`** (eko/tabanca raundunda çelik yelek + kit + sis/flaş; yüksek bütçede M4A1-S/AK-47/FAMAS/MP9 + zırh + bombalar) ve panel altında canlı takım ekonomisi/silah/C4 şeridi eklendi.
